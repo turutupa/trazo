@@ -14,8 +14,8 @@ Settings (environment variables): `DIARY_DIR` (default `~/diary`), `PORT` (7450)
 
 The AI runs on this machine. Open Settings (`Ctrl-,` or `:settings`) and pick a model: the list
 (`catalog.json`) is rated against your graphics card and memory, one is marked recommended, and the ones that
-don't fit say why. Picking one downloads it (and llama.cpp's `llama-server` on Windows) into `~/.quiet-diary`.
-The diary then starts `llama-server` on 127.0.0.1:7460 while it is open, and stops it when you close the diary or
+don't fit are grouped under "Too big for this PC". Picking one downloads it (and llama.cpp's `llama-server` on
+Windows) into `~/.quiet-diary`; "Cancel download" stops it and goes back to the model you had. The diary then starts `llama-server` on 127.0.0.1:7460 while it is open, and stops it when you close the diary or
 after the idle time you choose. "Off" turns the AI off.
 
 To use a model server you already run instead, set `LLM_URL` (an OpenAI-compatible `/v1/chat/completions`) and
@@ -38,8 +38,11 @@ Each day is a markdown file, `DIARY_DIR/YYYY/YYYY-MM-DD.md`. The pieces:
 Known dates go in `DIARY_DIR/dates.txt`, one per line: `12-03 your birthday` (every year) or
 `2026-12-24 Christmas Eve in Madrid` (once). They show on the date line, or between cards on days with no entry.
 
-There is no scrollbar: a small calendar on the right edge moves with the page and shows the day you are looking
-at. Drag it to scroll; click it to go back to today.
+There is no scrollbar: a thin timeline on the right edge has a tick for each day you wrote, and a date marker that
+follows the day you are reading. Drag along it to scroll, click a tick to open that day, click the date to go back
+to today. In narrow windows the date shows only while you scroll or hover.
+
+Settings has a light, dark or automatic look. Fonts are part of the diary, so it never loads anything from the web.
 
 ## Keys
 
@@ -50,7 +53,7 @@ Full vim inside each day, plus:
 | `Ctrl-y` / `Ctrl-e` | keep / let go of the AI's question |
 | `[d` / `]d` | previous / next day |
 | `]D` | jump to today |
-| `Ctrl-,`, `:settings`, `:ai` | open Settings (model, idle time) |
+| `Ctrl-,`, `:settings`, `:ai` | open Settings (model, idle time, look) |
 | `:ai off` | turn the AI off |
 | `:font`, `:font literata`, `:font newsreader` | switch the writing font |
 | `:w` | save now (it also saves by itself) |
@@ -59,8 +62,10 @@ Full vim inside each day, plus:
 
 After a few seconds of stillness it may ask one short question under the line you are on, at most four a day.
 It searches your past entries (plain BM25 keyword search, no embeddings) for similar moments; a quote is shown only
-if it appears word for word in that day's file. Days marked `> [!private]` are skipped. On entries that sound like
-a crisis it asks nothing and shows where to find help.
+if it appears word for word in that day's file, and only when the question asks how a similar day passed. Days
+marked `> [!private]` are skipped. Typing on fades the question; it leaves when you start a new line. On entries
+that sound like a crisis it asks nothing and shows where to find help: the local crisis line and emergency number
+for Spain, the UK, Ireland and the US (picked from your time zone), and findahelpline.com everywhere else.
 
 Each question has one job, in turn: name the feeling (skipped if you wrote a `> [!feel]` line), make sense of it,
 see it from a distance (or, when a similar past day exists, how that one passed), then turn outward to the people

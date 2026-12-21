@@ -66,6 +66,16 @@ def _run(cmd, timeout=10) -> str:
 _HW = None
 
 
+def _nvidia(out: str, ram_gb: float) -> dict:
+    """Parse nvidia-smi's "name, MiB" line. GPUs that share system memory (DGX Spark, some laptops) report
+    "[N/A]": count three quarters of the RAM as theirs, leaving the rest for the system."""
+    name, mib = out.splitlines()[0].rsplit(",", 1)
+    mib = mib.strip()
+    if mib.isdigit():
+        return {"gpu": "nvidia", "gpu_name": name.strip(), "vram_gb": round(int(mib) / 1024, 1)}
+    return {"gpu": "nvidia", "gpu_name": name.strip(), "vram_gb": round(ram_gb * 0.75, 1), "unified": True}
+
+
 def hardware() -> dict:
     """GPU kind, name and memory (GB), plus system RAM. Cached for the process."""
     global _HW
@@ -73,9 +83,8 @@ def hardware() -> dict:
         return _HW
     hw = {"gpu": "none", "gpu_name": "", "vram_gb": 0.0, "ram_gb": _ram_gb()}
     out = _run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"]).strip()
-    if out:
-        name, mib = out.splitlines()[0].rsplit(",", 1)
-        hw.update(gpu="nvidia", gpu_name=name.strip(), vram_gb=round(int(mib) / 1024, 1))
+    if out and "," in out:
+        hw.update(_nvidia(out, hw["ram_gb"]))
     elif os.name == "nt":
         # Other cards: dedicated memory from the display driver's registry entry (AdapterRAM caps at 4 GB).
         ps = ("Get-ItemProperty 'HKLM:\\SYSTEM\\ControlSet001\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' "
@@ -99,6 +108,7 @@ def rate_models() -> list[dict]:
         on_gpu = hw["vram_gb"] >= m["min_vram_gb"]
         on_cpu = m.get("cpu_ok", False) and hw["ram_gb"] >= m.get("min_ram_gb", 8)
         r = {k: m[k] for k in ("id", "name", "line", "size_gb")}
+        r["label"] = m.get("label", m["name"])
         r.update(fits=on_gpu or on_cpu, runs_on="graphics card" if on_gpu else "processor" if on_cpu else "",
                  installed=(MODELS / m["file"]).exists(), recommended=False, reason="")
         if not r["fits"]:
@@ -137,6 +147,14 @@ class Downloads:
     def __init__(self):
         self.lock = threading.Lock()
         self.jobs: dict[str, dict] = {}
+        self.cancelled: set[str] = set()
+
+    def cancel(self, key) -> bool:
+        with self.lock:
+            if key in self.jobs and self.jobs[key]["state"] == "running":
+                self.cancelled.add(key)
+                return True
+            return False
 
     def status(self, key):
         with self.lock:
@@ -147,6 +165,7 @@ class Downloads:
             if key in self.jobs and self.jobs[key]["state"] == "running":
                 return
             self.jobs[key] = {"state": "running", "done": 0, "total": 0, "error": ""}
+            self.cancelled.discard(key)
         threading.Thread(target=self._run, args=(key, urls_dests, then), daemon=True).start()
 
     def _run(self, key, urls_dests, then):
@@ -169,6 +188,14 @@ class Downloads:
                         got += len(chunk)
                         with self.lock:
                             self.jobs[key]["done"] = base + got
+                            stop = key in self.cancelled
+                        if stop:
+                            break
+                if key in self.cancelled:
+                    part.unlink(missing_ok=True)
+                    with self.lock:
+                        self.jobs[key].update(state="cancelled")
+                    return
                 if size and got != size:
                     raise IOError(f"download incomplete ({got} of {size} bytes)")
                 part.replace(dest)
@@ -229,6 +256,10 @@ class Engine:
     def select(self, model_id):
         """Pick a model (or 'off'): download what is missing, then (re)start llama-server."""
         s = load_settings()
+        running = self.downloads.status("ai")
+        if running and running["state"] == "running":
+            raise ValueError("a download is running: cancel it first")
+        self.previous = s.get("model")
         s["model"] = model_id
         save_settings(s)
         if model_id in (None, "off"):
@@ -252,6 +283,14 @@ class Engine:
             self.downloads.start("ai", need, then=done)
         else:
             self.restart()
+
+    def cancel_download(self):
+        """Stop the running download and go back to the model chosen before it."""
+        if self.downloads.cancel("ai"):
+            s = load_settings()
+            s["model"] = getattr(self, "previous", None)
+            save_settings(s)
+            threading.Thread(target=self.ensure, daemon=True).start()
 
     def delete(self, model_id):
         if load_settings().get("model") == model_id:

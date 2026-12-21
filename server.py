@@ -159,8 +159,9 @@ CRISIS = re.compile(
     r"don'?t want to (be here|live|wake up)|no reason to live|better off without me)\b",
     re.I,
 )
-CARE = ("This sounds really heavy. You don't have to carry it alone: if you might be in danger, "
-        "please reach a crisis line now (988 in the US, or your local emergency number).")
+# The page replaces this with the helpline for the writer's region (see HELPLINES in src/app.js).
+CARE = ("This sounds really heavy. You don't have to carry it alone. If you might be in danger, call your local "
+        "emergency number, or find a crisis line near you at findahelpline.com.")
 
 # What the questions are built on (see README, "Why the AI asks what it asks"):
 # - writing helps when it builds understanding (cause and insight words grow), not when it only vents;
@@ -439,7 +440,7 @@ class H(BaseHTTPRequestHandler):
         self.send(200, {"ok": True})
 
     def do_POST(self):
-        if self.path in ("/api/ping", "/api/settings", "/api/models/delete"):
+        if self.path in ("/api/ping", "/api/settings", "/api/models/delete", "/api/download/cancel"):
             return self.settings_post()
         if self.path != "/api/ask":
             return self.send(404, {"error": "not found"})
@@ -460,6 +461,9 @@ class H(BaseHTTPRequestHandler):
             if self.path == "/api/ping":
                 ENGINE.ping(opened=bool(req.get("opened")))
                 return self.send(200, {"ok": True})
+            if self.path == "/api/download/cancel":
+                ENGINE.cancel_download()
+                return self.send(200, ENGINE.status())
             if self.path == "/api/models/delete":
                 ENGINE.delete(req.get("id", ""))
                 return self.send(200, ENGINE.status())

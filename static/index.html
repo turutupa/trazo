@@ -4,26 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#F2EEE6">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <title>Diary</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<main id="days" aria-label="Diary">
+<h1 class="sr-only">Diary</h1>
+<main id="days" aria-label="Your days">
   <div id="top" aria-hidden="true"></div>
 </main>
-<button type="button" id="cal" class="cal" aria-label="Back to today" title="Drag to scroll · click for today">
-  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor"
-       stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z"/>
-    <path d="M2.5 6h11M5.5 1.5v2M10.5 1.5v2"/>
-  </svg>
-  <span id="cal-text"></span>
-</button>
+<div id="rail" class="rail" hidden>
+  <div id="ticks" aria-hidden="true"></div>
+  <button type="button" id="cal" class="thumb" aria-label="Back to today" title="Drag to scroll · click for today">
+    <span id="cal-text"></span><span class="mark" aria-hidden="true"></span>
+  </button>
+</div>
+<div id="live" class="sr-only" aria-live="polite"></div>
 <dialog id="settings" aria-labelledby="settings-title">
   <div class="sheet">
     <header>
@@ -34,12 +31,20 @@
       <h3 id="ai-title">The quiet AI</h3>
       <p class="hw" id="hw"></p>
       <div id="models" class="models" role="radiogroup" aria-labelledby="ai-title"></div>
-      <div id="dl" class="dl" hidden><div class="track"><div class="fill" id="dl-fill"></div></div><p id="dl-text"></p></div>
+      <div id="big" hidden>
+        <h4 id="big-title"></h4>
+        <div id="models-big" class="models"></div>
+      </div>
     </section>
-    <section aria-labelledby="idle-title">
-      <h3 id="idle-title">Free the graphics card after</h3>
+    <section id="idle-section" aria-labelledby="idle-title">
+      <h3 id="idle-title">Put the AI to sleep after</h3>
       <div class="seg" id="idle" role="radiogroup" aria-labelledby="idle-title"></div>
-      <p class="note">The model also stops a couple of minutes after you close the diary.</p>
+      <p class="note">It also sleeps a couple of minutes after you close the diary, and wakes when you open it.</p>
+    </section>
+    <section aria-labelledby="theme-title">
+      <h3 id="theme-title">Look</h3>
+      <div class="seg" id="theme" role="radiogroup" aria-labelledby="theme-title"></div>
+      <p class="note">Auto follows your system's light or dark setting.</p>
     </section>
   </div>
 </dialog>

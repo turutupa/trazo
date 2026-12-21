@@ -163,5 +163,19 @@ class Ask(Base):
         m.assert_not_called()
 
 
+class Hardware(unittest.TestCase):
+    def test_dedicated_gpu_memory(self):
+        import ai_engine
+        hw = ai_engine._nvidia("NVIDIA RTX PRO 3000 Blackwell Generation Laptop GPU, 12227", 32.0)
+        self.assertEqual(hw["vram_gb"], 11.9)
+        self.assertNotIn("unified", hw)
+
+    def test_shared_memory_gpu_reports_na(self):
+        import ai_engine
+        hw = ai_engine._nvidia("NVIDIA GB10, [N/A]", 119.6)
+        self.assertEqual(hw["vram_gb"], 89.7)
+        self.assertTrue(hw["unified"])
+
+
 if __name__ == "__main__":
     unittest.main()

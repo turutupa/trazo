@@ -32,15 +32,22 @@ function longDate(d) {
   return `${WEEKDAYS[t.getUTCDay()]}, ${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]}${y}`;
 }
 const shortDate = (d) => { const t = parse(d); return `${t.getUTCDate()} ${MONTHS[t.getUTCMonth()].slice(0, 3)}`; };
+// "Sat 19 Dec" (with the year when it is not this year)
+function compactDate(d) {
+  const t = parse(d);
+  const y = today && t.getUTCFullYear() !== parse(today).getUTCFullYear() ? ` ${t.getUTCFullYear()}` : "";
+  return `${WEEKDAYS[t.getUTCDay()].slice(0, 3)} ${t.getUTCDate()} ${MONTHS[t.getUTCMonth()].slice(0, 3)}${y}`;
+}
+// The local calendar date (not UTC): the day rolls over at the writer's midnight.
+function localToday() { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; }
 function gapText(after, before) {
-  // days strictly between two entries
+  // the quiet time between two entries, without judging it
   const n = Math.round((parse(before) - parse(after)) / 86400000) - 1;
   if (n <= 0) return "";
-  if (n === 1) return `${WEEKDAYS[parse(addDays(after, 1)).getUTCDay()]}, nothing written`;
-  if (n === 2) return `${WEEKDAYS[parse(addDays(after, 1)).getUTCDay()]} and ${WEEKDAYS[parse(addDays(after, 2)).getUTCDay()]}, nothing written`;
-  if (n < 14) return `${n} days, nothing written`;
-  if (n < 60) return `${Math.round(n / 7)} weeks, nothing written`;
-  return `${Math.round(n / 30)} months, nothing written`;
+  if (n === 1) return "a day";
+  if (n < 14) return `${n} days`;
+  if (n < 60) return `${Math.round(n / 7)} weeks`;
+  return `${Math.round(n / 30)} months`;
 }
 
 // ---------------- icons ----------------
@@ -49,7 +56,8 @@ const svg = (body, color = "currentColor", size = 14) =>
 const ICON = {
   feel: svg('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8"/><path d="M9 9.5h.01M15 9.5h.01"/>'),
   lock: svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
-  q: (c) => svg('<path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><path d="M12 17.5h.01"/>', c, 16),
+  q: (c) => svg('<circle cx="12" cy="12" r="9.5"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4"/><path d="M12 16.8h.01"/>', c, 17),
+  heart: svg('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/>', "var(--accent)", 17),
 };
 
 // ---------------- live preview of the four pieces ----------------
@@ -61,7 +69,7 @@ class Tag extends WidgetType {
     if (this.kind === "memory") {
       const b = document.createElement("button");
       b.className = "mem"; b.type = "button";
-      b.textContent = `${this.arg ? longDate(this.arg) : "a day"} ↗`;
+      b.textContent = `${this.arg ? longDate(this.arg) : "a day"} →`;
       b.onmousedown = (e) => { e.preventDefault(); if (this.arg) openDay(this.arg); };
       el.className = "tag"; el.append(b); return el;
     }
@@ -71,6 +79,10 @@ class Tag extends WidgetType {
     return el;
   }
   ignoreEvent() { return this.kind !== "memory"; }
+}
+class Pause extends WidgetType {
+  eq() { return true; }
+  toDOM() { const s = document.createElement("span"); s.className = "pause-dots"; s.textContent = "· · ·"; s.setAttribute("aria-label", "pause"); return s; }
 }
 const hide = Decoration.replace({});
 const lineDeco = (cls) => Decoration.line({ class: cls });
@@ -101,7 +113,7 @@ function buildPreview(view) {
         if (!editing) b.add(line.from, line.from + m[0].length, hide);
       } else if (/^-{3,}\s*$/.test(t)) {
         b.add(line.from, line.from, lineDeco("cm-pause"));
-        if (!editing) b.add(line.from, line.to, hide);
+        if (!editing) b.add(line.from, line.to, Decoration.replace({ widget: new Pause() }));
       } else if (!t.trim() && !editing) {
         b.add(line.from, line.from, lineDeco("cm-blank"));
       }
@@ -116,53 +128,89 @@ const preview = ViewPlugin.fromClass(class {
 }, { decorations: (v) => v.decorations });
 
 // ---------------- the whisper (one question under the current line) ----------------
+// Where to find help in a crisis, by the writer's region (from the system time zone). Checked numbers only;
+// everyone else gets the international directory.
+const HELPLINES = {
+  ES: { name: "the 024 line", number: "024", emergency: "112" },
+  GB: { name: "Samaritans", number: "116 123", emergency: "999" },
+  IE: { name: "Samaritans", number: "116 123", emergency: "112" },
+  US: { name: "the 988 lifeline", number: "988", emergency: "911" },
+};
+function region() {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  if (/^Europe\/Madrid|^Atlantic\/Canary|^Africa\/Ceuta/.test(tz)) return "ES";
+  if (/^Europe\/(London|Belfast)/.test(tz)) return "GB";
+  if (/^Europe\/Dublin/.test(tz)) return "IE";
+  if (/^America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Detroit|Indiana|Boise)|^Pacific\/Honolulu/.test(tz)) return "US";
+  return "";
+}
+function careContent(p) {
+  const h = HELPLINES[region()];
+  p.append("This sounds really heavy. You don't have to carry it alone. ");
+  if (h) {
+    p.append(`If you might be in danger, call ${h.name} on `);
+    const a = document.createElement("a"); a.href = `tel:${h.number.replace(/\s/g, "")}`; a.textContent = h.number;
+    p.append(a, `, or ${h.emergency} in an emergency. `);
+  }
+  p.append(h ? "Other countries: " : "Find a crisis line near you at ");
+  const l = document.createElement("a"); l.href = "https://findahelpline.com"; l.target = "_blank"; l.rel = "noopener";
+  l.textContent = "findahelpline.com"; p.append(l, ".");
+}
+
+// The first few questions show their keys; after that the keys appear only on hover.
+const HINTS_SHOWN = "diary.whisperHints";
 const setWhisper = StateEffect.define();
 class Whisper extends WidgetType {
-  constructor(w) { super(); this.w = w; }
-  eq(o) { return o.w === this.w; }
+  constructor(w, faded) { super(); this.w = w; this.faded = faded; }
+  eq(o) { return o.w === this.w && o.faded === this.faded; }
   toDOM() {
     const w = this.w;
     const el = document.createElement("aside");
-    el.className = "whisper" + (w.kind === "care" ? " care" : "");
-    el.setAttribute("aria-label", "A question from your diary");
-    el.setAttribute("aria-live", "polite");
-    el.innerHTML = ICON.q("var(--voice)");
+    const seen = +localStorage.getItem(HINTS_SHOWN) || 0;
+    el.className = "whisper" + (w.kind === "care" ? " care" : "") + (this.faded ? " faded" : "") + (seen > 5 ? " quiet" : "");
+    el.setAttribute("aria-label", w.kind === "care" ? "Where to find help" : "A question from your diary");
+    el.innerHTML = w.kind === "care" ? ICON.heart : ICON.q("var(--voice)");
     const box = document.createElement("div");
-    const q = document.createElement("p"); q.className = "q";
-    if (w.kind === "care") q.textContent = w.text;
-    else {
-      if (w.quote) {
-        q.append(`On ${longDate(w.quote_date)} you wrote: `);
-        const s = document.createElement("span"); s.className = "quote"; s.textContent = `“${w.quote}” `;
-        q.append(s);
-      }
-      q.append(w.question);
+    if (w.quote) {
+      const qt = document.createElement("p"); qt.className = "quote";
+      qt.textContent = `${compactDate(w.quote_date)}: “${w.quote}”`;
+      box.append(qt);
     }
+    const q = document.createElement("p"); q.className = "q";
+    if (w.kind === "care") careContent(q); else q.textContent = w.question;
     const hint = document.createElement("p"); hint.className = "hint";
     if (w.quote) {
-      const a = document.createElement("button"); a.className = "mem"; a.type = "button";
+      const a = document.createElement("button"); a.className = "mem quiet"; a.type = "button";
       a.textContent = `open ${shortDate(w.quote_date)}`;
       a.onmousedown = (e) => { e.preventDefault(); openDay(w.quote_date); };
       hint.append(a);
     }
-    for (const t of w.kind === "care" ? ["Ctrl-e close"] : ["Ctrl-y keep", "Ctrl-e let it go"]) {
-      const s = document.createElement("span"); s.textContent = t; hint.append(s);
+    for (const [k, t] of w.kind === "care" ? [["Ctrl-e", "close"]] : [["Ctrl-y", "keep"], ["Ctrl-e", "let it go"]]) {
+      const s = document.createElement("span"); const kb = document.createElement("kbd"); kb.textContent = k;
+      s.append(kb, ` ${t}`); hint.append(s);
     }
     box.append(q, hint); el.append(box);
     return el;
   }
-  ignoreEvent() { return false; }
+  ignoreEvent(e) { return !!e.target.closest?.("a, button"); }  // links and buttons inside it work normally
 }
+// Typing after a question fades it out but keeps its space until the line ends, so the text below never jumps
+// while the writer is mid-sentence; Enter, Ctrl-y or Ctrl-e remove it.
 const whisperField = StateField.define({
   create: () => null,
   update(val, tr) {
     for (const e of tr.effects) if (e.is(setWhisper)) return e.value;
-    if (val && tr.docChanged) return null;   // typing lets it fade away
-    return val;
+    if (!val || !tr.docChanged) return val;
+    let newline = false;
+    tr.changes.iterChanges((a, b, c, d, ins) => { if (ins.toString().includes("\n")) newline = true; });
+    if (newline) return null;
+    const pos = tr.state.doc.lineAt(Math.min(tr.changes.mapPos(val.pos, -1), tr.state.doc.length)).to;
+    return { ...val, pos, faded: true };
   },
   provide: (f) => EditorView.decorations.from(f, (val) =>
-    val ? Decoration.set([Decoration.widget({ widget: new Whisper(val.data), block: true, side: 1 }).range(val.pos)]) : Decoration.none),
+    val ? Decoration.set([Decoration.widget({ widget: new Whisper(val.data, !!val.faded), block: true, side: 1 }).range(val.pos)]) : Decoration.none),
 });
+function announce(text) { const l = $("#live"); l.textContent = ""; setTimeout(() => (l.textContent = text), 50); }
 
 function currentParagraph(state) {
   const doc = state.doc;
@@ -197,7 +245,8 @@ async function maybeAsk(date) {
   const card = cards.get(date);
   if (!card || !settings.ai) return;
   const v = card.view;
-  if (!v.hasFocus || v.state.field(whisperField)) return;
+  const shown = v.state.field(whisperField);
+  if (!v.hasFocus || (shown && !shown.faded)) return;
   const text = v.state.doc.toString();
   if (text === card.lastAsked) return;
   card.lastAsked = text;
@@ -211,6 +260,8 @@ async function maybeAsk(date) {
     if (data.kind === "none" || v.state.doc.toString() !== text || !v.hasFocus) return;
     const pos = v.state.doc.lineAt(v.state.selection.main.head).to;
     v.dispatch({ effects: setWhisper.of({ pos, data }) });
+    localStorage.setItem(HINTS_SHOWN, String((+localStorage.getItem(HINTS_SHOWN) || 0) + 1));
+    announce(data.kind === "care" ? "Where to find help is shown below your line." : `Question: ${data.question}`);
   } catch { status("AI unavailable"); }
 }
 
@@ -219,12 +270,14 @@ async function save(date) {
   const card = cards.get(date);
   if (!card) return;
   const text = card.view.state.doc.toString();
-  if (text === card.saved) return;
+  if (text === card.saved) return true;
   status("saving…");
   try {
-    await fetch(`/api/day/${date}`, { method: "PUT", body: text });
+    const r = await fetch(`/api/day/${date}`, { method: "PUT", body: text });
+    if (!r.ok) throw new Error();
     card.saved = text; status();
-  } catch { status("not saved, will retry"); setTimeout(() => save(date), 3000); }
+    return true;
+  } catch { status("not saved, will retry"); setTimeout(() => save(date), 3000); return false; }
 }
 
 // ---------------- vim ----------------
@@ -263,16 +316,20 @@ Vim.defineEx("font", "font", (cm, p) => {
   settings.font = arg || (settings.font === "literata" ? "newsreader" : "literata");
   document.documentElement.dataset.font = settings.font;
   localStorage.setItem("diary.font", settings.font);
-  toast(`font: ${settings.font}`);
+  toast(`${settings.font[0].toUpperCase()}${settings.font.slice(1)} font`);
 });
-Vim.defineEx("write", "w", (cm) => { const c = cardOf(cm.cm6); if (c) save(c.date); toast("saved"); });
-Vim.defineEx("quit", "q", (cm) => { cm.cm6.contentDOM.blur(); toast("hide the window with your window manager"); });
+Vim.defineEx("write", "w", async (cm) => {
+  const c = cardOf(cm.cm6);
+  if (c) toast((await save(c.date)) ? "Saved" : "Not saved yet, trying again");
+});
+Vim.defineEx("quit", "q", (cm) => { cm.cm6.contentDOM.blur(); toast("Alt+C hides the diary"); });
 
 // ---------------- cards ----------------
 function cardOf(view) { for (const c of cards.values()) if (c.view === view) return c; return null; }
 
 function header(date, labels) {
   const h = document.createElement("h2");
+  h.id = `d-${date}`;
   const t = document.createElement("time"); t.dateTime = date; t.textContent = longDate(date);
   h.append(t);
   for (const l of labels || []) { const s = document.createElement("span"); s.className = "label"; s.textContent = l; h.append(s); }
@@ -284,7 +341,13 @@ function makeCard(date, text, labels) {
   const el = document.createElement("article");
   el.className = "day" + (date === today ? " today" : "");
   el.dataset.date = date;
+  el.setAttribute("aria-labelledby", `d-${date}`);
   el.append(header(date, labels));
+  // A click on the card's empty space (below the text) starts writing at the end.
+  el.addEventListener("mousedown", (e) => {
+    if (e.target.closest(".cm-editor")) return;
+    e.preventDefault(); card.view.focus(); card.view.dispatch({ selection: { anchor: card.view.state.doc.length } });
+  });
   const card = { date, el, saved: text, asked: [], timer: null, lastAsked: null };
   const view = new EditorView({
     parent: el,
@@ -306,9 +369,10 @@ function makeCard(date, text, labels) {
         }),
         whisperField,
         preview,
-        placeholder(date === today ? "Start anywhere. Press i to write." : ""),
+        placeholder(date === today ? "Start anywhere." : ""),
+        EditorView.contentAttributes.of({ "aria-label": `Entry for ${longDate(date)}` }),
         EditorView.updateListener.of((u) => {
-          if (u.focusChanged && u.view.hasFocus) showMode(u.view);
+          if (u.focusChanged) { if (u.view.hasFocus) showMode(u.view); editingLabel(); }
           if (!u.docChanged) return;
           clearTimeout(card.saveTimer);
           card.saveTimer = setTimeout(() => save(date), SAVE_MS);
@@ -333,8 +397,9 @@ function gapEl(after, before, spanLabels) {
   p.textContent = text;
   for (const [d, ls] of labels) {
     const s = document.createElement("span"); s.className = "label";
-    s.textContent = `${longDate(d)}: ${ls.join(", ")}`; p.append(s);
+    s.textContent = `${compactDate(d)} · ${ls.join(", ")}`; p.append(s);
   }
+  p.dataset.marks = labels.map(([d]) => d).join(",");
   return p;
 }
 
@@ -376,19 +441,54 @@ async function openDay(date) {
 
 // ---------------- bar ----------------
 let modeTimer;
-function setMode(mode, sub) { $("#mode").textContent = (sub ? `${mode} ${sub}` : mode || "normal").toUpperCase(); }
+let whereText = "";        // "editing Fri 18 Dec" while a past day has focus
+function setMode(mode, sub) {
+  const m = (mode || "normal").toLowerCase();
+  document.documentElement.dataset.mode = m;  // CSS shows the mode (accent dot in insert, placeholder hint)
+  $("#mode").textContent = (sub ? `${m} ${sub}` : m).toUpperCase();
+}
 function showMode(view) { const v = getCM(view)?.state?.vim; setMode(v?.insertMode ? "insert" : v?.visualMode ? "visual" : "normal"); }
+function editingLabel() {
+  const c = [...cards.values()].find((x) => x.view.hasFocus);
+  whereText = c && c.date !== today ? `editing ${compactDate(c.date)}` : "";
+  if (!modeTimerActive) $("#toast").textContent = whereText;
+}
 function words() { const c = cards.get(today); return c ? (c.view.state.doc.toString().match(/[\p{L}\p{N}']+/gu) || []).length : 0; }
 function aiLabel() {
-  if (!ai) return "AI unavailable";
-  if (ai.external) return "AI on";
+  if (!ai) return "questions unavailable";
+  if (ai.external) return "questions on";
   const d = ai.download;
-  if (d && d.state === "running") return `AI downloading ${d.total ? Math.round((d.done / d.total) * 100) : 0}%`;
-  const m = (ai.models || []).find((x) => x.id === ai.selected);
-  return m ? `AI: ${m.name}, on this PC` : "AI off · :settings";
+  if (d && d.state === "running") return `questions: downloading ${d.total ? Math.round((d.done / d.total) * 100) : 0}%`;
+  return ai.selected && ai.selected !== "off" ? "questions on" : "questions off · :settings";
 }
 function status(msg) { $("#status").textContent = msg || `${words()} words today · ${aiLabel()}`; }
-function toast(msg) { const t = $("#toast"); t.textContent = msg; clearTimeout(modeTimer); modeTimer = setTimeout(() => (t.textContent = ""), 2500); }
+let modeTimerActive = false;
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; clearTimeout(modeTimer); modeTimerActive = true;
+  modeTimer = setTimeout(() => { modeTimerActive = false; t.textContent = whereText; }, 2500);
+}
+
+// ---------------- a new day while the window stays open ----------------
+async function checkDay() {
+  const now = localToday();
+  if (!today || now <= today) return;
+  const old = cards.get(today);
+  let labels = [];
+  try { labels = (await (await fetch("/api/days?limit=1")).json()).todayLabels || []; } catch { /* labels are optional */ }
+  if (localToday() !== now || cards.has(now)) return;
+  const prev = today;
+  today = now;
+  if (old) { old.el.classList.remove("today"); old.el.querySelector("h2 .now")?.remove(); save(prev); }
+  const g = gapEl(prev, today, {}); if (g) daysEl.append(g);
+  daysEl.append(makeCard(today, "", labels));
+  // Someone writing past midnight keeps their place (the footer then says "editing Sun 20 Dec");
+  // otherwise the new day takes focus.
+  const wasWriting = old?.view.hasFocus;
+  status(); editingLabel(); placeCal(); buildRail();
+  if (!wasWriting) focusCard(today);
+}
+addEventListener("focus", checkDay);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkDay(); });
 
 // ---------------- settings ----------------
 const dlg = $("#settings");
@@ -411,64 +511,137 @@ async function postSettings(body, path = "/api/settings") {
   ai = data; settings.ai = ai.selected && ai.selected !== "off"; status(); renderSettings();
   if (!dlg.open && ai.download?.state === "running") setTimeout(loadSettings, 3000);
 }
-function modelButton({ id, name, line, meta, disabled, checked, badge, onDelete }) {
+// One model row: the choice itself (a radio) and, beside it, a real button for delete/cancel. The second line is
+// always rendered (hidden when unused) so rows never change height.
+function modelRow({ id, label, name, line, meta, checked, badge, unavailable, busy, progress, action }) {
+  const row = document.createElement("div"); row.className = "model-row"; row.dataset.id = id;
   const b = document.createElement("button");
-  b.type = "button"; b.className = "model"; b.setAttribute("role", "radio");
-  b.setAttribute("aria-checked", String(!!checked)); b.disabled = !!disabled;
-  const n = document.createElement("span"); n.className = "name"; n.textContent = name;
+  b.type = "button"; b.className = "model"; b.setAttribute("role", "radio"); b.dataset.key = `m-${id}`;
+  b.setAttribute("aria-checked", String(!!checked));
+  if (unavailable) b.disabled = true;
+  if (busy) b.setAttribute("aria-disabled", "true");
+  const n = document.createElement("span"); n.className = "name"; n.textContent = label;
   if (badge) { const s = document.createElement("span"); s.className = "badge"; s.textContent = badge; n.append(s); }
   const m = document.createElement("span"); m.className = "meta"; m.textContent = meta || "";
   const l = document.createElement("span"); l.className = "line"; l.textContent = line;
   b.append(n, m, l);
-  if (onDelete) {
-    const d = document.createElement("span"); d.className = "del"; d.textContent = "delete the download";
-    d.setAttribute("role", "button"); d.tabIndex = 0;
-    d.onclick = (e) => { e.stopPropagation(); onDelete(); };
-    b.append(d);
-  }
-  if (!disabled) b.onclick = () => postSettings({ model: id });
-  return b;
+  // the progress track is always there (invisible when idle) so a starting download never changes the row height
+  const t = document.createElement("span"); t.className = "track"; t.setAttribute("aria-hidden", "true");
+  if (progress == null) t.style.visibility = "hidden";
+  const f = document.createElement("span"); f.className = "fill"; f.style.width = `${progress || 0}%`; t.append(f); b.append(t);
+  b.onclick = () => {
+    if (unavailable) return;
+    if (busy) { toast("A download is running. Cancel it first."); return; }
+    if (!checked) postSettings({ model: id });
+  };
+  const d = document.createElement("button"); d.type = "button"; d.className = "del"; d.dataset.key = `d-${id}`;
+  // the link under a row exists only when there is something to do (delete a download, cancel one), so idle
+  // rows keep an even 8 px gap
+  if (action) {
+    d.textContent = action.text; d.onclick = action.run; d.setAttribute("aria-label", `${action.text}: ${label}`);
+    row.append(b, d);
+  } else row.append(b);
+  return row;
+}
+// Arrow keys move between the choices of a group; only one of them is a Tab stop (WAI-ARIA radio group).
+// Arrows only move focus here: picking a model can start a large download, so that needs Enter or Space.
+function rovingRadios(group) {
+  const radios = [...group.querySelectorAll('[role="radio"]:not(:disabled)')];
+  const current = radios.find((r) => r.getAttribute("aria-checked") === "true") || radios[0];
+  for (const r of radios) r.tabIndex = r === current ? 0 : -1;
+  group.onkeydown = (e) => {
+    const i = radios.indexOf(document.activeElement);
+    if (i < 0) return;
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const next = radios[(i + step + radios.length) % radios.length];
+    for (const r of radios) r.tabIndex = r === next ? 0 : -1;
+    next.focus();
+  };
 }
 function renderSettings() {
-  const box = $("#models"); box.textContent = "";
-  if (!ai) { $("#hw").textContent = "The diary server is not answering."; return; }
+  const focusKey = dlg.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  const box = $("#models"), big = $("#models-big");
+  box.textContent = ""; big.textContent = "";
+  $("#big").hidden = true;
+  $("#idle-section").hidden = !ai || !!ai.external;
+  renderTheme();
+  if (!ai) { $("#hw").textContent = "The diary server is not answering. Writing still works; questions are off."; return; }
   if (ai.external) { $("#hw").textContent = `Using an external model server (${ai.model}).`; return; }
   const hw = ai.hardware;
   $("#hw").textContent = hw.gpu === "none"
-    ? `No graphics card found · ${gb(hw.ram_gb)} memory. Small models run on the processor.`
-    : `${hw.gpu_name} · ${gb(hw.vram_gb)} graphics memory · ${gb(hw.ram_gb)} memory`;
-  const dl = ai.download && ai.download.state === "running" ? ai.download : null;
-  for (const m of ai.models) {
-    const meta = !m.fits ? "" : m.installed ? `downloaded · ${m.runs_on}` : `${gb(m.size_gb)} download · ${m.runs_on}`;
-    box.append(modelButton({
-      id: m.id, name: m.name, line: m.fits ? m.line : m.reason, meta,
-      disabled: !m.fits || !!dl, checked: ai.selected === m.id, badge: m.recommended ? "Recommended for this PC" : "",
-      onDelete: m.installed && ai.selected !== m.id ? () => postSettings({ id: m.id }, "/api/models/delete") : null,
-    }));
-  }
-  box.append(modelButton({ id: "off", name: "Off", line: "No questions. The diary stays a plain diary.",
-    checked: !ai.selected || ai.selected === "off", disabled: !!dl }));
+    ? `No graphics card found · ${gb(hw.ram_gb)} memory. The light model runs on the processor.`
+    : hw.unified
+      ? `${hw.gpu_name} · ${gb(hw.ram_gb)} memory, shared with the graphics card`
+      : `${hw.gpu_name} · ${gb(hw.vram_gb)} graphics memory · ${gb(hw.ram_gb)} memory`;
   const d = ai.download;
-  $("#dl").hidden = !d || d.state === "done";
-  if (d && d.state !== "done") {
-    const pct = d.total ? Math.round((d.done / d.total) * 100) : 0;
-    $("#dl-fill").style.width = `${pct}%`;
-    $("#dl-text").textContent = d.state === "error" ? `Download failed: ${d.error}` : `Downloading · ${pct}% of ${gb(d.total / 1e9)}`;
+  const running = d && d.state === "running";
+  const pct = d && d.total ? Math.round((d.done / d.total) * 100) : 0;
+  const fits = ai.models.filter((m) => m.fits), tooBig = ai.models.filter((m) => !m.fits);
+  for (const m of fits) {
+    const mine = ai.selected === m.id;
+    let meta = m.installed ? `${m.name} · downloaded` : `${m.name} · ${gb(m.size_gb)} download`;
+    let action = m.installed && !mine ? { text: "Delete the download", run: () => postSettings({ id: m.id }, "/api/models/delete") } : null;
+    if (mine && running) {
+      meta = `Downloading ${pct}% of ${gb(d.total / 1e9)}`;
+      action = { text: "Cancel download", run: () => postSettings({}, "/api/download/cancel") };
+    } else if (mine && d && d.state === "error") meta = "Download failed: pick it again to retry";
+    box.append(modelRow({ id: m.id, label: m.label, name: m.name, line: m.line, meta, checked: mine,
+      badge: m.recommended ? "Recommended for this PC" : "", busy: running && !mine,
+      progress: mine && running ? pct : null, action }));
   }
+  box.append(modelRow({ id: "off", label: "Off", line: "No questions. The diary stays a plain diary.",
+    checked: !ai.selected || ai.selected === "off", busy: running }));
+  if (tooBig.length) {
+    $("#big").hidden = false;
+    $("#big-title").textContent = `Too big for this PC (${tooBig.length})`;
+    for (const m of tooBig) big.append(modelRow({ id: m.id, label: m.label, line: m.reason, meta: m.name, unavailable: true }));
+  }
+  rovingRadios(box);
   const idle = $("#idle"); idle.textContent = "";
-  for (const [v, label] of [[10, "10 minutes"], [30, "30 minutes"], [60, "1 hour"], [0, "never"]]) {
-    const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+  for (const [v, label] of [[10, "10 minutes"], [30, "30 minutes"], [60, "1 hour"], [0, "Never"]]) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.dataset.key = `i-${v}`;
     b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String((ai.idle_minutes ?? 30) === v));
     b.onclick = () => postSettings({ idle_minutes: v });
     idle.append(b);
   }
+  rovingRadios(idle);
+  if (focusKey) dlg.querySelector(`[data-key="${focusKey}"]`)?.focus();
 }
+// ---------------- theme (auto follows the system) ----------------
+const THEMES = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
+function applyTheme() {
+  const t = localStorage.getItem("diary.theme") || "auto";
+  document.documentElement.dataset.theme = t;
+  const dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.querySelector('meta[name="theme-color"]').content = dark ? "#1C1A17" : "#F2EEE6";
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+applyTheme();
+function renderTheme() {
+  const box = $("#theme"); box.textContent = "";
+  const cur = localStorage.getItem("diary.theme") || "auto";
+  for (const [v, label] of THEMES) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.dataset.key = `t-${v}`;
+    b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(cur === v));
+    b.onclick = () => { localStorage.setItem("diary.theme", v); applyTheme(); renderTheme(); dlg.querySelector(`[data-key="t-${v}"]`)?.focus(); };
+    box.append(b);
+  }
+  rovingRadios(box);
+}
+let returnTo = null;       // the day being edited when Settings opened
 function openSettings() {
   if (dlg.open) return;
+  returnTo = [...cards.values()].find((c) => c.view.hasFocus) || null;
   dlg.showModal(); renderSettings(); loadSettings();
+  (dlg.querySelector('#models [tabindex="0"]') || $("#settings-close")).focus();
   clearInterval(pollTimer); pollTimer = setInterval(loadSettings, 1000);
 }
-dlg.addEventListener("close", () => { clearInterval(pollTimer); focusCard(today); });
+dlg.addEventListener("close", () => {
+  clearInterval(pollTimer);
+  if (returnTo && cards.get(returnTo.date) === returnTo) returnTo.view.focus(); else focusCard(today);
+});
 $("#settings-close").onclick = () => dlg.close();
 document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.key === ",") { e.preventDefault(); openSettings(); } });
 Vim.defineEx("settings", "settings", () => openSettings());
@@ -477,80 +650,111 @@ Vim.defineEx("set", "se", () => openSettings());
 const ping = (opened = false) => fetch("/api/ping", { method: "POST", headers: { "content-type": "application/json" },
   body: JSON.stringify({ opened }) }).catch(() => {});
 
-// ---------------- calendar thumb ----------------
-// A small tear-off calendar replaces the scrollbar: it rides the right edge with the scroll position, shows the
-// day in the middle of the screen, drags like a scroll thumb and jumps back to today on a click.
-const cal = $("#cal");
-const CAL_TOP = 16, CAL_BOTTOM = 44 + 14; // keep clear of the footer bar
+// ---------------- timeline rail (instead of a scrollbar) ----------------
+// A thin line down the right edge with a tick for each day written and an accent dot for marked dates. The day
+// being read rides the line as words ("Today", "Fri 18 Dec"). Drag the rail to scroll, click a tick to open that
+// day, click the date to go back to today. Rail position p of a day = the scroll position at which that day's
+// card reaches the reading line, so the date label sits on the tick of the day it names.
+const rail = $("#rail"), ticks = $("#ticks"), cal = $("#cal");
+const RAIL_TOP = 18, RAIL_BOTTOM = 44 + 18;   // keep clear of the footer bar
+const READ_AT = 0.35;                           // the reading line, as a share of the window height
 let calShown = "", calIdle;
-function dayAtMiddle() {
-  const mid = innerHeight / 2;
-  let best = null, bestDist = Infinity;
-  for (const c of cards.values()) {
-    const r = c.el.getBoundingClientRect();
-    const d = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid));
-    if (d < bestDist) { bestDist = d; best = c.date; }
-  }
-  return best;
-}
-const CAL_H = 28; // fixed in style.css (.cal height); offsetHeight is 0 while hidden
-function calTrack() { return Math.max(0, innerHeight - CAL_TOP - CAL_BOTTOM - CAL_H); }
 function scrollRange() { return Math.max(0, document.documentElement.scrollHeight - innerHeight); }
+function railLength() { return Math.max(0, innerHeight - RAIL_TOP - RAIL_BOTTOM); }
+function dayAtReadingLine() {
+  if (scrollY >= scrollRange() - 8 && cards.has(today)) return today;   // at the bottom: today is in view
+  const line = innerHeight * READ_AT;
+  let best = null;
+  for (const date of sortedDates()) if (cards.get(date).el.getBoundingClientRect().top <= line) best = date;
+  return best || sortedDates()[0];
+}
+function railY(docTop) {
+  const range = scrollRange();
+  const s = Math.min(range, Math.max(0, docTop - innerHeight * READ_AT));
+  return range ? (s / range) * railLength() : railLength();
+}
+function buildRail() {
+  ticks.textContent = "";
+  const range = scrollRange();
+  rail.hidden = range < 40;    // nothing much to scroll: no rail
+  if (rail.hidden) return;
+  const marked = new Set();
+  for (const g of document.querySelectorAll(".gap[data-marks]")) for (const d of g.dataset.marks.split(",")) if (d) marked.add(d);
+  const place = (el, top) => { el.style.top = `${railY(top + scrollY)}px`; ticks.append(el); };
+  for (const [date, c] of cards) {
+    const t = document.createElement("span");
+    const labelled = c.el.querySelector("h2 .label:not(.now)");
+    t.className = "tick" + (labelled ? " marked" : "") + (date === today ? " now" : "");
+    t.title = compactDate(date);
+    t.onclick = () => focusCard(date, "start");
+    place(t, c.el.getBoundingClientRect().top);
+  }
+  for (const g of document.querySelectorAll(".gap[data-marks]")) {
+    if (!g.dataset.marks) continue;
+    const t = document.createElement("span"); t.className = "tick marked gapmark";
+    t.title = g.querySelector(".label")?.textContent || "";
+    place(t, g.getBoundingClientRect().top);
+  }
+  placeCal();
+}
 function placeCal() {
   const range = scrollRange();
-  cal.hidden = range < 40;   // nothing much to scroll: no badge
-  const p = range ? scrollY / range : 1;
-  cal.style.top = `${CAL_TOP + p * calTrack()}px`;
-  const date = dayAtMiddle();
+  if (rail.hidden) return;
+  cal.style.top = `${range ? (scrollY / range) * railLength() : railLength()}px`;
+  const date = dayAtReadingLine();
   if (!date || date === calShown) return;
   calShown = date;
-  const d = new Date(`${date}T12:00:00`);
-  const sameYear = date.slice(0, 4) === today.slice(0, 4);
-  $("#cal-text").textContent = date === today ? "Today"
-    : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+  $("#cal-text").textContent = date === today ? "Today" : compactDate(date);
   cal.classList.toggle("today-on", date === today);
   cal.setAttribute("aria-label", `Showing ${longDate(date)}. Back to today`);
 }
-let calRaf = 0;
+let calRaf = 0, railTimer = 0;
 function onScroll() {
   if (!calRaf) calRaf = requestAnimationFrame(() => { calRaf = 0; placeCal(); });
-  cal.classList.add("active");
+  rail.classList.add("active");
   clearTimeout(calIdle);
-  calIdle = setTimeout(() => cal.classList.remove("active"), 1200);
+  calIdle = setTimeout(() => rail.classList.remove("active"), 1200);
 }
+function rebuildRailSoon() { clearTimeout(railTimer); railTimer = setTimeout(buildRail, 150); }
 addEventListener("scroll", onScroll, { passive: true });
-addEventListener("resize", onScroll);
-document.fonts?.ready.then(placeCal);
+addEventListener("resize", rebuildRailSoon);
+new ResizeObserver(rebuildRailSoon).observe(daysEl);
+document.fonts?.ready.then(buildRail);
 let drag = null;
-cal.addEventListener("pointerdown", (e) => {
-  drag = { y: e.clientY, scroll: scrollY, moved: false };
-  cal.setPointerCapture(e.pointerId);
+rail.addEventListener("pointerdown", (e) => {
+  if (e.target.classList.contains("tick")) return;          // ticks are clicked, not dragged
+  drag = { y: e.clientY, scroll: scrollY, moved: false, onDate: !!e.target.closest("#cal") };
+  rail.setPointerCapture(e.pointerId);
 });
-cal.addEventListener("pointermove", (e) => {
+rail.addEventListener("pointermove", (e) => {
   if (!drag) return;
   const dy = e.clientY - drag.y;
   if (!drag.moved && Math.abs(dy) < 4) return;
-  drag.moved = true; cal.classList.add("dragging");
-  const track = calTrack();
-  if (track) scrollTo(0, drag.scroll + dy * (scrollRange() / track));
+  drag.moved = true; rail.classList.add("dragging");
+  const len = railLength();
+  if (len) scrollTo(0, drag.scroll + dy * (scrollRange() / len));
 });
-cal.addEventListener("pointerup", () => {
-  const clicked = drag && !drag.moved;
-  drag = null; cal.classList.remove("dragging");
-  if (clicked) focusCard(today);
+rail.addEventListener("pointerup", (e) => {
+  const d = drag; drag = null; rail.classList.remove("dragging");
+  if (!d || d.moved) return;
+  if (d.onDate) focusCard(today);
+  else {   // a click on the bare line jumps there
+    const r = rail.getBoundingClientRect();
+    scrollTo({ top: ((e.clientY - r.top) / railLength()) * scrollRange(), behavior: "smooth" });
+  }
 });
-cal.addEventListener("pointercancel", () => { drag = null; cal.classList.remove("dragging"); });
+rail.addEventListener("pointercancel", () => { drag = null; rail.classList.remove("dragging"); });
 cal.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focusCard(today); } });
 
 // ---------------- start ----------------
 async function start() {
-  ping(true); setInterval(() => ping(), 60000);
+  ping(true); setInterval(() => { ping(); checkDay(); }, 60000);
   await loadSettings();
   const r = await (await fetch("/api/days?limit=10")).json();
   today = r.today; older = r.older;
   renderBatch(r.days, r.spanLabels, r.todayLabels, false);
   status();
-  requestAnimationFrame(() => { focusCard(today); placeCal(); });
+  requestAnimationFrame(() => { focusCard(today); buildRail(); editingLabel(); });
   new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) loadOlder(); }, { rootMargin: "400px 0px 0px 0px" }).observe($("#top"));
 }
 start();
