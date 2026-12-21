@@ -188,14 +188,18 @@ Reply with JSON only: {"question": "...", "quote_date": "YYYY-MM-DD or empty", "
 STYLES = {
     "feeling": "Help them name the feeling more precisely, tied to one concrete moment they described "
                "(for example: what was the feeling right when that happened?). No quote.",
-    "meaning": "Help them make sense of it: what they make of it now, what it shows about what matters to them, "
-               "or what they see now that they didn't at the time. No quote.",
+    "meaning": "Help them make sense of it. Do NOT ask for more detail about what happened, what they noticed, "
+               "or what was going through their mind. Ask what it means to them, for example: what do you make of "
+               "it now? what does it tell you about what you need? what matters to you in it? No quote.",
     "distance": "Help them see it from a little distance: how it might look a month from now, or what a kind "
-                "friend watching the scene would notice. A 'why' is allowed only in that observer form. No quote.",
-    "past": "Connect to the most similar PAST EXCERPT to give perspective: how that moment passed, or what helped "
-            "then. Quote it exactly, with its date.",
-    "outward": "Turn gently outward and concrete: who else was there, what was around them, or one small thing "
-               "they might do next. No quote.",
+                "friend watching would understand about how they were doing (about them, not about the room). "
+                "A 'why' is allowed only in that observer form. No quote.",
+    "past": "Connect to the most similar PAST EXCERPT to give perspective. Ask how that earlier moment eased or "
+            "ended, or what helped then, and whether that could help now. Do NOT ask how they felt back then. "
+            "Prefer quoting the part where it eased or what helped. Quote it exactly, with its date.",
+    "outward": "Turn gently outward: the people in it (who else was there, who they might tell), or one small "
+               "thing they might do next. Never ask about trivial details like objects, furniture or steps. "
+               "No quote.",
     "loop": "They have written about this same thing on several recent days. Do NOT ask them to analyse it "
             "again or ask what it means or why. Ask one concrete question about the present moment or about "
             "something else in their day, or return an empty question. No quote.",
