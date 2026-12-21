@@ -42,7 +42,11 @@ There is no scrollbar: a thin timeline on the right edge has a tick for each day
 follows the day you are reading. Drag along it to scroll, click a tick to open that day, click the date to go back
 to today. In narrow windows the date shows only while you scroll or hover.
 
-Settings has a light, dark or automatic look. Fonts are part of the diary, so it never loads anything from the web.
+Settings → Text controls the writing text, with a live sample of your own latest words: five fonts (Literata,
+Newsreader, Source Serif, Atkinson Hyperlegible and Atkinson Hyperlegible Mono), any whole weight from 200 to 800 or 900
+(they are all variable fonts; arrow keys move it by 1), size, line height, letter spacing, paragraph gap, page width, ink
+strength (soft, regular, strong) and left or justified lines. It is kept in this browser profile. Settings also
+has a light, dark or automatic look. Fonts are part of the diary, so it never loads anything from the web.
 
 ## Keys
 
@@ -53,9 +57,10 @@ Full vim inside each day, plus:
 | `Ctrl-y` / `Ctrl-e` | keep / let go of the AI's question |
 | `[d` / `]d` | previous / next day |
 | `]D` | jump to today |
-| `Ctrl-,`, `:settings`, `:ai` | open Settings (model, idle time, look) |
+| `Ctrl-,`, `:settings`, `:ai` | open Settings (text, model, idle time, look) |
 | `:ai off` | turn the AI off |
-| `:font`, `:font literata`, `:font newsreader` | switch the writing font |
+| `:font`, `:font newsreader`, `:font mono` | next font, or the one whose name starts so |
+| `:weight 450`, `:size 20` | set the text weight or size (no number: show it) |
 | `:w` | save now (it also saves by itself) |
 
 ## The AI

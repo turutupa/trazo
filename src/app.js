@@ -8,17 +8,71 @@ const PAUSE_MS = 4000;          // stillness before the AI may ask
 const SAVE_MS = 700;
 const settings = {
   ai: false,              // set from the server's settings at start
-  font: localStorage.getItem("diary.font") || "literata",
 };
-document.documentElement.dataset.font = settings.font;
-
 const $ = (s) => document.querySelector(s);
+
+// ---------------- text: font, weight, size, spacing (Settings → Text) ----------------
+// Every font is a variable font, so the weight can be set to any value in its range, not just regular and bold.
+const FONTS = {
+  "literata":     { name: "Literata", css: "'Literata', Georgia, serif", max: 900,
+                    note: "Literata: drawn for long reading on screens." },
+  "newsreader":   { name: "Newsreader", css: "'Newsreader', Georgia, serif", max: 800,
+                    note: "Newsreader: a newspaper serif, a little narrower and livelier." },
+  "source-serif": { name: "Source Serif", css: "'Source Serif 4', Georgia, serif", max: 900,
+                    note: "Source Serif: a calm, classic book serif." },
+  "atkinson":     { name: "Atkinson", css: "'Atkinson Hyperlegible Next', system-ui, sans-serif", max: 800,
+                    note: "Atkinson Hyperlegible: a sans serif drawn for readers with low vision; similar letters are kept distinct." },
+  "atkinson-mono": { name: "Atkinson Mono", css: "'Atkinson Hyperlegible Mono', ui-monospace, monospace", max: 800,
+                    note: "Atkinson Hyperlegible Mono: every letter the same width, like a typewriter, with the same clear shapes." },
+};
+const TEXT_DEFAULTS = { font: "literata", weight: 400, size: 19, lh: 1.65, track: 0, para: 0.7, col: 720, ink: "regular", align: "left" };
+// [key, label, min, max, step, how the value reads]
+const WEIGHT_NAMES = { 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black" };
+const SLIDERS = [
+  ["weight", "Weight", 200, 900, 1, (v) => (WEIGHT_NAMES[v] ? `${v} ${WEIGHT_NAMES[v]}` : String(v))],
+  ["size", "Size", 14, 30, 0.5, (v) => `${v} px`],
+  ["lh", "Line height", 1.2, 2.4, 0.05, (v) => v.toFixed(2)],
+  ["track", "Letter spacing", -0.03, 0.12, 0.005, (v) => `${v > 0 ? "+" : ""}${v.toFixed(3)} em`],
+  ["para", "Paragraph gap", 0, 2, 0.05, (v) => `${v.toFixed(2)} lines`],
+  ["col", "Page width", 480, 1100, 10, (v) => `${v} px`],
+];
+function loadText() {
+  let t = {};
+  try { t = JSON.parse(localStorage.getItem("diary.text") || "{}"); } catch { /* broken value: use defaults */ }
+  const old = localStorage.getItem("diary.font");          // the font from before there was a Text section
+  if (!t.font && old && FONTS[old]) t.font = old;
+  t = { ...TEXT_DEFAULTS, ...t };
+  if (!FONTS[t.font]) t.font = TEXT_DEFAULTS.font;
+  for (const [k, , min, max] of SLIDERS) t[k] = Math.min(Math.max(+t[k] || TEXT_DEFAULTS[k], min), max);
+  t.weight = Math.min(t.weight, FONTS[t.font].max);
+  return t;
+}
+let text = loadText();
+function applyText() {
+  const r = document.documentElement, f = FONTS[text.font];
+  r.style.setProperty("--text", f.css);
+  r.style.setProperty("--w", String(text.weight));
+  r.style.setProperty("--size", `${text.size}px`);
+  r.style.setProperty("--lh", String(text.lh));
+  r.style.setProperty("--track", `${text.track}em`);
+  r.style.setProperty("--para", String(text.para));
+  r.style.setProperty("--col", `${text.col}px`);
+  r.dataset.ink = text.ink; r.dataset.align = text.align;
+  for (const c of cards.values()) c.view.requestMeasure();   // CodeMirror re-measures lines for the new metrics
+}
+function saveText() { localStorage.setItem("diary.text", JSON.stringify(text)); }
+function setText(patch) {
+  text = { ...text, ...patch };
+  text.weight = Math.min(text.weight, FONTS[text.font].max);
+  saveText(); applyText();
+}
 const daysEl = $("#days");
 const cards = new Map();        // date -> { view, el, timer, asked: [] }
 let today = "";
 let older = false;
 let firstDate = null;
 let loadingOlder = false;
+applyText();
 
 // ---------------- dates ----------------
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -312,11 +366,27 @@ Vim.defineEx("ai", "ai", (cm, p) => {
   } else openSettings();
 });
 Vim.defineEx("font", "font", (cm, p) => {
-  const arg = (p.args || [])[0];
-  settings.font = arg || (settings.font === "literata" ? "newsreader" : "literata");
-  document.documentElement.dataset.font = settings.font;
-  localStorage.setItem("diary.font", settings.font);
-  toast(`${settings.font[0].toUpperCase()}${settings.font.slice(1)} font`);
+  // `:font` steps to the next font; `:font mono`, `:font atk`… pick one by the start of its name.
+  const arg = ((p.args || [])[0] || "").toLowerCase();
+  const keys = Object.keys(FONTS);
+  const pick = arg ? keys.find((k) => k.startsWith(arg)) || keys.find((k) => k.includes(arg))
+                   : keys[(keys.indexOf(text.font) + 1) % keys.length];
+  if (!pick) { toast(`No font "${arg}". Fonts: ${keys.join(", ")}`); return; }
+  setText({ font: pick });
+  toast(`${FONTS[pick].name} font`);
+});
+// `:weight 450`, `:size 20`: the two settings people tune most, without opening Settings
+Vim.defineEx("weight", "weight", (cm, p) => {
+  const v = +((p.args || [])[0]);
+  if (!v) { toast(`Weight ${text.weight}`); return; }
+  setText({ weight: Math.min(Math.max(Math.round(v), 200), FONTS[text.font].max) });   // any whole number
+  toast(`Weight ${text.weight}`);
+});
+Vim.defineEx("size", "size", (cm, p) => {
+  const v = +((p.args || [])[0]);
+  if (!v) { toast(`Size ${text.size} px`); return; }
+  setText({ size: Math.min(Math.max(Math.round(v * 2) / 2, 14), 30) });
+  toast(`Size ${text.size} px`);
 });
 Vim.defineEx("write", "w", async (cm) => {
   const c = cardOf(cm.cm6);
@@ -363,8 +433,8 @@ function makeCard(date, text, labels) {
         keymap.of([...defaultKeymap, ...historyKeymap]),
         EditorView.lineWrapping,
         EditorView.theme({
-          "&": { backgroundColor: "transparent", fontSize: "19px" },
-          ".cm-scroller": { fontFamily: "var(--serif)", lineHeight: "1.65" },
+          "&": { backgroundColor: "transparent", fontSize: "var(--size)" },
+          ".cm-scroller": { fontFamily: "var(--text)", lineHeight: "var(--lh)" },
           "&.cm-focused": { outline: "none" },
         }),
         whisperField,
@@ -630,12 +700,71 @@ function renderTheme() {
   }
   rovingRadios(box);
 }
+// ---------------- Settings → Text ----------------
+// The sample shows your own latest words (or a stand-in on an empty day), in the text settings as they change.
+function renderSample() {
+  const s = $("#sample"); s.textContent = "";
+  const c = cards.get(today);
+  const paras = (c ? c.view.state.doc.toString() : "").split(/\n\s*\n/)
+    .map((p) => p.split("\n").filter((l) => !/^\s*(>|#|~|---)/.test(l)).join(" ").trim())
+    .filter((p) => p.length > 30);
+  const words = paras.length ? paras.slice(-2) : [
+    "The rain stopped around six and the street went quiet. I sat by the window longer than I meant to.",
+    "Tomorrow I want to call Ana before work, before the day fills up.",
+  ];
+  const d = document.createElement("p"); d.className = "d"; d.textContent = longDate(today || localToday());
+  s.append(d);
+  for (const w of words) { const p = document.createElement("p"); p.textContent = w.length > 240 ? `${w.slice(0, 240)}…` : w; s.append(p); }
+}
+function segRadios(box, items, current, key, onPick) {
+  box.textContent = "";
+  for (const [v, label, cls] of items) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.dataset.key = `${key}-${v}`;
+    if (cls) b.className = cls;
+    b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(current === v));
+    b.onclick = () => { onPick(v); renderText(); dlg.querySelector(`[data-key="${key}-${v}"]`)?.focus(); };
+    box.append(b);
+  }
+  rovingRadios(box);
+}
+function renderText() {
+  const f = FONTS[text.font];
+  segRadios($("#fonts"), Object.entries(FONTS).map(([k, v]) => [k, v.name, "font"]), text.font, "f", (v) => setText({ font: v }));
+  // each font button is drawn in its own face, so the choice is visible before picking
+  for (const b of $("#fonts").children) b.style.fontFamily = FONTS[b.dataset.key.slice(2)].css;
+  $("#font-note").textContent = f.note;
+  const box = $("#sliders");
+  if (!box.children.length) {
+    for (const [k, label, min, max, step, fmt] of SLIDERS) {
+      const id = `ts-${k}`;
+      const l = document.createElement("label"); l.htmlFor = id; l.textContent = label;
+      const r = document.createElement("input"); r.type = "range"; r.id = id; r.min = min; r.max = max; r.step = step;
+      r.dataset.key = id;
+      const o = document.createElement("output"); o.htmlFor = id;
+      r.oninput = () => { setText({ [k]: +r.value }); o.textContent = fmt(text[k]); r.setAttribute("aria-valuetext", o.textContent);
+        $("#text-reset").disabled = isDefaultText(); };
+      box.append(l, r, o);
+    }
+  }
+  for (const [k, , , , , fmt] of SLIDERS) {
+    const r = $(`#ts-${k}`), o = r.nextElementSibling;
+    if (k === "weight") r.max = f.max;
+    r.value = text[k]; o.textContent = fmt(text[k]); r.setAttribute("aria-valuetext", o.textContent);
+  }
+  segRadios($("#ink"), [["soft", "Soft"], ["regular", "Regular"], ["strong", "Strong"]], text.ink, "k", (v) => setText({ ink: v }));
+  segRadios($("#align"), [["left", "Left"], ["justify", "Justified"]], text.align, "a", (v) => setText({ align: v }));
+  $("#text-reset").disabled = isDefaultText();
+  renderSample();
+}
+const isDefaultText = () => Object.keys(TEXT_DEFAULTS).every((k) => text[k] === TEXT_DEFAULTS[k]);
+$("#text-reset").onclick = () => { setText({ ...TEXT_DEFAULTS }); renderText(); dlg.querySelector('[data-key="f-literata"]')?.focus(); };
+
 let returnTo = null;       // the day being edited when Settings opened
 function openSettings() {
   if (dlg.open) return;
   returnTo = [...cards.values()].find((c) => c.view.hasFocus) || null;
-  dlg.showModal(); renderSettings(); loadSettings();
-  (dlg.querySelector('#models [tabindex="0"]') || $("#settings-close")).focus();
+  dlg.showModal(); renderText(); renderSettings(); loadSettings();
+  (dlg.querySelector('#fonts [tabindex="0"]') || $("#settings-close")).focus();
   clearInterval(pollTimer); pollTimer = setInterval(loadSettings, 1000);
 }
 dlg.addEventListener("close", () => {

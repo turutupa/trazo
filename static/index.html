@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-font="literata">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -27,6 +27,18 @@
       <h2 id="settings-title">Settings</h2>
       <button type="button" class="close" id="settings-close" aria-label="Close settings">Esc</button>
     </header>
+    <section aria-labelledby="text-title" id="text-section">
+      <h3 id="text-title">Text</h3>
+      <div class="sample" id="sample" aria-hidden="true"></div>
+      <div class="seg" id="fonts" role="radiogroup" aria-labelledby="text-title"></div>
+      <p class="note" id="font-note"></p>
+      <div class="sliders" id="sliders"></div>
+      <div class="text-row">
+        <div><span class="lbl" id="ink-title">Ink</span><div class="seg" id="ink" role="radiogroup" aria-labelledby="ink-title"></div></div>
+        <div><span class="lbl" id="align-title">Lines</span><div class="seg" id="align" role="radiogroup" aria-labelledby="align-title"></div></div>
+      </div>
+      <button type="button" class="reset" id="text-reset">Back to the default text</button>
+    </section>
     <section aria-labelledby="ai-title">
       <h3 id="ai-title">The quiet AI</h3>
       <p class="hw" id="hw"></p>

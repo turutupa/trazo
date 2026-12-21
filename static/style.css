@@ -7,6 +7,18 @@
   font-weight: 200 800; font-style: normal; font-display: swap; }
 @font-face { font-family: 'Newsreader'; src: url(/fonts/newsreader-latin-opsz-italic.woff2) format('woff2');
   font-weight: 200 800; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Source Serif 4'; src: url(/fonts/source-serif-4-latin-opsz-normal.woff2) format('woff2');
+  font-weight: 200 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Source Serif 4'; src: url(/fonts/source-serif-4-latin-opsz-italic.woff2) format('woff2');
+  font-weight: 200 900; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible Next'; src: url(/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2) format('woff2');
+  font-weight: 200 800; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible Next'; src: url(/fonts/atkinson-hyperlegible-next-latin-wght-italic.woff2) format('woff2');
+  font-weight: 200 800; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible Mono'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2');
+  font-weight: 200 800; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible Mono'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-italic.woff2) format('woff2');
+  font-weight: 200 800; font-style: italic; font-display: swap; }
 @font-face { font-family: 'Inter'; src: url(/fonts/inter-latin-wght-normal.woff2) format('woff2');
   font-weight: 100 900; font-style: normal; font-display: swap; }
 
@@ -14,17 +26,20 @@
 :root, html[data-theme="light"] {
   color-scheme: light;
   --paper: #F2EEE6; --card: #FCFBF8; --card-today: #FFFFFF;
-  --ink: #23211E; --past-ink: #4F4B45; --muted: #6F6A62;
+  --ink0: #23211E; --past0: #4F4B45; --muted: #6F6A62; --pole: #000;
   --accent: #9A5B34; --on-accent: #FFFFFF; --voice: #6E5F70;
   --line: #E4DDD1; --line-strong: #D6CDBF; --tick: #C4B7A4; --tint: #EFE9DE;
   --sel: #E3C9AE; --tag: #6B5A3E; --chosen: #FBF5EF; --shadow: rgba(35, 33, 30, .16);
   --serif: 'Literata', Georgia, serif;
   --sans: Inter, system-ui, sans-serif;
 }
+/* The writing text: Settings → Text sets these on <html> (font, weight, size, line height, letter spacing,
+   paragraph spacing, page width). These are the defaults. */
+:root { --text: 'Literata', Georgia, serif; --w: 400; --size: 19px; --lh: 1.65; --track: 0em; --para: 0.7; --col: 720px; }
 html[data-theme="dark"] {
   color-scheme: dark;
   --paper: #1C1A17; --card: #221F1B; --card-today: #282420;
-  --ink: #E7E1D5; --past-ink: #CFC7B9; --muted: #A39A8C;
+  --ink0: #E7E1D5; --past0: #CFC7B9; --muted: #A39A8C; --pole: #FFF;
   --accent: #D3925F; --on-accent: #1C1A17; --voice: #B9A6BC;
   --line: #36312B; --line-strong: #4A433A; --tick: #6A6156; --tint: #2E2A25;
   --sel: #5A4532; --tag: #D9C6A5; --chosen: #33291F; --shadow: rgba(0, 0, 0, .45);
@@ -33,13 +48,17 @@ html[data-theme="dark"] {
   html[data-theme="auto"] {
     color-scheme: dark;
     --paper: #1C1A17; --card: #221F1B; --card-today: #282420;
-    --ink: #E7E1D5; --past-ink: #CFC7B9; --muted: #A39A8C;
+    --ink0: #E7E1D5; --past0: #CFC7B9; --muted: #A39A8C; --pole: #FFF;
     --accent: #D3925F; --on-accent: #1C1A17; --voice: #B9A6BC;
     --line: #36312B; --line-strong: #4A433A; --tick: #6A6156; --tint: #2E2A25;
     --sel: #5A4532; --tag: #D9C6A5; --chosen: #33291F; --shadow: rgba(0, 0, 0, .45);
   }
 }
-html[data-font="newsreader"] { --serif: 'Newsreader', Georgia, serif; }
+/* Ink strength (Settings → Text): strong pushes the text toward pure black (or white) and makes past days as dark
+   as today; soft eases it toward the paper. Both stay above 4.5:1. */
+html { --ink: var(--ink0); --past-ink: var(--past0); }
+html[data-ink="strong"] { --ink: color-mix(in srgb, var(--ink0), var(--pole) 65%); --past-ink: var(--ink); }
+html[data-ink="soft"] { --ink: color-mix(in srgb, var(--ink0), var(--paper) 20%); --past-ink: color-mix(in srgb, var(--past0), var(--paper) 15%); }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--paper); color: var(--ink); }
 body { font-family: var(--serif); }
@@ -50,7 +69,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 html { scrollbar-width: none; }
 html::-webkit-scrollbar { display: none; }
 
-main { max-width: 720px; margin: 0 auto; padding: 40px 20px 120px; display: flex; flex-direction: column; }
+main { max-width: var(--col); margin: 0 auto; padding: 40px 20px 120px; display: flex; flex-direction: column; }
 @media (max-width: 860px) { main { padding-inline: 40px; } }   /* room for the rail beside the cards */
 #top { height: 1px; }
 
@@ -61,7 +80,8 @@ main { max-width: 720px; margin: 0 auto; padding: 40px 20px 120px; display: flex
 .day:focus-within:not(.today) { border-color: var(--line-strong); }
 .day.today { background: var(--card-today); color: var(--ink); padding-top: 32px; min-height: 45vh;
   box-shadow: 0 12px 32px -14px var(--shadow); }
-.day h2 { margin: 0; font: 500 19px/1.35 var(--serif); color: var(--ink); }
+.day h2 { margin: 0; font: 19px/1.35 var(--text); font-size: var(--size); font-weight: min(calc(var(--w) + 100), 900);
+  letter-spacing: var(--track); color: var(--ink); }
 .day:not(.today) h2 { color: var(--past-ink); }
 .day h2 .label { font: 400 14px/1.4 var(--sans); color: var(--muted); }
 .day h2 .label::before { content: " · "; }
@@ -72,9 +92,10 @@ main { max-width: 720px; margin: 0 auto; padding: 40px 20px 120px; display: flex
   background: var(--accent); margin-right: 7px; vertical-align: 2px; }
 
 /* ---------------- editor ---------------- */
-.cm-editor { background: transparent; font-size: 19px; color: inherit; }
+.cm-editor { background: transparent; font-size: var(--size); color: inherit; }
 .cm-editor.cm-focused { outline: none; }
-.cm-scroller { font-family: var(--serif); line-height: 1.65; overflow: visible; }
+.cm-scroller { font-family: var(--text); line-height: var(--lh); font-weight: var(--w); letter-spacing: var(--track); overflow: visible; }
+html[data-align="justify"] .cm-line:not(.cm-pause), html[data-align="justify"] .sample p { text-align: justify; hyphens: auto; }
 .cm-content { padding: 0; caret-color: var(--accent); }
 .cm-editor .cm-content .cm-line { padding: 0; }   /* body text lines up with the date line */
 .cm-cursor { border-left: 2.5px solid var(--accent); }
@@ -85,15 +106,16 @@ main { max-width: 720px; margin: 0 auto; padding: 40px 20px 120px; display: flex
 .cm-placeholder { color: var(--muted); font-style: italic; }
 html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i to write."; }
 
-.cm-h { font-size: 24px; line-height: 1.3; font-weight: 500; letter-spacing: -0.01em; padding-top: 6px !important; color: var(--ink); }
-.cm-meta { font: italic 16px/1.6 var(--serif); color: var(--muted); }
+.cm-h { font-size: calc(var(--size) * 1.26); line-height: 1.3; font-weight: min(calc(var(--w) + 120), 900);
+  letter-spacing: calc(var(--track) - 0.01em); padding-top: 6px !important; color: var(--ink); }
+.cm-meta { font: italic 16px/1.6 var(--text); font-size: calc(var(--size) * 0.84); font-weight: var(--w); color: var(--muted); }
 /* callout bands reach a little past the text column, so their text lines up with the body */
 .cm-editor .cm-content .cm-c-feel, .cm-editor .cm-content .cm-c-memory, .cm-editor .cm-content .cm-c-private {
   background: var(--tint); border-radius: 12px; padding: 8px 16px; margin: 4px -16px; }
-.cm-c-q { color: var(--voice); font-style: italic; font-size: 17px; }
+.cm-c-q { color: var(--voice); font-style: italic; font-size: calc(var(--size) * 0.9); }
 .cm-pause { text-align: center; }
 .pause-dots { color: var(--tick); letter-spacing: .3em; font-family: var(--sans); font-size: 15px; }
-.cm-blank { line-height: 0.7; }
+.cm-blank { line-height: var(--para); }
 .tag { font: 500 14px/1 var(--sans); color: var(--tag); margin-right: 12px; display: inline-flex; gap: 6px; align-items: center; }
 .tag svg { width: 14px; height: 14px; }
 .mem { font: 500 15px/1 var(--sans); color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; background: none; border: 0; padding: 0; }
@@ -106,9 +128,9 @@ html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i 
 .whisper.faded { opacity: 0; pointer-events: none; }   /* keeps its space until the line ends: no jump */
 .whisper svg { flex: none; margin-top: 5px; }
 .whisper p { margin: 0; }
-.whisper .quote { font: 16px/1.55 var(--serif); color: var(--past-ink); border-left: 2px solid var(--line-strong);
+.whisper .quote { font: 16px/1.55 var(--text); font-size: calc(var(--size) * 0.84); font-weight: var(--w); color: var(--past-ink); border-left: 2px solid var(--line-strong);
   padding-left: 10px; margin-bottom: 6px; }
-.whisper .q { font: italic 17px/1.55 var(--serif); color: var(--voice); }
+.whisper .q { font: italic 17px/1.55 var(--text); font-size: calc(var(--size) * 0.9); font-weight: var(--w); color: var(--voice); }
 .whisper .hint { font: 14px/1.5 var(--sans); color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px;
   transition: opacity .3s ease; }
 .whisper.quiet .hint { opacity: 0; }
@@ -176,6 +198,27 @@ dialog#settings::backdrop { background: rgba(20, 18, 16, 0.36); }
 .seg { display: flex; gap: 6px; flex-wrap: wrap; }
 .seg button { font: 14px var(--sans); padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
 .seg button[aria-checked="true"] { border-color: var(--accent); background: var(--chosen); }
+
+/* Settings → Text: a live sample of your own words, then exact controls */
+.sample { position: sticky; top: -1px; z-index: 1; margin: 0 -6px 14px; padding: 16px 20px; border-radius: 14px;
+  background: var(--card-today); border: 1px solid var(--line-strong); box-shadow: 0 10px 20px -16px var(--shadow);
+  font-family: var(--text); font-size: var(--size); line-height: var(--lh); font-weight: var(--w);
+  letter-spacing: var(--track); color: var(--ink); max-height: 210px; overflow: hidden; }
+.sample .d { margin: 0 0 6px; font-weight: min(calc(var(--w) + 100), 900); }
+.sample p { margin: 0; }
+.sample p + p { margin-top: calc(var(--para) * var(--size)); }
+.seg button.font { font-size: 15px; }
+.sliders { display: grid; grid-template-columns: max-content 1fr 118px; align-items: center; gap: 6px 14px; margin-top: 14px; }
+.sliders label { font-size: 14px; color: var(--ink); }
+.sliders output { font: 14px var(--sans); white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); text-align: right; }
+.sliders input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; height: 28px; cursor: pointer; }
+.sliders input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.text-row { display: flex; gap: 24px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+.text-row .lbl { font-size: 14px; color: var(--ink); margin-right: 8px; }
+.text-row > div { display: flex; align-items: center; }
+.reset { font: 14px var(--sans); color: var(--muted); background: none; border: 0; padding: 4px 0; margin-top: 12px;
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.reset:disabled { visibility: hidden; }
 
 /* ---------------- footer ---------------- */
 #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 44px; padding: 0 24px; background: var(--paper); z-index: 4;
