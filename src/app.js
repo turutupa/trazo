@@ -493,20 +493,21 @@ function dayAtMiddle() {
   }
   return best;
 }
-function calTrack() { return Math.max(0, innerHeight - CAL_TOP - CAL_BOTTOM - cal.offsetHeight); }
+const CAL_H = 28; // fixed in style.css (.cal height); offsetHeight is 0 while hidden
+function calTrack() { return Math.max(0, innerHeight - CAL_TOP - CAL_BOTTOM - CAL_H); }
 function scrollRange() { return Math.max(0, document.documentElement.scrollHeight - innerHeight); }
 function placeCal() {
   const range = scrollRange();
-  cal.hidden = range < 4;
+  cal.hidden = range < 40;   // nothing much to scroll: no badge
   const p = range ? scrollY / range : 1;
   cal.style.top = `${CAL_TOP + p * calTrack()}px`;
   const date = dayAtMiddle();
   if (!date || date === calShown) return;
   calShown = date;
   const d = new Date(`${date}T12:00:00`);
-  $("#cal-mon").textContent = d.toLocaleDateString("en", { month: "short" }).toUpperCase();
-  $("#cal-num").textContent = String(d.getDate());
-  $("#cal-wd").textContent = date === today ? "today" : d.toLocaleDateString("en", { weekday: "short" });
+  const sameYear = date.slice(0, 4) === today.slice(0, 4);
+  $("#cal-text").textContent = date === today ? "Today"
+    : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
   cal.classList.toggle("today-on", date === today);
   cal.setAttribute("aria-label", `Showing ${longDate(date)}. Back to today`);
 }
@@ -519,6 +520,7 @@ function onScroll() {
 }
 addEventListener("scroll", onScroll, { passive: true });
 addEventListener("resize", onScroll);
+document.fonts?.ready.then(placeCal);
 let drag = null;
 cal.addEventListener("pointerdown", (e) => {
   drag = { y: e.clientY, scroll: scrollY, moved: false };
