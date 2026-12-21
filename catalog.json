@@ -1,0 +1,54 @@
+{
+  "llama_cpp": {
+    "release": "b13584",
+    "base_url": "https://github.com/ggml-org/llama.cpp/releases/download/{release}/",
+    "windows": {
+      "nvidia": ["llama-{release}-bin-win-cuda-12.4-x64.zip", "cudart-llama-bin-win-cuda-12.4-x64.zip"],
+      "vulkan": ["llama-{release}-bin-win-vulkan-x64.zip"],
+      "cpu": ["llama-{release}-bin-win-cpu-x64.zip"]
+    }
+  },
+  "models": [
+    {
+      "id": "gemma-4-12b",
+      "name": "Gemma 4 12B",
+      "line": "The most thoughtful questions. Needs a graphics card with 12 GB.",
+      "url": "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/main/gemma-4-12b-it-Q4_K_M.gguf",
+      "file": "gemma-4-12b-it-Q4_K_M.gguf",
+      "size_gb": 7.12,
+      "min_vram_gb": 10,
+      "cpu_ok": false
+    },
+    {
+      "id": "qwen3.5-9b",
+      "name": "Qwen3.5 9B",
+      "line": "Sharp and quick on an 8 GB graphics card.",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf",
+      "file": "Qwen3.5-9B-Q4_K_M.gguf",
+      "size_gb": 5.68,
+      "min_vram_gb": 7.5,
+      "cpu_ok": false
+    },
+    {
+      "id": "gemma-4-e4b",
+      "name": "Gemma 4 E4B",
+      "line": "A gentler voice for 6-8 GB graphics cards.",
+      "url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf",
+      "file": "gemma-4-E4B-it-Q4_K_M.gguf",
+      "size_gb": 4.98,
+      "min_vram_gb": 6,
+      "cpu_ok": false
+    },
+    {
+      "id": "qwen3.5-4b",
+      "name": "Qwen3.5 4B",
+      "line": "Small enough to run without a graphics card. Slower, plainer questions.",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
+      "file": "Qwen3.5-4B-Q4_K_M.gguf",
+      "size_gb": 2.74,
+      "min_vram_gb": 4,
+      "cpu_ok": true,
+      "min_ram_gb": 8
+    }
+  ]
+}

@@ -14,6 +14,31 @@
 <main id="days" aria-label="Diary">
   <div id="top" aria-hidden="true"></div>
 </main>
+<button type="button" id="cal" class="cal" aria-label="Back to today" title="Drag to scroll · click for today">
+  <span class="ring" aria-hidden="true"></span>
+  <span class="mon" id="cal-mon"></span>
+  <span class="num" id="cal-num"></span>
+  <span class="wd" id="cal-wd"></span>
+</button>
+<dialog id="settings" aria-labelledby="settings-title">
+  <div class="sheet">
+    <header>
+      <h2 id="settings-title">Settings</h2>
+      <button type="button" class="close" id="settings-close" aria-label="Close settings">Esc</button>
+    </header>
+    <section aria-labelledby="ai-title">
+      <h3 id="ai-title">The quiet AI</h3>
+      <p class="hw" id="hw"></p>
+      <div id="models" class="models" role="radiogroup" aria-labelledby="ai-title"></div>
+      <div id="dl" class="dl" hidden><div class="track"><div class="fill" id="dl-fill"></div></div><p id="dl-text"></p></div>
+    </section>
+    <section aria-labelledby="idle-title">
+      <h3 id="idle-title">Free the graphics card after</h3>
+      <div class="seg" id="idle" role="radiogroup" aria-labelledby="idle-title"></div>
+      <p class="note">The model also stops a couple of minutes after you close the diary.</p>
+    </section>
+  </div>
+</dialog>
 <footer id="bar">
   <span id="mode">NORMAL</span>
   <span id="toast" role="status"></span>

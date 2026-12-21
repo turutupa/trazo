@@ -1,0 +1,167 @@
+"""Question-style logic of the quiet AI, without a model: python3 -m unittest discover tests"""
+import importlib
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+TODAY = "2026-12-21"
+ENTRY = ("Presented the design to the team this morning and froze when the timeline question came up. "
+         "I keep replaying the silence in the meeting room.")
+
+
+def write(diary: Path, d: str, text: str):
+    p = diary / d[:4] / f"{d}.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.diary = Path(self.tmp.name)
+        os.environ["DIARY_DIR"] = str(self.diary)
+        os.environ["LLM_URL"] = "http://127.0.0.1:9/v1/chat/completions"  # never called: call_llm is mocked
+        import server
+        self.s = importlib.reload(server)
+        self.s._nudged.clear()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def style(self, asked=(), text=ENTRY, rel=()):
+        body = self.s.strip_marks(text)
+        with mock.patch.object(self.s.random, "random", return_value=0.99):  # no nudge
+            return self.s.pick_style(TODAY, text, body, body, list(asked), list(rel))
+
+
+class Styles(Base):
+    def test_rotation_without_past(self):
+        names = [self.style(["q"] * i)[0] for i in range(4)]
+        self.assertEqual(names, ["feeling", "meaning", "distance", "outward"])
+
+    def test_past_style_when_a_similar_day_exists(self):
+        self.assertEqual(self.style(["a", "b"], rel=[("2026-11-03", "x", 3.0)])[0], "past")
+
+    def test_named_feeling_skips_feeling_question(self):
+        text = ENTRY + "\n\n> [!feel] tense, tired"
+        self.assertEqual(self.style([], text=text)[0], "meaning")
+
+    def test_daily_cap(self):
+        self.assertIsNone(self.style(["q"] * self.s.MAX_QUESTIONS_PER_DAY))
+        self.assertIsNotNone(self.style(["q"] * (self.s.MAX_QUESTIONS_PER_DAY - 1)))
+
+
+class Circling(Base):
+    def setUp(self):
+        super().setUp()
+        # A realistic diary has many unrelated days; keyword search needs them to tell topics apart.
+        other = ["Cooked soup with leeks and potatoes, the kitchen windows fogged up completely.",
+                 "Long walk by the river, saw herons and a man fishing under the bridge.",
+                 "Read half of the novel on the sofa while the rain kept going all afternoon.",
+                 "Fixed the bike chain finally, hands black with grease, rode to the bakery.",
+                 "Quiet Sunday, washed sheets, called nobody, watched an old film about sailors."]
+        for i, t in enumerate(other * 2):
+            write(self.diary, f"2026-09-{i + 1:02d}", t)
+
+    def test_same_topic_on_three_recent_days_is_a_loop(self):
+        for d in ("2026-12-10", "2026-12-14", "2026-12-18"):
+            write(self.diary, d, "Froze again when the timeline question came up in the design meeting room.")
+        self.assertEqual(self.style()[0], "loop")
+
+    def test_two_days_is_not_a_loop(self):
+        for d in ("2026-12-14", "2026-12-18"):
+            write(self.diary, d, "Froze again when the timeline question came up in the design meeting room.")
+        self.assertNotEqual(self.style()[0], "loop")
+
+    def test_old_days_do_not_count(self):
+        for d in ("2026-10-01", "2026-10-05", "2026-10-09"):
+            write(self.diary, d, "Froze again when the timeline question came up in the design meeting room.")
+        self.assertNotEqual(self.style()[0], "loop")
+
+    def test_private_days_do_not_count(self):
+        for d in ("2026-12-10", "2026-12-14", "2026-12-18"):
+            write(self.diary, d, "> [!private]\nFroze again when the timeline question came up in the design meeting room.")
+        self.assertNotEqual(self.style()[0], "loop")
+
+
+class Nudges(Base):
+    def nudge(self, asked=("q",), text=ENTRY):
+        body = self.s.strip_marks(text)
+        with mock.patch.object(self.s.random, "random", return_value=0.0):
+            return self.s.pick_style(TODAY, text, body, body, list(asked), [])
+
+    def test_nudge_names_an_absent_topic(self):
+        name, instruction = self.nudge()
+        self.assertEqual(name, "nudge")
+        self.assertTrue(any(t in instruction for t in self.s.TOPICS))
+
+    def test_never_as_first_question(self):
+        self.assertNotEqual(self.nudge(asked=())[0], "nudge")
+
+    def test_once_per_day(self):
+        self.assertEqual(self.nudge()[0], "nudge")
+        self.assertNotEqual(self.nudge()[0], "nudge")
+
+    def test_topic_mentioned_this_week_is_not_nudged(self):
+        (self.diary / "topics.txt").write_text("your sister: sister\n", encoding="utf-8")
+        write(self.diary, "2026-12-19", "Called my sister about the holidays and the plans for the trip.")
+        self.assertNotEqual(self.nudge()[0], "nudge")
+
+    def test_private_days_do_not_hide_a_topic(self):
+        (self.diary / "topics.txt").write_text("your sister: sister\n", encoding="utf-8")
+        write(self.diary, "2026-12-19", "> [!private]\nCalled my sister about the holidays and the trip.")
+        self.assertEqual(self.nudge()[0], "nudge")
+
+    def test_custom_topics_file(self):
+        (self.diary / "topics.txt").write_text("# comment\nyour climbing: climb, climbing\n", encoding="utf-8")
+        name, instruction = self.nudge()
+        self.assertEqual(name, "nudge")
+        self.assertIn("your climbing", instruction)
+
+
+class Ask(Base):
+    def reply(self, **kw):
+        return mock.patch.object(self.s, "call_llm", return_value=json.dumps(kw))
+
+    def test_quote_only_in_past_style(self):
+        write(self.diary, "2026-11-03", "By the time I got home it had faded, saying it out loud helped.")
+        rel = [("2026-11-03", "By the time I got home it had faded", 3.0)]
+        with self.reply(question="What helped last time?", quote_date="2026-11-03",
+                        quote="saying it out loud helped"), \
+             mock.patch.object(self.s, "related", return_value=rel), \
+             mock.patch.object(self.s.random, "random", return_value=0.99):
+            first = self.s.ask(TODAY, ENTRY, ENTRY, [])          # feeling style: quote dropped
+            third = self.s.ask(TODAY, ENTRY, ENTRY, ["a", "b"])  # past style: quote kept
+        self.assertEqual(first["style"], "feeling")
+        self.assertNotIn("quote", first)
+        self.assertEqual(third["style"], "past")
+        self.assertEqual(third["quote"], "saying it out loud helped")
+
+    def test_style_instruction_reaches_the_model(self):
+        with self.reply(question="x") as m, mock.patch.object(self.s.random, "random", return_value=0.99):
+            self.s.ask(TODAY, ENTRY, ENTRY, [])
+        user = m.call_args[0][0][1]["content"]
+        self.assertIn(self.s.STYLES["feeling"], user)
+
+    def test_cap_means_no_model_call(self):
+        with self.reply(question="x") as m:
+            r = self.s.ask(TODAY, ENTRY, ENTRY, ["q"] * self.s.MAX_QUESTIONS_PER_DAY)
+        self.assertEqual(r["kind"], "none")
+        m.assert_not_called()
+
+    def test_crisis_still_wins(self):
+        with self.reply(question="x") as m:
+            r = self.s.ask(TODAY, ENTRY + " Some days I want to die.", ENTRY, [])
+        self.assertEqual(r["kind"], "care")
+        m.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

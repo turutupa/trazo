@@ -7,7 +7,7 @@ import { vim, Vim, getCM } from "@replit/codemirror-vim";
 const PAUSE_MS = 4000;          // stillness before the AI may ask
 const SAVE_MS = 700;
 const settings = {
-  ai: localStorage.getItem("diary.ai") !== "off",
+  ai: false,              // set from the server's settings at start
   font: localStorage.getItem("diary.font") || "literata",
 };
 document.documentElement.dataset.font = settings.font;
@@ -251,11 +251,12 @@ Vim.mapCommand("[d", "action", "prevDay", {}, { context: "normal" });
 Vim.mapCommand("]d", "action", "nextDay", {}, { context: "normal" });
 Vim.mapCommand("]D", "action", "toToday", {}, { context: "normal" });
 Vim.defineEx("ai", "ai", (cm, p) => {
-  const arg = (p.args || [])[0];
-  settings.ai = arg ? arg === "on" : !settings.ai;
-  localStorage.setItem("diary.ai", settings.ai ? "on" : "off");
-  if (!settings.ai) for (const c of cards.values()) c.view.dispatch({ effects: setWhisper.of(null) });
-  toast(`AI questions ${settings.ai ? "on" : "off"}`); status();
+  // `:ai off` turns the AI off; `:ai` (or `:ai on`) opens Settings to choose a model.
+  if ((p.args || [])[0] === "off") {
+    postSettings({ model: "off" });
+    for (const c of cards.values()) c.view.dispatch({ effects: setWhisper.of(null) });
+    toast("AI questions off");
+  } else openSettings();
 });
 Vim.defineEx("font", "font", (cm, p) => {
   const arg = (p.args || [])[0];
@@ -378,16 +379,176 @@ let modeTimer;
 function setMode(mode, sub) { $("#mode").textContent = (sub ? `${mode} ${sub}` : mode || "normal").toUpperCase(); }
 function showMode(view) { const v = getCM(view)?.state?.vim; setMode(v?.insertMode ? "insert" : v?.visualMode ? "visual" : "normal"); }
 function words() { const c = cards.get(today); return c ? (c.view.state.doc.toString().match(/[\p{L}\p{N}']+/gu) || []).length : 0; }
-function status(msg) { $("#status").textContent = msg || `${words()} words today · AI ${settings.ai ? "on, local" : "off"}`; }
+function aiLabel() {
+  if (!ai) return "AI unavailable";
+  if (ai.external) return "AI on";
+  const d = ai.download;
+  if (d && d.state === "running") return `AI downloading ${d.total ? Math.round((d.done / d.total) * 100) : 0}%`;
+  const m = (ai.models || []).find((x) => x.id === ai.selected);
+  return m ? `AI: ${m.name}, on this PC` : "AI off · :settings";
+}
+function status(msg) { $("#status").textContent = msg || `${words()} words today · ${aiLabel()}`; }
 function toast(msg) { const t = $("#toast"); t.textContent = msg; clearTimeout(modeTimer); modeTimer = setTimeout(() => (t.textContent = ""), 2500); }
+
+// ---------------- settings ----------------
+const dlg = $("#settings");
+let ai = null;            // last /api/settings answer
+let pollTimer = null;
+const gb = (n) => `${(+n).toFixed(n < 10 ? 1 : 0)} GB`;
+
+async function loadSettings() {
+  try { ai = await (await fetch("/api/settings")).json(); } catch { ai = null; }
+  settings.ai = !!ai && (ai.external || (ai.selected && ai.selected !== "off"));
+  status();
+  if (dlg.open) renderSettings();
+  else if (ai?.download?.state === "running") setTimeout(loadSettings, 3000);  // keep the bar's % moving
+  return ai;
+}
+async function postSettings(body, path = "/api/settings") {
+  const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) { toast(data.error || "could not change that"); return; }
+  ai = data; settings.ai = ai.selected && ai.selected !== "off"; status(); renderSettings();
+  if (!dlg.open && ai.download?.state === "running") setTimeout(loadSettings, 3000);
+}
+function modelButton({ id, name, line, meta, disabled, checked, badge, onDelete }) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "model"; b.setAttribute("role", "radio");
+  b.setAttribute("aria-checked", String(!!checked)); b.disabled = !!disabled;
+  const n = document.createElement("span"); n.className = "name"; n.textContent = name;
+  if (badge) { const s = document.createElement("span"); s.className = "badge"; s.textContent = badge; n.append(s); }
+  const m = document.createElement("span"); m.className = "meta"; m.textContent = meta || "";
+  const l = document.createElement("span"); l.className = "line"; l.textContent = line;
+  b.append(n, m, l);
+  if (onDelete) {
+    const d = document.createElement("span"); d.className = "del"; d.textContent = "delete the download";
+    d.setAttribute("role", "button"); d.tabIndex = 0;
+    d.onclick = (e) => { e.stopPropagation(); onDelete(); };
+    b.append(d);
+  }
+  if (!disabled) b.onclick = () => postSettings({ model: id });
+  return b;
+}
+function renderSettings() {
+  const box = $("#models"); box.textContent = "";
+  if (!ai) { $("#hw").textContent = "The diary server is not answering."; return; }
+  if (ai.external) { $("#hw").textContent = `Using an external model server (${ai.model}).`; return; }
+  const hw = ai.hardware;
+  $("#hw").textContent = hw.gpu === "none"
+    ? `No graphics card found · ${gb(hw.ram_gb)} memory. Small models run on the processor.`
+    : `${hw.gpu_name} · ${gb(hw.vram_gb)} graphics memory · ${gb(hw.ram_gb)} memory`;
+  const dl = ai.download && ai.download.state === "running" ? ai.download : null;
+  for (const m of ai.models) {
+    const meta = !m.fits ? "" : m.installed ? `downloaded · ${m.runs_on}` : `${gb(m.size_gb)} download · ${m.runs_on}`;
+    box.append(modelButton({
+      id: m.id, name: m.name, line: m.fits ? m.line : m.reason, meta,
+      disabled: !m.fits || !!dl, checked: ai.selected === m.id, badge: m.recommended ? "Recommended for this PC" : "",
+      onDelete: m.installed && ai.selected !== m.id ? () => postSettings({ id: m.id }, "/api/models/delete") : null,
+    }));
+  }
+  box.append(modelButton({ id: "off", name: "Off", line: "No questions. The diary stays a plain diary.",
+    checked: !ai.selected || ai.selected === "off", disabled: !!dl }));
+  const d = ai.download;
+  $("#dl").hidden = !d || d.state === "done";
+  if (d && d.state !== "done") {
+    const pct = d.total ? Math.round((d.done / d.total) * 100) : 0;
+    $("#dl-fill").style.width = `${pct}%`;
+    $("#dl-text").textContent = d.state === "error" ? `Download failed: ${d.error}` : `Downloading · ${pct}% of ${gb(d.total / 1e9)}`;
+  }
+  const idle = $("#idle"); idle.textContent = "";
+  for (const [v, label] of [[10, "10 minutes"], [30, "30 minutes"], [60, "1 hour"], [0, "never"]]) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+    b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String((ai.idle_minutes ?? 30) === v));
+    b.onclick = () => postSettings({ idle_minutes: v });
+    idle.append(b);
+  }
+}
+function openSettings() {
+  if (dlg.open) return;
+  dlg.showModal(); renderSettings(); loadSettings();
+  clearInterval(pollTimer); pollTimer = setInterval(loadSettings, 1000);
+}
+dlg.addEventListener("close", () => { clearInterval(pollTimer); focusCard(today); });
+$("#settings-close").onclick = () => dlg.close();
+document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.key === ",") { e.preventDefault(); openSettings(); } });
+Vim.defineEx("settings", "settings", () => openSettings());
+Vim.defineEx("set", "se", () => openSettings());
+
+const ping = (opened = false) => fetch("/api/ping", { method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ opened }) }).catch(() => {});
+
+// ---------------- calendar thumb ----------------
+// A small tear-off calendar replaces the scrollbar: it rides the right edge with the scroll position, shows the
+// day in the middle of the screen, drags like a scroll thumb and jumps back to today on a click.
+const cal = $("#cal");
+const CAL_TOP = 16, CAL_BOTTOM = 44 + 14; // keep clear of the footer bar
+let calShown = "", calIdle;
+function dayAtMiddle() {
+  const mid = innerHeight / 2;
+  let best = null, bestDist = Infinity;
+  for (const c of cards.values()) {
+    const r = c.el.getBoundingClientRect();
+    const d = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid));
+    if (d < bestDist) { bestDist = d; best = c.date; }
+  }
+  return best;
+}
+function calTrack() { return Math.max(0, innerHeight - CAL_TOP - CAL_BOTTOM - cal.offsetHeight); }
+function scrollRange() { return Math.max(0, document.documentElement.scrollHeight - innerHeight); }
+function placeCal() {
+  const range = scrollRange();
+  cal.hidden = range < 4;
+  const p = range ? scrollY / range : 1;
+  cal.style.top = `${CAL_TOP + p * calTrack()}px`;
+  const date = dayAtMiddle();
+  if (!date || date === calShown) return;
+  calShown = date;
+  const d = new Date(`${date}T12:00:00`);
+  $("#cal-mon").textContent = d.toLocaleDateString("en", { month: "short" }).toUpperCase();
+  $("#cal-num").textContent = String(d.getDate());
+  $("#cal-wd").textContent = date === today ? "today" : d.toLocaleDateString("en", { weekday: "short" });
+  cal.classList.toggle("today-on", date === today);
+  cal.setAttribute("aria-label", `Showing ${longDate(date)}. Back to today`);
+}
+let calRaf = 0;
+function onScroll() {
+  if (!calRaf) calRaf = requestAnimationFrame(() => { calRaf = 0; placeCal(); });
+  cal.classList.add("active");
+  clearTimeout(calIdle);
+  calIdle = setTimeout(() => cal.classList.remove("active"), 1200);
+}
+addEventListener("scroll", onScroll, { passive: true });
+addEventListener("resize", onScroll);
+let drag = null;
+cal.addEventListener("pointerdown", (e) => {
+  drag = { y: e.clientY, scroll: scrollY, moved: false };
+  cal.setPointerCapture(e.pointerId);
+});
+cal.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const dy = e.clientY - drag.y;
+  if (!drag.moved && Math.abs(dy) < 4) return;
+  drag.moved = true; cal.classList.add("dragging");
+  const track = calTrack();
+  if (track) scrollTo(0, drag.scroll + dy * (scrollRange() / track));
+});
+cal.addEventListener("pointerup", () => {
+  const clicked = drag && !drag.moved;
+  drag = null; cal.classList.remove("dragging");
+  if (clicked) focusCard(today);
+});
+cal.addEventListener("pointercancel", () => { drag = null; cal.classList.remove("dragging"); });
+cal.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focusCard(today); } });
 
 // ---------------- start ----------------
 async function start() {
+  ping(true); setInterval(() => ping(), 60000);
+  await loadSettings();
   const r = await (await fetch("/api/days?limit=10")).json();
   today = r.today; older = r.older;
   renderBatch(r.days, r.spanLabels, r.todayLabels, false);
   status();
-  requestAnimationFrame(() => focusCard(today));
+  requestAnimationFrame(() => { focusCard(today); placeCal(); });
   new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) loadOlder(); }, { rootMargin: "400px 0px 0px 0px" }).observe($("#top"));
 }
 start();

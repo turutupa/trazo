@@ -10,9 +10,16 @@ npm install && npm run build     # bundles the editor into static/app.js
 python3 server.py                # http://127.0.0.1:7450
 ```
 
-Settings (environment variables): `DIARY_DIR` (default `~/diary`), `PORT` (7450), `HOST` (127.0.0.1),
-`LLM_URL` (an OpenAI-compatible `/v1/chat/completions`, default `http://127.0.0.1:8091/v1/chat/completions`),
-`LLM_MODEL` (default `qwen3.8-27b`). Any local server works, such as `llama-server` or Ollama with a small model.
+Settings (environment variables): `DIARY_DIR` (default `~/diary`), `PORT` (7450), `HOST` (127.0.0.1).
+
+The AI runs on this machine. Open Settings (`Ctrl-,` or `:settings`) and pick a model: the list
+(`catalog.json`) is rated against your graphics card and memory, one is marked recommended, and the ones that
+don't fit say why. Picking one downloads it (and llama.cpp's `llama-server` on Windows) into `~/.quiet-diary`.
+The diary then starts `llama-server` on 127.0.0.1:7460 while it is open, and stops it when you close the diary or
+after the idle time you choose. "Off" turns the AI off.
+
+To use a model server you already run instead, set `LLM_URL` (an OpenAI-compatible `/v1/chat/completions`) and
+`LLM_MODEL`; the diary then leaves model management alone.
 
 ## Writing
 
@@ -31,6 +38,9 @@ Each day is a markdown file, `DIARY_DIR/YYYY/YYYY-MM-DD.md`. The pieces:
 Known dates go in `DIARY_DIR/dates.txt`, one per line: `12-03 your birthday` (every year) or
 `2026-12-24 Christmas Eve in Madrid` (once). They show on the date line, or between cards on days with no entry.
 
+There is no scrollbar: a small calendar on the right edge moves with the page and shows the day you are looking
+at. Drag it to scroll; click it to go back to today.
+
 ## Keys
 
 Full vim inside each day, plus:
@@ -40,13 +50,50 @@ Full vim inside each day, plus:
 | `Ctrl-y` / `Ctrl-e` | keep / let go of the AI's question |
 | `[d` / `]d` | previous / next day |
 | `]D` | jump to today |
-| `:ai`, `:ai on`, `:ai off` | AI questions on or off |
+| `Ctrl-,`, `:settings`, `:ai` | open Settings (model, idle time) |
+| `:ai off` | turn the AI off |
 | `:font`, `:font literata`, `:font newsreader` | switch the writing font |
 | `:w` | save now (it also saves by itself) |
 
 ## The AI
 
-After a few seconds of stillness it may ask one short question under the line you are on. It searches your past
-entries (plain BM25 keyword search, no embeddings) for similar moments and may quote one; a quote is shown only if
-it appears word for word in that day's file. Days marked `> [!private]` are skipped. On entries that sound like a
-crisis it asks nothing and shows where to find help.
+After a few seconds of stillness it may ask one short question under the line you are on, at most four a day.
+It searches your past entries (plain BM25 keyword search, no embeddings) for similar moments; a quote is shown only
+if it appears word for word in that day's file. Days marked `> [!private]` are skipped. On entries that sound like
+a crisis it asks nothing and shows where to find help.
+
+Each question has one job, in turn: name the feeling (skipped if you wrote a `> [!feel]` line), make sense of it,
+see it from a distance (or, when a similar past day exists, how that one passed), then turn outward to the people
+and things around you. If you have written about the same thing on three of the last 21 days, it stops asking
+what it means and asks something concrete instead. Now and then (about one pause in seven, once a day at most) it
+asks about a part of life you haven't mentioned for a week. Those parts are people close to you, body, sleep and
+food, and things you enjoyed. You can replace them with `DIARY_DIR/topics.txt`, one per line:
+`your climbing: climb, climbing, wall`.
+
+### Why the AI asks what it asks
+
+- Writing helps most when it builds understanding, not when it only vents. Health gains followed a rise in cause
+  and insight words over the days people wrote
+  ([Pennebaker 1993](https://www.sciencedirect.com/science/article/pii/0005796793901054)), while dwelling on anger
+  increased it ([Bushman 2002](https://journals.sagepub.com/doi/10.1177/0146167202289002)).
+- The effects are small. Short, self-directed writing showed no lasting effect on depressive symptoms, but more
+  sessions and more specific topics did better
+  ([Reinhold et al. 2018](https://onlinelibrary.wiley.com/doi/full/10.1111/cpsp.12224)). This is a diary, not a
+  treatment.
+- Naming a feeling calms the brain's alarm response
+  ([Lieberman et al. 2007](https://pubmed.ncbi.nlm.nih.gov/17576282/)). Concrete "what/how" thinking beats abstract
+  "why" in depression ([Watkins & Moulds 2005](https://psycnet.apa.org/record/2005-11380-007)); "why" is safer from
+  an observer's distance ([Ayduk & Kross 2010](https://pmc.ncbi.nlm.nih.gov/articles/PMC2881638/)).
+- Remembering that a feeling passes lowers distress
+  ([Bruehlman-Senecal & Ayduk 2015](https://psycnet.apa.org/record/2015-02331-009)). But people stuck searching
+  for meaning did worse after expressive writing
+  ([Sbarra et al. 2013](https://journals.sagepub.com/doi/10.1177/2167702612469801)), hence the circling rule.
+- Gratitude-style exercises help a little, and less against real comparison groups
+  ([Cregg & Cheavens 2021](https://link.springer.com/article/10.1007/s10902-020-00236-6)), hence nudges are rare.
+- People who used an emotional chatbot more felt lonelier and more dependent
+  ([MIT Media Lab 2025](https://www.media.mit.edu/publications/how-ai-and-human-behaviors-shape-psychosocial-effects-of-chatbot-use-a-longitudinal-controlled-study/)),
+  and the [APA](https://www.apa.org/topics/artificial-intelligence-machine-learning/health-advisory-ai-chatbots-wellness-apps-mental-health.pdf)
+  warns about agreeable, validating AI. So the AI asks few questions, never praises or agrees, and points to the
+  people in your life rather than to itself.
+
+Tests for these rules: `python3 -m unittest discover tests`.

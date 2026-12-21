@@ -11,6 +11,7 @@ Standard library only.
 import json
 import math
 import os
+import random
 import re
 import sys
 import time
@@ -20,11 +21,16 @@ from datetime import date, timedelta
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
+import ai_engine
+
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 DIARY = Path(os.environ.get("DIARY_DIR", str(Path.home() / "diary"))).expanduser()
-LLM_URL = os.environ.get("LLM_URL", "http://127.0.0.1:8091/v1/chat/completions")
-LLM_MODEL = os.environ.get("LLM_MODEL", "qwen3.8-27b")
+# With LLM_URL set, the diary uses that model server as is. Without it, the diary runs its own llama-server
+# (ai_engine.py) with the model chosen in Settings.
+LLM_URL = os.environ.get("LLM_URL", "")
+LLM_MODEL = os.environ.get("LLM_MODEL", "local")
+ENGINE = None if LLM_URL else ai_engine.Engine()
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "7450"))
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -156,19 +162,108 @@ CRISIS = re.compile(
 CARE = ("This sounds really heavy. You don't have to carry it alone: if you might be in danger, "
         "please reach a crisis line now (988 in the US, or your local emergency number).")
 
+# What the questions are built on (see README, "Why the AI asks what it asks"):
+# - writing helps when it builds understanding (cause and insight words grow), not when it only vents;
+# - naming a feeling helps, joined to meaning; concrete "what/how" beats abstract "why", which is only safe
+#   from an observer's distance;
+# - recalling a similar moment helps when it shows how it passed; re-analysing the same thing day after day
+#   can make people feel worse, so repeated topics get concrete questions instead;
+# - nudges toward other parts of life (people, body, things enjoyed) help a little, so they are rare;
+# - heavy use of an emotional AI goes with loneliness and dependence: few questions a day, no praise,
+#   no companionship, and the diary points outward to real people.
 SYSTEM = """You are a quiet presence inside someone's private diary. You never write the diary for them.
-Your only job: when it helps, ask ONE short, warm question (at most 25 words) that helps the writer understand
-what happened and get it out of their system.
-- Prefer "what" questions (what helped, what mattered most, what would you tell a friend) over "why" questions.
-- Ask about what they wrote today, in their own words. No advice, no praise, no summaries, no therapy jargon.
-- If one of the PAST EXCERPTS is clearly about a similar moment, you may connect to it. Then copy a short quote
+Your only job: when it helps, ask ONE short question (at most 22 words) that helps the writer understand
+what happened, in plain everyday words.
+- Ask about what they wrote today, using their own words and a concrete detail they gave.
+- Prefer "what" and "how" questions. Never an abstract "why" about themselves ("why am I like this").
+- No advice, no praise, no agreeing or reassuring, no summaries, no therapy jargon, nothing about yourself.
+  You are not their friend or company; you only ask.
+- Follow the STYLE FOR THIS QUESTION below.
+- Only when the style allows it and a PAST EXCERPT is clearly about a similar moment: copy a short quote
   (at most 20 words) from that excerpt EXACTLY, character for character, and give its date.
 - Do not repeat or rephrase any question in ALREADY ASKED.
-- If nothing useful comes to mind, return an empty question.
+- If no good question fits, return an empty question. Silence is fine.
 Reply with JSON only: {"question": "...", "quote_date": "YYYY-MM-DD or empty", "quote": "exact words or empty"}"""
+
+STYLES = {
+    "feeling": "Help them name the feeling more precisely, tied to one concrete moment they described "
+               "(for example: what was the feeling right when that happened?). No quote.",
+    "meaning": "Help them make sense of it: what they make of it now, what it shows about what matters to them, "
+               "or what they see now that they didn't at the time. No quote.",
+    "distance": "Help them see it from a little distance: how it might look a month from now, or what a kind "
+                "friend watching the scene would notice. A 'why' is allowed only in that observer form. No quote.",
+    "past": "Connect to the most similar PAST EXCERPT to give perspective: how that moment passed, or what helped "
+            "then. Quote it exactly, with its date.",
+    "outward": "Turn gently outward and concrete: who else was there, what was around them, or one small thing "
+               "they might do next. No quote.",
+    "loop": "They have written about this same thing on several recent days. Do NOT ask them to analyse it "
+            "again or ask what it means or why. Ask one concrete question about the present moment or about "
+            "something else in their day, or return an empty question. No quote.",
+}
+MAX_QUESTIONS_PER_DAY = 4
+NUDGE_CHANCE = 0.15
+LOOP_DAYS, LOOP_MIN = 21, 3   # the same topic on 3+ of the last 21 days counts as circling
+# Parts of life the diary may gently ask about when they have been absent for a while. DIARY_DIR/topics.txt
+# replaces this list: one per line, "how to ask about it: keyword, keyword, ...".
+TOPICS = {
+    "the people close to them": "mum,dad,mother,father,sister,brother,kids,son,daughter,partner,wife,husband,"
+                                "family,friend,friends,grandma,grandad",
+    "their body, sleep or food": "sleep,slept,tired,ate,dinner,lunch,breakfast,cooked,food,run,walk,gym,body",
+    "something they enjoyed or made": "enjoyed,fun,played,read,book,music,film,made,built,painted,garden,hobby",
+}
+_nudged: dict[str, bool] = {}
+
+
+def topics() -> dict[str, list[str]]:
+    f = DIARY / "topics.txt"
+    table = TOPICS
+    if f.exists():
+        table = {}
+        for line in f.read_text(encoding="utf-8").splitlines():
+            label, _, kws = line.strip().partition(":")
+            if label.strip() and not label.startswith("#"):
+                table[label.strip()] = kws
+    return {k: [w.strip().lower() for w in v.split(",") if w.strip()] for k, v in table.items()}
+
+
+def absent_topic(today: str, body: str) -> str | None:
+    """A topic none of whose words appear today or in the past week, picked at random."""
+    start = (date.fromisoformat(today) - timedelta(days=7)).isoformat()
+    past = (read_day(d) for d in all_days() if start <= d < today)
+    recent = body + "\n" + "\n".join(strip_marks(t) for t in past if not is_private(t))
+    words = set(re.findall(r"[a-záéíóúñü']+", recent.lower()))
+    missing = [label for label, kws in topics().items() if kws and not words & set(kws)]
+    return random.choice(missing) if missing else None
+
+
+def circling(today: str, query: str) -> bool:
+    start = (date.fromisoformat(today) - timedelta(days=LOOP_DAYS)).isoformat()
+    return len({d for d, _, _ in related(today, query, k=20) if d >= start}) >= LOOP_MIN
+
+
+def pick_style(today: str, text: str, body: str, focus: str, asked: list[str], rel) -> tuple[str, str] | None:
+    """(style name, instruction) for the next question, or None for silence."""
+    if len(asked) >= MAX_QUESTIONS_PER_DAY:
+        return None
+    if circling(today, focus or body):
+        return "loop", STYLES["loop"]
+    if asked and not _nudged.get(today) and random.random() < NUDGE_CHANCE:
+        topic = absent_topic(today, body)
+        if topic:
+            _nudged[today] = True
+            return "nudge", (f"If it fits naturally after what they wrote, ask lightly about {topic}, which they "
+                             "have not written about lately. If it would feel abrupt, return an empty question. "
+                             "No quote.")
+    named = "> [!feel]" in text.lower()   # they already named the feeling: skip straight to meaning
+    order = (["meaning"] if named else ["feeling", "meaning"]) + ["past" if rel else "distance", "outward"]
+    name = order[len(asked) % len(order)]
+    return name, STYLES[name]
 
 
 def call_llm(messages, timeout=75):
+    url = LLM_URL or ENGINE.url()
+    if url.rstrip("/").endswith("/api/chat"):
+        return call_ollama(messages, timeout)
     body = json.dumps({
         "model": LLM_MODEL,
         "messages": messages,
@@ -177,7 +272,7 @@ def call_llm(messages, timeout=75):
         "chat_template_kwargs": {"enable_thinking": False},
         "response_format": {"type": "json_object"},
     }).encode()
-    req = urllib.request.Request(LLM_URL, data=body, headers={"content-type": "application/json"})
+    req = urllib.request.Request(url, data=body, headers={"content-type": "application/json"})
     # A model server that loads models on demand answers 500/503 until the model is ready: wait, then retry.
     deadline = time.monotonic() + timeout
     while True:
@@ -191,6 +286,22 @@ def call_llm(messages, timeout=75):
                 raise RuntimeError(f"model server {e.code}: {detail}") from None
             time.sleep(3)
     text = data["choices"][0]["message"].get("content") or ""
+    return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+
+
+def call_ollama(messages, timeout):
+    """Ollama's native API: thinking off, JSON output, model loaded on first use."""
+    body = json.dumps({
+        "model": LLM_MODEL, "messages": messages, "stream": False, "think": False, "format": "json",
+        "keep_alive": "30m", "options": {"temperature": 0.6, "num_predict": 200},
+    }).encode()
+    req = urllib.request.Request(LLM_URL, data=body, headers={"content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            data = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"model server {e.code}: {e.read().decode('utf-8', 'replace')[:300]}") from None
+    text = (data.get("message") or {}).get("content") or ""
     return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
 
 
@@ -216,18 +327,29 @@ def ask(today: str, text: str, focus: str, asked: list[str]) -> dict:
     body = strip_marks(text).strip()
     if len(tokens(body)) < 8:
         return {"kind": "none"}
+    if ENGINE:
+        if ai_engine.load_settings().get("model") in (None, "off"):
+            return {"kind": "none", "off": True}
+        ENGINE.asked()
+        if not ENGINE.ready():
+            return {"kind": "none", "error": "the model is not ready yet"}
     rel = related(today, focus or body)
-    past = "\n\n".join(f"[{d}] {p}" for d, p, _ in rel) or "(none)"
+    style = pick_style(today, text, body, focus, asked, rel)
+    if not style:
+        return {"kind": "none"}
+    name, instruction = style
+    past = "\n\n".join(f"[{d}] {p}" for d, p, _ in rel) if name == "past" else "(none)"
     user = (f"TODAY ({today}):\n{body[-3000:]}\n\nTHE PART BEING WRITTEN NOW:\n{(focus or body)[-800:]}\n\n"
-            f"PAST EXCERPTS:\n{past}\n\nALREADY ASKED:\n" + ("\n".join(asked[-8:]) or "(none)"))
+            f"PAST EXCERPTS:\n{past}\n\nSTYLE FOR THIS QUESTION:\n{instruction}\n\nALREADY ASKED:\n"
+            + ("\n".join(asked[-8:]) or "(none)"))
     out = parse_json(call_llm([{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]))
     q = (out.get("question") or "").strip()
     if not q:
-        return {"kind": "none"}
-    res = {"kind": "question", "question": q[:300]}
+        return {"kind": "none", "style": name}
+    res = {"kind": "question", "question": q[:300], "style": name}
     qd, quote = (out.get("quote_date") or "").strip(), (out.get("quote") or "").strip().strip('"“”')
-    # Verbatim rule: show a quote only if it really appears in that day's entry.
-    if DATE_RE.match(qd) and quote and qd < today:
+    # Verbatim rule: show a quote only if it really appears in that day's entry, and only for the "past" style.
+    if name == "past" and DATE_RE.match(qd) and quote and qd < today:
         src = read_day(qd)
         if not is_private(src) and norm(quote) in norm(src) and len(quote.split()) <= 25:
             res.update(quote_date=qd, quote=quote)
@@ -266,6 +388,10 @@ class H(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/api/days":
             return self.days()
+        if path == "/api/settings":
+            if not ENGINE:
+                return self.send(200, {"external": True, "model": LLM_MODEL})
+            return self.send(200, ENGINE.status())
         if path == "/" or path == "/index.html":
             path = "/index.html"
         f = (STATIC / path.lstrip("/")).resolve()
@@ -309,6 +435,8 @@ class H(BaseHTTPRequestHandler):
         self.send(200, {"ok": True})
 
     def do_POST(self):
+        if self.path in ("/api/ping", "/api/settings", "/api/models/delete"):
+            return self.settings_post()
         if self.path != "/api/ask":
             return self.send(404, {"error": "not found"})
         try:
@@ -319,6 +447,27 @@ class H(BaseHTTPRequestHandler):
             self.send(200, ask(d, req.get("text", ""), req.get("focus", ""), list(req.get("asked", []))))
         except Exception as e:  # the AI is optional: never break writing
             self.send(200, {"kind": "none", "error": str(e)[:200]})
+
+    def settings_post(self):
+        if not ENGINE:
+            return self.send(200, {"external": True})
+        try:
+            req = json.loads(self.body() or b"{}")
+            if self.path == "/api/ping":
+                ENGINE.ping(opened=bool(req.get("opened")))
+                return self.send(200, {"ok": True})
+            if self.path == "/api/models/delete":
+                ENGINE.delete(req.get("id", ""))
+                return self.send(200, ENGINE.status())
+            if "idle_minutes" in req:
+                s = ai_engine.load_settings()
+                s["idle_minutes"] = max(0, int(req["idle_minutes"]))
+                ai_engine.save_settings(s)
+            if "model" in req:
+                ENGINE.select(req["model"])
+            self.send(200, ENGINE.status())
+        except (ValueError, RuntimeError) as e:
+            self.send(400, {"error": str(e)[:200]})
 
 
 def main():
