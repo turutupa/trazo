@@ -36,6 +36,7 @@
       <div class="text-row">
         <div><span class="lbl" id="ink-title">Ink</span><div class="seg" id="ink" role="radiogroup" aria-labelledby="ink-title"></div></div>
         <div><span class="lbl" id="align-title">Lines</span><div class="seg" id="align" role="radiogroup" aria-labelledby="align-title"></div></div>
+        <div><span class="lbl" id="cursor-title">Cursor when not writing</span><div class="seg" id="cursor" role="radiogroup" aria-labelledby="cursor-title"></div></div>
       </div>
       <button type="button" class="reset" id="text-reset">Back to the default text</button>
     </section>
@@ -63,7 +64,12 @@
 <footer id="bar">
   <span id="mode">NORMAL</span>
   <span id="toast" role="status"></span>
-  <span id="status">loading…</span>
+  <span class="right"><span id="status">loading…</span>
+    <button type="button" id="open-settings" class="gear" title="Settings (Ctrl+,)" aria-label="Settings">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      <span>Settings</span>
+    </button>
+  </span>
 </footer>
 <script type="module" src="/app.js"></script>
 </body>

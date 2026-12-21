@@ -19,6 +19,19 @@
   font-weight: 200 800; font-style: normal; font-display: swap; }
 @font-face { font-family: 'Atkinson Hyperlegible Mono'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-italic.woff2) format('woff2');
   font-weight: 200 800; font-style: italic; font-display: swap; }
+/* Monaspace Xenon (GitHub Next, SIL OFL): a slab-serif monospace, variable weight 200-800, slant for italics */
+@font-face { font-family: 'Monaspace Xenon'; src: url(/fonts/monaspace-xenon-var.woff2) format('woff2');
+  font-weight: 200 800; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Monaspace Xenon'; src: url(/fonts/monaspace-xenon-var.woff2) format('woff2');
+  font-weight: 200 800; font-style: oblique 0deg 11deg; font-display: swap; }
+@font-face { font-family: 'Courier Prime'; src: url(/fonts/courier-prime-latin-400-normal.woff2) format('woff2');
+  font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Courier Prime'; src: url(/fonts/courier-prime-latin-700-normal.woff2) format('woff2');
+  font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Courier Prime'; src: url(/fonts/courier-prime-latin-400-italic.woff2) format('woff2');
+  font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Courier Prime'; src: url(/fonts/courier-prime-latin-700-italic.woff2) format('woff2');
+  font-weight: 700; font-style: italic; font-display: swap; }
 @font-face { font-family: 'Inter'; src: url(/fonts/inter-latin-wght-normal.woff2) format('woff2');
   font-weight: 100 900; font-style: normal; font-display: swap; }
 
@@ -99,8 +112,14 @@ html[data-align="justify"] .cm-line:not(.cm-pause), html[data-align="justify"] .
 .cm-content { padding: 0; caret-color: var(--accent); }
 .cm-editor .cm-content .cm-line { padding: 0; }   /* body text lines up with the date line */
 .cm-cursor { border-left: 2.5px solid var(--accent); }
-/* vim's block cursor: solid accent with the letter on top, easy to find (5:1 against the card) */
+/* vim's normal-mode cursor (Settings → Text → Cursor when not writing).
+   Soft: a light wash under the letter with an accent underline, so a narrow letter (i, j, l) doesn't make it flicker
+   between thin and wide. Block: the classic solid block. Line: a bar, like when writing, but hollow. */
 .cm-fat-cursor { background: var(--accent) !important; color: var(--on-accent) !important; }
+html[data-cursor="soft"] .cm-fat-cursor { background: color-mix(in srgb, var(--accent) 22%, transparent) !important;
+  color: inherit !important; box-shadow: inset 0 -2.5px 0 var(--accent); border-radius: 2px; }
+html[data-cursor="line"] .cm-fat-cursor { background: transparent !important; color: transparent !important;
+  box-shadow: inset 2.5px 0 0 var(--accent), inset 0 -1px 0 color-mix(in srgb, var(--accent) 45%, transparent); }
 .cm-editor:not(.cm-focused) .cm-fat-cursor, .cm-editor:not(.cm-focused) .cm-cursor { display: none !important; }
 .cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection { background: var(--sel) !important; }
 .cm-placeholder { color: var(--muted); font-style: italic; }
@@ -167,10 +186,18 @@ kbd { font: 500 12px/1 var(--sans); padding: 2px 5px; border: 1px solid var(--li
 @media (prefers-reduced-motion: reduce) { .thumb #cal-text { transition: none; } }
 
 /* ---------------- settings ---------------- */
-dialog#settings { border: 0; padding: 0; background: transparent; max-width: 620px; width: calc(100% - 40px); color: var(--ink); }
+dialog#settings { border: 0; padding: 0; background: transparent; max-width: 620px; width: calc(100% - 40px); color: var(--ink);
+  max-height: calc(100vh - 48px); overflow: visible; }
 dialog#settings::backdrop { background: rgba(20, 18, 16, 0.36); }
+/* The sheet scrolls inside its own rounded card, with a slim scrollbar in the diary's colours. */
 .sheet { background: var(--card-today); border: 1px solid var(--line); border-radius: 18px; padding: 28px 32px 30px;
-  font-family: var(--sans); color: var(--ink); box-shadow: 0 24px 60px -20px var(--shadow); }
+  font-family: var(--sans); color: var(--ink); box-shadow: 0 24px 60px -20px var(--shadow);
+  max-height: calc(100vh - 48px); overflow-y: auto; overscroll-behavior: contain; }
+.sheet::-webkit-scrollbar { width: 12px; }
+.sheet::-webkit-scrollbar-track { background: transparent; margin: 16px 0; }
+.sheet::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 6px; border: 4px solid var(--card-today); }
+.sheet::-webkit-scrollbar-thumb:hover { background: var(--tick); }
+.sheet::-webkit-scrollbar-button { display: none; height: 0; }
 .sheet header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
 .sheet h2 { margin: 0; font: 500 26px/1.2 var(--serif); }
 .sheet h3 { margin: 22px 0 8px; font-size: 14px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
@@ -230,3 +257,8 @@ html[data-mode="insert"] #mode { color: var(--accent); }
 html[data-mode="insert"] #mode::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 html[data-mode="visual"] #mode { color: var(--voice); }
 #toast { flex: 1; text-align: center; }
+#bar .right { display: inline-flex; align-items: center; gap: 14px; }
+.gear { display: inline-flex; align-items: center; gap: 6px; font: 14px var(--sans); color: var(--muted); background: none;
+  border: 1px solid transparent; border-radius: 8px; padding: 5px 8px; margin-right: -8px; cursor: pointer; }
+.gear:hover { color: var(--ink); border-color: var(--line); background: var(--card); }
+@media (max-width: 700px) { .gear span { display: none; } }

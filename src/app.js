@@ -24,8 +24,19 @@ const FONTS = {
                     note: "Atkinson Hyperlegible: a sans serif drawn for readers with low vision; similar letters are kept distinct." },
   "atkinson-mono": { name: "Atkinson Mono", css: "'Atkinson Hyperlegible Mono', ui-monospace, monospace", max: 800,
                     note: "Atkinson Hyperlegible Mono: every letter the same width, like a typewriter, with the same clear shapes." },
+  "xenon":        { name: "Xenon", css: "'Monaspace Xenon', ui-monospace, monospace", max: 800,
+                    note: "Monaspace Xenon: a monospace with book-like serifs, so vim's block cursor keeps one width." },
+  "courier":      { name: "Courier Prime", css: "'Courier Prime', ui-monospace, monospace", max: 700, steps: [400, 700],
+                    note: "Courier Prime: a warmer typewriter face. It comes in two weights only, regular and bold." },
 };
-const TEXT_DEFAULTS = { font: "literata", weight: 400, size: 19, lh: 1.65, track: 0, para: 0.7, col: 720, ink: "regular", align: "left" };
+const TEXT_DEFAULTS = { font: "literata", weight: 400, size: 19, lh: 1.65, track: 0, para: 0.7, col: 720, ink: "regular", align: "left",
+  cursor: "soft" };
+// The weight a font can really draw: any value in its range, or only its fixed weights (Courier Prime: 400 and 700).
+function fitWeight(font, w) {
+  const f = FONTS[font];
+  if (f.steps) return f.steps.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a));
+  return Math.min(Math.max(Math.round(w), 200), f.max);
+}
 // [key, label, min, max, step, how the value reads]
 const WEIGHT_NAMES = { 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black" };
 const SLIDERS = [
@@ -44,7 +55,8 @@ function loadText() {
   t = { ...TEXT_DEFAULTS, ...t };
   if (!FONTS[t.font]) t.font = TEXT_DEFAULTS.font;
   for (const [k, , min, max] of SLIDERS) t[k] = Math.min(Math.max(+t[k] || TEXT_DEFAULTS[k], min), max);
-  t.weight = Math.min(t.weight, FONTS[t.font].max);
+  t.weight = fitWeight(t.font, t.weight);
+  if (!["soft", "block", "line"].includes(t.cursor)) t.cursor = TEXT_DEFAULTS.cursor;
   return t;
 }
 let text = loadText();
@@ -57,13 +69,13 @@ function applyText() {
   r.style.setProperty("--track", `${text.track}em`);
   r.style.setProperty("--para", String(text.para));
   r.style.setProperty("--col", `${text.col}px`);
-  r.dataset.ink = text.ink; r.dataset.align = text.align;
+  r.dataset.ink = text.ink; r.dataset.align = text.align; r.dataset.cursor = text.cursor;
   for (const c of cards.values()) c.view.requestMeasure();   // CodeMirror re-measures lines for the new metrics
 }
 function saveText() { localStorage.setItem("diary.text", JSON.stringify(text)); }
 function setText(patch) {
   text = { ...text, ...patch };
-  text.weight = Math.min(text.weight, FONTS[text.font].max);
+  text.weight = fitWeight(text.font, text.weight);
   saveText(); applyText();
 }
 const daysEl = $("#days");
@@ -334,6 +346,21 @@ async function save(date) {
   } catch { status("not saved, will retry"); setTimeout(() => save(date), 3000); return false; }
 }
 
+// Saving never waits on the writer: besides the save 0.7 s after typing stops, anything unsaved goes out at once
+// when the diary loses focus (Alt+C hides it), is hidden or closes. keepalive lets the request finish after close.
+function flushAll() {
+  for (const [date, c] of cards) {
+    const t = c.view.state.doc.toString();
+    if (t === c.saved) continue;
+    clearTimeout(c.saveTimer);
+    fetch(`/api/day/${date}`, { method: "PUT", body: t, keepalive: t.length < 60000 })
+      .then((r) => { if (r.ok) c.saved = t; }).catch(() => { c.saveTimer = setTimeout(() => save(date), 3000); });
+  }
+}
+addEventListener("blur", flushAll);
+addEventListener("pagehide", flushAll);
+document.addEventListener("visibilitychange", () => { if (document.hidden) flushAll(); });
+
 // ---------------- vim ----------------
 function focusCard(date, where = "end") {
   const c = cards.get(date);
@@ -379,7 +406,7 @@ Vim.defineEx("font", "font", (cm, p) => {
 Vim.defineEx("weight", "weight", (cm, p) => {
   const v = +((p.args || [])[0]);
   if (!v) { toast(`Weight ${text.weight}`); return; }
-  setText({ weight: Math.min(Math.max(Math.round(v), 200), FONTS[text.font].max) });   // any whole number
+  setText({ weight: v });   // any whole number the font can draw
   toast(`Weight ${text.weight}`);
 });
 Vim.defineEx("size", "size", (cm, p) => {
@@ -748,11 +775,12 @@ function renderText() {
   }
   for (const [k, , , , , fmt] of SLIDERS) {
     const r = $(`#ts-${k}`), o = r.nextElementSibling;
-    if (k === "weight") r.max = f.max;
+    if (k === "weight") { r.min = f.steps ? f.steps[0] : 200; r.max = f.max; r.step = f.steps ? f.steps[1] - f.steps[0] : 1; }
     r.value = text[k]; o.textContent = fmt(text[k]); r.setAttribute("aria-valuetext", o.textContent);
   }
   segRadios($("#ink"), [["soft", "Soft"], ["regular", "Regular"], ["strong", "Strong"]], text.ink, "k", (v) => setText({ ink: v }));
   segRadios($("#align"), [["left", "Left"], ["justify", "Justified"]], text.align, "a", (v) => setText({ align: v }));
+  segRadios($("#cursor"), [["soft", "Soft"], ["block", "Block"], ["line", "Line"]], text.cursor, "c", (v) => setText({ cursor: v }));
   $("#text-reset").disabled = isDefaultText();
   renderSample();
 }
@@ -772,6 +800,9 @@ dlg.addEventListener("close", () => {
   if (returnTo && cards.get(returnTo.date) === returnTo) returnTo.view.focus(); else focusCard(today);
 });
 $("#settings-close").onclick = () => dlg.close();
+// the footer's Settings button keeps the editor's focus, so closing Settings returns to the same place
+$("#open-settings").onmousedown = (e) => e.preventDefault();
+$("#open-settings").onclick = () => openSettings();
 document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.key === ",") { e.preventDefault(); openSettings(); } });
 Vim.defineEx("settings", "settings", () => openSettings());
 Vim.defineEx("set", "se", () => openSettings());

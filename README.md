@@ -42,10 +42,14 @@ There is no scrollbar: a thin timeline on the right edge has a tick for each day
 follows the day you are reading. Drag along it to scroll, click a tick to open that day, click the date to go back
 to today. In narrow windows the date shows only while you scroll or hover.
 
-Settings → Text controls the writing text, with a live sample of your own latest words: five fonts (Literata,
-Newsreader, Source Serif, Atkinson Hyperlegible and Atkinson Hyperlegible Mono), any whole weight from 200 to 800 or 900
-(they are all variable fonts; arrow keys move it by 1), size, line height, letter spacing, paragraph gap, page width, ink
-strength (soft, regular, strong) and left or justified lines. It is kept in this browser profile. Settings also
+Settings (the button at the bottom right, `Ctrl-,` or `:settings`) → Text controls the writing text, with a live
+sample of your own latest words: seven fonts (Literata, Newsreader, Source Serif, Atkinson Hyperlegible, and the
+monospaced Atkinson Hyperlegible Mono, Monaspace Xenon and Courier Prime), any whole weight from 200 to 800 or 900
+(variable fonts; arrow keys move it by 1; Courier Prime has only 400 and 700), size, line height, letter spacing,
+paragraph gap, page width, ink strength (soft, regular, strong), left or justified lines, and vim's cursor outside
+insert mode (soft, block or line). It is kept in this browser profile.
+
+Everything saves by itself: 0.7 s after you stop typing, and at once when the diary loses focus, hides or closes. Settings also
 has a light, dark or automatic look. Fonts are part of the diary, so it never loads anything from the web.
 
 ## Keys
