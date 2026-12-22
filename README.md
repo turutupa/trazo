@@ -47,8 +47,14 @@ sample of your own latest words: seven fonts (Literata, Newsreader, Source Serif
 monospaced Atkinson Hyperlegible Mono, Monaspace Xenon and Courier Prime), any whole weight from 200 to 800 or 900
 (variable fonts; arrow keys move it by 1; Courier Prime has only 400 and 700), size, line height, letter spacing,
 paragraph gap, page width, ink strength (soft, regular, strong) and left or justified lines. Settings → Keys
-switches between standard typing (the default) and vim, and with vim picks its cursor outside insert mode (soft,
-block or line). Settings also has a light, dark or automatic look.
+switches between standard typing (the default), vim and emacs, and with vim picks its cursor outside insert mode
+(soft, block or line). Settings → The quiet AI shows the models as a row of candles: the taller the flame, the more
+thoughtful the questions (set by hand from model size and public tests). Picking a candle only shows it; nothing
+downloads until you press Download. Once a model has answered a few questions, its speed on this PC appears next to
+it. Settings also has a light, dark or automatic look.
+
+The small ember at the bottom right shows whether the AI is awake. Click it to put the model to sleep at once (its
+memory is freed, and it stays asleep until you wake it or open the diary again).
 
 Everything saves by itself: 0.7 s after you stop typing, and at once when the diary loses focus, hides or closes.
 Fonts are part of the diary, so it never loads anything from the web.
@@ -73,11 +79,12 @@ app was named Candlewick (`~/.quiet-diary`, `%LOCALAPPDATA%\quiet-diary`) move t
 
 ## Keys
 
-Standard typing by default; with Settings → Keys → Vim, full vim inside each day. Either way:
+Standard typing by default; with Settings → Keys → Vim, full vim inside each day, or → Emacs for emacs movement and
+editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
 
 | Key | Does |
 |---|---|
-| `Ctrl+Y` / `Ctrl+E` | keep / let go of the AI's question |
+| `Ctrl+Y` / `Ctrl+E` | keep / let go of the AI's question (with emacs keys, only while a question shows) |
 | `Ctrl+,` | open Settings (text, keys, model, idle time, look) |
 
 With vim on, also:
