@@ -197,6 +197,41 @@ class Pause extends WidgetType {
   eq() { return true; }
   toDOM() { const s = document.createElement("span"); s.className = "pause-dots"; s.textContent = "· · ·"; s.setAttribute("aria-label", "pause"); return s; }
 }
+// A day can hold several entries, only when the writer asks for one: a line that is only "@ 21:40" starts a new
+// entry at that time, inside the same day's file. On the page it reads as the time and a hairline.
+const ENTRY = /^@ ?(\d{1,2}:\d{2})\s*$/;
+class EntryTime extends WidgetType {
+  constructor(time) { super(); this.time = time; }
+  eq(o) { return o.time === this.time; }
+  toDOM() {
+    const s = document.createElement("span"); s.className = "entry-time";
+    const t = document.createElement("time"); t.textContent = this.time; t.setAttribute("aria-label", `Entry at ${this.time}`);
+    s.append(t); return s;
+  }
+}
+const clock = () => { const n = new Date(); return `${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`; };
+// The marker for a new entry at `from`: on its own block (a blank line above it unless the day is empty above),
+// with the writing line right under it.
+function entryText(state, from) {
+  const above = state.sliceDoc(0, from);
+  const lead = !above.trim() || /\n[ \t]*\n$/.test(above) ? "" : above.endsWith("\n") ? "\n" : "\n\n";
+  return `${lead}@ ${clock()}\n`;
+}
+// Starts a new entry at the end of the day and puts the cursor on its first line. If the day already ends with an
+// entry that has no words yet, it just goes there.
+function newEntry(view) {
+  const doc = view.state.doc.toString();
+  const end = doc.trimEnd().length;
+  const last = doc.slice(0, end).split("\n").pop();
+  view.focus();
+  if (ENTRY.test(last)) view.dispatch({ selection: { anchor: doc.length }, scrollIntoView: true });
+  else {
+    const insert = entryText(view.state, end);
+    view.dispatch({ changes: { from: end, to: doc.length, insert }, selection: { anchor: end + insert.length }, scrollIntoView: true });
+  }
+  if (usesVim()) { const cm = getCM(view); if (cm && !cm.state.vim?.insertMode) Vim.handleKey(cm, "i", "mapping"); }
+  return true;
+}
 // A task line (`- [ ] …` / `- [x] …`) shows a real checkbox in place of its markdown; a click ticks it in the file.
 class Check extends WidgetType {
   constructor(done, at) { super(); this.done = done; this.at = at; }
@@ -239,6 +274,9 @@ function buildPreview(view) {
           if (kind === "memory") b.add(line.from, line.to, Decoration.replace({ widget: new Tag(kind, arg) }));
           else b.add(line.from, line.from + m[0].length, Decoration.replace({ widget: new Tag(kind, arg) }));
         }
+      } else if ((m = ENTRY.exec(t))) {
+        b.add(line.from, line.from, lineDeco(editing ? "cm-entry cm-entry-edit" : "cm-entry"));
+        if (!editing) b.add(line.from, line.to, Decoration.replace({ widget: new EntryTime(m[1]) }));
       } else if ((m = /^~\s*/.exec(t)) && t.length > m[0].length) {
         b.add(line.from, line.from, lineDeco("cm-meta"));
         if (!editing) b.add(line.from, line.from + m[0].length, hide);
@@ -271,6 +309,8 @@ const SLASH = [
   { label: "Note under the date", hint: "~", insert: "~ ", icon: '<path d="M5 19h14"/><path d="M7 15l9-9 2 2-9 9H7z"/>', words: "place meta where" },
   { label: "Pause", hint: "---", insert: "---\n", icon: '<path d="M7 12h.01M12 12h.01M17 12h.01"/>', words: "break divider breath rule" },
   { label: "Private day", hint: "> [!private]", insert: "> [!private]\n", icon: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', words: "lock secret hide callout" },
+  // only on today: an entry is stamped with the clock's time, which would be wrong on a past day
+  { label: "New entry", hint: () => `@ ${clock()}`, insert: entryText, todayOnly: true, icon: '<path d="M12 5v14M5 12h14"/>', words: "entry another section later time" },
 ];
 function slashSource(ctx) {
   const line = ctx.state.doc.lineAt(ctx.pos);
@@ -278,14 +318,15 @@ function slashSource(ctx) {
   const m = /^(\s*)\/([\w ]*)$/.exec(before);
   if (!m) return null;
   const q = m[2].trim().toLowerCase();
+  const isToday = !!ctx.view && cardOf(ctx.view)?.date === today;
   // the piece replaces the whole start of the line, indentation included: the diary's pieces start at column 0
   return {
     from: line.from, filter: false,
-    options: SLASH.filter((o) => !q || `${o.label} ${o.words}`.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)))
+    options: SLASH.filter((o) => (isToday || !o.todayOnly) && (!q || `${o.label} ${o.words}`.toLowerCase().split(/\s+/).some((w) => w.startsWith(q))))
       .map((o) => ({
-        label: o.label, detail: o.hint, type: "slash",
+        label: o.label, detail: typeof o.hint === "function" ? o.hint() : o.hint, type: "slash",
         apply: (view, _c, f, to) => {
-          const text = typeof o.insert === "function" ? o.insert() : o.insert;
+          const text = typeof o.insert === "function" ? o.insert(view.state, f) : o.insert;
           view.dispatch({ changes: { from: f, to, insert: text }, selection: { anchor: f + text.length } });
         },
         icon: o.icon,
@@ -620,7 +661,9 @@ Vim.defineEx("write", "w", async (cm) => {
   const c = cardOf(cm.cm6);
   if (c) toast((await save(c.date)) ? "Saved" : "Not saved yet, trying again");
 });
-Vim.defineEx("quit", "q", (cm) => { cm.cm6.contentDOM.blur(); toast("Alt+C hides the diary"); });
+// `:entry` starts another entry in today's card, like "/new" or the "+" at its end
+Vim.defineEx("entry", "entry", () => { const c = cards.get(today); if (c) { focusCard(today); newEntry(c.view); } });
+Vim.defineEx("quit", "q",(cm) => { cm.cm6.contentDOM.blur(); toast("Alt+C hides the diary"); });
 
 // ---------------- cards ----------------
 function cardOf(view) { for (const c of cards.values()) if (c.view === view) return c; return null; }
@@ -643,7 +686,7 @@ function makeCard(date, text, labels) {
   el.append(header(date, labels));
   // A click on the card's empty space (below the text) starts writing at the end.
   el.addEventListener("mousedown", (e) => {
-    if (e.target.closest(".cm-editor")) return;
+    if (e.target.closest(".cm-editor, .new-entry")) return;
     e.preventDefault(); card.view.focus(); card.view.dispatch({ selection: { anchor: card.view.state.doc.length } });
   });
   const card = { date, el, saved: text, asked: [], timer: null, lastAsked: null };
@@ -677,6 +720,7 @@ function makeCard(date, text, labels) {
         EditorView.updateListener.of((u) => {
           if (u.focusChanged) { if (u.view.hasFocus) showMode(u.view); editingLabel(); }
           if (!u.docChanged) return;
+          if (card.plus) card.plus.hidden = !u.state.doc.length;
           clearTimeout(card.saveTimer);
           card.saveTimer = setTimeout(() => save(date), SAVE_MS);
           clearTimeout(card.timer);
@@ -689,6 +733,17 @@ function makeCard(date, text, labels) {
   card.view = view;
   watchVim(view);
   cards.set(date, card);
+  // Today's card ends with a quiet "+" that starts another entry in the same day (so does "/new" in the text).
+  // It shows once the day has words: an empty day is already one entry waiting to be written.
+  if (date === today) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "new-entry"; b.title = "New entry (or type /new)"; b.setAttribute("aria-label", "New entry");
+    b.innerHTML = svg('<path d="M12 5v14M5 12h14"/>', "currentColor", 16);
+    b.onmousedown = (e) => e.preventDefault();
+    b.onclick = () => newEntry(view);
+    b.hidden = !text;
+    el.append(b); card.plus = b;
+  }
   return el;
 }
 
@@ -759,7 +814,12 @@ function editingLabel() {
   whereText = c && c.date !== today ? `editing ${compactDate(c.date)}` : "";
   if (!modeTimerActive) $("#toast").textContent = whereText;
 }
-function words() { const c = cards.get(today); return c ? (c.view.state.doc.toString().match(/[\p{L}\p{N}']+/gu) || []).length : 0; }
+function words() {
+  const c = cards.get(today);
+  if (!c) return 0;
+  const body = c.view.state.doc.toString().split("\n").filter((l) => !ENTRY.test(l)).join("\n");   // an entry's time is not words
+  return (body.match(/[\p{L}\p{N}']+/gu) || []).length;
+}
 // the AI's state has its own ember in the footer; the status names it only when there is no ember to show
 function status(msg) {
   $("#status").textContent = msg || ($("#ai-chip").hidden ? `${words()} words today · ${aiState().chip}` : `${words()} words today`);
@@ -780,7 +840,7 @@ async function checkDay() {
   if (localToday() !== now || cards.has(now)) return;
   const prev = today;
   today = now;
-  if (old) { old.el.classList.remove("today"); old.el.querySelector("h2 .now")?.remove(); save(prev); }
+  if (old) { old.el.classList.remove("today"); old.el.querySelector("h2 .now")?.remove(); old.plus?.remove(); old.plus = null; save(prev); }
   const g = gapEl(prev, today, {}); if (g) daysEl.append(g);
   daysEl.append(makeCard(today, "", labels));
   // Someone writing past midnight keeps their place (the footer then says "editing Sun 20 Dec");
@@ -1066,7 +1126,7 @@ function renderSample() {
   const s = $("#sample"); s.textContent = "";
   const c = cards.get(today);
   const paras = (c ? c.view.state.doc.toString() : "").split(/\n\s*\n/)
-    .map((p) => p.split("\n").filter((l) => !/^\s*(>|#|~|---)/.test(l)).join(" ").trim())
+    .map((p) => p.split("\n").filter((l) => !/^\s*(>|#|~|---)/.test(l) && !ENTRY.test(l)).join(" ").trim())
     .filter((p) => p.length > 30);
   const words = paras.length ? paras.slice(-2) : [
     "The rain stopped around six and the street went quiet. I sat by the window longer than I meant to.",

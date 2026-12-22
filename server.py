@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Candlewick: a tiny local server for the diary.
 
-One markdown file per day under DIARY_DIR/YYYY/YYYY-MM-DD.md.
+One markdown file per day under DIARY_DIR/YYYY/YYYY-MM-DD.md. A line "@ 21:40" inside it starts another entry
+of the same day.
 Optional DIARY_DIR/dates.txt lists known dates, one per line:
     12-03 your birthday          (every year)
     2026-12-24 Christmas Eve in Madrid   (one day)
@@ -101,11 +102,20 @@ def tokens(s: str) -> list[str]:
     return [w for w in re.findall(r"[a-záéíóúñü']+", s.lower()) if len(w) > 2 and w not in STOP]
 
 
+# A day can hold several entries: a line that is only "@ 21:40" starts a new one, written at that time.
+# Text before the first such line is the day's first entry. The line is structure, not words.
+ENTRY_RE = re.compile(r"^@ ?\d{1,2}:\d{2}$")
+
+
+def is_entry_line(line: str) -> bool:
+    return bool(ENTRY_RE.match(line.strip()))
+
+
 def strip_marks(text: str) -> str:
     lines = []
     for l in text.splitlines():
         s = l.strip()
-        if s.lower().startswith("> [!q]") or s.lower().startswith("> [!private]") or s.startswith("~"):
+        if s.lower().startswith("> [!q]") or s.lower().startswith("> [!private]") or s.startswith("~") or is_entry_line(s):
             continue
         lines.append(re.sub(r"^(#+\s+|>\s*\[!\w+\]\s*|>\s*)", "", s))
     return "\n".join(lines)
@@ -330,6 +340,7 @@ def ask(today: str, text: str, focus: str, asked: list[str]) -> dict:
     if CRISIS.search(text):
         return {"kind": "care", "text": CARE}
     body = strip_marks(text).strip()
+    focus = "\n".join(l for l in focus.splitlines() if not is_entry_line(l))
     if len(tokens(body)) < 8:
         return {"kind": "none"}
     if ENGINE:

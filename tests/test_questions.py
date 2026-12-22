@@ -163,6 +163,52 @@ class Ask(Base):
         m.assert_not_called()
 
 
+class Entries(Base):
+    """A line "@ 21:40" starts another entry in the same day's file; the search never sees it as words."""
+    DAY = ("Morning swim before work, the pool was nearly empty and the water colder than usual.\n\n"
+           "@ 21:40\nEvening again: dinner with Marta, we talked about the move for a long time.\n\n"
+           "@ 23:05\n")
+
+    def test_marker_lines_are_stripped(self):
+        body = self.s.strip_marks(self.DAY)
+        self.assertNotIn("@", body)
+        self.assertNotIn("21:40", body)
+        self.assertIn("dinner with Marta", body)
+
+    def test_paragraphs_have_no_marker(self):
+        ps = self.s.paragraphs(self.DAY)
+        self.assertEqual(len(ps), 2)
+        self.assertTrue(ps[1].startswith("Evening again"))
+
+    def test_related_ignores_the_marker(self):
+        write(self.diary, "2026-12-01", self.DAY)
+        for i, t in enumerate(["Cooked soup with leeks and potatoes, the kitchen windows fogged up completely.",
+                               "Long walk by the river, saw herons and a man fishing under the bridge.",
+                               "Read half of the novel on the sofa while the rain kept going all afternoon."] * 2):
+            write(self.diary, f"2026-09-{i + 1:02d}", t)
+        found = self.s.related(TODAY, "dinner with Marta about the move")
+        self.assertTrue(found)
+        self.assertTrue(all("@" not in p and "21:40" not in p for _, p, _ in found))
+
+    def test_only_a_whole_line_is_a_marker(self):
+        text = "Meet @ 21:40 at the station, then the late train home to the flat by the river."
+        self.assertIn("@ 21:40", self.s.strip_marks(text))
+        for line in ("@ 21:40", "@21:40", "  @ 9:05  "):
+            self.assertTrue(self.s.is_entry_line(line), line)
+        for line in ("@ later", "@ 21:40 dinner", "~ 21:40", "## 21:40"):
+            self.assertFalse(self.s.is_entry_line(line), line)
+
+    def test_days_without_markers_are_unchanged(self):
+        old = "## Monday\n\n> [!feel] tired\n\n~ at home\n\nA plain day, nothing much happened at all today really.\n\n---\n"
+        self.assertEqual(self.s.strip_marks(old), "Monday\n\ntired\n\n\nA plain day, nothing much happened at all today really.\n\n---")
+
+    def test_marker_is_not_sent_as_focus(self):
+        with mock.patch.object(self.s, "call_llm", return_value=json.dumps({"question": "x"})) as m, \
+             mock.patch.object(self.s.random, "random", return_value=0.99):
+            self.s.ask(TODAY, ENTRY + "\n\n@ 21:40\n" + ENTRY, "@ 21:40\n" + ENTRY, [])
+        self.assertNotIn("21:40", m.call_args[0][0][1]["content"])
+
+
 class Prefs(Base):
     def setUp(self):
         super().setUp()
