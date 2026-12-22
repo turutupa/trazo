@@ -42,6 +42,13 @@ There is no scrollbar: a thin timeline on the right edge has a tick for each day
 follows the day you are reading. Drag along it to scroll, click a tick to open that day, click the date to go back
 to today. In narrow windows the date shows only while you scroll or hover.
 
+Scrolling is ordinary scrolling; cards fade in and rise a few pixels as they come up into view (in browsers that
+have scroll-driven animations). Jumps to a day (the rail, the date, `[d` / `]d` / `]D`, memory links) ease the page
+there in about 0.4 s and the day's card warms for a moment as it arrives; a jump of many screens dims the page,
+moves and brightens again instead of rushing past every card. A wheel, touch or click stops a jump where it is, and
+any key finishes it at once, so the page is never moving while you type. With reduced motion set in the system,
+jumps are instant and cards don't fade in.
+
 Settings (the button at the bottom right, `Ctrl-,` or `:settings`) → Text controls the writing text, with a live
 sample of your own latest words: seven fonts (Literata, Newsreader, Source Serif, Atkinson Hyperlegible, and the
 monospaced Atkinson Hyperlegible Mono, Monaspace Xenon and Courier Prime), any whole weight from 200 to 800 or 900
