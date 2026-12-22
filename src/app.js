@@ -4,6 +4,7 @@ import { history, defaultKeymap, historyKeymap } from "@codemirror/commands";
 import { autocompletion, completionStatus, moveCompletionSelection, acceptCompletion, closeCompletion } from "@codemirror/autocomplete";
 import { vim, Vim, getCM } from "@replit/codemirror-vim";
 import { emacs } from "@replit/codemirror-emacs";
+import { tables, tableHost, inTable } from "./tables.js";
 
 // ---------------- settings ----------------
 const PAUSE_MS = 4000;          // stillness before the AI may ask
@@ -290,7 +291,7 @@ const CALLOUT = /^>\s*\[!(feel|memory|q|private)\]\s?/i;
 // ---------------- lists: "- ", "* ", "1. " at a line start; two spaces more per level ----------------
 const LIST = /^(\s*)([-*+]|\d{1,3}[.)])(\s+)/;
 // plain running text: not a heading, callout, ~ note, task, pause or list line
-const plainLine = (t) => !!t.trim() && !/^(#{1,3}\s|~|>|-{3,}\s*$)/.test(t) && !TASK.test(t) && !LIST.test(t);
+const plainLine = (t) => !!t.trim() && !/^(#{1,3}\s|~|>|-{3,}\s*$|\s*\|)/.test(t) && !TASK.test(t) && !LIST.test(t);
 const indentLevel = (ws) => Math.floor(ws.replace(/\t/g, "    ").length / 2);
 // A list line's parts: its indentation, what the next item starts with, and where its text begins.
 function listItem(text) {
@@ -409,7 +410,8 @@ function buildPreview(view) {
     for (let pos = from; pos <= to;) {
       const line = view.state.doc.lineAt(pos);
       const t = line.text;
-      const editing = line.number === focusLine || (picked.length > 0 && inPick(line));
+      if (inTable(view.state, line.from)) { pos = line.to + 1; continue; }   // tables draw themselves (tables.js)
+      const editing =line.number === focusLine || (picked.length > 0 && inPick(line));
       let m, after = line.from;     // where the line's own text starts (inline bold/italic… are styled from there)
       if ((m = /^#{1,3}\s+/.exec(t))) {
         b.add(line.from, line.from, lineDeco("cm-h"));
@@ -1100,6 +1102,8 @@ function crossTo(view, dir, insert = false) {
   if (j < 0 && older) { loadOlder().then(() => { if (view.dom.isConnected) crossTo(view, dir, insert); }); return true; }
   return false;
 }
+// tables (tables.js) move on into the next card, show their key mode in the footer and use the toast
+tableHost({ keysMode, setMode, showMode, crossTo, toast });
 function addEntry(day, text, time, labels) {
   const { date } = day, first = !day.entries.length;
   const el = document.createElement("article");
@@ -1160,6 +1164,7 @@ function addEntry(day, text, time, labels) {
           ".cm-cursor, .cm-dropCursor": { borderLeft: "2.5px solid var(--accent)", marginLeft: "-1px" },
         }),
         whisperField,
+        tables,
         listCursor,
         preview,
         slashMenu,

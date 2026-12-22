@@ -35,6 +35,7 @@ Each day is a markdown file, `DIARY_DIR/YYYY/YYYY-MM-DD.md`. The pieces:
 | `> [!private]` | the AI never reads or quotes this day |
 | `> [!q] …` | a question you kept from the AI, shown in its own colour |
 | `@ 21:40` | another entry in the same day, started at that time (its own card) |
+| `\| Day \| Sleep \|` + `\| --- \| --- \|` | a table (see below) |
 
 A day is one card unless you ask for more. To start another entry today, press "New entry" under today's last
 card, type `/new` at the start of a line, or with vim keys type `:entry`. It opens as a card of its own under the
@@ -42,6 +43,18 @@ same date, showing only its time; the arrow keys run on from one card of a day i
 without words goes away again, and Backspace in an empty one takes it away. On disk the day stays one file: each
 later entry starts with a line `@ 21:40`. Only today offers "New entry", since the time would be wrong on a past day
 (a line typed by hand works on any day). The AI's search of past days never reads the marker.
+
+A GitHub-style pipe table shows as a table with fine lines, a small header and numbers on the right. Typing one
+by hand shows its markdown in a sunk well while you write it, with the columns lined up as you type (Tab goes to the
+next cell, Enter starts a row, Enter on an empty row ends the table); once the cursor leaves, it is a table. Click a
+cell, or move onto the table with the arrows or vim's `j` `k`, to write in it: Tab / Shift+Tab next and previous
+cell (Tab in the last cell adds a row), the arrows move between cells at a cell's edges (vim normal mode: `h j k l`;
+Emacs: `C-n C-p C-f C-b`), Enter adds a row below (Shift+Enter is a line break in the cell), Esc leaves the table
+(vim: Esc to normal mode, then Esc again). With the mouse, a "+" along the bottom adds a row and one down the right
+edge adds a column. The ⋯ button by the header, `Ctrl+.` from a cell, or vim's `g.` open the table's menu: Copy as
+Markdown, Edit as Markdown (back with Esc or "Show as table"), add or remove a row or column, delete the table.
+Ctrl+Z undoes any of it. On disk the table stays plain markdown, re-padded on every change so it reads well in any
+editor, and a column of numbers gets `----:` (right-aligned) by itself.
 
 Known dates go in `DIARY_DIR/dates.txt`, one per line: `12-03 your birthday` (every year) or
 `2026-12-24 Christmas Eve in Madrid` (once). They show on the date line, or between cards on days with no entry.
@@ -102,6 +115,7 @@ editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
 |---|---|
 | `Ctrl+Y` / `Ctrl+E` | keep / let go of the AI's question (with emacs keys, only while a question shows) |
 | `Ctrl+,` | open Settings (text, keys, model, idle time, look) |
+| `Ctrl+.` | the ⋯ menu of the block under the cursor (a table); vim: `g.` |
 
 With vim on, also:
 
