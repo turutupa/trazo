@@ -58,7 +58,7 @@ any key finishes it at once, so the page is never moving while you type. With re
 jumps are instant and cards don't fade in.
 
 Settings (the button at the bottom right, `Ctrl-,` or `:settings`) → Text controls the writing text, with a live
-sample of your own latest words: seven fonts (Literata, Newsreader, Source Serif, Atkinson Hyperlegible, and the
+sample of your own latest words: eight fonts (Literata, Newsreader, Source Serif, Atkinson Hyperlegible, and the
 monospaced Atkinson Hyperlegible Mono, Monaspace Xenon, Courier Prime and IBM Plex Mono), any whole weight from 200
 to 800 or 900 (variable fonts; arrow keys move it by 1; Courier Prime has only 400 and 700, IBM Plex Mono steps of 100
 up to 700), size, line height, letter spacing,
