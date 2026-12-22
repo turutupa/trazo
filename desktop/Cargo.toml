@@ -1,7 +1,7 @@
 [package]
-name = "quiet-diary"
+name = "candlewick"
 version = "0.1.0"
-description = "Quiet diary: the desktop app"
+description = "Candlewick: the desktop app"
 edition = "2021"
 
 [build-dependencies]

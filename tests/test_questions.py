@@ -191,6 +191,40 @@ class Prefs(Base):
             self.s.save_prefs(["diary.theme"])
 
 
+class Home(unittest.TestCase):
+    """The data folder moves once from its old name (~/.quiet-diary) to ~/.candlewick, models and all."""
+    def setUp(self):
+        import ai_engine
+        self.ai = ai_engine
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        self.env = mock.patch.dict(os.environ, {}, clear=False)
+        self.env.start()
+        os.environ.pop("CANDLEWICK_HOME", None); os.environ.pop("QD_HOME", None)
+
+    def tearDown(self):
+        self.env.stop(); self.tmp.cleanup()
+
+    def test_old_folder_moves(self):
+        (self.home / ".quiet-diary" / "models").mkdir(parents=True)
+        (self.home / ".quiet-diary" / "prefs.json").write_text("{}", encoding="utf-8")
+        with mock.patch.object(Path, "home", return_value=self.home):
+            got = self.ai._home()
+        self.assertEqual(got, self.home / ".candlewick")
+        self.assertTrue((got / "models").is_dir() and (got / "prefs.json").is_file())
+        self.assertFalse((self.home / ".quiet-diary").exists())
+
+    def test_existing_new_folder_wins(self):
+        (self.home / ".quiet-diary").mkdir(); (self.home / ".candlewick").mkdir()
+        with mock.patch.object(Path, "home", return_value=self.home):
+            self.assertEqual(self.ai._home(), self.home / ".candlewick")
+        self.assertTrue((self.home / ".quiet-diary").exists())   # left alone, never merged over
+
+    def test_env_overrides(self):
+        os.environ["CANDLEWICK_HOME"] = str(self.home / "x")
+        self.assertEqual(self.ai._home(), self.home / "x")
+
+
 class Hardware(unittest.TestCase):
     def test_dedicated_gpu_memory(self):
         import ai_engine

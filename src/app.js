@@ -870,7 +870,10 @@ $("#settings-close").onclick = () => dlg.close();
 // the footer's Settings button keeps the editor's focus, so closing Settings returns to the same place
 $("#open-settings").onmousedown = (e) => e.preventDefault();
 $("#open-settings").onclick = () => openSettings();
-document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.key === ",") { e.preventDefault(); openSettings(); } });
+// Ctrl+, opens Settings, and closes it again (Esc also closes)
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.key === ",") { e.preventDefault(); if (dlg.open) dlg.close(); else openSettings(); }
+});
 Vim.defineEx("settings", "settings", () => openSettings());
 Vim.defineEx("set", "se", () => openSettings());
 

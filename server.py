@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Quiet diary: a tiny local server.
+"""Candlewick: a tiny local server for the diary.
 
 One markdown file per day under DIARY_DIR/YYYY/YYYY-MM-DD.md.
 Optional DIARY_DIR/dates.txt lists known dates, one per line:
@@ -396,7 +396,7 @@ def save_prefs(patch: dict) -> dict:
 
 
 class H(BaseHTTPRequestHandler):
-    server_version = "quiet-diary"
+    server_version = "candlewick"
 
     def log_message(self, fmt, *a):
         sys.stderr.write("%s %s\n" % (self.command, self.path))
@@ -516,7 +516,7 @@ class H(BaseHTTPRequestHandler):
 def main():
     DIARY.mkdir(parents=True, exist_ok=True)
     srv = ThreadingHTTPServer((HOST, PORT), H)
-    print(f"quiet diary on http://{HOST}:{PORT}  diary={DIARY}  model={LLM_MODEL}", flush=True)
+    print(f"candlewick on http://{HOST}:{PORT}  diary={DIARY}  model={LLM_MODEL}", flush=True)
     srv.serve_forever()
 
 

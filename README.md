@@ -15,7 +15,7 @@ Settings (environment variables): `DIARY_DIR` (default `~/diary`), `PORT` (7450)
 The AI runs on this machine. Open Settings (`Ctrl-,` or `:settings`) and pick a model: the list
 (`catalog.json`) is rated against your graphics card and memory, one is marked recommended, and the ones that
 don't fit are grouped under "Too big for this PC". Picking one downloads it (and llama.cpp's `llama-server` on
-Windows) into `~/.quiet-diary`; "Cancel download" stops it and goes back to the model you had. The diary then starts `llama-server` on 127.0.0.1:7460 while it is open, and stops it when you close the diary or
+Windows) into `~/.candlewick`; "Cancel download" stops it and goes back to the model you had. The diary then starts `llama-server` on 127.0.0.1:7460 while it is open, and stops it when you close the diary or
 after the idle time you choose. "Off" turns the AI off.
 
 To use a model server you already run instead, set `LLM_URL` (an OpenAI-compatible `/v1/chat/completions`) and
@@ -58,17 +58,18 @@ Fonts are part of the diary, so it never loads anything from the web.
 `desktop/` is a small [Tauri](https://tauri.app) app around the same page. It starts the diary server with its own
 copy of Python, shows the diary in one window titled "Candlewick", colours the title bar like the page (light or dark),
 opens outside links in your browser, and stops the server and the AI model when the window closes. Only one copy
-runs at a time. Entries stay in `~/diary`; choices made in Settings are kept in `~/.quiet-diary/prefs.json`.
+runs at a time. Entries stay in `~/diary`; choices made in Settings are kept in `~/.candlewick/prefs.json`.
 
 Build (Windows with Visual Studio Build Tools and rustup; x64 or Arm64): `desktop\build.ps1` makes
-`desktop\target\x86_64-pc-windows-msvc\release\quiet-diary.exe`. Install it next to two folders:
+`desktop\target\x86_64-pc-windows-msvc\release\candlewick.exe`. Install it next to two folders:
 
-    %LOCALAPPDATA%\Programs\QuietDiary\
-      quiet-diary.exe
+    %LOCALAPPDATA%\Programs\Candlewick\
+      candlewick.exe
       python\   the Windows embeddable Python 3.12 (python.org), with `..\app` added to its python312._pth
       app\      server.py, ai_engine.py, catalog.json, static\
 
-The app writes `%LOCALAPPDATA%\quiet-diary\server.log` and `app.log` (start-up timings).
+The app writes `%LOCALAPPDATA%\candlewick\server.log` and `app.log` (start-up timings). Folders from before the
+app was named Candlewick (`~/.quiet-diary`, `%LOCALAPPDATA%\quiet-diary`) move to the new names on first start.
 
 ## Keys
 

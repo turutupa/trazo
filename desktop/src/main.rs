@@ -1,4 +1,4 @@
-//! Quiet diary, the desktop app: one window around the diary page, with the diary's server inside.
+//! Candlewick, the desktop app: one window around the diary page, with the diary's server inside.
 //!
 //! Layout next to the exe:  python\  (the official embeddable Python)   app\  (server.py, ai_engine.py, static\ …)
 //! The app starts the server unless one already answers on 127.0.0.1:7450, shows a paper-coloured loading page,
@@ -21,7 +21,7 @@ const TITLE: &str = "Candlewick"; // GlazeWM's scratchpad rule matches this titl
 static SERVER: Mutex<Option<Child>> = Mutex::new(None);
 static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 
-/// One line in %LOCALAPPDATA%\quiet-diary\app.log, with milliseconds since the app started.
+/// One line in %LOCALAPPDATA%\candlewick\app.log, with milliseconds since the app started.
 fn note(what: &str) {
     use std::io::Write;
     let ms = T0.get_or_init(Instant::now).elapsed().as_millis();
@@ -51,12 +51,27 @@ fn exe_dir() -> PathBuf {
 
 fn data_dir() -> PathBuf {
     let base = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
-    base.join("quiet-diary")
+    base.join("candlewick")
 }
 
 fn qd_home() -> PathBuf {
-    std::env::var_os("QD_HOME").map(PathBuf::from)
-        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".quiet-diary"))
+    std::env::var_os("CANDLEWICK_HOME").or_else(|| std::env::var_os("QD_HOME")).map(PathBuf::from)
+        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".candlewick"))
+}
+
+/// Folders from before the app was named Candlewick move once to their new names (same drive: instant).
+fn move_old_folders() {
+    let local = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
+    let pairs = [
+        (dirs::home_dir().unwrap_or_default().join(".quiet-diary"), qd_home()),
+        (local.join("quiet-diary"), data_dir()),
+        (local.join("local.quietdiary"), local.join("local.candlewick")), // the webview's own storage
+    ];
+    for (old, new) in pairs {
+        if old.is_dir() && !new.exists() {
+            let _ = std::fs::rename(&old, &new);
+        }
+    }
 }
 
 /// Start the bundled server. Returns a message for the loading page when it can't.
@@ -75,7 +90,7 @@ fn start_server() -> Result<(), String> {
     std::fs::create_dir_all(data_dir()).ok();
     let log_path = data_dir().join("server.log");
     let log = OpenOptions::new().create(true).append(true).open(&log_path)
-        .or_else(|_| File::create(std::env::temp_dir().join("quiet-diary-server.log")))
+        .or_else(|_| File::create(std::env::temp_dir().join("candlewick-server.log")))
         .map_err(|e| e.to_string())?;
     let mut cmd = Command::new(&python);
     cmd.arg(&server).current_dir(dir.join("app")).env("PORT", PORT.to_string())
@@ -160,6 +175,7 @@ fn allowed(url: &Url) -> bool {
 
 fn main() {
     T0.get_or_init(Instant::now);
+    move_old_folders();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
