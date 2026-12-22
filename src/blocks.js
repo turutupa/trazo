@@ -1,4 +1,4 @@
-// Blocks inside a day: photos, quotes, links and tags, plus the ⋯ popover menu they share.
+// Blocks inside a day: photos, quotes, links and tags. A photo's ⋯ menu is the one every block uses (popover.js).
 // Everything stays plain markdown on disk:
 //   photo   ![The weir, just before four.](2026-12-20/weir.jpg)   (Small: ![…](2026-12-20/weir.jpg "small"))
 //   quote   > The river is everywhere at the same time…   /   > — Hesse, Siddhartha
@@ -7,13 +7,13 @@
 import { EditorView, Decoration, ViewPlugin, WidgetType, keymap } from "@codemirror/view";
 import { StateField, Prec, EditorState } from "@codemirror/state";
 import { Vim, getCM } from "@replit/codemirror-vim";
+import { openMenu, moreButton, addBlockMenu } from "./popover.js";
 
 // The app fills this in at start: dateOf(view), toast(msg), openDayAt(date, lineText), shownText(line),
 // longDate(d), today(), usesVim(), keysMode(), remeasure(), daysEl.
 export const host = {};
 
 const ICON = {
-  more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>',
   cap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M5 12h10M5 17h7"/></svg>',
   swap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h13l-3-3M20 15H7l3 3"/></svg>',
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
@@ -26,100 +26,6 @@ function toInsert(view) {
   if (!host.usesVim()) return;
   const cm = getCM(view);
   if (cm && !cm.state.vim?.insertMode) Vim.handleKey(cm, "i", "mapping");
-}
-
-// ---------------- the ⋯ popover menu ----------------
-// A small custom menu in the diary's colours (never a native popup). Arrows or j / k move, Enter picks, Esc closes;
-// an item's own key (shown on the right) also picks it. A segmented row (Small | Full width) switches with ← → or h l.
-// items: { icon, label, key, hot: [event keys], run, quiet } | "sep" | { group } | { seg: [[value, label]…], value, pick }
-let openPop = null;
-export function popMenu(anchor, items, { onClose, label = "More" } = {}) {
-  openPop?.close(false);
-  const el = document.createElement("div");
-  el.className = "cw-menu"; el.setAttribute("role", "menu"); el.setAttribute("aria-label", label); el.tabIndex = -1;
-  const rows = [];
-  for (const it of items) {
-    if (it === "sep") { const s = document.createElement("div"); s.className = "sep"; el.append(s); continue; }
-    if (it.group) { const g = document.createElement("div"); g.className = "grp"; g.textContent = it.group; el.append(g); continue; }
-    if (it.seg) {
-      const box = document.createElement("div"); box.className = "seg2"; box.setAttribute("role", "radiogroup");
-      box.setAttribute("aria-label", it.label || "");
-      const row = { el: box, seg: it, value: it.value };
-      for (const [v, l] of it.seg) {
-        const b = document.createElement("span"); b.setAttribute("role", "menuitemradio"); b.textContent = l; b.dataset.v = v;
-        b.onmousedown = (e) => e.preventDefault();
-        b.onclick = () => pickSeg(row, v);
-        box.append(b);
-      }
-      rows.push(row); el.append(box); continue;
-    }
-    const r = document.createElement("div");
-    r.className = "it" + (it.quiet ? " quiet" : ""); r.setAttribute("role", "menuitem");
-    r.innerHTML = it.icon || "";
-    const t = document.createElement("span"); t.className = "l"; t.textContent = it.label; r.append(t);
-    if (it.key) { const k = document.createElement("span"); k.className = "k"; k.textContent = it.key; r.append(k); }
-    const row = { el: r, it };
-    r.onmousedown = (e) => e.preventDefault();
-    r.onclick = () => choose(row);
-    r.onmousemove = () => mark(rows.indexOf(row));
-    rows.push(row); el.append(r);
-  }
-  let cur = 0, closed = false;
-  const paintSeg = (row) => { for (const b of row.el.children) b.classList.toggle("on", b.dataset.v === String(row.value)); };
-  function pickSeg(row, v) { row.value = v; paintSeg(row); row.seg.pick(v); mark(rows.indexOf(row)); }
-  function mark(i) {
-    cur = (i + rows.length) % rows.length;
-    rows.forEach((r, j) => r.el.classList.toggle("on", j === cur));
-  }
-  function close(refocus) {
-    if (closed) return;
-    closed = true; openPop = null; el.remove();
-    removeEventListener("mousedown", outside, true); removeEventListener("scroll", onScroll, true); removeEventListener("resize", onScroll);
-    onClose?.(refocus);
-  }
-  function choose(row) {
-    if (row.seg) { const o = row.seg.seg.map((s) => s[0]); pickSeg(row, o[(o.indexOf(row.value) + 1) % o.length]); return; }
-    close(false); row.it.run();
-  }
-  const outside = (e) => { if (!el.contains(e.target)) close(false); };
-  const onScroll = (e) => { if (!el.contains(e.target)) close(true); };
-  el.addEventListener("keydown", (e) => {
-    const row = rows[cur], k = e.key;
-    e.stopPropagation();
-    if (k === "ArrowDown" || k === "j" || (e.ctrlKey && k === "n")) { e.preventDefault(); mark(cur + 1); }
-    else if (k === "ArrowUp" || k === "k" || (e.ctrlKey && k === "p")) { e.preventDefault(); mark(cur - 1); }
-    else if (row?.seg && (k === "ArrowLeft" || k === "h" || k === "ArrowRight" || k === "l")) {
-      e.preventDefault();
-      const o = row.seg.seg.map((s) => s[0]), d = k === "ArrowLeft" || k === "h" ? -1 : 1;
-      pickSeg(row, o[Math.min(o.length - 1, Math.max(0, o.indexOf(row.value) + d))]);
-    } else if (k === "Enter" || k === " ") { e.preventDefault(); if (row) choose(row); }
-    else if (k === "Escape" || (e.ctrlKey && k === "g")) { e.preventDefault(); close(true); }
-    else if (k === "Tab") { e.preventDefault(); close(true); }
-    else {
-      const hit = rows.find((r) => r.it?.hot?.some((h) => h.toLowerCase() === k.toLowerCase()));
-      if (hit) { e.preventDefault(); choose(hit); }
-    }
-  });
-  el.addEventListener("focusout", (e) => { if (!el.contains(e.relatedTarget)) setTimeout(() => { if (!el.contains(document.activeElement)) close(false); }, 0); });
-  for (const r of rows) if (r.seg) paintSeg(r);
-  el.style.visibility = "hidden";
-  document.body.append(el);
-  const a = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
-  const left = Math.min(Math.max(8, a.right + 28 - w), innerWidth - w - 8);
-  const top = a.bottom + 6 + h > innerHeight - 8 ? Math.max(8, a.top - h - 6) : a.bottom + 6;
-  el.style.left = `${left}px`; el.style.top = `${top}px`; el.style.visibility = "";
-  mark(0);
-  el.focus({ preventScroll: true });
-  addEventListener("mousedown", outside, true); addEventListener("scroll", onScroll, true); addEventListener("resize", onScroll);
-  openPop = { close, el };
-  return openPop;
-}
-// the 30 px rounded "more" button every block uses
-export function moreButton(extra = "") {
-  const b = document.createElement("button");
-  b.type = "button"; b.className = `cw-more ${extra}`.trim(); b.setAttribute("aria-label", "More");
-  b.setAttribute("aria-haspopup", "menu"); b.tabIndex = -1; b.innerHTML = ICON.more;
-  return b;
 }
 
 // ---------------- photos ----------------
@@ -217,15 +123,14 @@ class PhotoWidget extends WidgetType {
         else { frame.classList.add("missing"); frame.dataset.path = it.path; view.requestMeasure(); }
       };
       img.src = photoUrl(it.path);
-      const more = moreButton("chip");
-      more.setAttribute("aria-label", "Photo menu");
+      const more = moreButton("Photo menu (Ctrl+.)", "chip");
       more.onmousedown = (e) => { e.preventDefault(); e.stopPropagation(); };
       more.onclick = (e) => { e.stopPropagation(); const g = groupAt(view.state, view.posAtDOM(box)); if (g) { selectPhoto(view, g, i); photoMenu(view, g, i); } };
       frame.append(img, more);
       fig.append(frame);
       if (it.alt) { const cap = document.createElement("figcaption"); cap.textContent = it.alt; fig.append(cap); }
       fig.addEventListener("mousedown", (e) => {
-        if (e.button !== 0 || e.target.closest(".cw-cap-input, .cw-more")) return;
+        if (e.button !== 0 || e.target.closest(".cw-cap-input, .block-more")) return;
         e.preventDefault();
         const g = groupAt(view.state, view.posAtDOM(box));
         if (!g) return;
@@ -331,34 +236,30 @@ function pickFile(onFile) {
   f.click();
 }
 export function photoMenu(view, g, i) {
-  const dom = groupDom(view, g), fig = dom?.querySelectorAll(".cw-photo")[i], chip = fig?.querySelector(".cw-more");
-  if (!chip) return false;
+  const figOf = () => { const c = current(view, g, i); return c ? groupDom(view, c.g)?.querySelectorAll(".cw-photo")[i] : null; };
+  if (!figOf()?.querySelector(".block-more")) return false;
   const it = g.items[i];
   // the photo keeps its ring while its menu is open, also when a size change draws it anew
-  const mark = () => {
-    const c = current(view, g, i), f = c && groupDom(view, c.g)?.querySelectorAll(".cw-photo")[i];
-    f?.classList.add("menu-open"); f?.querySelector(".cw-more")?.classList.add("open");
-  };
+  const mark = () => { const f = figOf(); f?.classList.add("menu-open"); f?.querySelector(".block-more")?.classList.add("open"); };
   mark();
-  popMenu(chip, [
-    { icon: ICON.cap, label: "Edit caption", key: "Enter", run: () => { const c = current(view, g, i); if (c) editCaption(view, c.g, i); } },
+  openMenu(() => figOf()?.querySelector(".block-more"), [
+    { icon: ICON.cap, label: "Edit caption", key: "Enter", action: () => { const c = current(view, g, i); if (c) editCaption(view, c.g, i); } },
     { group: "Size" },
     { seg: [["small", "Small"], ["full", "Full width"]], label: "Size", value: it.small ? "small" : "full",
       pick: (v) => { setPhoto(view, g, i, { small: v === "small" }); mark(); } },
     "sep",
-    { icon: ICON.swap, label: "Replace…", run: () => pickFile(async (file) => {
+    { icon: ICON.swap, label: "Replace…", action: () => pickFile(async (file) => {
       try { const path = await upload(host.dateOf(view), file); setPhoto(view, g, i, { path }); } catch (e) { host.toast(e.message); }
     }) },
-    { icon: ICON.copy, label: "Copy image", run: () => copyImage(it.path) },
-    { icon: ICON.folder, label: "Show in folder", run: () => revealPhoto(it.path) },
+    { icon: ICON.copy, label: "Copy image", action: () => copyImage(it.path) },
+    { icon: ICON.folder, label: "Show in folder", action: () => revealPhoto(it.path) },
     "sep",
-    { icon: ICON.trash, label: "Remove photo", key: "Del", hot: ["Delete", "Backspace"], quiet: true, run: () => removePhoto(view, g, i) },
+    { icon: ICON.trash, label: "Remove photo", key: "Del", hot: ["Delete", "Backspace"], muted: true, action: () => removePhoto(view, g, i) },
   ], {
     label: "Photo",
-    onClose: (refocus) => {
+    onClose: () => {
       for (const el of view.contentDOM.querySelectorAll(".cw-photo.menu-open")) el.classList.remove("menu-open");
-      for (const el of view.contentDOM.querySelectorAll(".cw-more.open")) el.classList.remove("open");
-      if (refocus) view.focus();
+      for (const el of view.contentDOM.querySelectorAll(".block-more.open")) el.classList.remove("open");
     },
   });
   return true;
@@ -652,17 +553,17 @@ export function openAtCaret(view) {
   if (t) { openTagPage(t, view); return true; }
   return false;
 }
-// Ctrl+. (vim: g.) opens the ⋯ menu of the block under the cursor.
-export function blockMenu(view) {
+// Ctrl+. (vim: g.) opens the ⋯ menu of the block under the cursor; for a selected photo, its menu (popover.js asks
+// every kind of block in turn).
+addBlockMenu((view) => {
   const s = selectedPhoto(view.state);
   return s ? photoMenu(view, s.g, s.i) : false;
-}
+});
 const photoKeys = (run) => (view) => { const s = selectedPhoto(view.state); return !!s && run(view, s); };
 const blockKeys = Prec.highest(keymap.of([
   { key: "Enter", run: photoKeys((v, s) => editCaption(v, s.g, s.i)) },
   { key: "Delete", run: photoKeys((v, s) => (removePhoto(v, s.g, s.i), true)) },
   { key: "Backspace", run: photoKeys((v, s) => (removePhoto(v, s.g, s.i), true)) },
-  { key: "Mod-.", run: blockMenu },
   { key: "Mod-Enter", run: openAtCaret },
   { key: "Enter", run: quoteEnter },
   { key: "Backspace", run: quoteBackspace },
@@ -672,9 +573,7 @@ const blockKeys = Prec.highest(keymap.of([
   { key: "Ctrl-f", run: (v) => host.keysMode() === "emacs" && intoLink(1)(v) },
 ]));
 Vim.defineAction("openAtCaret", (cm) => { openAtCaret(cm.cm6); });
-Vim.defineAction("blockMenu", (cm) => { blockMenu(cm.cm6); });
 Vim.mapCommand("gx", "action", "openAtCaret", {}, { context: "normal" });
-Vim.mapCommand("g.", "action", "blockMenu", {}, { context: "normal" });
 
 // Typing while a photo is selected starts a new line under it (the photo's markdown is never split).
 const photoTyping = EditorView.inputHandler.of((view, from, to, text) => {

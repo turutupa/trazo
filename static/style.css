@@ -256,40 +256,8 @@ kbd { font: 500 12px/1 var(--sans); padding: 2px 5px; border: 1px solid var(--li
 .whisper .hint .src::before { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--tick);
   margin: 0 8px 2px 0; }
 
-/* ---------------- blocks: photos, quotes, links, tags, their ⋯ menu, the tag page ---------------- */
-:root, html[data-theme="light"] { --pop: #FFFFFF; --pop-edge: rgba(60, 45, 25, .14); --seg-bg: #F1ECE3;
-  --soft: color-mix(in srgb, var(--accent) 8%, #FFFFFF); }
-html[data-theme="dark"] { --pop: #2C2823; --pop-edge: rgba(0, 0, 0, .5); --seg-bg: #1F1C19;
-  --soft: color-mix(in srgb, var(--accent) 11%, #282420); }
-@media (prefers-color-scheme: dark) {
-  html[data-theme="auto"] { --pop: #2C2823; --pop-edge: rgba(0, 0, 0, .5); --seg-bg: #1F1C19;
-    --soft: color-mix(in srgb, var(--accent) 11%, #282420); }
-}
+/* ---------------- blocks: photos, quotes, links, tags, the tag page (their ⋯ menu: "blocks: the ⋯ button") ---------------- */
 .day { position: relative; }      /* the drop line is placed inside the card */
-
-/* the ⋯ button: the same 30 px rounded square on every block */
-.cw-more { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px; display: grid; place-items: center;
-  background: transparent; color: var(--muted); cursor: pointer; transition: background var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease); }
-.cw-more svg { width: 18px; height: 18px; }
-.cw-more:hover { background: var(--tint); }
-.cw-more.open { background: var(--soft); color: var(--accent); }
-/* its menu: a small card in the theme's colours, 15 px sans, keys on the right */
-.cw-menu { position: fixed; z-index: 60; min-width: 248px; padding: 6px; border-radius: 12px; background: var(--pop); outline: none;
-  box-shadow: 0 18px 44px -14px var(--shadow), 0 0 0 1px var(--pop-edge); font: 15px/1.4 var(--sans); color: var(--ink);
-  animation: slash-in .14s ease-out; }
-.cw-menu .it { display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 10px; border-radius: 8px; white-space: nowrap; cursor: pointer; }
-.cw-menu .it svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
-.cw-menu .it .k { margin-left: auto; padding-left: 18px; font-size: 13px; color: var(--muted); }
-.cw-menu .it.on { background: var(--soft); }
-.cw-menu .it.on svg { color: var(--accent); }
-.cw-menu .it.quiet { color: var(--muted); }
-.cw-menu .sep { height: 1px; margin: 5px 8px; background: var(--line); }
-.cw-menu .grp { padding: 6px 10px 4px; font: 500 12px/1.3 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.cw-menu .seg2 { display: flex; gap: 2px; margin: 2px 6px 4px; padding: 3px; border-radius: 9px; background: var(--seg-bg);
-  box-shadow: inset 0 0 0 1px var(--line); }
-.cw-menu .seg2.on { box-shadow: inset 0 0 0 1px var(--line), 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
-.cw-menu .seg2 span { flex: 1; text-align: center; height: 30px; line-height: 30px; border-radius: 7px; font-size: 14px; color: var(--muted); cursor: pointer; }
-.cw-menu .seg2 span.on { background: var(--seg-on); color: var(--ink); box-shadow: 0 1px 2px var(--shadow), 0 0 0 1px var(--line); }
 
 /* photos: column width at any height (never cropped), rounded, a quiet italic caption under them; padding, not
    margins, because the editor measures the block */
@@ -308,10 +276,10 @@ html[data-theme="dark"] { --pop: #2C2823; --pop-edge: rgba(0, 0, 0, .5); --seg-b
   box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px color-mix(in srgb, var(--accent) 65%, transparent); }
 .cm-editor.cw-photo-on .cm-cursorLayer { visibility: hidden; }    /* the ring is the cursor */
 /* its ⋯ sits on the picture in a small dark frosted chip that reads in both themes */
-.cw-more.chip { position: absolute; top: 12px; right: 12px; background: rgba(28, 24, 20, .48); color: #F4EEE4;
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; }
-.cw-photo:hover .cw-more.chip, .cm-editor.cm-focused .cw-photo.sel .cw-more.chip, .cw-photo.menu-open .cw-more.chip { opacity: 1; }
-.cw-more.chip:hover, .cw-more.chip.open { background: rgba(28, 24, 20, .68); color: #FFF; }
+.block-more.chip { top: 12px; right: 12px; background: rgba(28, 24, 20, .48); color: #F4EEE4;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.cw-photo:hover .block-more.chip, .cm-editor.cm-focused .cw-photo.sel .block-more.chip, .cw-photo.menu-open .block-more.chip { opacity: 1; }
+.block-more.chip:hover, .block-more.chip.open { background: rgba(28, 24, 20, .68); color: #FFF; }
 .cw-photo .frame.missing { min-height: 96px; background: var(--tint); }
 .cw-photo .frame.missing img { display: none; }
 .cw-photo .frame.missing::after { content: "This photo is missing: " attr(data-path); position: absolute; left: 16px; top: 14px; right: 56px;
@@ -356,7 +324,7 @@ html[data-theme="dark"] { --pop: #2C2823; --pop-edge: rgba(0, 0, 0, .5); --seg-b
 .cw-link-b { color: var(--tick); }
 .cw-tip { position: fixed; z-index: 55; max-width: min(620px, calc(100vw - 16px)); padding: 9px 12px; border-radius: 10px; pointer-events: none;
   background: var(--pop); box-shadow: 0 14px 34px -12px var(--shadow), 0 0 0 1px var(--pop-edge); font: 14px/1.5 var(--sans);
-  color: var(--past-ink); animation: slash-in .14s ease-out; }
+  color: var(--past-ink); animation: menu-in var(--t-fast) var(--ease); }
 .cw-tip .u { color: var(--ink); word-break: break-all; }
 .cw-tip .keys { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 5px; color: var(--muted); }
 .cw-tip kbd { margin-right: 4px; }
@@ -391,7 +359,7 @@ html.cw-tagmode #days, html.cw-tagmode #rail { display: none !important; }
   box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent), 0 10px 26px -14px var(--shadow); }
 .cw-tagpage .hit.sel .dt span { color: var(--accent); }
 .cw-hit-link { color: var(--accent); }
-@media (prefers-reduced-motion: reduce) { .cw-menu, .cw-tip { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .cw-tip { animation: none; } }
 
 /* ---------------- moving through the days ---------------- */
 /* Cards ease in as they rise into view: a short fade and a few pixels of lift, tied to the scroll position itself
@@ -714,10 +682,14 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .cm-vim-panel span, .cm-vim-panel label { color: var(--muted); }
 
 /* ---------------- blocks: the ⋯ button and its menu (shared by every block) ---------------- */
-:root, html[data-theme="light"] { --soft: color-mix(in srgb, var(--accent) 8%, #FFFFFF); --pop: #FFFFFF; --pop-edge: rgba(60, 45, 25, .14); }
-html[data-theme="dark"] { --soft: color-mix(in srgb, var(--accent) 11%, #282420); --pop: #2C2823; --pop-edge: rgba(0, 0, 0, .5); }
+/* the colours of every popover: the ⋯ menus, the slash menu and its pickers, the link tip */
+:root, html[data-theme="light"] { --soft: color-mix(in srgb, var(--accent) 8%, #FFFFFF); --pop: #FFFFFF; --pop-edge: rgba(60, 45, 25, .14);
+  --seg-bg: #F1ECE3; }
+html[data-theme="dark"] { --soft: color-mix(in srgb, var(--accent) 11%, #282420); --pop: #2A2622; --pop-edge: rgba(0, 0, 0, .5);
+  --seg-bg: #1F1C19; }
 @media (prefers-color-scheme: dark) {
-  html[data-theme="auto"] { --soft: color-mix(in srgb, var(--accent) 11%, #282420); --pop: #2C2823; --pop-edge: rgba(0, 0, 0, .5); }
+  html[data-theme="auto"] { --soft: color-mix(in srgb, var(--accent) 11%, #282420); --pop: #2A2622; --pop-edge: rgba(0, 0, 0, .5);
+    --seg-bg: #1F1C19; }
 }
 /* the same 30 px rounded square on every block; shown on hover or while the cursor is in the block */
 .block-more { position: absolute; z-index: 6; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px;
@@ -740,6 +712,13 @@ html[data-theme="dark"] { --soft: color-mix(in srgb, var(--accent) 11%, #282420)
 .block-menu .it.quiet { color: var(--muted); }
 .block-menu .it.off { opacity: .45; cursor: default; }
 .block-menu .sep { height: 1px; margin: 5px 8px; background: var(--line); }
+/* a small label over a group of rows, and a segmented switch (a photo's Small | Full width) */
+.block-menu .grp { padding: 6px 10px 4px; font: 500 12px/1.3 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.block-menu .seg2 { display: flex; gap: 2px; margin: 2px 6px 4px; padding: 3px; border-radius: 9px; background: var(--seg-bg);
+  box-shadow: inset 0 0 0 1px var(--line); }
+.block-menu .seg2.on { box-shadow: inset 0 0 0 1px var(--line), 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.block-menu .seg2 span { flex: 1; text-align: center; height: 30px; line-height: 30px; border-radius: 7px; font-size: 14px; color: var(--muted); cursor: pointer; }
+.block-menu .seg2 span.on { background: var(--seg-on); color: var(--ink); box-shadow: 0 1px 2px var(--shadow), 0 0 0 1px var(--line); }
 
 /* ---------------- tables: hairlines at rest, a grid of cells while editing ---------------- */
 /* The block always keeps 30 px free under the table: "+ row" on hover and the key hint while editing live there,
@@ -855,12 +834,16 @@ html[data-theme="dark"] .ai-card { border-color: var(--line-strong); }
   letter-spacing: calc(var(--track) - 0.015em); padding-top: 8px !important; }
 .cm-editor .cm-content .cm-h3 { font-family: var(--sans); font-size: max(14px, calc(var(--size) * 0.74)); line-height: 1.5;
   font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--past-ink); padding-top: 10px !important; }
+/* in a card drawn in the mono (adaptive font) the large title is sized like the rest of its text, its line height kept
+   in px from the reading size; the small label stays in the sans either way */
+.cm-editor.cw-mono .cm-content .cm-h1 { font-size: calc(var(--msize) * 1.45); line-height: calc(var(--size) * 1.45 * 1.28); letter-spacing: var(--mtrack); }
 
 /* ---------------- popovers: the slash menu, the list-type switcher, the Memory's date picker ----------------
    Fixed on the page (opening one never moves anything), in the diary's colours, with one look for titles and key hints. */
-html { --pop: #FFFFFF; --pop-ic: var(--tint); }
-html[data-theme="dark"] { --pop: #2A2622; --pop-ic: #36302A; }
-@media (prefers-color-scheme: dark) { html[data-theme="auto"] { --pop: #2A2622; --pop-ic: #36302A; } }
+/* --pop (the popover's own colour) is set with the ⋯ menu's colours above */
+html { --pop-ic: var(--tint); }
+html[data-theme="dark"] { --pop-ic: #36302A; }
+@media (prefers-color-scheme: dark) { html[data-theme="auto"] { --pop-ic: #36302A; } }
 .pop { position: fixed; z-index: 8; left: 0; top: 0; background: var(--pop); border: 1px solid var(--line-strong); border-radius: 16px;
   padding: 6px; box-shadow: 0 24px 54px -20px var(--shadow), 0 2px 6px -2px var(--shadow); font: 15px/1.35 var(--sans); color: var(--ink);
   animation: pop-in var(--t-fast) var(--ease); }

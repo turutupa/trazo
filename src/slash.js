@@ -4,6 +4,7 @@
 // vim, emacs or the editor see them) and lets every other key through.
 import { ViewPlugin, EditorView } from "@codemirror/view";
 import { undo, isolateHistory } from "@codemirror/commands";
+import { insertTable } from "./tables.js";
 
 const SLASH_AT = /^(\s*)\/([\w ]*)$/;
 const LAST_USED = "diary.slashLast";       // the piece picked last: the menu opens with it highlighted
@@ -128,19 +129,21 @@ export function createSlash(ctx) {
     put(view, from, to, `> [!memory] ${date}`);
     openPicker(view, view.state.doc.lineAt(from).number, date);
   }
-  // A photo comes from a file picker; the photo pieces themselves (pasting, dropping, showing) live elsewhere and
-  // hook in through window.candlewickAddPhoto. Until it exists the row only takes the "/photo" text away.
+  // A photo comes from a file picker and goes in through window.candlewickAddPhoto (blocks.js), the same way as a
+  // pasted one: on the cursor's line, now empty, with the caret in its caption.
   function addPhoto(view, from, to) {
     put(view, from, to, "");
     const add = window.candlewickAddPhoto;
     if (typeof add !== "function") return;
     const input = document.createElement("input");
     input.type = "file"; input.accept = "image/*"; input.multiple = true;
-    input.onchange = () => { for (const f of input.files) add(view, f); view.focus(); };
+    // one after another, so each lands under the one before
+    input.onchange = async () => { view.focus(); for (const f of [...input.files]) await add(view, f); };
     input.click();
   }
-  // an empty table, two columns: a header row, the separator and one body row, the cursor in the first header cell
-  function addTable(view, from, to) { put(view, from, to, "|  |  |\n| --- | --- |\n|  |  |", 2); }
+  // an empty table, two columns: a header row, the separator and one body row, drawn as a table (tables.js) with the
+  // cursor in the first header cell
+  function addTable(view, from, to) { insertTable(view, from, to); }
   function makeReadable(view, from, to) {
     for (const v of ctx.dayViews(view)) {
       const doc = v.state.doc, changes = v === view ? [{ from, to }] : [];

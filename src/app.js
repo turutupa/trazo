@@ -2107,6 +2107,14 @@ const adaptiveFont = [lineTracks, monoAttrs, ViewPlugin.fromClass(class {
     // vim's : line takes focus from the text only after passing through the page itself.
     this.onOut = (e) => {
       if (e.relatedTarget && view.dom.contains(e.relatedTarget)) return;
+      // a block's ⋯ menu (a table's, a photo's) belongs to the card: it keeps its font while the menu is open, and
+      // is looked at again once the menu closes and focus has settled
+      if (e.relatedTarget?.closest?.(".block-menu")) {
+        document.addEventListener("blockmenuclose", () => setTimeout(() => {
+          if (!focusWithin(view)) { clearTimeout(stOf(view).dwell); setMono(view, false); }
+        }, 0), { once: true });
+        return;
+      }
       setTimeout(() => {
         if (focusWithin(view)) return;
         clearTimeout(stOf(view).dwell);

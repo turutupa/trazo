@@ -638,6 +638,34 @@ function openMdMenu(view) {
   return true;
 }
 addBlockMenu(openMdMenu);
+// a drawn table at the editor's caret (the caret waits at a table's start while one of its cells is written in)
+addBlockMenu((view) => {
+  const t = at(tablesOf(view.state), view.state.selection.main.head);
+  const d = t && !mdTable(view.state) && blockAt(view, t.from);
+  if (!d) return false;
+  openTableMenu(d);
+  return true;
+});
+
+// A new empty table of two columns in place of from…to (the slash menu's Table row), drawn as a table at once with
+// the cursor in its first title cell. Text that followed on the line goes under it, after a blank line (in markdown a
+// line right under a table reads as another row).
+export function insertTable(view, from, to) {
+  const lines = serialize({ grid: [["", ""], ["", ""]], align: ["", ""] });
+  const doc = view.state.doc, line = doc.lineAt(to);
+  const rest = doc.sliceString(to, line.to);
+  const next = line.number < doc.lines ? doc.line(line.number + 1).text : "";
+  let text = lines.join("\n");
+  if (rest.trim()) text += `\n\n${rest.trimStart()}`;
+  else if (next.trim()) text += "\n";
+  view.dispatch({ changes: { from, to: rest.trim() ? line.to : to, insert: text }, selection: { anchor: from },
+    annotations: tableEdit.of(true), userEvent: "input", scrollIntoView: true });
+  const go = () => {
+    const t = at(tablesOf(view.state), from);
+    return !!t && enterTable(view, t, { g: 0, c: 0, where: "end", vim: "insert" });
+  };
+  if (!go()) requestAnimationFrame(go);
+}
 
 async function copyMarkdown(view, from) {
   const t = at(tablesOf(view.state), from);
