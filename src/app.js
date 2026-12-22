@@ -1,7 +1,7 @@
 import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder, drawSelection } from "@codemirror/view";
 import { EditorState, Compartment, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
 import { history, defaultKeymap, historyKeymap } from "@codemirror/commands";
-import { autocompletion } from "@codemirror/autocomplete";
+import { autocompletion, completionStatus, moveCompletionSelection } from "@codemirror/autocomplete";
 import { vim, Vim, getCM } from "@replit/codemirror-vim";
 import { emacs } from "@replit/codemirror-emacs";
 
@@ -361,6 +361,14 @@ function slashSource(ctx) {
       })),
   };
 }
+// While the menu is open, Ctrl+N / Ctrl+J go down and Ctrl+P / Ctrl+K go up (the arrows already do), in every key
+// mode. With the menu closed these keys do what they always do (Emacs lines, kill line…).
+const menuMove = (down) => (view) => completionStatus(view.state) === "active" && moveCompletionSelection(down)(view);
+const slashKeys = Prec.highest(keymap.of([
+  { key: "Ctrl-n", run: menuMove(true) }, { key: "Ctrl-j", run: menuMove(true) },
+  { key: "Ctrl-p", run: menuMove(false) }, { key: "Ctrl-k", run: menuMove(false) },
+  { key: "ArrowDown", run: menuMove(true) }, { key: "ArrowUp", run: menuMove(false) },
+]));
 const slashMenu = autocompletion({
   override: [slashSource], icons: false, activateOnTyping: true, closeOnBlur: true, maxRenderedOptions: 12,
   tooltipClass: () => "slash-menu", optionClass: () => "slash-item",
@@ -770,6 +778,7 @@ function addEntry(day, text, time, labels) {
     state: EditorState.create({
       doc: text,
       extensions: [
+        slashKeys,
         Prec.highest(keymap.of([
           { key: "Ctrl-y", run: keepQuestion },
           { key: "Ctrl-e", run: dismiss },
@@ -787,7 +796,9 @@ function addEntry(day, text, time, labels) {
         EditorView.lineWrapping,
         EditorView.theme({
           "&": { backgroundColor: "transparent", fontSize: "var(--size)" },
-          ".cm-scroller": { fontFamily: "var(--text)", lineHeight: "var(--lh)" },
+          // the page scrolls, never the card: callout bands reach past the text column on purpose, and an editor that
+          // scrolled sideways for them would also stop growing, hiding new lines under a scrollbar
+          ".cm-scroller": { fontFamily: "var(--text)", lineHeight: "var(--lh)", overflow: "visible" },
           "&.cm-focused": { outline: "none" },
           ".cm-cursor, .cm-dropCursor": { borderLeft: "2.5px solid var(--accent)", marginLeft: "-1px" },
         }),
