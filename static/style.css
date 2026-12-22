@@ -153,7 +153,10 @@ html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i 
 .cm-c-q { color: var(--voice); font-style: italic; font-size: calc(var(--size) * 0.9); }
 .cm-pause { text-align: center; }
 .pause-dots { color: var(--tick); letter-spacing: .3em; font-family: var(--sans); font-size: 15px; }
-.cm-blank { line-height: var(--para); }
+/* Paragraph gap (Settings): the same space whether a paragraph starts on the next line or after one blank line,
+   and the same as the Settings sample (para × text size) */
+.cm-editor .cm-content .cm-line.cm-para { padding-top: calc(var(--para) * var(--size)); }
+.cm-blank { line-height: calc(var(--para) * var(--size)); }
 /* A day of several entries: a stack of cards under one date, close together. The first card carries the date; the
    later ones only their time. On today, the card being written in has the lift. */
 .entries { display: flex; flex-direction: column; gap: 10px; }

@@ -278,6 +278,8 @@ const CALLOUT = /^>\s*\[!(feel|memory|q|private)\]\s?/i;
 
 // ---------------- lists: "- ", "* ", "1. " at a line start; two spaces more per level ----------------
 const LIST = /^(\s*)([-*+]|\d{1,3}[.)])(\s+)/;
+// plain running text: not a heading, callout, ~ note, task, pause or list line
+const plainLine = (t) => !!t.trim() && !/^(#{1,3}\s|~|>|-{3,}\s*$)/.test(t) && !TASK.test(t) && !LIST.test(t);
 const indentLevel = (ws) => Math.floor(ws.replace(/\t/g, "    ").length / 2);
 // A list line's parts: its indentation, what the next item starts with, and where its text begins.
 function listItem(text) {
@@ -426,6 +428,10 @@ function buildPreview(view) {
         b.add(line.from, line.from, Decoration.line({ class: "cm-li", attributes: { style: `--lvl:${lvl}` } }));
         b.add(line.from, line.from + m[0].length, Decoration.replace({ widget: new ListMark(/\d/.test(m[2]) ? m[2] : "", lvl) }));
         after = line.from + m[0].length;
+      } else if (t.trim() && line.number > 1 && plainLine(view.state.doc.line(line.number - 1).text)) {
+        // a line of text right under another line of text is a new paragraph too (one Enter, as people write a
+        // diary): it gets the same Settings → Paragraph gap as text separated by a blank line
+        b.add(line.from, line.from, lineDeco("cm-para"));
       } else if (!t.trim() && !editing && line.number > 1 && view.state.doc.line(line.number - 1).text.trim()) {
         // only the one blank line right after a paragraph is the paragraph gap (Settings → paragraph spacing); more
         // empty lines after it are room the writer asked for and stay full lines, so each Enter moves a whole line
@@ -791,6 +797,53 @@ Vim.defineAction("toToday", () => focusCard(today));
 Vim.mapCommand("[d", "action", "prevDay", {}, { context: "normal" });
 Vim.mapCommand("]d", "action", "nextDay", {}, { context: "normal" });
 Vim.mapCommand("]D", "action", "toToday", {}, { context: "normal" });
+// j and k move by the line you see, like gj / gk: a paragraph wraps over several screen lines, and plain j would
+// skip all of them at once. Vim's own gj measures one line height down, which jumps over the short paragraph-gap
+// lines, so this aims at the next screen line itself: the next wrapped line of this paragraph, else the first (or,
+// going up, last) screen line of the next text line. With an operator (dj, yk) j and k stay whole-line moves.
+const screenLine = (cm, head, args, vim) => {
+  const view = cm.cm6, doc = view.state.doc, P = head.constructor;
+  const logical = (n) => new P(Math.min(Math.max(head.line + n, cm.firstLine()), cm.lastLine()), head.ch);
+  if (vim.inputState && vim.inputState.operator) return logical(args.forward ? args.repeat : -args.repeat);
+  let off = cm.indexFromPos(head);
+  const here = view.coordsAtPos(off);
+  if (!here) return logical(args.forward ? args.repeat : -args.repeat);
+  if (vim.lastMotion !== screenLine || vim.qdGoalX == null) vim.qdGoalX = here.left;
+  for (let i = 0; i < args.repeat; i++) {
+    const at = view.coordsAtPos(off), line = doc.lineAt(off);
+    if (!at) break;
+    let y;
+    if (args.forward) {
+      const end = view.coordsAtPos(line.to, -1);
+      if (end && at.bottom < end.bottom - 2) y = at.bottom + 3;            // a wrapped line further down this paragraph
+      else if (line.number < doc.lines) { const bl = view.lineBlockAt(doc.line(line.number + 1).from); y = view.documentTop + bl.top + Math.min(8, bl.height / 2); }
+      else break;
+    } else {
+      const start = view.coordsAtPos(line.from, 1);
+      if (start && at.top > start.top + 2) y = at.top - 3;
+      else if (line.number > 1) { const bl = view.lineBlockAt(doc.line(line.number - 1).from); y = view.documentTop + bl.bottom - Math.min(8, bl.height / 2); }
+      else break;
+    }
+    const to = view.posAtCoords({ x: vim.qdGoalX, y }, false);
+    if (to == null || to === off) break;
+    off = to;
+  }
+  return cm.posFromIndex(off);
+};
+Vim.defineMotion("screenLine", screenLine);
+Vim.mapCommand("j", "motion", "screenLine", { forward: true, linewise: true });
+Vim.mapCommand("k", "motion", "screenLine", { forward: false, linewise: true });
+// G lands on the very end of the card, not on the start of its last paragraph; 5G still goes to line 5
+Vim.defineMotion("cardEnd", (cm, head, args) => {
+  const P = head.constructor;
+  if (args.repeatIsExplicit) {
+    const line = Math.min(Math.max(args.repeat - 1, cm.firstLine()), cm.lastLine());
+    return new P(line, (/\S/.exec(cm.getLine(line)) || { index: 0 }).index);
+  }
+  const last = cm.lastLine();
+  return new P(last, cm.getLine(last).length);
+});
+Vim.mapCommand("G", "motion", "cardEnd", { linewise: true, toJumplist: true, explicitRepeat: true });
 Vim.defineEx("ai", "ai", (cm, p) => {
   // `:ai off` turns the AI off; `:ai` (or `:ai on`) opens Settings to choose a model.
   if ((p.args || [])[0] === "off") {
