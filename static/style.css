@@ -208,6 +208,24 @@ kbd { font: 500 12px/1 var(--sans); padding: 2px 5px; border: 1px solid var(--li
 @keyframes whisper { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .whisper { animation: none; transition: none; } }
 
+/* ---------------- moving through the days ---------------- */
+/* Cards ease in as they rise into view: a short fade and a few pixels of lift, tied to the scroll position itself
+   (no script, no timer), and only on the way in. The view timeline keeps html's scroll-padding-bottom, so the
+   fade starts as a card clears the footer, not behind it. A card already on screen is simply there, and the card being
+   written in is always shown as it is. Browsers without scroll-driven animations show the cards plainly. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .day { animation: day-in linear both; animation-timeline: view(); animation-range: entry 0% entry 180px; }
+    .day:focus-within { animation: none; }
+  }
+}
+@keyframes day-in { from { opacity: 0; translate: 0 10px; } }
+/* a day reached by a jump warms for a moment as it arrives, then cools back to the page */
+.day.settle { transition: border-color 650ms var(--ease), box-shadow 650ms var(--ease); }
+.day.settle.warm { transition-duration: 180ms; border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent), 0 14px 34px -16px color-mix(in srgb, var(--accent) 45%, transparent); }
+.day.today.settle.warm { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent), 0 12px 32px -14px var(--shadow); }
+
 /* ---------------- timeline rail ---------------- */
 .rail { position: fixed; top: 18px; bottom: 62px; right: 6px; width: 30px; z-index: 5; cursor: grab; touch-action: none; }
 .rail[hidden] { display: none; }

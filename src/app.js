@@ -476,11 +476,97 @@ addEventListener("blur", flushAll);
 addEventListener("pagehide", flushAll);
 document.addEventListener("visibilitychange", () => { if (document.hidden) flushAll(); });
 
+// ---------------- jumps between days ----------------
+// A jump to a day (the rail, the date marker, [d ]d ]D, memory links) eases the page there along the app's
+// ease-out curve, and the card warms for a moment as it arrives. A jump of many screens fades the page down, moves
+// at once and fades back, instead of racing past every card. With reduced motion the page simply moves.
+// A wheel, touch or click stops a glide where it is; any key finishes it at once, so nothing is still moving while
+// the writer types.
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+function cubicBezier(x1, y1, x2, y2) {
+  const at = (a, b, t) => (((1 - 3 * b + 3 * a) * t + (3 * b - 6 * a)) * t + 3 * a) * t;
+  return (x) => {
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (at(x1, x2, m) < x) lo = m; else hi = m; }
+    return at(y1, y2, (lo + hi) / 2);
+  };
+}
+const EASE = cubicBezier(0.22, 0.61, 0.36, 1);       // the same curve as --ease in style.css
+const FOOTER_ROOM = 96;                               // the footer and its fade (html's scroll-padding-bottom)
+let glide = null;                                     // the jump under way: { stop(finish) }
+// Where the page rests for a card: centred above the footer; a card taller than that shows its start or its end
+// (where the cursor lands), so the first keystroke never has to scroll.
+function landing(el, where) {
+  const r = el.getBoundingClientRect(), room = innerHeight - FOOTER_ROOM;
+  const y = r.height <= room - 40 ? r.top - (room - r.height) / 2 : where === "start" ? r.top - 40 : r.bottom - room;
+  return Math.min(scrollRange(), Math.max(0, scrollY + y));
+}
+function settle(el) {
+  if (reducedMotion()) return;
+  clearTimeout(el.settleTimer);
+  el.classList.add("settle", "warm");
+  el.settleTimer = setTimeout(() => {
+    el.classList.remove("warm");
+    el.settleTimer = setTimeout(() => el.classList.remove("settle"), 700);
+  }, 220);
+}
+function stopGlide(finish) { const g = glide; glide = null; g?.stop(finish); }
+// Wheel, touch and clicks hand the page back to the writer; a key finishes the jump. Events from before the jump
+// started (the key that asked for it) are ignored.
+function watchTakeover(t0) {
+  const hand = (e) => { if (e.timeStamp >= t0) stopGlide(false); };
+  const key = (e) => { if (e.timeStamp >= t0) stopGlide(true); };
+  const opts = { capture: true, passive: true };
+  for (const t of ["wheel", "touchstart", "pointerdown"]) addEventListener(t, hand, opts);
+  addEventListener("keydown", key, opts);
+  return () => {
+    for (const t of ["wheel", "touchstart", "pointerdown"]) removeEventListener(t, hand, opts);
+    removeEventListener("keydown", key, opts);
+  };
+}
+function jumpTo(el, where) {
+  stopGlide(false);
+  if (reducedMotion()) { scrollTo(0, landing(el, where)); return; }
+  const from = scrollY, dist = Math.abs(landing(el, where) - from);
+  if (dist < 2) { settle(el); return; }
+  const t0 = performance.now(), off = watchTakeover(t0);
+  if (dist > innerHeight * 3) {
+    // a long way: the page dims, moves, and comes back up on the day
+    const dim = daysEl.animate([{ opacity: 1 }, { opacity: 0.1 }], { duration: 150, easing: "cubic-bezier(.4, 0, 1, 1)", fill: "forwards" });
+    let landed = false;
+    const land = () => {
+      if (landed) return;
+      landed = true; off(); if (glide === g) glide = null;
+      scrollTo(0, landing(el, where));
+      daysEl.animate([{ opacity: 0.1 }, { opacity: 1 }], { duration: 280, easing: "cubic-bezier(.22, .61, .36, 1)" });
+      dim.cancel();
+      settle(el);
+    };
+    const g = glide = { stop: land };
+    dim.onfinish = land;
+    return;
+  }
+  const ms = 320 + Math.min(130, (dist / innerHeight) * 50);
+  const top0 = el.getBoundingClientRect().top + from;
+  let raf = 0;
+  const g = glide = { stop(finish) { cancelAnimationFrame(raf); off(); if (finish) { scrollTo(0, landing(el, where)); settle(el); } } };
+  const frame = (now) => {
+    const p = Math.min(1, (now - t0) / ms);
+    // older days loaded above the page push everything down: the glide moves with them
+    const shift = el.getBoundingClientRect().top + scrollY - top0;
+    scrollTo(0, from + shift + (landing(el, where) - from - shift) * EASE(p));
+    if (p < 1) raf = requestAnimationFrame(frame);
+    else { off(); if (glide === g) glide = null; settle(el); }
+  };
+  raf = requestAnimationFrame(frame);
+}
+
 // ---------------- vim ----------------
-function focusCard(date, where = "end") {
+function focusCard(date, where = "end", instant = false) {
   const c = cards.get(date);
   if (!c) return;
-  c.el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  if (instant) { stopGlide(false); scrollTo(0, landing(c.el, where)); }
+  else jumpTo(c.el, where);
   c.view.focus();
   const pos = where === "start" ? 0 : c.view.state.doc.length;
   c.view.dispatch({ selection: { anchor: pos } });
@@ -1232,7 +1318,7 @@ async function start() {
   today = r.today; older = r.older;
   renderBatch(r.days, r.spanLabels, r.todayLabels, false);
   status();
-  requestAnimationFrame(() => { focusCard(today); buildRail(); editingLabel(); });
+  requestAnimationFrame(() => { focusCard(today, "end", true); buildRail(); editingLabel(); });
   new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) loadOlder(); }, { rootMargin: "400px 0px 0px 0px" }).observe($("#top"));
 }
 start();
