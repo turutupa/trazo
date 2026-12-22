@@ -277,7 +277,8 @@ html[data-theme="dark"] .sheet { border-color: var(--line-strong); }
 .side .foot { margin: auto 12px 0; font-size: 13.5px; line-height: 2; color: var(--muted); }
 kbd { font: 500 12.5px/1 var(--sans); padding: 3px 6px; border: 1px solid var(--line-strong); border-bottom-width: 2px;
   border-radius: 6px; background: var(--card-today); color: var(--past-ink); }
-.sheet .close { position: absolute; top: 18px; right: 18px; z-index: 3; font: 500 13px/1 var(--sans); color: var(--muted);
+/* the close chip sits in the topic list, beside the title, so it never covers what scrolls on the right */
+.sheet .close { position: absolute; top: 34px; left: 160px; z-index: 3; font: 500 13px/1 var(--sans); color: var(--muted);
   background: var(--card-today); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 7px; padding: 5px 9px;
   cursor: pointer; transition: color var(--t-fast), border-color var(--t-fast); }
 .sheet .close:hover { color: var(--ink); border-color: var(--tick); }
@@ -291,7 +292,7 @@ kbd { font: 500 12.5px/1 var(--sans); padding: 3px 6px; border: 1px solid var(--
 .pane.enter { animation: pane-in var(--t-slow) var(--ease); }
 @keyframes pane-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .pane.enter { animation: none; } }
-.shead { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin: 0 56px 28px 0; }
+.shead { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin: 0 0 28px; }
 .shead h3 { margin: 0 0 6px; font: 500 22px/1.3 var(--serif); color: var(--ink); }
 .shead p { margin: 0; font-size: 15px; color: var(--muted); max-width: 460px; }
 .sheet h4 { margin: 40px 0 14px; font: 600 15px/1.4 var(--sans); color: var(--ink); }
@@ -302,7 +303,8 @@ kbd { font: 500 12.5px/1 var(--sans); padding: 3px 6px; border: 1px solid var(--
   .side { flex-direction: row; align-items: center; padding: 14px 16px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
   .side h2, .side .foot { display: none; }
   #topics { flex-direction: row; }
-  .sheet .close { top: 16px; }
+  .sheet .close { top: 18px; left: auto; right: 16px; }
+  .side { padding-right: 72px; }
   .pane { padding: 28px 28px 48px; }
 }
 /* ---- the quiet AI: awake card, a row of candles, then the picked one's details ---- */
@@ -403,8 +405,12 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 
 /* Settings → Text: a live sample of your own words, then exact controls */
 /* your words, sunk into the paper: the well is recessed so it never reads as another card */
-.sample { position: relative; margin: 0 -14px; padding: 26px 30px 30px; border-radius: 16px;
-  background: var(--well); box-shadow: inset 0 1px 3px var(--well-edge), inset 0 0 0 1px var(--well-edge);
+/* it stays pinned at the top while the controls scroll under it, so every change shows on your own words; the
+   outer shadow is a band of the sheet's colour that hides the controls passing above it */
+.sample { position: sticky; top: 16px; z-index: 2; margin: 0 -14px; padding: 26px 30px 30px; border-radius: 16px;
+  background: var(--well);
+  box-shadow: inset 0 1px 3px var(--well-edge), inset 0 0 0 1px var(--well-edge), 0 -16px 0 2px var(--card-today),
+    0 16px 18px -14px var(--card-today);
   font-family: var(--text); font-size: var(--size); line-height: var(--lh); font-weight: var(--w);
   letter-spacing: var(--track); color: var(--ink); height: 220px; overflow: hidden; }
 /* the sample's last line fades out instead of being sliced through */
