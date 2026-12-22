@@ -150,6 +150,17 @@ html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i 
 .cm-pause { text-align: center; }
 .pause-dots { color: var(--tick); letter-spacing: .3em; font-family: var(--sans); font-size: 15px; }
 .cm-blank { line-height: var(--para); }
+/* another entry in the same day: its time and a soft hairline, a quiet break inside the card rather than a new card */
+.cm-editor .cm-content .cm-entry { padding-top: 10px !important; }
+.entry-time { display: inline-flex; width: 100%; vertical-align: middle; align-items: center; gap: 14px; font: 500 14px/1.6 var(--sans); letter-spacing: .03em;
+  color: var(--muted); font-variant-numeric: tabular-nums; }
+.entry-time::after { content: ""; flex: 1; height: 1px; background: var(--line-strong); }
+.cm-entry-edit { font: 500 14px/1.6 var(--sans); color: var(--muted); }
+.new-entry { align-self: flex-start; display: inline-grid; place-items: center; width: 32px; height: 32px; margin: 2px 0 -8px -8px;
+  padding: 0; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer;
+  transition: color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease); }
+.new-entry:hover { color: var(--accent); border-color: var(--line); background: var(--card); }
+.new-entry[hidden] { display: none; }
 
 /* task lines: a soft rounded box that fills with the accent and a drawn tick when done */
 .task-box { display: inline-block; width: 1.02em; height: 1.02em; margin: 0 .55em 0 0; padding: 0; vertical-align: -0.16em;
@@ -207,6 +218,24 @@ kbd { font: 500 12px/1 var(--sans); padding: 2px 5px; border: 1px solid var(--li
 .whisper.care a { color: var(--accent); text-underline-offset: 3px; }
 @keyframes whisper { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .whisper { animation: none; transition: none; } }
+
+/* ---------------- moving through the days ---------------- */
+/* Cards ease in as they rise into view: a short fade and a few pixels of lift, tied to the scroll position itself
+   (no script, no timer), and only on the way in. The view timeline keeps html's scroll-padding-bottom, so the
+   fade starts as a card clears the footer, not behind it. A card already on screen is simply there, and the card being
+   written in is always shown as it is. Browsers without scroll-driven animations show the cards plainly. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .day { animation: day-in linear both; animation-timeline: view(); animation-range: entry 0% entry 180px; }
+    .day:focus-within { animation: none; }
+  }
+}
+@keyframes day-in { from { opacity: 0; translate: 0 10px; } }
+/* a day reached by a jump warms for a moment as it arrives, then cools back to the page */
+.day.settle { transition: border-color 650ms var(--ease), box-shadow 650ms var(--ease); }
+.day.settle.warm { transition-duration: 180ms; border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent), 0 14px 34px -16px color-mix(in srgb, var(--accent) 45%, transparent); }
+.day.today.settle.warm { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent), 0 12px 32px -14px var(--shadow); }
 
 /* ---------------- timeline rail ---------------- */
 .rail { position: fixed; top: 18px; bottom: 62px; right: 6px; width: 30px; z-index: 5; cursor: grab; touch-action: none; }
@@ -453,8 +482,9 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 
 /* ---------------- vim's : command line ----------------
    The editor's panel (vim's ":" line, "/" search) comes with light default colours; draw it in the diary's own. */
-.cm-panels { background: transparent; color: var(--ink); border: 0; }
-.cm-panels.cm-panels-bottom { border-top: 0; }
+/* .cm-editor twice: CodeMirror's own light theme (.ͼ2 .cm-panels, a grey band) is injected after this sheet */
+.cm-editor.cm-editor .cm-panels { background: transparent; color: var(--ink); border: 0; }
+.cm-editor.cm-editor .cm-panels.cm-panels-bottom { border-top: 0; }
 .cm-panel.cm-vim-panel { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; padding: 8px 14px; border-radius: 10px;
   background: var(--tint); box-shadow: inset 0 0 0 1px var(--line); font: 15px/1.5 var(--sans); color: var(--ink); }
 .cm-vim-panel input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink);
