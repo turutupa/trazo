@@ -7,9 +7,50 @@
 <meta name="color-scheme" content="light dark">
 <title>Candlewick</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<script>
+  // the look from Settings, before anything is drawn (app.js sets it again once it knows the saved one)
+  try { document.documentElement.dataset.theme = localStorage.getItem("diary.theme") || "auto"; } catch { document.documentElement.dataset.theme = "auto"; }
+</script>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<!-- opening: the same block is in static/index.html, so the window looks the same from its first moment until the
+     diary is on the page. tests/test_opening.py keeps the two alike. -->
+<style>
+  #opening { --o-paper: #F2EEE6; --o-ink: #6F6A62; --o-body: #DDD3C3; --o-eye: #998A74; color-scheme: light;
+    position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 22px;
+    background: var(--o-paper); color: var(--o-ink); font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    cursor: default; user-select: none; transition: opacity .28s ease; }
+  html[data-theme="dark"] #opening { --o-paper: #1C1A17; --o-ink: #A39A8C; --o-body: #38322B; --o-eye: #8C8170; color-scheme: dark; }
+  @media (prefers-color-scheme: dark) {
+    html[data-theme="auto"] #opening { --o-paper: #1C1A17; --o-ink: #A39A8C; --o-body: #38322B; --o-eye: #8C8170; color-scheme: dark; }
+  }
+  #opening svg { width: min(300px, 60vw); height: auto; display: block; overflow: visible; }
+  #opening .pet { animation: o-breathe 3.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+  #opening .up { visibility: hidden; }
+  #opening.awake .up { visibility: visible; }
+  #opening.awake .shut { visibility: hidden; }
+  #opening.gone { opacity: 0; pointer-events: none; }
+  #opening p { margin: 0; text-align: center; max-width: 30em; }
+  @keyframes o-breathe { 50% { transform: scale(1.02, 1.055); } }
+  @media (prefers-reduced-motion: reduce) { #opening .pet { animation: none; } #opening { transition: none; } }
+</style>
+<div id="opening" role="status">
+  <svg viewBox="0 0 400 232" aria-hidden="true"><g class="pet">
+    <path d="M104 216C84 120 150 58 236 58C322 58 378 118 376 186C375 212 360 226 336 226H208V216Z" fill="var(--o-body)"/>
+    <path d="M208 198H336V226H208A14 14 0 0 1 208 198Z" fill="var(--o-body)"/>
+    <path d="M322 195.500H208A16.500 16.500 0 0 0 208 228.500" stroke="var(--o-paper)" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <g fill="var(--o-body)" stroke="var(--o-body)" stroke-width="10" stroke-linejoin="round">
+      <path d="M62 146L60 92L98 118H130L168 92L166 146C176 160 180 172 176 186C170 210 144 220 114 220C84 220 58 210 52 186C48 172 52 160 62 146Z" stroke="var(--o-paper)" stroke-width="20"/>
+      <path d="M62 146L60 92L98 118H130L168 92L166 146C176 160 180 172 176 186C170 210 144 220 114 220C84 220 58 210 52 186C48 172 52 160 62 146Z"/>
+    </g>
+    <path class="shut" d="M78 170q10 8 20 0M130 170q10 8 20 0" stroke="var(--o-eye)" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <g class="up" fill="var(--o-eye)"><ellipse cx="88" cy="170" rx="6" ry="8"/><ellipse cx="140" cy="170" rx="6" ry="8"/></g>
+    <path d="M110 185h8l-4 4z" fill="var(--o-eye)" stroke="var(--o-eye)" stroke-width="3" stroke-linejoin="round"/>
+  </g></svg>
+  <p id="opening-msg">Opening your diary…</p>
+</div>
+<!-- /opening -->
 <h1 class="sr-only">Candlewick, your diary</h1>
 <main id="days" aria-label="Your days">
   <div id="top" aria-hidden="true"></div>
@@ -90,7 +131,7 @@
 <footer id="bar">
   <span id="mode"></span>
   <span id="toast" role="status"></span>
-  <span class="right"><span id="status">loading…</span>
+  <span class="right"><span id="status"></span>
     <button type="button" id="ai-chip" class="ember" hidden aria-haspopup="dialog" aria-expanded="false"><span class="dot" aria-hidden="true"></span><span id="ai-chip-text"></span></button>
     <div id="ai-card" class="ai-card" role="dialog" aria-label="The quiet AI" hidden></div>
     <button type="button" id="open-settings" class="gear" title="Settings (Ctrl+,)" aria-label="Settings">

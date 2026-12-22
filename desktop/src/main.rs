@@ -126,7 +126,7 @@ fn start_server() -> Result<(), String> {
         if let Ok(Some(status)) = child.try_wait() {
             return Err(format!("The diary server stopped ({status}). Its log is {}.", log_path.display()));
         }
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(25));
     }
     let _ = child.kill();
     Err(format!("The diary server did not answer. Its log is {}.", log_path.display()))
@@ -134,7 +134,7 @@ fn start_server() -> Result<(), String> {
 
 fn show_error(win: &WebviewWindow, msg: &str) {
     let js = format!(
-        "document.body.dataset.state='error';document.getElementById('msg').textContent={};",
+        "document.body.dataset.state='error';document.getElementById('opening-msg').textContent={};",
         serde_json::to_string(msg).unwrap_or_default()
     );
     let _ = win.eval(&js);
@@ -208,6 +208,12 @@ fn main() {
                 .inner_size(920.0, 1000.0)
                 .min_inner_size(420.0, 420.0)
                 .initialization_script(LINKS_OUTSIDE)
+                // the opening page follows Settings → Look too, not only the system's light or dark
+                .initialization_script(match page_theme().as_str() {
+                    "dark" => "window.__cwTheme = 'dark';",
+                    "light" => "window.__cwTheme = 'light';",
+                    _ => "",
+                })
                 .on_navigation(|url| {
                     if allowed(url) {
                         return true;
@@ -220,6 +226,9 @@ fn main() {
                 })
                 .build()?;
             note("window created");
+            // the colour under the pages: no white flash between the opening page and the diary
+            let (r, g, b) = if wants_dark(&win) { (0x1C, 0x1A, 0x17) } else { (0xF2, 0xEE, 0xE6) };
+            let _ = win.set_background_color(Some(tauri::window::Color(r, g, b, 255)));
             follow_theme(win.clone());
             std::thread::spawn(move || match rx.recv().unwrap_or_else(|_| Err("The diary server did not start.".into())) {
                 Ok(()) => {

@@ -850,6 +850,8 @@ def main():
         print(f"photos taken out of the diary are kept in {STAGE} (no system trash here): {len(kept)}", flush=True)
     srv = ThreadingHTTPServer((HOST, PORT), H)
     print(f"candlewick on http://{HOST}:{PORT}  diary={DIARY}  model={LLM_MODEL}", flush=True)
+    if ENGINE:   # look the graphics card up now (it can take seconds), so Settings has it by the time it is opened
+        threading.Thread(target=ai_engine.hardware, daemon=True).start()
     srv.serve_forever()
 
 

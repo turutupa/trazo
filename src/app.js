@@ -1484,7 +1484,7 @@ function shownText(line) {
 }
 // the AI's state has its own ember in the footer; the status names it only when there is no ember to show
 function status(msg) {
-  $("#status").textContent = msg || ($("#ai-chip").hidden ? `${words()} words today · ${aiState().chip}` : `${words()} words today`);
+  $("#status").textContent = msg || ($("#ai-chip").hidden && ai !== undefined ? `${words()} words today · ${aiState().chip}` : `${words()} words today`);
 }
 let modeTimerActive = false;
 function toast(msg) {
@@ -1519,7 +1519,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) chec
 
 // ---------------- settings ----------------
 const dlg = $("#settings");
-let ai = null;            // last /api/settings answer
+let ai;                   // last /api/settings answer (undefined until the first one, null when there is none)
 let pollTimer = null;
 const gb = (n) => `${(+n).toFixed(n < 10 ? 1 : 0)} GB`;
 
@@ -2341,12 +2341,30 @@ function renderAdaptive(mode) {
 // ---------------- start ----------------
 async function start() {
   ping(true); setInterval(() => { ping(); checkDay(); }, 60000);
-  await Promise.all([syncPrefs(), loadSettings()]);
-  const r = await (await fetch("/api/days?limit=10")).json();
+  // The diary never waits for the AI: its first answer looks the graphics card up, which can take seconds.
+  const [r] = await Promise.all([fetch("/api/days?limit=10").then((a) => a.json()), syncPrefs()]);
+  loadSettings();
   today = r.today; older = r.older;
   renderBatch(r.days, r.spanLabels, r.todayLabels, false);
   status();
-  requestAnimationFrame(() => { focusCard(today, "end", true); buildRail(); editingLabel(); });
+  requestAnimationFrame(() => { focusCard(today, "end", true); buildRail(); editingLabel(); opened(); });
   new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) loadOlder(); }, { rootMargin: "400px 0px 0px 0px" }).observe($("#top"));
 }
-start();
+// The opening page stays until the days are drawn in their own font, and long enough to be seen; then the pet opens
+// its eyes and the page fades in. Today's card already has the caret, so typing early is never lost.
+const OPENING_MIN = 900;
+async function opened() {
+  const el = $("#opening"), wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  if (!el) return;
+  await Promise.all([Promise.race([document.fonts?.ready, wait(1500)]), wait(OPENING_MIN - performance.now())]);
+  el.classList.add("awake");
+  await wait(220);
+  el.classList.add("gone");
+  await wait(320);
+  el.remove();
+}
+start().catch((e) => {
+  console.error(e);
+  const msg = $("#opening-msg");
+  if (msg) msg.textContent = "The diary could not open. Close the window and open it again.";
+});
