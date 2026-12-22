@@ -663,7 +663,7 @@ Vim.defineEx("write", "w", async (cm) => {
 });
 // `:entry` starts another entry in today's card, like "/new" or the "+" at its end
 Vim.defineEx("entry", "entry", () => { const c = cards.get(today); if (c) { focusCard(today); newEntry(c.view); } });
-Vim.defineEx("quit", "q",(cm) => { cm.cm6.contentDOM.blur(); toast("Alt+C hides the diary"); });
+Vim.defineEx("quit", "q", (cm) => { cm.cm6.contentDOM.blur(); toast("Alt+C hides the diary"); });
 
 // ---------------- cards ----------------
 function cardOf(view) { for (const c of cards.values()) if (c.view === view) return c; return null; }
