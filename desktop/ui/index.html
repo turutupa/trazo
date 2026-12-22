@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Diary</title>
+<style>
+  :root { color-scheme: light dark; --paper: #F2EEE6; --muted: #6F6A62; --ink: #23211E; }
+  @media (prefers-color-scheme: dark) { :root { --paper: #1C1A17; --muted: #A39A8C; --ink: #E7E1D5; } }
+  html, body { margin: 0; height: 100%; background: var(--paper); color: var(--muted);
+    font: 15px/1.5 system-ui, sans-serif; display: grid; place-items: center; cursor: default; user-select: none; }
+  p { margin: 0; text-align: center; max-width: 30em; }
+  .dots::after { content: ""; animation: dots 1.2s steps(4) infinite; }
+  @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+  body[data-state="error"] p { color: var(--ink); }
+</style>
+</head>
+<body>
+  <p id="msg"><span class="dots">Opening your diary</span></p>
+</body>
+</html>

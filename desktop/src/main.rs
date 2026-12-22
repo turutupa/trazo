@@ -1,0 +1,282 @@
+//! Quiet diary, the desktop app: one window around the diary page, with the diary's server inside.
+//!
+//! Layout next to the exe:  python\  (the official embeddable Python)   app\  (server.py, ai_engine.py, static\ …)
+//! The app starts the server unless one already answers on 127.0.0.1:7450, shows a paper-coloured loading page,
+//! then opens the diary. The server and anything it starts (the AI's llama-server) live in a Windows job object
+//! that is closed when the app exits, so closing the window stops all of it.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::fs::{File, OpenOptions};
+use std::net::{SocketAddr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime};
+
+use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+const PORT: u16 = 7450;
+const TITLE: &str = "Diary"; // GlazeWM's scratchpad rule matches this title
+
+static SERVER: Mutex<Option<Child>> = Mutex::new(None);
+static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+/// One line in %LOCALAPPDATA%\quiet-diary\app.log, with milliseconds since the app started.
+fn note(what: &str) {
+    use std::io::Write;
+    let ms = T0.get_or_init(Instant::now).elapsed().as_millis();
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(data_dir().join("app.log")) {
+        let _ = writeln!(f, "{ms:>6} ms  {what}");
+    }
+}
+
+// Links that leave the diary (the helpline page, tel: numbers) open in the system's own apps, never inside the window.
+const LINKS_OUTSIDE: &str = r#"
+document.addEventListener("click", (e) => {
+  const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+  if (!a) return;
+  const u = new URL(a.href, location.href);
+  if (u.origin !== location.origin) { e.preventDefault(); location.assign(u.href); }
+}, true);
+"#;
+
+fn listening() -> bool {
+    let addr: SocketAddr = ([127, 0, 0, 1], PORT).into();
+    TcpStream::connect_timeout(&addr, Duration::from_millis(300)).is_ok()
+}
+
+fn exe_dir() -> PathBuf {
+    std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default()
+}
+
+fn data_dir() -> PathBuf {
+    let base = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
+    base.join("quiet-diary")
+}
+
+fn qd_home() -> PathBuf {
+    std::env::var_os("QD_HOME").map(PathBuf::from)
+        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".quiet-diary"))
+}
+
+/// Start the bundled server. Returns a message for the loading page when it can't.
+fn start_server() -> Result<(), String> {
+    note("checking for a running server");
+    if listening() {
+        note("a server is already running");
+        return Ok(()); // a diary server is already running (for example one started before the app existed)
+    }
+    let dir = exe_dir();
+    let python = dir.join("python").join("pythonw.exe");
+    let server = dir.join("app").join("server.py");
+    if !python.is_file() || !server.is_file() {
+        return Err(format!("The diary's files are missing next to the app ({}).", dir.display()));
+    }
+    std::fs::create_dir_all(data_dir()).ok();
+    let log_path = data_dir().join("server.log");
+    let log = OpenOptions::new().create(true).append(true).open(&log_path)
+        .or_else(|_| File::create(std::env::temp_dir().join("quiet-diary-server.log")))
+        .map_err(|e| e.to_string())?;
+    let mut cmd = Command::new(&python);
+    cmd.arg(&server).current_dir(dir.join("app")).env("PORT", PORT.to_string())
+        .stdin(Stdio::null()).stdout(log.try_clone().map_err(|e| e.to_string())?).stderr(log);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let mut child = cmd.spawn().map_err(|e| format!("Could not start the diary server: {e}"))?;
+    #[cfg(windows)]
+    win::keep_in_job(&child);
+    note("server started");
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(25) {
+        if listening() {
+            note("server answers");
+            *SERVER.lock().unwrap() = Some(child);
+            return Ok(());
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            return Err(format!("The diary server stopped ({status}). Its log is {}.", log_path.display()));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let _ = child.kill();
+    Err(format!("The diary server did not answer. Its log is {}.", log_path.display()))
+}
+
+fn show_error(win: &WebviewWindow, msg: &str) {
+    let js = format!(
+        "document.body.dataset.state='error';document.getElementById('msg').textContent={};",
+        serde_json::to_string(msg).unwrap_or_default()
+    );
+    let _ = win.eval(&js);
+}
+
+/// The page's look (Settings → Look) as the server keeps it: light, dark or auto.
+fn page_theme() -> String {
+    std::fs::read_to_string(qd_home().join("prefs.json")).ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.get("diary.theme").and_then(|t| t.as_str()).map(str::to_string))
+        .unwrap_or_else(|| "auto".into())
+}
+
+fn wants_dark(win: &WebviewWindow) -> bool {
+    match page_theme().as_str() {
+        "dark" => true,
+        "light" => false,
+        _ => matches!(win.theme(), Ok(tauri::Theme::Dark)),
+    }
+}
+
+/// Keep the title bar in the page's paper colour, following Settings → Look and the system theme.
+fn follow_theme(win: WebviewWindow) {
+    #[cfg(windows)]
+    std::thread::spawn(move || {
+        let prefs = qd_home().join("prefs.json");
+        let mut last: Option<(bool, Option<SystemTime>)> = None;
+        loop {
+            let stamp = std::fs::metadata(&prefs).and_then(|m| m.modified()).ok();
+            let dark = wants_dark(&win);
+            if last != Some((dark, stamp)) {
+                if let Ok(h) = win.hwnd() {
+                    win::paint_frame(h.0 as _, dark);
+                }
+                last = Some((dark, stamp));
+            }
+            std::thread::sleep(Duration::from_millis(700));
+        }
+    });
+}
+
+fn allowed(url: &Url) -> bool {
+    match url.scheme() {
+        "tauri" | "about" | "data" => true,
+        "http" | "https" => matches!(url.host_str(), Some("tauri.localhost") | Some("127.0.0.1") | Some("localhost"))
+            && (url.host_str() == Some("tauri.localhost") || url.port() == Some(PORT)),
+        _ => false,
+    }
+}
+
+fn main() {
+    T0.get_or_init(Instant::now);
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
+        .setup(|app| {
+            note("---- app start");
+            // The server starts while the window and its webview are being created (each takes about a second).
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(start_server());
+            });
+            let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                .title(TITLE)
+                .inner_size(920.0, 1000.0)
+                .min_inner_size(420.0, 420.0)
+                .initialization_script(LINKS_OUTSIDE)
+                .on_navigation(|url| {
+                    if allowed(url) {
+                        return true;
+                    }
+                    if matches!(url.scheme(), "https" | "http" | "tel" | "mailto") {
+                        #[cfg(windows)]
+                        win::open_outside(url.as_str());
+                    }
+                    false
+                })
+                .build()?;
+            note("window created");
+            follow_theme(win.clone());
+            std::thread::spawn(move || match rx.recv().unwrap_or_else(|_| Err("The diary server did not start.".into())) {
+                Ok(()) => {
+                    note("opening the diary page");
+                    let url: Url = format!("http://127.0.0.1:{PORT}/").parse().expect("diary url");
+                    if let Err(e) = win.navigate(url) {
+                        show_error(&win, &format!("Could not open the diary: {e}"));
+                    }
+                }
+                Err(msg) => show_error(&win, &msg),
+            });
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("the diary app could not start")
+        .run(|_app, event| {
+            if let RunEvent::Exit = event {
+                if let Some(mut c) = SERVER.lock().unwrap().take() {
+                    let _ = c.kill(); // the job object then ends whatever the server started
+                }
+            }
+        });
+}
+
+#[cfg(windows)]
+mod win {
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+    use std::process::Child;
+    use std::sync::OnceLock;
+
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
+        DWMWA_USE_IMMERSIVE_DARK_MODE,
+    };
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    struct Job(isize);
+    static JOB: OnceLock<Job> = OnceLock::new();
+
+    /// Put the server in a job that Windows closes with this app, taking the server and its children with it.
+    pub fn keep_in_job(child: &Child) {
+        let job = JOB.get_or_init(|| unsafe {
+            let h = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if !h.is_null() {
+                let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                SetInformationJobObject(h, JobObjectExtendedLimitInformation, &info as *const _ as *const c_void,
+                    std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32);
+            }
+            Job(h as isize)
+        });
+        if job.0 != 0 {
+            unsafe { AssignProcessToJobObject(job.0 as _, child.as_raw_handle() as _) };
+        }
+    }
+
+    fn colorref(rgb: u32) -> u32 {
+        ((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF) // 0xRRGGBB → Windows' 0x00BBGGRR
+    }
+
+    /// Title bar, its text and the window border in the diary's colours (Windows 11).
+    pub fn paint_frame(hwnd: HWND, dark: bool) {
+        let (paper, ink) = if dark { (0x1C1A17, 0xE7E1D5) } else { (0xF2EEE6, 0x23211E) };
+        let (caption, text, border, dark_mode) = (colorref(paper), colorref(ink), colorref(paper), dark as i32);
+        unsafe {
+            DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE as _, &dark_mode as *const i32 as *const c_void, 4);
+            DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR as _, &caption as *const u32 as *const c_void, 4);
+            DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR as _, &text as *const u32 as *const c_void, 4);
+            DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR as _, &border as *const u32 as *const c_void, 4);
+        }
+    }
+
+    pub fn open_outside(url: &str) {
+        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let (verb, target) = (wide("open"), wide(url));
+        unsafe {
+            ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), target.as_ptr(), std::ptr::null(), std::ptr::null(),
+                SW_SHOWNORMAL);
+        }
+    }
+}

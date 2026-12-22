@@ -163,6 +163,30 @@ class Ask(Base):
         m.assert_not_called()
 
 
+class Prefs(Base):
+    def setUp(self):
+        super().setUp()
+        self.s.PREFS_FILE = self.diary / "home" / "prefs.json"
+
+    def test_round_trip_keeps_only_known_keys(self):
+        self.s.save_prefs({"diary.theme": "dark", "diary.text": '{"weight":437}', "evil": "x", "diary.whisperHints": 3})
+        self.assertEqual(self.s.load_prefs(), {"diary.theme": "dark", "diary.text": '{"weight":437}'})
+
+    def test_patch_merges_and_rejects_long_values(self):
+        self.s.save_prefs({"diary.theme": "dark"})
+        self.s.save_prefs({"diary.text": "x" * 3000, "diary.whisperHints": "4"})
+        self.assertEqual(self.s.load_prefs(), {"diary.theme": "dark", "diary.whisperHints": "4"})
+
+    def test_broken_file_reads_as_empty(self):
+        self.s.PREFS_FILE.parent.mkdir(parents=True)
+        self.s.PREFS_FILE.write_text("{not json", encoding="utf-8")
+        self.assertEqual(self.s.load_prefs(), {})
+
+    def test_not_an_object_is_refused(self):
+        with self.assertRaises(TypeError):
+            self.s.save_prefs(["diary.theme"])
+
+
 class Hardware(unittest.TestCase):
     def test_dedicated_gpu_memory(self):
         import ai_engine

@@ -367,6 +367,34 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2"}
 
 
+# The page's own choices (text, look, how many questions have shown their key hints) are kept here on disk, so
+# they survive a new browser profile or the move to the desktop app. Only these keys, as short strings.
+PREF_KEYS = ("diary.text", "diary.theme", "diary.whisperHints")
+PREFS_FILE = ai_engine.HOME / "prefs.json"
+
+
+def load_prefs() -> dict:
+    try:
+        p = json.loads(PREFS_FILE.read_text(encoding="utf-8"))
+        return {k: v for k, v in p.items() if k in PREF_KEYS and isinstance(v, str)}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def save_prefs(patch: dict) -> dict:
+    if not isinstance(patch, dict):
+        raise TypeError("prefs must be an object")
+    p = load_prefs()
+    for k, v in patch.items():
+        if k in PREF_KEYS and isinstance(v, str) and len(v) <= 2000:
+            p[k] = v
+    PREFS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = PREFS_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(p, indent=1), encoding="utf-8")
+    os.replace(tmp, PREFS_FILE)
+    return p
+
+
 class H(BaseHTTPRequestHandler):
     server_version = "quiet-diary"
 
@@ -397,6 +425,8 @@ class H(BaseHTTPRequestHandler):
             if not ENGINE:
                 return self.send(200, {"external": True, "model": LLM_MODEL})
             return self.send(200, ENGINE.status())
+        if path == "/api/prefs":
+            return self.send(200, load_prefs())
         if path == "/" or path == "/index.html":
             path = "/index.html"
         f = (STATIC / path.lstrip("/")).resolve()
@@ -442,6 +472,11 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path in ("/api/ping", "/api/settings", "/api/models/delete", "/api/download/cancel"):
             return self.settings_post()
+        if self.path == "/api/prefs":
+            try:
+                return self.send(200, save_prefs(json.loads(self.body() or b"{}")))
+            except (ValueError, TypeError):
+                return self.send(400, {"error": "bad prefs"})
         if self.path != "/api/ask":
             return self.send(404, {"error": "not found"})
         try:

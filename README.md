@@ -52,6 +52,23 @@ insert mode (soft, block or line). It is kept in this browser profile.
 Everything saves by itself: 0.7 s after you stop typing, and at once when the diary loses focus, hides or closes. Settings also
 has a light, dark or automatic look. Fonts are part of the diary, so it never loads anything from the web.
 
+## Desktop app (Windows)
+
+`desktop/` is a small [Tauri](https://tauri.app) app around the same page. It starts the diary server with its own
+copy of Python, shows the diary in one window titled "Diary", colours the title bar like the page (light or dark),
+opens outside links in your browser, and stops the server and the AI model when the window closes. Only one copy
+runs at a time. Entries stay in `~/diary`; choices made in Settings are kept in `~/.quiet-diary/prefs.json`.
+
+Build (Windows with Visual Studio Build Tools and rustup; x64 or Arm64): `desktop\build.ps1` makes
+`desktop\target\x86_64-pc-windows-msvc\release\quiet-diary.exe`. Install it next to two folders:
+
+    %LOCALAPPDATA%\Programs\QuietDiary\
+      quiet-diary.exe
+      python\   the Windows embeddable Python 3.12 (python.org), with `..\app` added to its python312._pth
+      app\      server.py, ai_engine.py, catalog.json, static\
+
+The app writes `%LOCALAPPDATA%\quiet-diary\server.log` and `app.log` (start-up timings).
+
 ## Keys
 
 Full vim inside each day, plus:

@@ -72,7 +72,28 @@ function applyText() {
   r.dataset.ink = text.ink; r.dataset.align = text.align; r.dataset.cursor = text.cursor;
   for (const c of cards.values()) c.view.requestMeasure();   // CodeMirror re-measures lines for the new metrics
 }
-function saveText() { localStorage.setItem("diary.text", JSON.stringify(text)); }
+// Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
+// (the server's /api/prefs), so they survive a new browser profile or the desktop app.
+const PREF_KEYS = ["diary.text", "diary.theme", "diary.whisperHints"];
+function setPref(key, value) {
+  localStorage.setItem(key, value);
+  fetch("/api/prefs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ [key]: value }) })
+    .catch(() => {});
+}
+async function syncPrefs() {
+  let disk;
+  try { disk = await (await fetch("/api/prefs")).json(); } catch { return; }
+  const local = Object.fromEntries(PREF_KEYS.map((k) => [k, localStorage.getItem(k)]).filter(([, v]) => v != null));
+  if (!Object.keys(disk).length) {            // first run with prefs on disk: keep what this browser already had
+    if (Object.keys(local).length) fetch("/api/prefs", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify(local) }).catch(() => {});
+    return;
+  }
+  let changed = false;
+  for (const [k, v] of Object.entries(disk)) if (local[k] !== v) { localStorage.setItem(k, v); changed = true; }
+  if (changed) { text = loadText(); applyText(); applyTheme(); }
+}
+function saveText() { setPref("diary.text", JSON.stringify(text)); }
 function setText(patch) {
   text = { ...text, ...patch };
   text.weight = fitWeight(text.font, text.weight);
@@ -326,7 +347,7 @@ async function maybeAsk(date) {
     if (data.kind === "none" || v.state.doc.toString() !== text || !v.hasFocus) return;
     const pos = v.state.doc.lineAt(v.state.selection.main.head).to;
     v.dispatch({ effects: setWhisper.of({ pos, data }) });
-    localStorage.setItem(HINTS_SHOWN, String((+localStorage.getItem(HINTS_SHOWN) || 0) + 1));
+    setPref(HINTS_SHOWN, String((+localStorage.getItem(HINTS_SHOWN) || 0) + 1));
     announce(data.kind === "care" ? "Where to find help is shown below your line." : `Question: ${data.question}`);
   } catch { status("AI unavailable"); }
 }
@@ -722,7 +743,7 @@ function renderTheme() {
   for (const [v, label] of THEMES) {
     const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.dataset.key = `t-${v}`;
     b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(cur === v));
-    b.onclick = () => { localStorage.setItem("diary.theme", v); applyTheme(); renderTheme(); dlg.querySelector(`[data-key="t-${v}"]`)?.focus(); };
+    b.onclick = () => { setPref("diary.theme", v); applyTheme(); renderTheme(); dlg.querySelector(`[data-key="t-${v}"]`)?.focus(); };
     box.append(b);
   }
   rovingRadios(box);
@@ -909,7 +930,7 @@ cal.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ")
 // ---------------- start ----------------
 async function start() {
   ping(true); setInterval(() => { ping(); checkDay(); }, 60000);
-  await loadSettings();
+  await Promise.all([syncPrefs(), loadSettings()]);
   const r = await (await fetch("/api/days?limit=10")).json();
   today = r.today; older = r.older;
   renderBatch(r.days, r.spanLabels, r.todayLabels, false);
