@@ -23,53 +23,62 @@
 <div id="live" class="sr-only" aria-live="polite"></div>
 <dialog id="settings" aria-labelledby="settings-title">
   <div class="sheet">
-    <header>
-      <h2 id="settings-title">Settings</h2>
+    <nav class="side" aria-label="Settings topics">
+      <h2 id="settings-title" tabindex="-1">Settings</h2>
+      <div id="topics" role="tablist" aria-orientation="vertical">
+        <button type="button" role="tab" id="tab-text" aria-controls="pane-text" data-pane="text"><span class="glyph" aria-hidden="true">Aa</span>Text</button>
+        <button type="button" role="tab" id="tab-keys" aria-controls="pane-keys" data-pane="keys"><span class="glyph" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M8 14h8"/></svg></span>Keys</button>
+        <button type="button" role="tab" id="tab-ai" aria-controls="pane-ai" data-pane="ai"><span class="glyph" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 2.8c3.6 4.1 6 7.2 6 11a6 6 0 0 1-12 0c0-2.4 1.2-4.3 2.6-6 .4 1.8 1.3 3 2.6 3.6C11 8.6 11.2 5.6 12 2.8z"/></svg></span>The quiet AI</button>
+        <button type="button" role="tab" id="tab-look" aria-controls="pane-look" data-pane="look"><span class="glyph" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></span>Look</button>
+      </div>
+      <p class="foot"><kbd>Ctrl ,</kbd> or <kbd>Esc</kbd> to close<br>Up and down arrows switch topics</p>
       <button type="button" class="close" id="settings-close" aria-label="Close settings">Esc</button>
-    </header>
-    <section aria-labelledby="text-title" id="text-section">
-      <div class="h3row"><h3 id="text-title">Text</h3><button type="button" class="reset" id="text-reset">Back to the default</button></div>
-      <div class="sample" id="sample" aria-hidden="true"></div>
-      <div class="seg" id="fonts" role="radiogroup" aria-labelledby="text-title"></div>
-      <p class="note" id="font-note"></p>
-      <div class="sliders" id="sliders">
-        <span class="lbl" id="ink-title">Ink</span><div class="seg" id="ink" role="radiogroup" aria-labelledby="ink-title"></div>
-        <span class="lbl" id="align-title">Lines</span><div class="seg" id="align" role="radiogroup" aria-labelledby="align-title"></div>
-      </div>
-    </section>
-    <section aria-labelledby="keys-title">
-      <h3 id="keys-title">Keys</h3>
-      <div class="seg" id="keys" role="radiogroup" aria-labelledby="keys-title"></div>
-      <p class="note" id="keys-note"></p>
-      <div class="sliders" id="cursor-box">
-        <span class="lbl" id="cursor-title">Cursor when not writing</span><div class="seg" id="cursor" role="radiogroup" aria-labelledby="cursor-title"></div>
-      </div>
-    </section>
-    <section aria-labelledby="ai-title">
-      <h3 id="ai-title">The quiet AI</h3>
-      <p class="hw" id="hw"></p>
-      <div id="models" class="models" role="radiogroup" aria-labelledby="ai-title"></div>
-      <div id="big" hidden>
-        <h4 id="big-title"></h4>
-        <div id="models-big" class="models"></div>
-      </div>
-    </section>
-    <section id="idle-section" aria-labelledby="idle-title">
-      <h3 id="idle-title">Put the AI to sleep after</h3>
-      <div class="seg" id="idle" role="radiogroup" aria-labelledby="idle-title"></div>
-      <p class="note">It also sleeps a couple of minutes after you close the diary, and wakes when you open it.</p>
-    </section>
-    <section aria-labelledby="theme-title">
-      <h3 id="theme-title">Look</h3>
-      <div class="seg" id="theme" role="radiogroup" aria-labelledby="theme-title"></div>
-      <p class="note">Auto follows your system's light or dark setting.</p>
-    </section>
+    </nav>
+    <div class="panes">
+      <section class="pane" id="pane-text" role="tabpanel" aria-labelledby="text-title">
+        <div class="shead"><div><h3 id="text-title">Text</h3><p>How your words look on the page.</p></div>
+          <button type="button" class="reset" id="text-reset">Back to the default</button></div>
+        <div class="sample" id="sample" aria-hidden="true"></div>
+        <div class="tiles" id="fonts" role="radiogroup" aria-label="Font"></div>
+        <p class="note" id="font-note"></p>
+        <div class="sliders" id="sliders">
+          <span class="lbl" id="ink-title">Ink</span><div class="seg" id="ink" role="radiogroup" aria-labelledby="ink-title"></div>
+          <span class="lbl" id="align-title">Lines</span><div class="seg" id="align" role="radiogroup" aria-labelledby="align-title"></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-keys" role="tabpanel" aria-labelledby="keys-title" hidden>
+        <div class="shead"><div><h3 id="keys-title">Keys</h3><p>How the keyboard moves you around the page.</p></div></div>
+        <div class="tiles tall" id="keys" role="radiogroup" aria-labelledby="keys-title"></div>
+        <p class="note" id="keys-note"></p>
+        <div class="sliders" id="cursor-box">
+          <span class="lbl" id="cursor-title">Cursor when not writing</span><div class="seg" id="cursor" role="radiogroup" aria-labelledby="cursor-title"></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-ai" role="tabpanel" aria-labelledby="ai-title" hidden>
+        <div class="shead"><div><h3 id="ai-title">The quiet AI</h3><p>A small model on this PC that leaves a question beside your words now and then. It never writes for you.</p></div></div>
+        <div class="awake" id="awake"></div>
+        <div class="strip" id="strip" role="radiogroup" aria-label="Model"></div>
+        <div class="pick" id="pick" aria-live="polite"></div>
+        <div id="idle-section">
+          <h4 id="idle-title">Put it to sleep after</h4>
+          <div class="seg" id="idle" role="radiogroup" aria-labelledby="idle-title"></div>
+          <p class="note">It also sleeps a couple of minutes after you close the diary, and wakes when you open it.</p>
+        </div>
+      </section>
+      <section class="pane" id="pane-look" role="tabpanel" aria-labelledby="theme-title" hidden>
+        <div class="shead"><div><h3 id="theme-title">Look</h3><p>Paper by day, a warm evening page by night.</p></div></div>
+        <div class="tiles looks" id="theme" role="radiogroup" aria-labelledby="theme-title"></div>
+        <p class="note">Auto follows your system's light or dark setting.</p>
+      </section>
+    </div>
   </div>
 </dialog>
 <footer id="bar">
   <span id="mode"></span>
   <span id="toast" role="status"></span>
   <span class="right"><span id="status">loading…</span>
+    <button type="button" id="ai-chip" class="ember" hidden aria-haspopup="dialog" aria-expanded="false"><span class="dot" aria-hidden="true"></span><span id="ai-chip-text"></span></button>
+    <div id="ai-card" class="ai-card" role="dialog" aria-label="The quiet AI" hidden></div>
     <button type="button" id="open-settings" class="gear" title="Settings (Ctrl+,)" aria-label="Settings">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
       <span>Settings</span>

@@ -4,12 +4,13 @@
   "private": true,
   "description": "Candlewick: a quiet diary with optional vim keys and a local AI that only asks questions.",
   "scripts": {
-    "build": "esbuild src/app.js --bundle --format=esm --minify --target=es2022 --outfile=static/app.js"
+    "build": "esbuild src/app.js --bundle --format=esm --minify --ignore-annotations --target=es2022 --outfile=static/app.js"
   },
   "dependencies": {
     "@codemirror/commands": "^6.8.0",
     "@codemirror/state": "^6.5.0",
     "@codemirror/view": "^6.36.0",
+    "@replit/codemirror-emacs": "^6.1.0",
     "@replit/codemirror-vim": "^6.3.0"
   },
   "devDependencies": {

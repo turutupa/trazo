@@ -117,12 +117,18 @@ def hardware() -> dict:
 def rate_models() -> list[dict]:
     """Catalog models with fit, reason and the one recommended for this machine."""
     hw = hardware()
+    timings = load_settings().get("timings", {})
     out = []
     for m in catalog()["models"]:
         on_gpu = hw["vram_gb"] >= m["min_vram_gb"]
         on_cpu = m.get("cpu_ok", False) and hw["ram_gb"] >= m.get("min_ram_gb", 8)
-        r = {k: m[k] for k in ("id", "name", "line", "size_gb")}
+        r = {k: m[k] for k in ("id", "name", "line", "size_gb", "min_vram_gb")}
         r["label"] = m.get("label", m["name"])
+        # depth: how thoughtful its questions are, 0..1, set by hand in the catalog (from model size and public
+        # benchmarks, not measured on this diary). secs: seconds per question, only once timed on this PC.
+        r["depth"] = m.get("depth", 0.5)
+        t = timings.get(m["id"])
+        r["secs"] = round(t["avg"], 1) if t and t.get("n", 0) >= 3 else None
         r.update(fits=on_gpu or on_cpu, runs_on="graphics card" if on_gpu else "processor" if on_cpu else "",
                  installed=(MODELS / m["file"]).exists(), recommended=False, reason="")
         if not r["fits"]:
@@ -234,6 +240,7 @@ class Engine:
         self.model_id = None
         self.last_ping = 0.0
         self.last_ask = time.time()
+        self.held = False              # put to sleep by hand
         self.downloads = Downloads()
         threading.Thread(target=self._watchdog, daemon=True).start()
         atexit.register(self.stop)
@@ -274,6 +281,7 @@ class Engine:
         if running and running["state"] == "running":
             raise ValueError("a download is running: cancel it first")
         self.previous = s.get("model")
+        self.held = False
         s["model"] = model_id
         save_settings(s)
         if model_id in (None, "off"):
@@ -329,7 +337,7 @@ class Engine:
         """Start llama-server for the chosen model if it is installed and not running."""
         with self.lock:
             mid = load_settings().get("model")
-            if mid in (None, "off") or (self.running() and self.model_id == mid):
+            if self.held or mid in (None, "off") or (self.running() and self.model_id == mid):
                 return
             if self.downloads.status("ai") and self.downloads.status("ai")["state"] == "running":
                 return
@@ -392,10 +400,29 @@ class Engine:
         """A diary window is open. On opening, warm the model up; later pings only keep it alive."""
         self.last_ping = time.time()
         if opened:
+            self.held = False          # a fresh window wakes a model that was put to sleep by hand
             self.ensure()
+
+    def sleep(self):
+        """Put to sleep by hand: free the memory now and stay asleep until woken or the diary is opened again."""
+        self.held = True
+        self.stop()
+
+    def wake(self):
+        self.held = False
+        self.ensure()
 
     def asked(self):
         self.last_ask = time.time()
+
+    def timed(self, model_id, secs):
+        """Keep a running average of seconds per question for a model, so Settings can say how quick it is here."""
+        s = load_settings()
+        t = s.setdefault("timings", {}).get(model_id, {"avg": 0.0, "n": 0})
+        n = min(t["n"], 19) + 1
+        t = {"avg": t["avg"] + (secs - t["avg"]) / n, "n": n}
+        s["timings"][model_id] = t
+        save_settings(s)
 
     def _watchdog(self):
         while True:
@@ -420,6 +447,7 @@ class Engine:
             "idle_minutes": s.get("idle_minutes"),
             "engine": {"installed": bool(self.server_exe()), "running": self.running(), "model": self.model_id,
                        "warm": bool(self.running() and getattr(self, "warm", None) and self.warm.is_set()),
+                       "held": self.held,
                        "kind": self.kind(), "platform": platform.system()},
             "download": d,
         }

@@ -3,6 +3,7 @@ import { EditorState, Compartment, Prec, StateField, StateEffect, RangeSetBuilde
 import { history, defaultKeymap, historyKeymap } from "@codemirror/commands";
 import { autocompletion } from "@codemirror/autocomplete";
 import { vim, Vim, getCM } from "@replit/codemirror-vim";
+import { emacs } from "@replit/codemirror-emacs";
 
 // ---------------- settings ----------------
 const PAUSE_MS = 4000;          // stillness before the AI may ask
@@ -76,13 +77,21 @@ function applyText() {
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
 const PREF_KEYS = ["diary.text", "diary.theme", "diary.whisperHints", "diary.keys"];
-// Vim keys are a choice, off unless picked in Settings → Keys. A compartment swaps them in and out of every open day.
+// Vim or Emacs keys are a choice, off unless picked in Settings → Keys. A compartment swaps them in and out of every
+// open day. The question keys (Ctrl-y, Ctrl-e) only act while a question shows, so Emacs keeps yank and end-of-line.
 const vimKeys = new Compartment();
-const usesVim = () => localStorage.getItem("diary.keys") === "vim";
+const keysMode = () => { const k = localStorage.getItem("diary.keys"); return k === "vim" || k === "emacs" ? k : "plain"; };
+const usesVim = () => keysMode() === "vim";
+const keyExt = () => ({ vim: vim(), emacs: emacs() })[keysMode()] || [];
+// The standard shortcuts run before the Emacs keys, so in Emacs mode the ones that clash step aside:
+// Ctrl+A (select all, not line start), Ctrl+Y (redo, not yank) and Ctrl+/ (comment, not undo).
+const baseKeys = new Compartment();
+const EMACS_OWNS = new Set(["Mod-a", "Mod-y", "Mod-/"]);
+const baseKeymap = () => keymap.of([...defaultKeymap, ...historyKeymap].filter((b) => keysMode() !== "emacs" || !EMACS_OWNS.has(b.key)));
 function applyKeys() {
   const on = usesVim();
   for (const c of cards.values()) {
-    c.view.dispatch({ effects: vimKeys.reconfigure(on ? vim() : []) });
+    c.view.dispatch({ effects: [vimKeys.reconfigure(keyExt()), baseKeys.reconfigure(baseKeymap())] });
     if (on) watchVim(c.view);
   }
   const f = [...cards.values()].find((c) => c.view.hasFocus);
@@ -325,9 +334,16 @@ const setWhisper = StateEffect.define();
 class Whisper extends WidgetType {
   constructor(w, faded) { super(); this.w = w; this.faded = faded; }
   eq(o) { return o.w === this.w && o.faded === this.faded; }
+  // the same question fading out keeps its element, so it eases away instead of being redrawn (and flashing back)
+  updateDOM(dom) {
+    if (dom.__w !== this.w) return false;
+    dom.classList.toggle("faded", this.faded);
+    return true;
+  }
   toDOM() {
     const w = this.w;
     const el = document.createElement("aside");
+    el.__w = w;
     const seen = +localStorage.getItem(HINTS_SHOWN) || 0;
     el.className = "whisper" + (w.kind === "care" ? " care" : "") + (this.faded ? " faded" : "") + (seen > 5 ? " quiet" : "");
     el.setAttribute("aria-label", w.kind === "care" ? "Where to find help" : "A question from your diary");
@@ -554,12 +570,12 @@ function makeCard(date, text, labels) {
           { key: "Ctrl-y", run: keepQuestion },
           { key: "Ctrl-e", run: dismiss },
         ])),
-        vimKeys.of(usesVim() ? vim() : []),
+        vimKeys.of(keyExt()),
         // CodeMirror draws the selection and the writing cursor itself: vim's visual mode (v, V, Ctrl-v) needs this
         // to show what is selected, and the cursor gets the diary's colour in both themes.
         drawSelection({ cursorBlinkRate: 1100 }),
         history(),
-        keymap.of([...defaultKeymap, ...historyKeymap]),
+        baseKeys.of(baseKeymap()),
         EditorView.lineWrapping,
         EditorView.theme({
           "&": { backgroundColor: "transparent", fontSize: "var(--size)" },
@@ -658,14 +674,10 @@ function editingLabel() {
   if (!modeTimerActive) $("#toast").textContent = whereText;
 }
 function words() { const c = cards.get(today); return c ? (c.view.state.doc.toString().match(/[\p{L}\p{N}']+/gu) || []).length : 0; }
-function aiLabel() {
-  if (!ai) return "questions unavailable";
-  if (ai.external) return "questions on";
-  const d = ai.download;
-  if (d && d.state === "running") return `questions: downloading ${d.total ? Math.round((d.done / d.total) * 100) : 0}%`;
-  return ai.selected && ai.selected !== "off" ? "questions on" : "questions off";
+// the AI's state has its own ember in the footer; the status names it only when there is no ember to show
+function status(msg) {
+  $("#status").textContent = msg || ($("#ai-chip").hidden ? `${words()} words today · ${aiState().chip}` : `${words()} words today`);
 }
-function status(msg) { $("#status").textContent = msg || `${words()} words today · ${aiLabel()}`; }
 let modeTimerActive = false;
 function toast(msg) {
   const t = $("#toast"); t.textContent = msg; clearTimeout(modeTimer); modeTimerActive = true;
@@ -705,7 +717,10 @@ async function loadSettings() {
   settings.ai = !!ai && (ai.external || (ai.selected && ai.selected !== "off"));
   status();
   if (dlg.open) renderSettings();
-  else if (ai?.download?.state === "running") setTimeout(loadSettings, 3000);  // keep the bar's % moving
+  else {
+    renderChip();
+    if (ai?.download?.state === "running") setTimeout(loadSettings, 3000);  // keep the footer's % moving
+  }
   return ai;
 }
 async function postSettings(body, path = "/api/settings") {
@@ -713,45 +728,148 @@ async function postSettings(body, path = "/api/settings") {
   const data = await r.json();
   if (!r.ok) { toast(data.error || "could not change that"); return; }
   ai = data; settings.ai = ai.selected && ai.selected !== "off"; status(); renderSettings();
+  return data;
   if (!dlg.open && ai.download?.state === "running") setTimeout(loadSettings, 3000);
 }
-// One model row: the choice itself (a radio) and, beside it, a real button for delete/cancel. The second line is
-// always rendered (hidden when unused) so rows never change height.
-const lastFill = new Map();     // model id -> the download share last drawn
-function modelRow({ id, label, name, line, meta, checked, badge, unavailable, busy, progress, action }) {
-  const row = document.createElement("div"); row.className = "model-row"; row.dataset.id = id;
-  const b = document.createElement("button");
-  b.type = "button"; b.className = "model"; b.setAttribute("role", "radio"); b.dataset.key = `m-${id}`;
-  b.setAttribute("aria-checked", String(!!checked));
-  if (unavailable) b.disabled = true;
-  if (busy) b.setAttribute("aria-disabled", "true");
-  const n = document.createElement("span"); n.className = "name"; n.textContent = label;
-  if (badge) { const s = document.createElement("span"); s.className = "badge"; s.textContent = badge; n.append(s); }
-  const m = document.createElement("span"); m.className = "meta"; m.textContent = meta || "";
-  const l = document.createElement("span"); l.className = "line"; l.textContent = line;
-  b.append(n, m, l);
-  // a download draws a thin bar along the row's bottom edge. Settings redraws the rows every second, so the bar
-  // starts from where the last one was and glides to the new share instead of jumping.
-  if (progress != null) {
-    const t = document.createElement("span"); t.className = "track"; t.setAttribute("aria-hidden", "true");
-    const f = document.createElement("span"); f.className = "fill" + (progress ? "" : " waiting");
-    f.style.width = `${lastFill.get(id) ?? progress}%`; t.append(f); b.append(t);
-    lastFill.set(id, progress);
-    requestAnimationFrame(() => requestAnimationFrame(() => { f.style.width = `${progress}%`; }));
-  } else lastFill.delete(id);
-  b.onclick = () => {
-    if (unavailable) return;
-    if (busy) { toast("A download is running. Cancel it first."); return; }
-    if (!checked) postSettings({ model: id });
-  };
-  const d = document.createElement("button"); d.type = "button"; d.className = "del"; d.dataset.key = `d-${id}`;
-  // the link under a row exists only when there is something to do (delete a download, cancel one), so idle
-  // rows keep an even 8 px gap
-  if (action) {
-    d.textContent = action.text; d.onclick = action.run; d.setAttribute("aria-label", `${action.text}: ${label}`);
-    row.append(b, d);
-  } else row.append(b);
-  return row;
+// ---- the quiet AI: a row of candles. Flame height = how thoughtful a model's questions are (set by hand in the
+// catalog from model size and public tests). Picking a candle only looks at it; nothing downloads or switches until
+// the button under the row says so.
+let looking = null;              // the model id the writer is looking at (null = the one in use)
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function candle(h, state) {      // h 0..1, state lit | off | toobig
+  const H = 6 + h * 22, base = 40, cx = 20, w = 2.6 + H * 0.17;
+  const flame = (k) => { const t = base - H * k, ww = w * k, b = base + k;
+    return `M${cx},${t} C${cx + ww * 1.15},${base - H * k * 0.5} ${cx + ww},${b} ${cx},${b} C${cx - ww},${b} ${cx - ww * 1.15},${base - H * k * 0.5} ${cx},${t}Z`; };
+  const body = state === "toobig"
+    ? `<rect x="13.5" y="44" width="13" height="18" rx="2.5" fill="none" stroke="var(--tick)" stroke-width="1.2" stroke-dasharray="2.5 2.5"/>`
+    : `<rect x="13.5" y="44" width="13" height="18" rx="2.5" fill="var(--wax)"/><path d="M13.5 47.5h13" stroke="var(--wax-edge)" stroke-width="1"/>`;
+  const wick = `<path d="M20 44v-3.5" stroke="${state === "lit" ? "#5a4636" : "var(--tick)"}" stroke-width="1.4" stroke-linecap="round"/>`;
+  let top = "";
+  if (state === "lit") {
+    const id = `g${Math.round(h * 100)}`;
+    top = `<defs><radialGradient id="${id}"><stop offset="0" stop-color="#F6D2A8" stop-opacity="${(0.22 + h * 0.3).toFixed(2)}"/><stop offset="1" stop-color="#D3925F" stop-opacity="0"/></radialGradient></defs>
+      <circle class="glow" cx="20" cy="${base - H * 0.45}" r="${8 + H * 0.75}" fill="url(#${id})"/>
+      <g class="flame"><path d="${flame(1)}" fill="#D3925F"/><path d="${flame(0.55)}" fill="#F6D2A8"/></g>`;
+  } else if (state === "toobig") {
+    top = `<path d="${flame(1)}" fill="none" stroke="var(--tick)" stroke-width="1.1" stroke-dasharray="2 2"/>`;
+  } else {
+    top = `<path d="M20 39c-2-3 2-5 0-8s2-5 0-8" fill="none" stroke="var(--tick)" stroke-width="1.1" stroke-linecap="round" opacity=".7"/>`;
+  }
+  return `<svg class="candle" width="40" height="64" viewBox="0 0 40 64" aria-hidden="true">${top}${wick}${body}</svg>`;
+}
+const modelById = (id) => ai?.models?.find((m) => m.id === id);
+const inUse = () => (ai?.selected && ai.selected !== "off" ? ai.selected : "off");
+const downloading = () => ai?.download?.state === "running";
+const pctDone = () => { const d = ai?.download; return d && d.total ? Math.round((d.done / d.total) * 100) : 0; };
+// What the AI is doing right now, for the Settings card and the footer's ember.
+function aiState() {
+  if (!ai) return { cls: "off", chip: "questions unavailable", say: "The diary server is not answering. Writing still works; questions are off." };
+  if (ai.external) return { cls: "", chip: "questions on", say: `Using an external model server (${esc(ai.model)}).` };
+  const m = modelById(ai.selected), e = ai.engine || {};
+  if (!m) return { cls: "off", chip: "questions off", say: "<b>Off</b> · no questions. The diary stays a plain diary." };
+  if (downloading()) return { cls: "sleep", chip: `downloading ${pctDone()}%`, say: `<b>Downloading</b> · ${esc(m.label)}, ${pctDone()}% so far.` };
+  if (ai.download?.state === "error") return { cls: "sleep", chip: "download failed", say: `<b>The download stopped</b> · ${esc(m.label)} is not on this PC yet.` };
+  if (!m.installed) return { cls: "sleep", chip: "asleep", say: `<b>Not downloaded</b> · ${esc(m.label)} is picked but not on this PC.` };
+  const idle = ai.idle_minutes ?? 30;
+  if (e.running && e.warm) return { cls: "", chip: "awake", btn: ["Put to sleep now", "/api/ai/sleep"],
+    say: `<b>Awake</b> · ${esc(m.label)} is loaded${idle ? ` · sleeps after ${idle >= 60 ? "1 hour" : `${idle} min`} without a question` : " · stays awake until you put it to sleep"}.` };
+  if (e.running) return { cls: "", chip: "waking", say: `<b>Waking up</b> · ${esc(m.label)} is loading.` };
+  if (e.held) return { cls: "sleep", chip: "asleep", btn: ["Wake now", "/api/ai/wake"],
+    say: `<b>Asleep</b> · put to sleep by hand. It wakes when you open the diary again.` };
+  return { cls: "sleep", chip: "asleep", btn: ["Wake now", "/api/ai/wake"], say: `<b>Asleep</b> · it wakes when you write.` };
+}
+function fillAwake(box, st) {
+  const html = `<span class="ember-dot ${st.cls}"></span><span class="say">${st.say}</span>`;
+  const key = html + (st.btn ? st.btn[0] : "");
+  if (box.dataset.key === key) return;      // patch only when something changed: no flicker on the 1 s poll
+  box.dataset.key = key; box.innerHTML = html;
+  if (st.btn) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = st.btn[0];
+    b.onclick = () => postSettings({}, st.btn[1]); box.append(b);
+  }
+}
+const CK = '<svg class="ck" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.5l3.2 3.2L15 6.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function renderStrip() {
+  const box = $("#strip");
+  const models = [...ai.models].sort((a, b) => b.depth - a.depth);
+  const cur = inUse(), look = looking ?? cur;
+  const key = JSON.stringify([cur, look, models.map((m) => [m.id, m.installed, m.fits, m.recommended])]);
+  if (box.dataset.key === key) return;
+  const focused = box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  box.dataset.key = key; box.textContent = "";
+  const row = document.createElement("div"); row.className = "row";
+  for (const m of [...models, { id: "off", label: "Off", depth: 0 }]) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "c" + (m.fits === false ? " big" : "") + (m.id === look && look !== cur ? " looking" : "");
+    b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(m.id === cur)); b.dataset.key = `m-${m.id}`;
+    const state = m.id === "off" ? "off" : m.fits === false ? "toobig" : "lit";
+    const small = m.id === cur ? "In use" : m.id === "off" ? "No questions" : m.fits === false ? "Too big here"
+      : m.recommended ? "<span class=rec>Best here</span>" : m.installed ? "On this PC" : gb(m.size_gb);
+    b.innerHTML = `${candle(m.depth, state)}<b>${esc(m.label)}</b><small>${small}</small>`;
+    b.setAttribute("aria-label", `${m.label}${m.id === cur ? ", in use" : ""}`);
+    b.onclick = () => { looking = m.id === cur ? null : m.id; renderStrip(); renderPick(true); };
+    row.append(b);
+  }
+  const axis = document.createElement("div"); axis.className = "axis";
+  axis.innerHTML = "<span>\u2190 Deeper questions</span><span>Lighter, smaller \u2192</span>";
+  box.append(row, axis);
+  rovingRadios(row);
+  if (focused) box.querySelector(`[data-key="${focused}"]`)?.focus();
+}
+function renderPick(animate) {
+  const box = $("#pick");
+  const cur = inUse(), id = looking ?? cur, m = modelById(id), curM = modelById(cur);
+  const d = ai.download, running = downloading();
+  const key = JSON.stringify([id, cur, running, d?.state, m?.installed, m?.secs]);
+  if (box.dataset.key === key) {                // only the progress moves: glide the bar, keep everything else
+    const i = box.querySelector(".bar i"); if (i && running) { i.classList.toggle("waiting", !pctDone()); i.style.width = pctDone() ? `${pctDone()}%` : ""; }
+    const t = box.querySelector(".prog .pct"); if (t) t.textContent = `${pctDone()}% of ${gb((d.total || 0) / 1e9)}`;
+    return;
+  }
+  box.dataset.key = key;
+  if (animate) { box.classList.remove("enter"); void box.offsetWidth; box.classList.add("enter"); }
+  if (id === "off" || !m) {
+    box.innerHTML = `<div class="top"><span class="t">Off</span><span class="meta">${cur === "off" ? "<b>In use</b>" : ""}</span></div>
+      <p class="ln">No questions. The diary stays a plain diary, and no model uses this PC's memory.</p>`;
+    if (cur !== "off") addActs(box, "Questions stop until you light a candle again.", "Turn questions off", () => postSettings({ model: "off" }));
+    return;
+  }
+  const speed = m.secs ? ` · about ${m.secs < 10 ? m.secs : Math.round(m.secs)} s per question here` : "";
+  const where = id === cur ? "<b>In use</b>" : m.installed ? "On this PC" : m.fits ? `${gb(m.size_gb)} download` : "Too big for this PC";
+  box.innerHTML = `<div class="top"><span class="t">${esc(m.label)}${m.recommended ? '<span class="badge">Best for this PC</span>' : ""}</span>
+    <span class="meta">${esc(m.name)} · ${where}${speed}</span></div><p class="ln">${esc(m.fits ? m.line : m.reason)}</p>`;
+  if (running && id === cur) {
+    const p = document.createElement("div"); p.className = "prog";
+    p.innerHTML = `<div class="bar"><i class="${pctDone() ? "" : "waiting"}"></i></div><div class="row"><span class="pct">${pctDone()}% of ${gb((d.total || 0) / 1e9)}</span></div>`;
+    const c = document.createElement("button"); c.type = "button"; c.className = "link"; c.textContent = "Cancel download";
+    c.onclick = () => postSettings({}, "/api/download/cancel");
+    p.querySelector(".row").append(c); box.append(p);
+    requestAnimationFrame(() => requestAnimationFrame(() => { const i = p.querySelector(".bar i"); if (pctDone()) i.style.width = `${pctDone()}%`; }));
+    return;
+  }
+  if (id === cur) {
+    if (d?.state === "error") addActs(box, "The download stopped before it finished.", "Try again", () => postSettings({ model: id }));
+    return;
+  }
+  if (!m.fits) return;
+  if (running) { addActs(box, "A download is running. Cancel it first.", null); return; }
+  const keep = curM ? `${esc(curM.label)} stays on while it downloads.` : "";
+  if (m.installed) {
+    addActs(box, "Already on this PC.", "Use it", () => { looking = null; postSettings({ model: id }); });
+    const del = document.createElement("button"); del.type = "button"; del.className = "link"; del.textContent = "Remove the download";
+    del.onclick = () => postSettings({ id }, "/api/models/delete");
+    box.querySelector(".acts").prepend(del);
+  } else addActs(box, keep, `Download ${gb(m.size_gb)} and use it`, () => { looking = null; postSettings({ model: id }); });
+}
+function addActs(box, say, label, run) {
+  const a = document.createElement("div"); a.className = "acts";
+  const s = document.createElement("span"); s.className = "say"; s.innerHTML = say; a.append(s);
+  if (label) {
+    const c = document.createElement("button"); c.type = "button"; c.className = "btn"; c.textContent = "Cancel";
+    c.onclick = () => { looking = null; renderStrip(); renderPick(true); $("#strip [aria-checked=true]")?.focus(); };
+    const g = document.createElement("button"); g.type = "button"; g.className = "btn go"; g.textContent = label; g.onclick = run;
+    a.append(c, g);
+  }
+  box.append(a);
 }
 // Arrow keys move between the choices of a group; only one of them is a Tab stop (WAI-ARIA radio group).
 // Arrows only move focus here: picking a model can start a large download, so that needs Enter or Space.
@@ -771,54 +889,57 @@ function rovingRadios(group) {
   };
 }
 function renderSettings() {
-  const focusKey = dlg.contains(document.activeElement) ? document.activeElement.dataset.key : null;
-  const box = $("#models"), big = $("#models-big");
-  box.textContent = ""; big.textContent = "";
-  $("#big").hidden = true;
-  $("#idle-section").hidden = !ai || !!ai.external;
   renderTheme();
-  if (!ai) { $("#hw").textContent = "The diary server is not answering. Writing still works; questions are off."; return; }
-  if (ai.external) { $("#hw").textContent = `Using an external model server (${ai.model}).`; return; }
-  const hw = ai.hardware;
-  $("#hw").textContent = hw.gpu === "none"
-    ? `No graphics card found · ${gb(hw.ram_gb)} memory. The light model runs on the processor.`
-    : hw.unified
-      ? `${hw.gpu_name} · ${gb(hw.ram_gb)} memory, shared with the graphics card`
-      : `${hw.gpu_name} · ${gb(hw.vram_gb)} graphics memory · ${gb(hw.ram_gb)} memory`;
-  const d = ai.download;
-  const running = d && d.state === "running";
-  const pct = d && d.total ? Math.round((d.done / d.total) * 100) : 0;
-  const fits = ai.models.filter((m) => m.fits), tooBig = ai.models.filter((m) => !m.fits);
-  for (const m of fits) {
-    const mine = ai.selected === m.id;
-    let meta = m.installed ? `${m.name} · downloaded` : `${m.name} · ${gb(m.size_gb)} download`;
-    let action = m.installed && !mine ? { text: "Delete the download", run: () => postSettings({ id: m.id }, "/api/models/delete") } : null;
-    if (mine && running) {
-      meta = `Downloading ${pct}% of ${gb(d.total / 1e9)}`;
-      action = { text: "Cancel download", run: () => postSettings({}, "/api/download/cancel") };
-    } else if (mine && d && d.state === "error") meta = "Download failed: pick it again to retry";
-    box.append(modelRow({ id: m.id, label: m.label, name: m.name, line: m.line, meta, checked: mine,
-      badge: m.recommended ? "Recommended for this PC" : "", busy: running && !mine,
-      progress: mine && running ? pct : null, action }));
-  }
-  box.append(modelRow({ id: "off", label: "Off", line: "No questions. The diary stays a plain diary.",
-    checked: !ai.selected || ai.selected === "off", busy: running }));
-  if (tooBig.length) {
-    $("#big").hidden = false;
-    $("#big-title").textContent = `Too big for this PC (${tooBig.length})`;
-    for (const m of tooBig) big.append(modelRow({ id: m.id, label: m.label, line: m.reason, meta: m.name, unavailable: true }));
-  }
-  rovingRadios(box);
-  const idle = $("#idle"); idle.textContent = "";
-  for (const [v, label] of [[10, "10 minutes"], [30, "30 minutes"], [60, "1 hour"], [0, "Never"]]) {
-    const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.dataset.key = `i-${v}`;
-    b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String((ai.idle_minutes ?? 30) === v));
-    b.onclick = () => postSettings({ idle_minutes: v });
-    idle.append(b);
-  }
-  rovingRadios(idle);
-  if (focusKey) dlg.querySelector(`[data-key="${focusKey}"]`)?.focus();
+  renderChip();
+  const st = aiState();
+  fillAwake($("#awake"), st);
+  const managed = !!ai && !ai.external;
+  $("#strip").hidden = $("#pick").hidden = $("#idle-section").hidden = !managed;
+  if (!managed) return;
+  if (looking && !modelById(looking) && looking !== "off") looking = null;
+  if (looking === inUse()) looking = null;
+  renderStrip();
+  renderPick(false);
+  segRadios($("#idle"), [[10, "10 min"], [30, "30 min"], [60, "1 hour"], [0, "Never"]], ai.idle_minutes ?? 30, "i",
+    (v) => postSettings({ idle_minutes: v }));
 }
+// ---- the footer's ember: lit while a model is loaded; a click opens a small card to put it to sleep or wake it ----
+const chip = $("#ai-chip"), chipCard = $("#ai-card");
+function renderChip() {
+  const managed = !!ai && !ai.external && inUse() !== "off";
+  chip.hidden = !managed;
+  if (!managed) { chipCard.hidden = true; return; }
+  const st = aiState();
+  chip.className = `ember ${st.cls}`;
+  $("#ai-chip-text").textContent = st.chip;
+  chip.setAttribute("aria-label", `The quiet AI: ${st.chip}`);
+  if (!chipCard.hidden) fillChipCard(st);
+}
+function fillChipCard(st) {
+  const key = st.say + (st.btn?.[0] || "");
+  if (chipCard.dataset.key === key) return;
+  chipCard.dataset.key = key;
+  chipCard.innerHTML = `<div>${st.say}</div>`;
+  const acts = document.createElement("div"); acts.className = "acts";
+  const s = document.createElement("button"); s.type = "button"; s.className = "link"; s.textContent = "Settings";
+  s.onclick = () => { closeChip(); openSettings("ai"); };
+  acts.append(s);
+  if (st.btn) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn go"; b.textContent = st.btn[0];
+    b.onclick = async () => { await postSettings({}, st.btn[1]); toast(st.btn[1].endsWith("sleep") ? "The AI is asleep. Its memory is free." : "Waking the AI…"); closeChip(); };
+    acts.append(b);
+  }
+  chipCard.append(acts);
+}
+function closeChip() { chipCard.hidden = true; chip.setAttribute("aria-expanded", "false"); }
+chip.onmousedown = (e) => e.preventDefault();      // keep the writer's cursor where it was
+chip.onclick = () => {
+  if (!chipCard.hidden) return closeChip();
+  chipCard.dataset.key = ""; fillChipCard(aiState()); chipCard.hidden = false; chip.setAttribute("aria-expanded", "true");
+};
+document.addEventListener("mousedown", (e) => { if (!chipCard.hidden && !e.target.closest("#ai-card, #ai-chip")) closeChip(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !chipCard.hidden) closeChip(); });
+setInterval(() => { if (!dlg.open && !document.hidden) loadSettings(); }, 15000);   // keep the ember honest
 // ---------------- theme (auto follows the system) ----------------
 const THEMES = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
 function applyTheme() {
@@ -829,13 +950,26 @@ function applyTheme() {
 }
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
 applyTheme();
+// a theme change cross-fades the whole window instead of snapping
+function switchTheme(v) {
+  const go = () => { setPref("diary.theme", v); applyTheme(); renderTheme(); };
+  if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(go);
+  else go();
+}
+const LINES = "<i style=width:70%></i><i style=width:90%></i><i style=width:55%></i>";
+const PREVIEW = { auto: `<span class=lp>${LINES}</span><span class=dp>${LINES}</span>`, light: `<span class=lp>${LINES}</span>`, dark: `<span class=dp>${LINES}</span>` };
 function renderTheme() {
-  const box = $("#theme"); box.textContent = "";
+  const box = $("#theme");
   const cur = localStorage.getItem("diary.theme") || "auto";
+  if (box.children.length) {        // patch in place: the tiles never rebuild under the pointer
+    for (const b of box.children) b.setAttribute("aria-checked", String(b.dataset.key === `t-${cur}`));
+    return;
+  }
   for (const [v, label] of THEMES) {
-    const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.dataset.key = `t-${v}`;
+    const b = document.createElement("button"); b.type = "button"; b.dataset.key = `t-${v}`;
+    b.innerHTML = `<span class="pv" aria-hidden="true">${PREVIEW[v]}</span><b>${label}</b>${CK}`;
     b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(cur === v));
-    b.onclick = () => { setPref("diary.theme", v); applyTheme(); renderTheme(); dlg.querySelector(`[data-key="t-${v}"]`)?.focus(); };
+    b.onclick = () => switchTheme(v);
     box.append(b);
   }
   rovingRadios(box);
@@ -852,26 +986,37 @@ function renderSample() {
     "The rain stopped around six and the street went quiet. I sat by the window longer than I meant to.",
     "Tomorrow I want to call Ana before work, before the day fills up.",
   ];
+  const cap = document.createElement("span"); cap.className = "cap"; cap.textContent = "Your words";
   const d = document.createElement("p"); d.className = "d"; d.textContent = longDate(today || localToday());
-  s.append(d);
+  s.append(cap, d);
   for (const w of words) { const p = document.createElement("p"); p.textContent = w.length > 240 ? `${w.slice(0, 240)}…` : w; s.append(p); }
 }
+// A group of choices. Built once, then patched in place (only aria-checked changes), so nothing jumps or re-lays out
+// under the pointer. items: [value, label, class, description, font]
 function segRadios(box, items, current, key, onPick) {
-  box.textContent = "";
-  for (const [v, label, cls] of items) {
-    const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.dataset.key = `${key}-${v}`;
-    if (cls) b.className = cls;
-    b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(current === v));
-    b.onclick = () => { onPick(v); renderText(); dlg.querySelector(`[data-key="${key}-${v}"]`)?.focus(); };
-    box.append(b);
+  const sig = items.map((i) => i[0] + i[1]).join("|");
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig; box.textContent = "";
+    const tiles = box.classList.contains("tiles");
+    for (const [v, label, cls, desc, font] of items) {
+      const b = document.createElement("button"); b.type = "button"; b.dataset.key = `${key}-${v}`;
+      if (cls) b.className = cls;
+      if (font) b.style.fontFamily = font;           // set before it is shown: no swap a moment after opening
+      if (desc) { const t = document.createElement("b"); t.textContent = label; const s = document.createElement("span"); s.className = "d"; s.textContent = desc; b.append(t, s); }
+      else b.append(label);
+      if (tiles) b.insertAdjacentHTML("beforeend", CK);
+      b.setAttribute("role", "radio");
+      b.onclick = () => { onPick(v); renderText(); };
+      box.append(b);
+    }
   }
+  for (const b of box.children) b.setAttribute("aria-checked", String(b.dataset.key === `${key}-${current}`));
   rovingRadios(box);
 }
 function renderText() {
   const f = FONTS[text.font];
-  segRadios($("#fonts"), Object.entries(FONTS).map(([k, v]) => [k, v.name, "font"]), text.font, "f", (v) => setText({ font: v }));
-  // each font button is drawn in its own face, so the choice is visible before picking
-  for (const b of $("#fonts").children) b.style.fontFamily = FONTS[b.dataset.key.slice(2)].css;
+  // each font tile is drawn in its own face, so the choice is visible before picking
+  segRadios($("#fonts"), Object.entries(FONTS).map(([k, v]) => [k, v.name, "font", "", v.css]), text.font, "f", (v) => setText({ font: v }));
   $("#font-note").textContent = f.note;
   const box = $("#sliders");
   // the slider track is filled up to the knob (--f, the share from min to max), drawn by the CSS
@@ -901,38 +1046,81 @@ function renderText() {
   renderKeys();
 }
 function renderKeys() {
-  const on = usesVim();
-  segRadios($("#keys"), [["plain", "Standard"], ["vim", "Vim"]], on ? "vim" : "plain", "v", (v) => {
-    setPref("diary.keys", v); applyKeys();
-  });
+  const mode = keysMode();
+  segRadios($("#keys"), [
+    ["plain", "Standard", "", "Type straight away. The usual keys of any text box."],
+    ["vim", "Vim", "", "Normal, insert and visual modes. Esc to stop writing, i to start again."],
+    ["emacs", "Emacs", "", "Ctrl+F, B, N, P to move, Ctrl+A and E for line ends, Ctrl+K to cut."],
+  ], mode, "v", (v) => { setPref("diary.keys", v); applyKeys(); });
   segRadios($("#cursor"), [["soft", "Soft"], ["block", "Block"], ["line", "Line"]], text.cursor, "c", (v) => setText({ cursor: v }));
-  $("#cursor-box").hidden = !on;
-  $("#keys-note").textContent = on
-    ? "Normal, insert and visual modes; :font, :size and :weight work from the command line."
-    : "Type straight away. Pick Vim for normal, insert and visual modes.";
+  $("#cursor-box").hidden = mode !== "vim";
+  $("#keys-note").textContent = mode === "vim"
+    ? ":font, :size and :weight also work from the command line. Ctrl+Y keeps a question, Ctrl+E lets it go."
+    : mode === "emacs"
+      ? "While a question shows, Ctrl+Y keeps it and Ctrl+E lets it go; otherwise they yank and go to the line end."
+      : "Ctrl+Y keeps a question, Ctrl+E lets it go. Type / at the start of a line for headings, tasks and more.";
 }
 const isDefaultText = () => Object.keys(TEXT_DEFAULTS).every((k) => text[k] === TEXT_DEFAULTS[k]);
 $("#text-reset").onclick = () => { setText({ ...TEXT_DEFAULTS }); renderText(); dlg.querySelector('[data-key="f-literata"]')?.focus(); };
 
+// ---- topics: one at a time, picked from the list on the left (up and down arrows move through them) ----
+const tabs = [...document.querySelectorAll("#topics [role=tab]")];
+const PANES = tabs.map((t) => t.dataset.pane);
+function showPane(name, focusTab = false) {
+  if (!PANES.includes(name)) name = "text";
+  localStorage.setItem("diary.pane", name);
+  for (const t of tabs) {
+    const on = t.dataset.pane === name;
+    t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1;
+    const p = $(`#pane-${t.dataset.pane}`);
+    if (on && p.hidden) { p.hidden = false; p.classList.remove("enter"); void p.offsetWidth; p.classList.add("enter"); }
+    else if (!on) p.hidden = true;
+    if (on && focusTab) t.focus();
+  }
+  $(".panes").scrollTop = 0;
+}
+for (const t of tabs) t.onclick = () => showPane(t.dataset.pane);
+$("#topics").onkeydown = (e) => {
+  const i = tabs.indexOf(document.activeElement);
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+  if (i < 0 || !step) return;
+  e.preventDefault();
+  showPane(tabs[(i + step + tabs.length) % tabs.length].dataset.pane, true);
+};
+
 let returnTo = null;       // the day being edited when Settings opened
-function openSettings() {
+function openSettings(pane) {
+  if (dlg.classList.contains("closing")) { dlg.classList.remove("closing"); clearTimeout(closeTimer); }
+  if (pane) showPane(pane);
   if (dlg.open) return;
   returnTo = [...cards.values()].find((c) => c.view.hasFocus) || null;
+  looking = null;
+  showPane(pane || localStorage.getItem("diary.pane") || "text");
   dlg.showModal(); renderText(); renderSettings(); loadSettings();
-  (dlg.querySelector('#fonts [tabindex="0"]') || $("#settings-close")).focus();
+  dlg.querySelector('#topics [aria-selected="true"]').focus();
   clearInterval(pollTimer); pollTimer = setInterval(loadSettings, 1000);
 }
+// closing sinks the sheet back softly before the dialog really closes
+let closeTimer = 0;
+function closeSettings() {
+  if (!dlg.open || dlg.classList.contains("closing")) return;
+  dlg.classList.add("closing");
+  const ms = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 190;
+  closeTimer = setTimeout(() => { dlg.classList.remove("closing"); dlg.close(); }, ms);
+}
+dlg.addEventListener("cancel", (e) => { e.preventDefault(); closeSettings(); });   // Esc
 dlg.addEventListener("close", () => {
   clearInterval(pollTimer);
   if (returnTo && cards.get(returnTo.date) === returnTo) returnTo.view.focus(); else focusCard(today);
 });
-$("#settings-close").onclick = () => dlg.close();
+$("#settings-close").onclick = () => closeSettings();
+dlg.addEventListener("mousedown", (e) => { if (e.target === dlg) closeSettings(); });   // a click on the dimmed page
 // the footer's Settings button keeps the editor's focus, so closing Settings returns to the same place
 $("#open-settings").onmousedown = (e) => e.preventDefault();
 $("#open-settings").onclick = () => openSettings();
 // Ctrl+, opens Settings, and closes it again (Esc also closes)
 document.addEventListener("keydown", (e) => {
-  if (e.ctrlKey && e.key === ",") { e.preventDefault(); if (dlg.open) dlg.close(); else openSettings(); }
+  if (e.ctrlKey && e.key === ",") { e.preventDefault(); if (dlg.open && !dlg.classList.contains("closing")) closeSettings(); else openSettings(); }
 });
 Vim.defineEx("settings", "settings", () => openSettings());
 Vim.defineEx("set", "se", () => openSettings());

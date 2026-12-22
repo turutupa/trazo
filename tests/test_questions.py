@@ -225,6 +225,55 @@ class Home(unittest.TestCase):
         self.assertEqual(self.ai._home(), self.home / "x")
 
 
+class SleepAndSpeed(unittest.TestCase):
+    """Put to sleep by hand stays asleep until woken or the diary opens; speed shows only after 3 timed questions."""
+    def setUp(self):
+        import ai_engine
+        self.ai = ai_engine
+        self.tmp = tempfile.TemporaryDirectory()
+        home = Path(self.tmp.name)
+        self.patches = [mock.patch.object(ai_engine, "HOME", home),
+                        mock.patch.object(ai_engine, "SETTINGS_FILE", home / "settings.json"),
+                        mock.patch.object(ai_engine.Engine, "_watchdog", lambda self: None)]
+        for p in self.patches: p.start()
+        self.e = ai_engine.Engine()
+        self.started = []
+        self.e.server_exe = lambda: None          # ensure() must never start a process here
+        self.ai.save_settings({"model": "qwen3.5-4b", "idle_minutes": 0})
+
+    def tearDown(self):
+        for p in self.patches: p.stop()
+        self.tmp.cleanup()
+
+    def test_sleep_holds_until_wake(self):
+        self.e.sleep()
+        self.assertTrue(self.e.held)
+        self.assertTrue(self.e.status()["engine"]["held"])
+        with mock.patch.object(self.e, "server_exe", side_effect=AssertionError("must not start while held")):
+            self.e.ensure()
+        self.e.wake()
+        self.assertFalse(self.e.held)
+
+    def test_opening_the_diary_wakes_it(self):
+        self.e.sleep()
+        self.e.ping(opened=False)
+        self.assertTrue(self.e.held)
+        self.e.ping(opened=True)
+        self.assertFalse(self.e.held)
+
+    def test_speed_only_after_three_questions(self):
+        speed = lambda: next(m for m in self.ai.rate_models() if m["id"] == "qwen3.5-4b")["secs"]
+        self.e.timed("qwen3.5-4b", 2.0); self.e.timed("qwen3.5-4b", 4.0)
+        self.assertIsNone(speed())
+        self.e.timed("qwen3.5-4b", 3.0)
+        self.assertEqual(speed(), 3.0)
+
+    def test_every_model_has_a_depth(self):
+        depths = [m["depth"] for m in self.ai.rate_models()]
+        self.assertTrue(all(0 < d <= 1 for d in depths))
+        self.assertEqual(len(set(depths)), len(depths))   # each candle its own height
+
+
 class Hardware(unittest.TestCase):
     def test_dedicated_gpu_memory(self):
         import ai_engine

@@ -335,6 +335,8 @@ def ask(today: str, text: str, focus: str, asked: list[str]) -> dict:
     if ENGINE:
         if ai_engine.load_settings().get("model") in (None, "off"):
             return {"kind": "none", "off": True}
+        if ENGINE.held:
+            return {"kind": "none", "asleep": True}
         ENGINE.asked()
         if not ENGINE.ready():
             return {"kind": "none", "error": "the model is not ready yet"}
@@ -347,7 +349,10 @@ def ask(today: str, text: str, focus: str, asked: list[str]) -> dict:
     user = (f"TODAY ({today}):\n{body[-3000:]}\n\nTHE PART BEING WRITTEN NOW:\n{(focus or body)[-800:]}\n\n"
             f"PAST EXCERPTS:\n{past}\n\nSTYLE FOR THIS QUESTION:\n{instruction}\n\nALREADY ASKED:\n"
             + ("\n".join(asked[-8:]) or "(none)"))
+    t0 = time.monotonic()
     out = parse_json(call_llm([{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]))
+    if ENGINE and ENGINE.model_id:
+        ENGINE.timed(ENGINE.model_id, time.monotonic() - t0)
     q = (out.get("question") or "").strip()
     if not q:
         return {"kind": "none", "style": name}
@@ -470,7 +475,8 @@ class H(BaseHTTPRequestHandler):
         self.send(200, {"ok": True})
 
     def do_POST(self):
-        if self.path in ("/api/ping", "/api/settings", "/api/models/delete", "/api/download/cancel"):
+        if self.path in ("/api/ping", "/api/settings", "/api/models/delete", "/api/download/cancel",
+                         "/api/ai/sleep", "/api/ai/wake"):
             return self.settings_post()
         if self.path == "/api/prefs":
             try:
@@ -496,6 +502,12 @@ class H(BaseHTTPRequestHandler):
             if self.path == "/api/ping":
                 ENGINE.ping(opened=bool(req.get("opened")))
                 return self.send(200, {"ok": True})
+            if self.path == "/api/ai/sleep":
+                ENGINE.sleep()
+                return self.send(200, ENGINE.status())
+            if self.path == "/api/ai/wake":
+                ENGINE.wake()
+                return self.send(200, ENGINE.status())
             if self.path == "/api/download/cancel":
                 ENGINE.cancel_download()
                 return self.send(200, ENGINE.status())
