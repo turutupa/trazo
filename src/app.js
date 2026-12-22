@@ -1,7 +1,7 @@
 import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder, drawSelection } from "@codemirror/view";
 import { EditorState, Compartment, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
 import { history, defaultKeymap, historyKeymap } from "@codemirror/commands";
-import { autocompletion, completionStatus, moveCompletionSelection } from "@codemirror/autocomplete";
+import { autocompletion, completionStatus, moveCompletionSelection, acceptCompletion, closeCompletion } from "@codemirror/autocomplete";
 import { vim, Vim, getCM } from "@replit/codemirror-vim";
 import { emacs } from "@replit/codemirror-emacs";
 
@@ -368,9 +368,13 @@ const slashKeys = Prec.highest(keymap.of([
   { key: "Ctrl-n", run: menuMove(true) }, { key: "Ctrl-j", run: menuMove(true) },
   { key: "Ctrl-p", run: menuMove(false) }, { key: "Ctrl-k", run: menuMove(false) },
   { key: "ArrowDown", run: menuMove(true) }, { key: "ArrowUp", run: menuMove(false) },
+  { key: "PageDown", run: (v) => completionStatus(v.state) === "active" && moveCompletionSelection(true, "page")(v) },
+  { key: "PageUp", run: (v) => completionStatus(v.state) === "active" && moveCompletionSelection(false, "page")(v) },
+  { key: "Enter", run: acceptCompletion }, { key: "Escape", run: closeCompletion },
 ]));
 const slashMenu = autocompletion({
-  override: [slashSource], icons: false, activateOnTyping: true, closeOnBlur: true, maxRenderedOptions: 12,
+  // the menu's own keys are above: its defaults would also take Ctrl+Space, which Emacs needs to set the mark
+  override: [slashSource], defaultKeymap: false, icons: false, activateOnTyping: true, closeOnBlur: true, maxRenderedOptions: 12,
   tooltipClass: () => "slash-menu", optionClass: () => "slash-item",
   addToOptions: [{ position: 20, render: (c) => { const s = document.createElement("span"); s.className = "slash-icon"; s.innerHTML = svg(c.icon, "currentColor", 16); return s; } }],
 });

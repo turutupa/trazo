@@ -144,8 +144,12 @@ html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i 
   letter-spacing: calc(var(--track) - 0.01em); padding-top: 6px !important; color: var(--ink); }
 .cm-meta { font: italic 16px/1.6 var(--text); font-size: calc(var(--size) * 0.84); font-weight: var(--w); color: var(--muted); }
 /* callout bands reach a little past the text column, so their text lines up with the body */
+/* The band is painted under CodeMirror's selection layer (z-index -1 in the editor's own stacking context), not on the
+   line itself: a line background would cover the selection, and text selected inside a callout wouldn't show. */
 .cm-editor .cm-content .cm-c-feel, .cm-editor .cm-content .cm-c-memory, .cm-editor .cm-content .cm-c-private {
-  background: var(--tint); border-radius: 12px; padding: 8px 16px; margin: 4px -16px; }
+  position: relative; padding: 8px 16px; margin: 4px -16px; }
+.cm-editor .cm-content .cm-c-feel::before, .cm-editor .cm-content .cm-c-memory::before, .cm-editor .cm-content .cm-c-private::before {
+  content: ""; position: absolute; inset: 0; z-index: -2; background: var(--tint); border-radius: 12px; pointer-events: none; }
 .cm-c-q { color: var(--voice); font-style: italic; font-size: calc(var(--size) * 0.9); }
 .cm-pause { text-align: center; }
 .pause-dots { color: var(--tick); letter-spacing: .3em; font-family: var(--sans); font-size: 15px; }
