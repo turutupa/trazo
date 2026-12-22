@@ -271,10 +271,119 @@ class Check extends WidgetType {
   }
   ignoreEvent() { return true; }
 }
-const TASK = /^- \[( |x|X)\]\s?/;
+const TASK = /^(\s*)- \[( |x|X)\]\s?/;
 const hide = Decoration.replace({});
 const lineDeco = (cls) => Decoration.line({ class: cls });
 const CALLOUT = /^>\s*\[!(feel|memory|q|private)\]\s?/i;
+
+// ---------------- lists: "- ", "* ", "1. " at a line start; two spaces more per level ----------------
+const LIST = /^(\s*)([-*+]|\d{1,3}[.)])(\s+)/;
+const indentLevel = (ws) => Math.floor(ws.replace(/\t/g, "    ").length / 2);
+// A list line's parts: its indentation, what the next item starts with, and where its text begins.
+function listItem(text) {
+  let m = TASK.exec(text);
+  if (m) return { indent: m[1], len: m[0].length, next: "- [ ] " };
+  m = LIST.exec(text);
+  if (!m) return null;
+  const num = /^(\d+)([.)])$/.exec(m[2]);
+  return { indent: m[1], len: m[0].length, next: num ? `${+num[1] + 1}${num[2]} ` : `${m[2]} ` };
+}
+// the marker drawn in place of "- " / "1. ": a dot, then a ring, then a short dash for deeper levels; numbers as numbers
+class ListMark extends WidgetType {
+  constructor(num, lvl) { super(); this.num = num; this.lvl = lvl; }
+  eq(o) { return o.num === this.num && o.lvl === this.lvl; }
+  toDOM() {
+    const s = document.createElement("span");
+    s.className = "li-mark " + (this.num ? "num" : ["dot", "ring", "dash"][this.lvl % 3]);
+    s.textContent = this.num;
+    s.setAttribute("aria-hidden", "true");
+    return s;
+  }
+}
+const inVimNormal = (view) => usesVim() && !getCM(view)?.state?.vim?.insertMode;
+// Enter on a list line starts the next item; on an empty item it steps out one level, then ends the list.
+function listEnter(view) {
+  if (inVimNormal(view)) return false;
+  const sel = view.state.selection.main;
+  if (!sel.empty || completionStatus(view.state) === "active") return false;
+  const line = view.state.doc.lineAt(sel.head), it = listItem(line.text);
+  if (!it || sel.head < line.from + it.len) return false;
+  if (!line.text.slice(it.len).trim()) {
+    if (it.indent) return shiftItems(view, -1);
+    view.dispatch({ changes: { from: line.from, to: line.to, insert: "" }, userEvent: "delete" });
+    return true;
+  }
+  const insert = "\n" + it.indent + it.next;
+  view.dispatch({ changes: { from: sel.head, insert }, selection: { anchor: sel.head + insert.length }, scrollIntoView: true, userEvent: "input" });
+  return true;
+}
+// Tab / Shift+Tab move the list lines under the cursor (or selection) one level in or out. Elsewhere Tab is untouched.
+function shiftItems(view, dir) {
+  if (inVimNormal(view)) return false;
+  const { state } = view, changes = [];
+  let any = false;
+  for (const r of state.selection.ranges) {
+    for (let n = state.doc.lineAt(r.from).number; n <= state.doc.lineAt(r.to).number; n++) {
+      const line = state.doc.line(n), it = listItem(line.text);
+      if (!it) continue;
+      any = true;
+      if (dir > 0) changes.push({ from: line.from, insert: "  " });
+      else if (it.indent) changes.push({ from: line.from, to: line.from + (it.indent.startsWith("\t") ? 1 : Math.min(2, it.indent.length)) });
+    }
+  }
+  if (!any) return false;
+  if (changes.length) view.dispatch({ changes, userEvent: dir > 0 ? "input.indent" : "delete.dedent" });
+  return true;
+}
+// Backspace right after a marker steps out one level, or turns the item back into a plain line.
+function listBackspace(view) {
+  if (inVimNormal(view)) return false;
+  const sel = view.state.selection.main;
+  if (!sel.empty) return false;
+  const line = view.state.doc.lineAt(sel.head), it = listItem(line.text);
+  if (!it || sel.head !== line.from + it.len) return false;
+  if (it.indent) return shiftItems(view, -1);
+  view.dispatch({ changes: { from: line.from, to: line.from + it.len }, userEvent: "delete" });
+  return true;
+}
+// The cursor never rests inside a hidden marker (Home, clicks and vim's 0 land just after it).
+const listCursor = EditorState.transactionFilter.of((tr) => {
+  if (!tr.selection || tr.docChanged || tr.selection.ranges.length > 1 || !tr.selection.main.empty) return tr;
+  const head = tr.selection.main.head, line = tr.newDoc.lineAt(head), it = listItem(line.text);
+  if (!it || head >= line.from + it.len) return tr;
+  return [tr, { selection: { anchor: line.from + it.len }, sequential: true }];
+});
+
+// ---------------- inline styles: **bold**, *italic*, ~~struck~~, `code` ----------------
+// The marks show (faint) on the line being written and hide elsewhere, like the other markdown in the diary.
+const INLINE = [
+  [/`([^`\n]+)`/g, "cm-code", 1],
+  [/\*\*(?=\S)([^*\n]+?)(?<!\s)\*\*/g, "cm-strong", 2],
+  [/__(?=\S)([^_\n]+?)(?<!\s)__/g, "cm-strong", 2],
+  [/~~(?=\S)([^~\n]+?)(?<!\s)~~/g, "cm-strike", 2],
+  [/(?<![*\w])\*(?=[^\s*])([^*\n]+?)(?<!\s)\*(?![*\w])/g, "cm-em", 1],
+  [/(?<![_\w])_(?=[^\s_])([^_\n]+?)(?<!\s)_(?![_\w])/g, "cm-em", 1],
+];
+const markOf = {};
+const mdMark = Decoration.mark({ class: "cm-mdmark" });
+function inlineMarks(b, text, base, editing) {
+  const found = [];
+  for (const [re, cls, n] of INLINE) {
+    re.lastIndex = 0;
+    for (let m; (m = re.exec(text));) {
+      const a = m.index, z = a + m[0].length;
+      if (!found.some((f) => a < f.z && z > f.a)) found.push({ a, z, n, cls });
+    }
+  }
+  found.sort((x, y) => x.a - y.a);
+  for (const { a, z, n, cls } of found) {
+    const mark = markOf[cls] || (markOf[cls] = Decoration.mark({ class: cls }));
+    const open = editing ? mdMark : hide;
+    b.add(base + a, base + a + n, open);
+    b.add(base + a + n, base + z - n, mark);
+    b.add(base + z - n, base + z, open);
+  }
+}
 
 function buildPreview(view) {
   const b = new RangeSetBuilder();
@@ -284,31 +393,45 @@ function buildPreview(view) {
       const line = view.state.doc.lineAt(pos);
       const t = line.text;
       const editing = line.number === focusLine;
-      let m;
+      let m, after = line.from;     // where the line's own text starts (inline bold/italic… are styled from there)
       if ((m = /^#{1,3}\s+/.exec(t))) {
         b.add(line.from, line.from, lineDeco("cm-h"));
         if (!editing) b.add(line.from, line.from + m[0].length, hide);
+        after = line.from + m[0].length;
       } else if ((m = CALLOUT.exec(t))) {
         const kind = m[1].toLowerCase();
         b.add(line.from, line.from, lineDeco(`cm-c-${kind}`));
+        after = line.from + m[0].length;
         if (!editing) {
           const arg = kind === "memory" ? (t.slice(m[0].length).match(/\d{4}-\d{2}-\d{2}/) || [""])[0] : "";
-          if (kind === "memory") b.add(line.from, line.to, Decoration.replace({ widget: new Tag(kind, arg) }));
+          if (kind === "memory") { b.add(line.from, line.to, Decoration.replace({ widget: new Tag(kind, arg) })); after = -1; }
           else b.add(line.from, line.from + m[0].length, Decoration.replace({ widget: new Tag(kind, arg) }));
         }
       } else if ((m = /^~\s*/.exec(t)) && t.length > m[0].length) {
         b.add(line.from, line.from, lineDeco("cm-meta"));
         if (!editing) b.add(line.from, line.from + m[0].length, hide);
+        after = line.from + m[0].length;
       } else if ((m = TASK.exec(t))) {
-        const done = m[1] !== " ";
-        b.add(line.from, line.from, lineDeco(done ? "cm-task cm-task-done" : "cm-task"));
-        b.add(line.from, line.from + m[0].length, Decoration.replace({ widget: new Check(done, line.from) }));
+        const done = m[2] !== " ", lvl = indentLevel(m[1]);
+        b.add(line.from, line.from, Decoration.line({ class: done ? "cm-task cm-task-done" : "cm-task", attributes: { style: `--lvl:${lvl}` } }));
+        b.add(line.from, line.from + m[0].length, Decoration.replace({ widget: new Check(done, line.from + m[1].length) }));
+        after = line.from + m[0].length;
       } else if (/^-{3,}\s*$/.test(t)) {
         b.add(line.from, line.from, lineDeco("cm-pause"));
         if (!editing) b.add(line.from, line.to, Decoration.replace({ widget: new Pause() }));
-      } else if (!t.trim() && !editing) {
+        after = -1;
+      } else if ((m = LIST.exec(t))) {
+        // a list item: the indentation and marker become a quiet bullet (or number) hanging left of the text
+        const lvl = indentLevel(m[1]);
+        b.add(line.from, line.from, Decoration.line({ class: "cm-li", attributes: { style: `--lvl:${lvl}` } }));
+        b.add(line.from, line.from + m[0].length, Decoration.replace({ widget: new ListMark(/\d/.test(m[2]) ? m[2] : "", lvl) }));
+        after = line.from + m[0].length;
+      } else if (!t.trim() && !editing && line.number > 1 && view.state.doc.line(line.number - 1).text.trim()) {
+        // only the one blank line right after a paragraph is the paragraph gap (Settings → paragraph spacing); more
+        // empty lines after it are room the writer asked for and stay full lines, so each Enter moves a whole line
         b.add(line.from, line.from, lineDeco("cm-blank"));
       }
+      if (after >= 0 && line.to - after < 4000) inlineMarks(b, view.state.sliceDoc(after, line.to), after, editing);
       pos = line.to + 1;
     }
   }
@@ -323,6 +446,8 @@ const preview = ViewPlugin.fromClass(class {
 const SLASH = [
   { label: "Heading", hint: "##", insert: "## ", icon: '<path d="M6 5v14M18 5v14M6 12h12"/>', words: "title header h" },
   { label: "Feeling", hint: "> [!feel]", insert: "> [!feel] ", icon: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8"/><path d="M9 9.5h.01M15 9.5h.01"/>', words: "mood emotion callout" },
+  { label: "Bullet list", hint: "-", insert: "- ", icon: '<circle cx="6" cy="7" r="1.5"/><circle cx="6" cy="12" r="1.5"/><circle cx="6" cy="17" r="1.5"/><path d="M10 7h9M10 12h9M10 17h9"/>', words: "list bullets points ul" },
+  { label: "Numbered list", hint: "1.", insert: "1. ", icon: '<path d="M5 6h1.5v4M5 10h3M10 7h9M10 12h9M10 17h9M5 14.5c0-.8.7-1.2 1.4-1.2s1.3.5 1.3 1.1c0 1-2.7 1.6-2.7 3.1h2.8"/>', words: "list numbers ordered ol" },
   { label: "Task", hint: "- [ ]", insert: "- [ ] ", icon: '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/>', words: "todo checkbox check" },
   { label: "Memory", hint: "> [!memory] date", insert: () => `> [!memory] ${iso(new Date(Date.now() - 864e5))}`, icon: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/>', words: "link day past callout" },
   { label: "Note under the date", hint: "~", insert: "~ ", icon: '<path d="M5 19h14"/><path d="M7 15l9-9 2 2-9 9H7z"/>', words: "place meta where" },
@@ -786,6 +911,11 @@ function addEntry(day, text, time, labels) {
         Prec.highest(keymap.of([
           { key: "Ctrl-y", run: keepQuestion },
           { key: "Ctrl-e", run: dismiss },
+          // lists continue on Enter; Tab / Shift+Tab nest them; Backspace after a marker undoes it
+          { key: "Enter", run: listEnter },
+          { key: "Tab", run: (v) => shiftItems(v, 1) },
+          { key: "Shift-Tab", run: (v) => shiftItems(v, -1) },
+          { key: "Backspace", run: listBackspace },
           // Backspace in an empty later card takes the card away and goes back to the one above
           { key: "Backspace", run: (v) => !v.state.doc.length && removeEntry(card, true) },
           { key: "ArrowDown", run: crossEntry(1) },
@@ -807,6 +937,7 @@ function addEntry(day, text, time, labels) {
           ".cm-cursor, .cm-dropCursor": { borderLeft: "2.5px solid var(--accent)", marginLeft: "-1px" },
         }),
         whisperField,
+        listCursor,
         preview,
         slashMenu,
         placeholder(date === today && first ? "Start anywhere." : ""),

@@ -184,6 +184,26 @@ html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i 
 .cm-task-done { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent);
   text-decoration-thickness: 1px; transition: color .25s ease; }
 @media (prefers-reduced-motion: reduce) { .task-box, .cm-task-done { transition: none; } .task-box[aria-checked="true"]::after { animation: none; } }
+.cm-editor .cm-content .cm-task { padding-left: calc(var(--lvl, 0) * 1.5em) !important; }
+
+/* lists: the marker hangs left of the text, so wrapped lines line up under the words, not under the bullet.
+   Each level steps in 1.5em; the markers are small and in the tick colour, quieter than the words. */
+.cm-editor .cm-content .cm-li { padding-left: calc(var(--lvl, 0) * 1.5em + 1.5em) !important; }
+.li-mark { display: inline-block; width: 1.5em; margin-left: -1.5em; text-align: left; color: var(--tick); }
+.li-mark.dot::before, .li-mark.ring::before, .li-mark.dash::before { content: ""; display: inline-block; margin-left: .3em; vertical-align: .22em; }
+.li-mark.dot::before { width: .34em; height: .34em; border-radius: 50%; background: color-mix(in srgb, var(--accent) 70%, var(--tick)); }
+.li-mark.ring::before { width: .3em; height: .3em; border-radius: 50%; border: 1.5px solid var(--tick); }
+.li-mark.dash::before { width: .5em; height: 1.5px; border-radius: 1px; background: var(--tick); vertical-align: .3em; }
+.li-mark.num { font: 500 .82em/1 var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* inline: bold a step heavier than the text's own weight, italics, struck words, and a soft code chip.
+   The ** _ ~~ ` marks show faintly only on the line being written. */
+.cm-strong { font-weight: min(calc(var(--w) + 250), 900); }
+.cm-em { font-style: italic; }
+.cm-strike { text-decoration: line-through; text-decoration-thickness: 1px; color: var(--muted); }
+.cm-code { font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-size: .86em; background: var(--tint);
+  border-radius: 6px; padding: .08em .35em; }
+.cm-mdmark { color: var(--tick); }
 
 /* the slash menu: a small floating card in the diary's colours */
 .cm-tooltip.slash-menu { background: var(--card-today); border: 1px solid var(--line-strong); border-radius: 14px; padding: 6px;
