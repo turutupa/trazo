@@ -27,7 +27,8 @@ Each day is a markdown file, `DIARY_DIR/YYYY/YYYY-MM-DD.md`. The pieces:
 
 | Type | Shows |
 |---|---|
-| `## A title` | a heading inside the day |
+| `# A title`, `## A title`, `### A label` | a heading inside the day: large, medium, or a small label in capitals |
+| `- `, `1. `, `a. `, `- [ ] ` | a bulleted, numbered, lettered or task list (two more spaces nest a point) |
 | `> [!feel] tense, proud` | a soft "Feeling" band |
 | `> [!memory] 2026-11-03` | a link to that day |
 | `---` | a pause, a breath of space |
@@ -63,6 +64,22 @@ makes `[words](https://…)`.
 **Tags.** `#` and a word (not a number, and not `# ` with a space) is a tag. Click it (or `Ctrl+Enter` / `gx` on it)
 and the page shows only the days that carry it, each reduced to the lines with the tag, newest first. ↑ ↓ (or j k)
 move, Enter opens that day at the line, Esc ("All days") goes back to where you were.
+
+Type `/` at the start of a line for the menu of pieces, in four groups that keep their order: Diary (Feeling,
+Memory, Note under the date), Write (Heading, Bullet list, Numbered list, Task, Quote, Pause), Add (Photo, Table) and
+This day (New entry, Private day). It opens on the piece you used last. A line under the list says what the
+highlighted piece does, with the keys of your key mode (↑ ↓, or `Ctrl+J/K` with vim, `Ctrl+N/P` with emacs; all of
+them always work), `Enter` to insert and `Esc` to close. Typing after the `/` filters, with short names (`/h1` `/h2`
+`/h3`, `/ul`, `/ol`, `/todo`, `/mood`, `/img`, `/new`) and room for a typo (`/bulet`); when nothing matches the menu
+says so and steps aside at the next space, leaving your words as they are. On the Heading row `←` `→` pick the size.
+Memory asks which day (a small calendar, yesterday to start; arrows move, `Enter` picks). On a private day the last
+row reads "Make readable again" and takes the mark away. On a short window the menu opens above the line, or its list
+scrolls, and is never cut off.
+
+Click a list's bullet or number (or press `Ctrl+Shift+L` on a list line, in any key mode) to turn the list into
+bullets, numbers, letters or tasks. The change applies to the points at that level; nested points keep theirs.
+Markers sit in a fixed gutter, so the text never moves, and "Undo" in the note that follows (or `Ctrl+Z`, vim `u`)
+puts the old list back.
 
 A day is one card unless you ask for more. To start another entry today, press "New entry" under today's last
 card, type `/new` at the start of a line, or with vim keys type `:entry`. It opens as a card of its own under the
@@ -142,6 +159,8 @@ editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
 |---|---|
 | `Ctrl+Y` / `Ctrl+E` | keep / let go of the AI's question (with emacs keys, only while a question shows) |
 | `Ctrl+,` | open Settings (text, keys, model, idle time, look) |
+| `/` at a line start | the menu of pieces (headings, lists, feelings, memories, photos, tables…) |
+| `Ctrl+Shift+L` | change the list under the cursor: bullets, numbers, letters or tasks |
 | `Ctrl+.` | the ⋯ menu of the block under the caret (a table or a photo); vim: `g.` too |
 | `Ctrl+Enter` | open the link or the tag under the caret; vim: `gx` |
 

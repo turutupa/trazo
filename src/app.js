@@ -1,11 +1,11 @@
 import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder, drawSelection } from "@codemirror/view";
 import { EditorState, EditorSelection, Compartment, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
 import { history, defaultKeymap, historyKeymap } from "@codemirror/commands";
-import { autocompletion, completionStatus, moveCompletionSelection, acceptCompletion, closeCompletion } from "@codemirror/autocomplete";
 import { vim, Vim, getCM } from "@replit/codemirror-vim";
 import { emacs } from "@replit/codemirror-emacs";
 import { tables, tableHost, inTable } from "./tables.js";
 import { blockExtensions, linkSpans, host as blocksHost } from "./blocks.js";
+import { createSlash } from "./slash.js";
 
 // ---------------- settings ----------------
 const PAUSE_MS = 4000;          // stillness before the AI may ask
@@ -289,8 +289,8 @@ const hide = Decoration.replace({});
 const lineDeco = (cls) => Decoration.line({ class: cls });
 const CALLOUT = /^>\s*\[!(feel|memory|q|private)\]\s?/i;
 
-// ---------------- lists: "- ", "* ", "1. " at a line start; two spaces more per level ----------------
-const LIST = /^(\s*)([-*+]|\d{1,3}[.)])(\s+)/;
+// ---------------- lists: "- ", "* ", "1. ", "a. " at a line start; two spaces more per level ----------------
+const LIST = /^(\s*)([-*+]|\d{1,3}[.)]|[a-z][.)])(\s+)/;
 // plain running text: not a heading, callout, ~ note, task, pause or list line
 const plainLine = (t) => !!t.trim() && !/^(#{1,3}\s|~|>|-{3,}\s*$|\s*\|)/.test(t) && !TASK.test(t) && !LIST.test(t);
 const indentLevel = (ws) => Math.floor(ws.replace(/\t/g, "    ").length / 2);
@@ -300,18 +300,22 @@ function listItem(text) {
   if (m) return { indent: m[1], len: m[0].length, next: "- [ ] " };
   m = LIST.exec(text);
   if (!m) return null;
-  const num = /^(\d+)([.)])$/.exec(m[2]);
-  return { indent: m[1], len: m[0].length, next: num ? `${+num[1] + 1}${num[2]} ` : `${m[2]} ` };
+  const num = /^(\d+)([.)])$/.exec(m[2]), abc = /^([a-z])([.)])$/.exec(m[2]);
+  const next = num ? `${+num[1] + 1}${num[2]} `
+    : abc ? `${String.fromCharCode(97 + ((abc[1].charCodeAt(0) - 96) % 26))}${abc[2]} ` : `${m[2]} `;
+  return { indent: m[1], len: m[0].length, next };
 }
-// the marker drawn in place of "- " / "1. ": a dot, then a ring, then a short dash for deeper levels; numbers as numbers
+// the marker drawn in place of "- " / "1. ": a dot, then a ring, then a short dash for deeper levels; numbers and
+// letters as they are. A click on it offers to turn the list into another kind (bullets, numbers, letters, tasks).
 class ListMark extends WidgetType {
   constructor(num, lvl) { super(); this.num = num; this.lvl = lvl; }
   eq(o) { return o.num === this.num && o.lvl === this.lvl; }
-  toDOM() {
+  toDOM(view) {
     const s = document.createElement("span");
     s.className = "li-mark " + (this.num ? "num" : ["dot", "ring", "dash"][this.lvl % 3]);
     s.textContent = this.num;
     s.setAttribute("aria-hidden", "true");
+    s.onmousedown = (e) => { e.preventDefault(); if (e.button === 0) slash.openListSwitcher(view, view.posAtDOM(s), s); };
     return s;
   }
 }
@@ -320,7 +324,7 @@ const inVimNormal = (view) => usesVim() && !getCM(view)?.state?.vim?.insertMode;
 function listEnter(view) {
   if (inVimNormal(view)) return false;
   const sel = view.state.selection.main;
-  if (!sel.empty || completionStatus(view.state) === "active") return false;
+  if (!sel.empty || slash.isOpen(view)) return false;
   const line = view.state.doc.lineAt(sel.head), it = listItem(line.text);
   if (!it || sel.head < line.from + it.len) return false;
   if (!line.text.slice(it.len).trim()) {
@@ -413,10 +417,10 @@ function buildPreview(view) {
       const line = view.state.doc.lineAt(pos);
       const t = line.text;
       if (inTable(view.state, line.from)) { pos = line.to + 1; continue; }   // tables draw themselves (tables.js)
-      const editing =line.number === focusLine || (picked.length > 0 && inPick(line));
+      const editing = line.number === focusLine || (picked.length > 0 && inPick(line));
       let m, after = line.from;     // where the line's own text starts (inline bold/italic… are styled from there)
       if ((m = /^#{1,3}\s+/.exec(t))) {
-        b.add(line.from, line.from, lineDeco("cm-h"));
+        b.add(line.from, line.from, lineDeco(`cm-h cm-h${m[0].trim().length}`));   // # large, ## medium, ### small capitals
         if (!editing) b.add(line.from, line.from + m[0].length, hide);
         after = line.from + m[0].length;
       } else if ((m = CALLOUT.exec(t))) {
@@ -445,7 +449,7 @@ function buildPreview(view) {
         // a list item: the indentation and marker become a quiet bullet (or number) hanging left of the text
         const lvl = indentLevel(m[1]);
         b.add(line.from, line.from, Decoration.line({ class: "cm-li", attributes: { style: `--lvl:${lvl}` } }));
-        b.add(line.from, line.from + m[0].length, Decoration.replace({ widget: new ListMark(/\d/.test(m[2]) ? m[2] : "", lvl) }));
+        b.add(line.from, line.from + m[0].length, Decoration.replace({ widget: new ListMark(/^[-*+]$/.test(m[2]) ? "" : m[2], lvl) }));
         after = line.from + m[0].length;
       } else if (t.trim() && line.number > 1 && plainLine(view.state.doc.line(line.number - 1).text)) {
         // a line of text right under another line of text is a new paragraph too (one Enter, as people write a
@@ -467,20 +471,18 @@ const preview = ViewPlugin.fromClass(class {
   update(u) { if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged) this.decorations = buildPreview(u.view); }
 }, { decorations: (v) => v.decorations });
 
-// ---------------- the slash menu: "/" at the start of a line offers the diary's pieces ----------------
-const SLASH = [
-  { label: "Heading", hint: "##", insert: "## ", icon: '<path d="M6 5v14M18 5v14M6 12h12"/>', words: "title header h" },
-  { label: "Feeling", hint: "> [!feel]", insert: "> [!feel] ", icon: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8"/><path d="M9 9.5h.01M15 9.5h.01"/>', words: "mood emotion callout" },
-  { label: "Bullet list", hint: "-", insert: "- ", icon: '<circle cx="6" cy="7" r="1.5"/><circle cx="6" cy="12" r="1.5"/><circle cx="6" cy="17" r="1.5"/><path d="M10 7h9M10 12h9M10 17h9"/>', words: "list bullets points ul" },
-  { label: "Numbered list", hint: "1.", insert: "1. ", icon: '<path d="M5 6h1.5v4M5 10h3M10 7h9M10 12h9M10 17h9M5 14.5c0-.8.7-1.2 1.4-1.2s1.3.5 1.3 1.1c0 1-2.7 1.6-2.7 3.1h2.8"/>', words: "list numbers ordered ol" },
-  { label: "Task", hint: "- [ ]", insert: "- [ ] ", icon: '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/>', words: "todo checkbox check" },
-  { label: "Memory", hint: "> [!memory] date", insert: () => `> [!memory] ${iso(new Date(Date.now() - 864e5))}`, icon: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/>', words: "link day past callout" },
-  { label: "Note under the date", hint: "~", insert: "~ ", icon: '<path d="M5 19h14"/><path d="M7 15l9-9 2 2-9 9H7z"/>', words: "place meta where" },
-  { label: "Pause", hint: "---", insert: "---\n", icon: '<path d="M7 12h.01M12 12h.01M17 12h.01"/>', words: "break divider breath rule" },
-  { label: "Private day", hint: "> [!private]", insert: "> [!private]\n", icon: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', words: "lock secret hide callout" },
-  // only on today: an entry is stamped with the clock's time, which would be wrong on a past day
-  { label: "New entry", hint: () => `new card · ${clock()}`, action: slashNewEntry, todayOnly: true, icon: '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M12 9v6M9 12h6"/>', words: "entry another card later time" },
-];
+// ---------------- the slash menu: "/" at the start of a line offers the diary's pieces (src/slash.js) ----------------
+const slash = createSlash({
+  svg, clock, months: MONTHS, longDate, shortDate, addDays, TASK, LIST, indentLevel, keysMode, toast,
+  today: () => today || localToday(),
+  addMonths: (d, n) => { const t = parse(d); const day = t.getUTCDate(); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() + n);
+    t.setUTCDate(Math.min(day, new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate())); return iso(t); },
+  isToday: (view) => cardOf(view)?.date === today,
+  dayViews: (view) => cardOf(view)?.entries.map((e) => e.view) || [view],
+  hasEntry: (d) => !!cards.get(d)?.entries.some((e) => e.view.state.doc.toString().trim()),
+  inVimNormal: (view) => inVimNormal(view),
+  newEntryFromSlash: (view, f, to) => slashNewEntry(view, f, to),
+});
 // "/new" takes its own line away (and the line itself, when that leaves it empty) and opens a new card.
 function slashNewEntry(view, f, to) {
   const line = view.state.doc.lineAt(f);
@@ -489,45 +491,10 @@ function slashNewEntry(view, f, to) {
   view.dispatch({ changes: gone });
   newEntry();
 }
-function slashSource(ctx) {
-  const line = ctx.state.doc.lineAt(ctx.pos);
-  const before = ctx.state.sliceDoc(line.from, ctx.pos);
-  const m = /^(\s*)\/([\w ]*)$/.exec(before);
-  if (!m) return null;
-  const q = m[2].trim().toLowerCase();
-  const isToday = !!ctx.view && cardOf(ctx.view)?.date === today;
-  // the piece replaces the whole start of the line, indentation included: the diary's pieces start at column 0
-  return {
-    from: line.from, filter: false,
-    options: SLASH.filter((o) => (isToday || !o.todayOnly) && (!q || `${o.label} ${o.words}`.toLowerCase().split(/\s+/).some((w) => w.startsWith(q))))
-      .map((o) => ({
-        label: o.label, detail: typeof o.hint === "function" ? o.hint() : o.hint, type: "slash",
-        apply: (view, _c, f, to) => {
-          if (o.action) return o.action(view, f, to);
-          const text = typeof o.insert === "function" ? o.insert(view.state, f) : o.insert;
-          view.dispatch({ changes: { from: f, to, insert: text }, selection: { anchor: f + text.length } });
-        },
-        icon: o.icon,
-      })),
-  };
-}
-// While the menu is open, Ctrl+N / Ctrl+J go down and Ctrl+P / Ctrl+K go up (the arrows already do), in every key
-// mode. With the menu closed these keys do what they always do (Emacs lines, kill line…).
-const menuMove = (down) => (view) => completionStatus(view.state) === "active" && moveCompletionSelection(down)(view);
-const slashKeys = Prec.highest(keymap.of([
-  { key: "Ctrl-n", run: menuMove(true) }, { key: "Ctrl-j", run: menuMove(true) },
-  { key: "Ctrl-p", run: menuMove(false) }, { key: "Ctrl-k", run: menuMove(false) },
-  { key: "ArrowDown", run: menuMove(true) }, { key: "ArrowUp", run: menuMove(false) },
-  { key: "PageDown", run: (v) => completionStatus(v.state) === "active" && moveCompletionSelection(true, "page")(v) },
-  { key: "PageUp", run: (v) => completionStatus(v.state) === "active" && moveCompletionSelection(false, "page")(v) },
-  { key: "Enter", run: acceptCompletion }, { key: "Escape", run: closeCompletion }, { key: "Ctrl-g", run: closeCompletion },
-]));
-const slashMenu = autocompletion({
-  // the menu's own keys are above: its defaults would also take Ctrl+Space, which Emacs needs to set the mark
-  override: [slashSource], defaultKeymap: false, icons: false, activateOnTyping: true, closeOnBlur: true, maxRenderedOptions: 12,
-  tooltipClass: () => "slash-menu", optionClass: () => "slash-item",
-  addToOptions: [{ position: 20, render: (c) => { const s = document.createElement("span"); s.className = "slash-icon"; s.innerHTML = svg(c.icon, "currentColor", 16); return s; } }],
-});
+// The menu takes its own keys while it is open (↑ ↓, Ctrl+N/P/J/K, Enter, Esc, ← → for a heading's size), in every
+// key mode; with it closed those keys do what they always do (Emacs lines, kill line…).
+const slashKeys = [];
+const slashMenu = slash.extension;
 
 // ---------------- the whisper (one question under the current line) ----------------
 // Where to find help in a crisis, by the writer's region (from the system time zone). Checked numbers only;
