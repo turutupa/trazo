@@ -16,7 +16,7 @@ use std::time::{Duration, Instant, SystemTime};
 use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 const PORT: u16 = 7450;
-const TITLE: &str = "Still"; // GlazeWM's scratchpad rule matches this title
+const TITLE: &str = "Candlewick"; // GlazeWM's scratchpad rule matches this title
 
 static SERVER: Mutex<Option<Child>> = Mutex::new(None);
 static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();

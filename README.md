@@ -1,6 +1,6 @@
-# Still
+# Candlewick
 
-Still is a very small diary: one page that scrolls through your days, vim keys if you want them, a few markdown-style pieces, and a
+Candlewick is a very small diary: one page that scrolls through your days, vim keys if you want them, a few markdown-style pieces, and a
 local AI that only ever asks a question when you pause. It never writes for you.
 
 ## Run
@@ -56,7 +56,7 @@ Fonts are part of the diary, so it never loads anything from the web.
 ## Desktop app (Windows)
 
 `desktop/` is a small [Tauri](https://tauri.app) app around the same page. It starts the diary server with its own
-copy of Python, shows the diary in one window titled "Still", colours the title bar like the page (light or dark),
+copy of Python, shows the diary in one window titled "Candlewick", colours the title bar like the page (light or dark),
 opens outside links in your browser, and stops the server and the AI model when the window closes. Only one copy
 runs at a time. Entries stay in `~/diary`; choices made in Settings are kept in `~/.quiet-diary/prefs.json`.
 
