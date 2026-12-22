@@ -1,6 +1,7 @@
 import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder, drawSelection } from "@codemirror/view";
 import { EditorState, Compartment, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
 import { history, defaultKeymap, historyKeymap } from "@codemirror/commands";
+import { autocompletion } from "@codemirror/autocomplete";
 import { vim, Vim, getCM } from "@replit/codemirror-vim";
 
 // ---------------- settings ----------------
@@ -187,6 +188,24 @@ class Pause extends WidgetType {
   eq() { return true; }
   toDOM() { const s = document.createElement("span"); s.className = "pause-dots"; s.textContent = "· · ·"; s.setAttribute("aria-label", "pause"); return s; }
 }
+// A task line (`- [ ] …` / `- [x] …`) shows a real checkbox in place of its markdown; a click ticks it in the file.
+class Check extends WidgetType {
+  constructor(done, at) { super(); this.done = done; this.at = at; }
+  eq(o) { return o.done === this.done && o.at === this.at; }
+  toDOM(view) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "task-box"; b.setAttribute("role", "checkbox");
+    b.setAttribute("aria-checked", String(this.done)); b.setAttribute("aria-label", this.done ? "Done" : "To do");
+    b.onmousedown = (e) => {
+      e.preventDefault();
+      const at = this.at + 3;      // the character inside "- [ ]"
+      view.dispatch({ changes: { from: at, to: at + 1, insert: this.done ? " " : "x" } });
+    };
+    return b;
+  }
+  ignoreEvent() { return true; }
+}
+const TASK = /^- \[( |x|X)\]\s?/;
 const hide = Decoration.replace({});
 const lineDeco = (cls) => Decoration.line({ class: cls });
 const CALLOUT = /^>\s*\[!(feel|memory|q|private)\]\s?/i;
@@ -214,6 +233,10 @@ function buildPreview(view) {
       } else if ((m = /^~\s*/.exec(t)) && t.length > m[0].length) {
         b.add(line.from, line.from, lineDeco("cm-meta"));
         if (!editing) b.add(line.from, line.from + m[0].length, hide);
+      } else if ((m = TASK.exec(t))) {
+        const done = m[1] !== " ";
+        b.add(line.from, line.from, lineDeco(done ? "cm-task cm-task-done" : "cm-task"));
+        b.add(line.from, line.from + m[0].length, Decoration.replace({ widget: new Check(done, line.from) }));
       } else if (/^-{3,}\s*$/.test(t)) {
         b.add(line.from, line.from, lineDeco("cm-pause"));
         if (!editing) b.add(line.from, line.to, Decoration.replace({ widget: new Pause() }));
@@ -229,6 +252,42 @@ const preview = ViewPlugin.fromClass(class {
   constructor(v) { this.decorations = buildPreview(v); }
   update(u) { if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged) this.decorations = buildPreview(u.view); }
 }, { decorations: (v) => v.decorations });
+
+// ---------------- the slash menu: "/" at the start of a line offers the diary's pieces ----------------
+const SLASH = [
+  { label: "Heading", hint: "##", insert: "## ", icon: '<path d="M6 5v14M18 5v14M6 12h12"/>', words: "title header h" },
+  { label: "Feeling", hint: "> [!feel]", insert: "> [!feel] ", icon: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8"/><path d="M9 9.5h.01M15 9.5h.01"/>', words: "mood emotion callout" },
+  { label: "Task", hint: "- [ ]", insert: "- [ ] ", icon: '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/>', words: "todo checkbox check" },
+  { label: "Memory", hint: "> [!memory] date", insert: () => `> [!memory] ${iso(new Date(Date.now() - 864e5))}`, icon: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/>', words: "link day past callout" },
+  { label: "Note under the date", hint: "~", insert: "~ ", icon: '<path d="M5 19h14"/><path d="M7 15l9-9 2 2-9 9H7z"/>', words: "place meta where" },
+  { label: "Pause", hint: "---", insert: "---\n", icon: '<path d="M7 12h.01M12 12h.01M17 12h.01"/>', words: "break divider breath rule" },
+  { label: "Private day", hint: "> [!private]", insert: "> [!private]\n", icon: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', words: "lock secret hide callout" },
+];
+function slashSource(ctx) {
+  const line = ctx.state.doc.lineAt(ctx.pos);
+  const before = ctx.state.sliceDoc(line.from, ctx.pos);
+  const m = /^(\s*)\/([\w ]*)$/.exec(before);
+  if (!m) return null;
+  const q = m[2].trim().toLowerCase();
+  // the piece replaces the whole start of the line, indentation included: the diary's pieces start at column 0
+  return {
+    from: line.from, filter: false,
+    options: SLASH.filter((o) => !q || `${o.label} ${o.words}`.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)))
+      .map((o) => ({
+        label: o.label, detail: o.hint, type: "slash",
+        apply: (view, _c, f, to) => {
+          const text = typeof o.insert === "function" ? o.insert() : o.insert;
+          view.dispatch({ changes: { from: f, to, insert: text }, selection: { anchor: f + text.length } });
+        },
+        icon: o.icon,
+      })),
+  };
+}
+const slashMenu = autocompletion({
+  override: [slashSource], icons: false, activateOnTyping: true, closeOnBlur: true, maxRenderedOptions: 12,
+  tooltipClass: () => "slash-menu", optionClass: () => "slash-item",
+  addToOptions: [{ position: 20, render: (c) => { const s = document.createElement("span"); s.className = "slash-icon"; s.innerHTML = svg(c.icon, "currentColor", 16); return s; } }],
+});
 
 // ---------------- the whisper (one question under the current line) ----------------
 // Where to find help in a crisis, by the writer's region (from the system time zone). Checked numbers only;
@@ -510,6 +569,7 @@ function makeCard(date, text, labels) {
         }),
         whisperField,
         preview,
+        slashMenu,
         placeholder(date === today ? "Start anywhere." : ""),
         EditorView.contentAttributes.of({ "aria-label": `Entry for ${longDate(date)}` }),
         EditorView.updateListener.of((u) => {
