@@ -121,7 +121,17 @@ to 800 or 900 (variable fonts; arrow keys move it by 1; Courier Prime has only 4
 up to 700), size, line height, letter spacing,
 paragraph gap, page width, ink strength (soft, regular, strong) and left or justified lines. Settings → Keys
 switches between standard typing (the default), vim and emacs, and with vim picks its cursor outside insert mode
-(soft, block or line). Settings → The quiet AI shows the models as a row of candles: the taller the flame, the more
+(soft, block or line) and what the card you edit looks like: "While you edit a card" keeps the same font (the
+default) or turns the card you are in monospaced (Atkinson Mono, Monaspace Xenon, Courier Prime or IBM Plex Mono)
+while every other card stays in your reading font. Only the card's text switches, not its date. The mono is sized
+from your own words so each line is as wide as in the reading font, with the same line height, so the lines break
+where they did and the card keeps its height; a paragraph that would still gain or lose a line gets a slightly
+different letter spacing. A card switches when you click in it, write in it (or press `i`), or after 600 ms on it, so
+moving through cards with `j`/`k` doesn't flash each one; it switches back when you leave it, never between insert and
+normal mode, with a short fade (none with reduced motion), and the line you are on stays where it is on screen. It
+is a vim choice only: with standard or emacs keys it is hidden and off (kept for when vim comes back), and nothing
+switches when the reading font is already monospaced. The mono never goes below 14 px; at a small size in a narrow
+font Settings says that some lines will break differently. Settings → The quiet AI shows the models as a row of candles: the taller the flame, the more
 thoughtful the questions (set by hand from model size and public tests). Picking a candle only shows it; nothing
 downloads until you press Download. Once a model has answered a few questions, its speed on this PC appears next to
 it. Settings also has a light, dark or automatic look.
