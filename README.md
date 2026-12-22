@@ -59,8 +59,9 @@ jumps are instant and cards don't fade in.
 
 Settings (the button at the bottom right, `Ctrl-,` or `:settings`) → Text controls the writing text, with a live
 sample of your own latest words: seven fonts (Literata, Newsreader, Source Serif, Atkinson Hyperlegible, and the
-monospaced Atkinson Hyperlegible Mono, Monaspace Xenon and Courier Prime), any whole weight from 200 to 800 or 900
-(variable fonts; arrow keys move it by 1; Courier Prime has only 400 and 700), size, line height, letter spacing,
+monospaced Atkinson Hyperlegible Mono, Monaspace Xenon, Courier Prime and IBM Plex Mono), any whole weight from 200
+to 800 or 900 (variable fonts; arrow keys move it by 1; Courier Prime has only 400 and 700, IBM Plex Mono steps of 100
+up to 700), size, line height, letter spacing,
 paragraph gap, page width, ink strength (soft, regular, strong) and left or justified lines. Settings → Keys
 switches between standard typing (the default), vim and emacs, and with vim picks its cursor outside insert mode
 (soft, block or line). Settings → The quiet AI shows the models as a row of candles: the taller the flame, the more

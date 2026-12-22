@@ -30,6 +30,8 @@ const FONTS = {
                     note: "Monaspace Xenon: a monospace with book-like serifs, so vim's block cursor keeps one width." },
   "courier":      { name: "Courier Prime", css: "'Courier Prime', ui-monospace, monospace", max: 700, steps: [400, 700],
                     note: "Courier Prime: a warmer typewriter face. It comes in two weights only, regular and bold." },
+  "plex-mono":    { name: "Plex Mono", css: "'IBM Plex Mono', ui-monospace, monospace", max: 700, steps: [200, 300, 400, 500, 600, 700],
+                    note: "IBM Plex Mono: a calm, open monospace made for long writing; the face iA Writer's own font grew from." },
 };
 const TEXT_DEFAULTS = { font: "literata", weight: 400, size: 19, lh: 1.65, track: 0, para: 0.7, col: 720, ink: "regular", align: "left",
   cursor: "soft" };
@@ -661,7 +663,9 @@ async function maybeAsk(date) {
       body: JSON.stringify({ date, text, focus, asked: card.asked }), signal: AbortSignal.timeout(90000) });
     const data = await r.json();
     status(data.error ? "AI unavailable right now" : undefined);
-    if (data.kind === "none" || !v.dom.isConnected || dayText(card) !== text || !v.hasFocus) return;
+    // A small model on a laptop takes several seconds to answer, and people keep writing meanwhile: the question
+    // still comes (under the line they are on now). Dropping it whenever a word was added meant it almost never came.
+    if (data.kind === "none" || !v.dom.isConnected || !v.hasFocus) return;
     const pos = v.state.doc.lineAt(v.state.selection.main.head).to;
     v.dispatch({ effects: setWhisper.of({ pos, data }) });
     // a question that lands near the bottom would sit in the footer's fade: bring it fully into view
@@ -824,19 +828,32 @@ Vim.mapCommand("]D", "action", "toToday", {}, { context: "normal" });
 // Up and down move by the line you see: the next wrapped line of this paragraph, else the first (or, going up, the
 // last) screen line of the next text line. CodeMirror's own vertical move (and vim's gj) steps one line height,
 // which jumps over the short paragraph-gap lines; this aims at each line itself. Returns null at the card's edge.
+// Works from each line's box (its top and bottom, padding and line height), never from the glyph boxes: those are
+// shorter or taller than the line depending on the font and line height, and aiming just past them can land in the
+// same line again or in the line after next.
+function lineBand(view, n) {
+  const l = view.state.doc.line(n), bl = view.lineBlockAt(l.from);
+  let el = view.domAtPos(l.from).node;
+  while (el && !(el.classList && el.classList.contains("cm-line"))) el = el.parentNode;
+  const cs = el ? getComputedStyle(el) : null;
+  const padT = cs ? parseFloat(cs.paddingTop) || 0 : 0, padB = cs ? parseFloat(cs.paddingBottom) || 0 : 0;
+  const top = view.documentTop + bl.top + padT, bottom = view.documentTop + bl.bottom - padB;
+  const pitch = Math.min((cs && parseFloat(cs.lineHeight)) || view.defaultLineHeight, Math.max(bottom - top, 1));
+  return { top, bottom, pitch, rows: Math.max(1, Math.round((bottom - top) / pitch)) };
+}
 function nextScreenPos(view, off, forward, x) {
   const doc = view.state.doc, at = view.coordsAtPos(off), line = doc.lineAt(off);
   if (!at) return null;
+  const b = lineBand(view, line.number);
+  const row = Math.min(b.rows - 1, Math.max(0, Math.floor(((at.top + at.bottom) / 2 - b.top) / b.pitch)));
   let y;
   if (forward) {
-    const end = view.coordsAtPos(line.to, -1);
-    if (end && at.bottom < end.bottom - 2) y = at.bottom + 3;               // a wrapped line further down this paragraph
-    else if (line.number < doc.lines) { const bl = view.lineBlockAt(doc.line(line.number + 1).from); y = view.documentTop + bl.top + Math.min(8, bl.height / 2); }
+    if (row < b.rows - 1) y = b.top + (row + 1.5) * b.pitch;                 // a wrapped line further down this paragraph
+    else if (line.number < doc.lines) { const n = lineBand(view, line.number + 1); y = n.top + n.pitch / 2; }
     else return null;
   } else {
-    const start = view.coordsAtPos(line.from, 1);
-    if (start && at.top > start.top + 2) y = at.top - 3;
-    else if (line.number > 1) { const bl = view.lineBlockAt(doc.line(line.number - 1).from); y = view.documentTop + bl.bottom - Math.min(8, bl.height / 2); }
+    if (row > 0) y = b.top + (row - 0.5) * b.pitch;
+    else if (line.number > 1) { const p = lineBand(view, line.number - 1); y = p.bottom - p.pitch / 2; }
     else return null;
   }
   const to = view.posAtCoords({ x, y }, false);
@@ -873,7 +890,12 @@ const screenLine = (cm, head, args, vim) => {
   if (vim.lastMotion !== screenLine || vim.qdGoalX == null) vim.qdGoalX = here.left;
   for (let i = 0; i < args.repeat; i++) {
     const to = nextScreenPos(view, off, args.forward, vim.qdGoalX);
-    if (to == null) break;
+    if (to == null) {
+      // at the card's edge j and k run on into the next card, and the next day, like one long page (not while
+      // selecting: a selection stays inside its card)
+      if (!vim.visualMode) setTimeout(() => crossTo(view, args.forward ? 1 : -1), 0);
+      break;
+    }
     off = to;
   }
   return cm.posFromIndex(off);
@@ -881,6 +903,8 @@ const screenLine = (cm, head, args, vim) => {
 Vim.defineMotion("screenLine", screenLine);
 Vim.mapCommand("j", "motion", "screenLine", { forward: true, linewise: true });
 Vim.mapCommand("k", "motion", "screenLine", { forward: false, linewise: true });
+Vim.mapCommand("gj", "motion", "screenLine", { forward: true });      // gj / gk: the same moves, written out
+Vim.mapCommand("gk", "motion", "screenLine", { forward: false });
 // G lands on the very end of the card, not on the start of its last paragraph; 5G still goes to line 5
 Vim.defineMotion("cardEnd", (cm, head, args) => {
   const P = head.constructor;
@@ -979,15 +1003,29 @@ function crossEntry(dir) {
   return (view) => {
     const e = entryOf(view), sel = view.state.selection.main;
     if (!e || !sel.empty) return false;
-    const next = e.day.entries[e.day.entries.indexOf(e) + dir];
-    if (!next) return false;
     const edge = dir > 0 ? view.state.doc.length : 0;
     const a = view.coordsAtPos(sel.head), b = view.coordsAtPos(edge);
     if (!a || !b || Math.abs(a.top - b.top) > 2) return false;   // not on the card's first or last line yet
     // vim's insert mode carries over to the next card (each card has its own vim state)
-    putCursor(next.view, dir > 0 ? "start" : "end", !!getCM(view)?.state.vim?.insertMode);
+    return crossTo(view, dir, !!getCM(view)?.state.vim?.insertMode);
+  };
+}
+// Moves on from a card's edge into the next card of the day, else into the next (or previous) day, loading older
+// days when the first loaded one is passed. The page follows the cursor line by line, no glide.
+function crossTo(view, dir, insert = false) {
+  const e = entryOf(view);
+  if (!e) return false;
+  const go = (t) => {
+    putCursor(t.view, dir > 0 ? "start" : "end", insert);
+    t.view.dispatch({ effects: EditorView.scrollIntoView(t.view.state.selection.main.head, { y: "nearest", yMargin: 90 }) });
     return true;
   };
+  const next = e.day.entries[e.day.entries.indexOf(e) + dir];
+  if (next) return go(next);
+  const ds = sortedDates(), j = ds.indexOf(e.day.date) + dir;
+  if (j >= 0 && j < ds.length) { const d = cards.get(ds[j]); return go(dir > 0 ? d.entries[0] : d.entries.at(-1)); }
+  if (j < 0 && older) { loadOlder().then(() => { if (view.dom.isConnected) crossTo(view, dir, insert); }); return true; }
+  return false;
 }
 function addEntry(day, text, time, labels) {
   const { date } = day, first = !day.entries.length;
