@@ -150,16 +150,21 @@ html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i 
 .cm-pause { text-align: center; }
 .pause-dots { color: var(--tick); letter-spacing: .3em; font-family: var(--sans); font-size: 15px; }
 .cm-blank { line-height: var(--para); }
-/* another entry in the same day: its time and a soft hairline, a quiet break inside the card rather than a new card */
-.cm-editor .cm-content .cm-entry { padding-top: 10px !important; }
-.entry-time { display: inline-flex; width: 100%; vertical-align: middle; align-items: center; gap: 14px; font: 500 14px/1.6 var(--sans); letter-spacing: .03em;
-  color: var(--muted); font-variant-numeric: tabular-nums; }
-.entry-time::after { content: ""; flex: 1; height: 1px; background: var(--line-strong); }
-.cm-entry-edit { font: 500 14px/1.6 var(--sans); color: var(--muted); }
-.new-entry { align-self: flex-start; display: inline-grid; place-items: center; width: 32px; height: 32px; margin: 2px 0 -8px -8px;
-  padding: 0; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer;
-  transition: color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease); }
-.new-entry:hover { color: var(--accent); border-color: var(--line); background: var(--card); }
+/* A day of several entries: a stack of cards under one date, close together. The first card carries the date; the
+   later ones only their time. On today, the card being written in has the lift. */
+.entries { display: flex; flex-direction: column; gap: 10px; }
+.entries + .entries { margin-top: 30px; }   /* the next day sits clearly apart from the last day's cards */
+.day.later { padding-top: 22px; }
+.entry-time { font: 500 14px/1.4 var(--sans); color: var(--muted); letter-spacing: .01em; font-variant-numeric: tabular-nums; }
+.entries.several .day.today { min-height: 0; box-shadow: none;
+  transition: border-color var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease); }
+.entries.several .day.today:last-of-type { min-height: 28vh; }
+.entries.several .day.today:focus-within { box-shadow: 0 12px 32px -14px var(--shadow); border-color: var(--line-strong); }
+/* "New entry": a quiet text link under today's last card, like the diary's other links */
+.new-entry { align-self: flex-start; margin: 4px 0 0 4px; padding: 4px 2px; border: 0; background: none; cursor: pointer;
+  font: 14px/1.4 var(--sans); color: var(--muted); text-decoration: underline; text-decoration-color: var(--line-strong);
+  text-underline-offset: 4px; transition: color var(--t-fast) var(--ease), text-decoration-color var(--t-fast) var(--ease); }
+.new-entry:hover, .new-entry:focus-visible { color: var(--accent); text-decoration-color: currentColor; outline: none; }
 .new-entry[hidden] { display: none; }
 
 /* task lines: a soft rounded box that fills with the accent and a drawn tick when done */

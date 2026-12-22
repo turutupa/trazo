@@ -34,13 +34,14 @@ Each day is a markdown file, `DIARY_DIR/YYYY/YYYY-MM-DD.md`. The pieces:
 | `~ in Lisbon, on the train` | a short note under the date |
 | `> [!private]` | the AI never reads or quotes this day |
 | `> [!q] …` | a question you kept from the AI, shown in its own colour |
-| `@ 21:40` | another entry in the same day, started at that time |
+| `@ 21:40` | another entry in the same day, started at that time (its own card) |
 
-A day is one entry unless you ask for more. To start another one today, type `/new` at the start of a line, press
-the small `+` at the end of today's card, or with vim keys type `:entry`. It is stamped with the time and stays in
-the same day's file, as a line `@ 21:40` above its text; on the page it shows as that time and a hairline. Only
-today offers it, since the time would be wrong on a past day (a line typed by hand works on any day). The AI's
-search of past days never reads the marker.
+A day is one card unless you ask for more. To start another entry today, press "New entry" under today's last
+card, type `/new` at the start of a line, or with vim keys type `:entry`. It opens as a card of its own under the
+same date, showing only its time; the arrow keys run on from one card of a day into the next. A new card left
+without words goes away again, and Backspace in an empty one takes it away. On disk the day stays one file: each
+later entry starts with a line `@ 21:40`. Only today offers "New entry", since the time would be wrong on a past day
+(a line typed by hand works on any day). The AI's search of past days never reads the marker.
 
 Known dates go in `DIARY_DIR/dates.txt`, one per line: `12-03 your birthday` (every year) or
 `2026-12-24 Christmas Eve in Madrid` (once). They show on the date line, or between cards on days with no entry.
@@ -112,7 +113,7 @@ With vim on, also:
 | `:font`, `:font newsreader`, `:font mono` | next font, or the one whose name starts so |
 | `:weight 450`, `:size 20` | set the text weight or size (no number: show it) |
 | `:w` | save now (it also saves by itself) |
-| `:entry` | start another entry in today's card |
+| `:entry` | start another entry today, in a card of its own |
 
 ## The AI
 

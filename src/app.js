@@ -72,7 +72,7 @@ function applyText() {
   r.style.setProperty("--para", String(text.para));
   r.style.setProperty("--col", `${text.col}px`);
   r.dataset.ink = text.ink; r.dataset.align = text.align; r.dataset.cursor = text.cursor;
-  for (const c of cards.values()) c.view.requestMeasure();   // CodeMirror re-measures lines for the new metrics
+  for (const v of allViews()) v.requestMeasure();   // CodeMirror re-measures lines for the new metrics
 }
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
@@ -90,11 +90,11 @@ const EMACS_OWNS = new Set(["Mod-a", "Mod-y", "Mod-/"]);
 const baseKeymap = () => keymap.of([...defaultKeymap, ...historyKeymap].filter((b) => keysMode() !== "emacs" || !EMACS_OWNS.has(b.key)));
 function applyKeys() {
   const on = usesVim();
-  for (const c of cards.values()) {
-    c.view.dispatch({ effects: [vimKeys.reconfigure(keyExt()), baseKeys.reconfigure(baseKeymap())] });
-    if (on) watchVim(c.view);
+  for (const v of allViews()) {
+    v.dispatch({ effects: [vimKeys.reconfigure(keyExt()), baseKeys.reconfigure(baseKeymap())] });
+    if (on) watchVim(v);
   }
-  const f = [...cards.values()].find((c) => c.view.hasFocus);
+  const f = focusedEntry();
   if (f) showMode(f.view); else setMode(on ? "normal" : "plain");
 }
 function watchVim(view) {
@@ -197,39 +197,61 @@ class Pause extends WidgetType {
   eq() { return true; }
   toDOM() { const s = document.createElement("span"); s.className = "pause-dots"; s.textContent = "· · ·"; s.setAttribute("aria-label", "pause"); return s; }
 }
-// A day can hold several entries, only when the writer asks for one: a line that is only "@ 21:40" starts a new
-// entry at that time, inside the same day's file. On the page it reads as the time and a hairline.
+// A day can hold several entries, only when the writer asks for one ("New entry" under today's last card, "/new" or
+// ":entry"). Each entry is its own card under the date. On disk the day stays one file: a line that is only
+// "@ 21:40" starts the next entry, so search, the AI and older files work as before.
 const ENTRY = /^@ ?(\d{1,2}:\d{2})\s*$/;
-class EntryTime extends WidgetType {
-  constructor(time) { super(); this.time = time; }
-  eq(o) { return o.time === this.time; }
-  toDOM() {
-    const s = document.createElement("span"); s.className = "entry-time";
-    const t = document.createElement("time"); t.textContent = this.time; t.setAttribute("aria-label", `Entry at ${this.time}`);
-    s.append(t); return s;
-  }
-}
 const clock = () => { const n = new Date(); return `${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`; };
-// The marker for a new entry at `from`: on its own block (a blank line above it unless the day is empty above),
-// with the writing line right under it.
-function entryText(state, from) {
-  const above = state.sliceDoc(0, from);
-  const lead = !above.trim() || /\n[ \t]*\n$/.test(above) ? "" : above.endsWith("\n") ? "\n" : "\n\n";
-  return `${lead}@ ${clock()}\n`;
-}
-// Starts a new entry at the end of the day and puts the cursor on its first line. If the day already ends with an
-// entry that has no words yet, it just goes there.
-function newEntry(view) {
-  const doc = view.state.doc.toString();
-  const end = doc.trimEnd().length;
-  const last = doc.slice(0, end).split("\n").pop();
-  view.focus();
-  if (ENTRY.test(last)) view.dispatch({ selection: { anchor: doc.length }, scrollIntoView: true });
-  else {
-    const insert = entryText(view.state, end);
-    view.dispatch({ changes: { from: end, to: doc.length, insert }, selection: { anchor: end + insert.length }, scrollIntoView: true });
+// A day's file → its entries: [{ time, text }]. The first has no time unless the file starts with one.
+function splitDay(text) {
+  const parts = [{ time: null, lines: [] }];
+  for (const l of text.split("\n")) {
+    const m = ENTRY.exec(l);
+    if (m) parts.push({ time: m[1].padStart(5, "0"), lines: [] }); else parts.at(-1).lines.push(l);
   }
-  if (usesVim()) { const cm = getCM(view); if (cm && !cm.state.vim?.insertMode) Vim.handleKey(cm, "i", "mapping"); }
+  if (parts.length === 1) return [{ time: null, text }];
+  const out = parts.map((p) => ({ time: p.time, text: p.lines.join("\n").replace(/^\s*\n/, "").trimEnd() }));
+  if (!out[0].text.trim()) out.shift();   // the file starts with an entry's time
+  return out;
+}
+// …and back: one file, the entries apart by a blank line and their time.
+function dayText(day) {
+  const es = day.entries;
+  if (es.length === 1 && !es[0].time) return es[0].view.state.doc.toString();
+  return es.map((e) => { const t = e.view.state.doc.toString().trimEnd(); return e.time ? `@ ${e.time}\n${t}` : t; }).join("\n\n") + "\n";
+}
+function* allViews() { for (const d of cards.values()) for (const e of d.entries) yield e.view; }
+const focusedEntry = () => { for (const d of cards.values()) for (const e of d.entries) if (e.view.hasFocus) return e; return null; };
+function putCursor(view, where, insert = false) {
+  view.focus();
+  view.dispatch({ selection: { anchor: where === "start" ? 0 : view.state.doc.length } });
+  if (insert && usesVim()) { const cm = getCM(view); if (cm && !cm.state.vim?.insertMode) Vim.handleKey(cm, "i", "mapping"); }
+}
+// Starts a new entry, as its own card under today's last one, and puts the cursor in it. If today's last card has
+// no words yet (an empty day, or a new entry not written in), it just goes there: no empty cards pile up.
+function newEntry() {
+  const day = cards.get(today);
+  if (!day) return true;
+  let e = day.entries.at(-1);
+  if (e.view.state.doc.toString().trim()) {
+    e = addEntry(day, "", clock());
+    if (!reducedMotion()) e.el.animate([{ opacity: 0, translate: "0 8px" }, { opacity: 1, translate: "0 0" }], { duration: 260, easing: "cubic-bezier(.22, .61, .36, 1)" });
+    buildRail();
+  }
+  jumpTo(e.el, "end");
+  putCursor(e.view, "end", true);
+  return true;
+}
+// Takes a later entry away (it was left empty, or emptied and Backspace pressed); the day's first card stays.
+function removeEntry(entry, focusPrev) {
+  const day = entry.day, i = day.entries.indexOf(entry);
+  if (i <= 0) return false;
+  day.entries.splice(i, 1);
+  clearTimeout(day.pruneTimer);
+  entry.view.destroy(); entry.el.remove();
+  if (focusPrev) putCursor(day.entries[i - 1].view, "end", true);
+  day.el.classList.toggle("several", day.entries.length > 1); showNewEntryLink(day);
+  save(day.date); buildRail();
   return true;
 }
 // A task line (`- [ ] …` / `- [x] …`) shows a real checkbox in place of its markdown; a click ticks it in the file.
@@ -274,9 +296,6 @@ function buildPreview(view) {
           if (kind === "memory") b.add(line.from, line.to, Decoration.replace({ widget: new Tag(kind, arg) }));
           else b.add(line.from, line.from + m[0].length, Decoration.replace({ widget: new Tag(kind, arg) }));
         }
-      } else if ((m = ENTRY.exec(t))) {
-        b.add(line.from, line.from, lineDeco(editing ? "cm-entry cm-entry-edit" : "cm-entry"));
-        if (!editing) b.add(line.from, line.to, Decoration.replace({ widget: new EntryTime(m[1]) }));
       } else if ((m = /^~\s*/.exec(t)) && t.length > m[0].length) {
         b.add(line.from, line.from, lineDeco("cm-meta"));
         if (!editing) b.add(line.from, line.from + m[0].length, hide);
@@ -310,8 +329,16 @@ const SLASH = [
   { label: "Pause", hint: "---", insert: "---\n", icon: '<path d="M7 12h.01M12 12h.01M17 12h.01"/>', words: "break divider breath rule" },
   { label: "Private day", hint: "> [!private]", insert: "> [!private]\n", icon: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', words: "lock secret hide callout" },
   // only on today: an entry is stamped with the clock's time, which would be wrong on a past day
-  { label: "New entry", hint: () => `@ ${clock()}`, insert: entryText, todayOnly: true, icon: '<path d="M12 5v14M5 12h14"/>', words: "entry another section later time" },
+  { label: "New entry", hint: () => `new card · ${clock()}`, action: slashNewEntry, todayOnly: true, icon: '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M12 9v6M9 12h6"/>', words: "entry another card later time" },
 ];
+// "/new" takes its own line away (and the line itself, when that leaves it empty) and opens a new card.
+function slashNewEntry(view, f, to) {
+  const line = view.state.doc.lineAt(f);
+  const rest = view.state.sliceDoc(line.from, f) + view.state.sliceDoc(to, line.to);
+  const gone = !rest.trim() && line.number > 1 ? { from: line.from - 1, to: line.to } : { from: f, to };
+  view.dispatch({ changes: gone });
+  newEntry();
+}
 function slashSource(ctx) {
   const line = ctx.state.doc.lineAt(ctx.pos);
   const before = ctx.state.sliceDoc(line.from, ctx.pos);
@@ -326,6 +353,7 @@ function slashSource(ctx) {
       .map((o) => ({
         label: o.label, detail: typeof o.hint === "function" ? o.hint() : o.hint, type: "slash",
         apply: (view, _c, f, to) => {
+          if (o.action) return o.action(view, f, to);
           const text = typeof o.insert === "function" ? o.insert(view.state, f) : o.insert;
           view.dispatch({ changes: { from: f, to, insert: text }, selection: { anchor: f + text.length } });
         },
@@ -463,10 +491,11 @@ function dismiss(view) {
 async function maybeAsk(date) {
   const card = cards.get(date);
   if (!card || !settings.ai) return;
-  const v = card.view;
+  const v = card.entries.find((e) => e.view.hasFocus)?.view;   // the question goes under the card being written in
+  if (!v) return;
   const shown = v.state.field(whisperField);
-  if (!v.hasFocus || (shown && !shown.faded)) return;
-  const text = v.state.doc.toString();
+  if (shown && !shown.faded) return;
+  const text = dayText(card);
   if (text === card.lastAsked) return;
   card.lastAsked = text;
   const focus = currentParagraph(v.state).text;
@@ -476,7 +505,7 @@ async function maybeAsk(date) {
       body: JSON.stringify({ date, text, focus, asked: card.asked }), signal: AbortSignal.timeout(90000) });
     const data = await r.json();
     status(data.error ? "AI unavailable right now" : undefined);
-    if (data.kind === "none" || v.state.doc.toString() !== text || !v.hasFocus) return;
+    if (data.kind === "none" || !v.dom.isConnected || dayText(card) !== text || !v.hasFocus) return;
     const pos = v.state.doc.lineAt(v.state.selection.main.head).to;
     v.dispatch({ effects: setWhisper.of({ pos, data }) });
     // a question that lands near the bottom would sit in the footer's fade: bring it fully into view
@@ -491,7 +520,7 @@ async function maybeAsk(date) {
 async function save(date) {
   const card = cards.get(date);
   if (!card) return;
-  const text = card.view.state.doc.toString();
+  const text = dayText(card);
   if (text === card.saved) return true;
   status("saving…");
   try {
@@ -506,7 +535,7 @@ async function save(date) {
 // when the diary loses focus (Alt+C hides it), is hidden or closes. keepalive lets the request finish after close.
 function flushAll() {
   for (const [date, c] of cards) {
-    const t = c.view.state.doc.toString();
+    const t = dayText(c);
     if (t === c.saved) continue;
     clearTimeout(c.saveTimer);
     fetch(`/api/day/${date}`, { method: "PUT", body: t, keepalive: t.length < 60000 })
@@ -544,6 +573,7 @@ function landing(el, where) {
 }
 function settle(el) {
   if (reducedMotion()) return;
+  if (!el.matches(".day")) { for (const c of el.querySelectorAll(".day")) settle(c); return; }   // a day of several cards
   clearTimeout(el.settleTimer);
   el.classList.add("settle", "warm");
   el.settleTimer = setTimeout(() => {
@@ -608,9 +638,7 @@ function focusCard(date, where = "end", instant = false) {
   if (!c) return;
   if (instant) { stopGlide(false); scrollTo(0, landing(c.el, where)); }
   else jumpTo(c.el, where);
-  c.view.focus();
-  const pos = where === "start" ? 0 : c.view.state.doc.length;
-  c.view.dispatch({ selection: { anchor: pos } });
+  putCursor((where === "start" ? c.entries[0] : c.entries.at(-1)).view, where);
 }
 function sortedDates() { return [...cards.keys()].sort(); }
 function step(fromView, dir) {
@@ -630,7 +658,7 @@ Vim.defineEx("ai", "ai", (cm, p) => {
   // `:ai off` turns the AI off; `:ai` (or `:ai on`) opens Settings to choose a model.
   if ((p.args || [])[0] === "off") {
     postSettings({ model: "off" });
-    for (const c of cards.values()) c.view.dispatch({ effects: setWhisper.of(null) });
+    for (const v of allViews()) v.dispatch({ effects: setWhisper.of(null) });
     toast("AI questions off");
   } else openSettings();
 });
@@ -661,35 +689,82 @@ Vim.defineEx("write", "w", async (cm) => {
   const c = cardOf(cm.cm6);
   if (c) toast((await save(c.date)) ? "Saved" : "Not saved yet, trying again");
 });
-// `:entry` starts another entry in today's card, like "/new" or the "+" at its end
-Vim.defineEx("entry", "entry", () => { const c = cards.get(today); if (c) { focusCard(today); newEntry(c.view); } });
+// `:entry` starts a new entry, a card of its own under today's last one, like "/new" or "New entry"
+// (once the : line has closed and handed focus back to the card it came from)
+Vim.defineEx("entry", "entry", () => setTimeout(newEntry, 0));
 Vim.defineEx("quit", "q", (cm) => { cm.cm6.contentDOM.blur(); toast("Alt+C hides the diary"); });
 
 // ---------------- cards ----------------
-function cardOf(view) { for (const c of cards.values()) if (c.view === view) return c; return null; }
+// `cards` holds one record per day: { date, el (the day's stack of cards), entries: [{ day, el, view, time }], … }
+function entryOf(view) { for (const d of cards.values()) for (const e of d.entries) if (e.view === view) return e; return null; }
+function cardOf(view) { return entryOf(view)?.day || null; }
 
-function header(date, labels) {
+function header(date, labels, time) {
   const h = document.createElement("h2");
   h.id = `d-${date}`;
   const t = document.createElement("time"); t.dateTime = date; t.textContent = longDate(date);
   h.append(t);
+  if (time) { const s = document.createElement("span"); s.className = "label at"; s.textContent = time; h.append(s); }
   for (const l of labels || []) { const s = document.createElement("span"); s.className = "label"; s.textContent = l; h.append(s); }
   if (date === today) { const s = document.createElement("span"); s.className = "now label"; s.textContent = "today"; h.append(s); }
   return h;
 }
 
+// A day: its cards in a stack under one date. Most days are one card; the writer adds more when they want.
 function makeCard(date, text, labels) {
-  const el = document.createElement("article");
-  el.className = "day" + (date === today ? " today" : "");
+  const el = document.createElement("section");
+  el.className = "entries";
   el.dataset.date = date;
   el.setAttribute("aria-labelledby", `d-${date}`);
-  el.append(header(date, labels));
+  const day = { date, el, entries: [], asked: [], timer: null, lastAsked: null };
+  cards.set(date, day);
+  splitDay(text).forEach((p, i) => addEntry(day, p.text, p.time, i === 0 ? labels : null));
+  day.saved = dayText(day);
+  if (date === today) addNewEntryLink(day);
+  return el;
+}
+// Under today's last card: a quiet text link, like the diary's other links. It shows once the day has words.
+function addNewEntryLink(day) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "new-entry"; b.textContent = "New entry";
+  b.title = "A new card for today (or type /new)";
+  b.onmousedown = (e) => e.preventDefault();
+  b.onclick = () => newEntry();
+  day.el.append(b); day.link = b;
+  showNewEntryLink(day);
+}
+function showNewEntryLink(day) {
+  if (day.link) day.link.hidden = !day.entries.at(-1).view.state.doc.toString().trim();
+}
+// Arrow keys run on from one card of a day into the next, as if they were one page.
+function crossEntry(dir) {
+  return (view) => {
+    const e = entryOf(view), sel = view.state.selection.main;
+    if (!e || !sel.empty) return false;
+    const next = e.day.entries[e.day.entries.indexOf(e) + dir];
+    if (!next) return false;
+    const edge = dir > 0 ? view.state.doc.length : 0;
+    const a = view.coordsAtPos(sel.head), b = view.coordsAtPos(edge);
+    if (!a || !b || Math.abs(a.top - b.top) > 2) return false;   // not on the card's first or last line yet
+    putCursor(next.view, dir > 0 ? "start" : "end");
+    return true;
+  };
+}
+function addEntry(day, text, time, labels) {
+  const { date } = day, first = !day.entries.length;
+  const el = document.createElement("article");
+  el.className = "day" + (date === today ? " today" : "") + (first ? "" : " later");
+  if (first) el.append(header(date, labels, time));
+  else {
+    const t = document.createElement("time"); t.className = "entry-time"; t.textContent = time;
+    t.setAttribute("aria-label", `Entry at ${time}`); el.append(t);
+  }
   // A click on the card's empty space (below the text) starts writing at the end.
-  el.addEventListener("mousedown", (e) => {
-    if (e.target.closest(".cm-editor, .new-entry")) return;
-    e.preventDefault(); card.view.focus(); card.view.dispatch({ selection: { anchor: card.view.state.doc.length } });
+  el.addEventListener("mousedown", (ev) => {
+    if (ev.target.closest(".cm-editor")) return;
+    ev.preventDefault(); putCursor(card.view, "end");
   });
-  const card = { date, el, saved: text, asked: [], timer: null, lastAsked: null };
+  const card = { day, el, time };
   const view = new EditorView({
     parent: el,
     state: EditorState.create({
@@ -698,6 +773,10 @@ function makeCard(date, text, labels) {
         Prec.highest(keymap.of([
           { key: "Ctrl-y", run: keepQuestion },
           { key: "Ctrl-e", run: dismiss },
+          // Backspace in an empty later card takes the card away and goes back to the one above
+          { key: "Backspace", run: (v) => !v.state.doc.length && removeEntry(card, true) },
+          { key: "ArrowDown", run: crossEntry(1) },
+          { key: "ArrowUp", run: crossEntry(-1) },
         ])),
         vimKeys.of(keyExt()),
         // CodeMirror draws the selection and the writing cursor itself: vim's visual mode (v, V, Ctrl-v) needs this
@@ -715,16 +794,24 @@ function makeCard(date, text, labels) {
         whisperField,
         preview,
         slashMenu,
-        placeholder(date === today ? "Start anywhere." : ""),
-        EditorView.contentAttributes.of({ "aria-label": `Entry for ${longDate(date)}` }),
+        placeholder(date === today && first ? "Start anywhere." : ""),
+        EditorView.contentAttributes.of({ "aria-label": `Entry for ${longDate(date)}${time ? ` at ${time}` : ""}` }),
         EditorView.updateListener.of((u) => {
-          if (u.focusChanged) { if (u.view.hasFocus) showMode(u.view); editingLabel(); }
+          if (u.focusChanged) {
+            if (u.view.hasFocus) showMode(u.view);
+            editingLabel();
+            // a new card left without words goes away again once the writer moves on inside the diary
+            // (not when the window is just hidden: they may come back to it)
+            if (!u.view.hasFocus) setTimeout(() => {
+              if (document.hasFocus() && !view.hasFocus && view.dom.isConnected && !view.state.doc.toString().trim()) removeEntry(card);
+            }, 0);
+          }
           if (!u.docChanged) return;
-          if (card.plus) card.plus.hidden = !u.state.doc.length;
-          clearTimeout(card.saveTimer);
-          card.saveTimer = setTimeout(() => save(date), SAVE_MS);
-          clearTimeout(card.timer);
-          card.timer = setTimeout(() => maybeAsk(date), PAUSE_MS);
+          showNewEntryLink(day);
+          clearTimeout(day.saveTimer);
+          day.saveTimer = setTimeout(() => save(date), SAVE_MS);
+          clearTimeout(day.timer);
+          day.timer = setTimeout(() => maybeAsk(date), PAUSE_MS);
           if (date === today) status();
         }),
       ],
@@ -732,19 +819,11 @@ function makeCard(date, text, labels) {
   });
   card.view = view;
   watchVim(view);
-  cards.set(date, card);
-  // Today's card ends with a quiet "+" that starts another entry in the same day (so does "/new" in the text).
-  // It shows once the day has words: an empty day is already one entry waiting to be written.
-  if (date === today) {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "new-entry"; b.title = "New entry (or type /new)"; b.setAttribute("aria-label", "New entry");
-    b.innerHTML = svg('<path d="M12 5v14M5 12h14"/>', "currentColor", 16);
-    b.onmousedown = (e) => e.preventDefault();
-    b.onclick = () => newEntry(view);
-    b.hidden = !text;
-    el.append(b); card.plus = b;
-  }
-  return el;
+  day.entries.push(card);
+  // in the stack, before today's "New entry" link
+  day.el.insertBefore(el, day.link || null);
+  day.el.classList.toggle("several", day.entries.length > 1);
+  return card;
 }
 
 function gapEl(after, before, spanLabels) {
@@ -810,14 +889,14 @@ function showMode(view) {
   const v = getCM(view)?.state?.vim; setMode(v?.insertMode ? "insert" : v?.visualMode ? "visual" : "normal");
 }
 function editingLabel() {
-  const c = [...cards.values()].find((x) => x.view.hasFocus);
+  const c = focusedEntry()?.day;
   whereText = c && c.date !== today ? `editing ${compactDate(c.date)}` : "";
   if (!modeTimerActive) $("#toast").textContent = whereText;
 }
 function words() {
   const c = cards.get(today);
   if (!c) return 0;
-  const body = c.view.state.doc.toString().split("\n").filter((l) => !ENTRY.test(l)).join("\n");   // an entry's time is not words
+  const body = c.entries.map((e) => e.view.state.doc.toString()).join("\n");
   return (body.match(/[\p{L}\p{N}']+/gu) || []).length;
 }
 // the AI's state has its own ember in the footer; the status names it only when there is no ember to show
@@ -840,12 +919,15 @@ async function checkDay() {
   if (localToday() !== now || cards.has(now)) return;
   const prev = today;
   today = now;
-  if (old) { old.el.classList.remove("today"); old.el.querySelector("h2 .now")?.remove(); old.plus?.remove(); old.plus = null; save(prev); }
+  if (old) {
+    for (const e of old.entries) e.el.classList.remove("today");
+    old.el.querySelector("h2 .now")?.remove(); old.link?.remove(); old.link = null; save(prev);
+  }
   const g = gapEl(prev, today, {}); if (g) daysEl.append(g);
   daysEl.append(makeCard(today, "", labels));
   // Someone writing past midnight keeps their place (the footer then says "editing Sun 20 Dec");
   // otherwise the new day takes focus.
-  const wasWriting = old?.view.hasFocus;
+  const wasWriting = !!old?.entries.some((e) => e.view.hasFocus);
   status(); editingLabel(); placeCal(); buildRail();
   if (!wasWriting) focusCard(today);
 }
@@ -1125,7 +1207,7 @@ function renderTheme() {
 function renderSample() {
   const s = $("#sample"); s.textContent = "";
   const c = cards.get(today);
-  const paras = (c ? c.view.state.doc.toString() : "").split(/\n\s*\n/)
+  const paras = (c ? dayText(c) : "").split(/\n\s*\n/)
     .map((p) => p.split("\n").filter((l) => !/^\s*(>|#|~|---)/.test(l) && !ENTRY.test(l)).join(" ").trim())
     .filter((p) => p.length > 30);
   const words = paras.length ? paras.slice(-2) : [
@@ -1239,7 +1321,7 @@ function openSettings(pane) {
   if (dlg.classList.contains("closing")) { dlg.classList.remove("closing"); clearTimeout(closeTimer); }
   if (pane) showPane(pane);
   if (dlg.open) return;
-  returnTo = [...cards.values()].find((c) => c.view.hasFocus) || null;
+  returnTo = focusedEntry();
   looking = null;
   showPane(pane || localStorage.getItem("diary.pane") || "text");
   dlg.showModal(); renderText(); renderSettings(); loadSettings();
@@ -1257,7 +1339,7 @@ function closeSettings() {
 dlg.addEventListener("cancel", (e) => { e.preventDefault(); closeSettings(); });   // Esc
 dlg.addEventListener("close", () => {
   clearInterval(pollTimer);
-  if (returnTo && cards.get(returnTo.date) === returnTo) returnTo.view.focus(); else focusCard(today);
+  if (returnTo && returnTo.view.dom.isConnected) returnTo.view.focus(); else focusCard(today);
 });
 $("#settings-close").onclick = () => closeSettings();
 dlg.addEventListener("mousedown", (e) => { if (e.target === dlg) closeSettings(); });   // a click on the dimmed page
@@ -1307,7 +1389,7 @@ function buildRail() {
   const place = (el, top) => { el.style.top = `${railY(top + scrollY)}px`; ticks.append(el); };
   for (const [date, c] of cards) {
     const t = document.createElement("span");
-    const labelled = c.el.querySelector("h2 .label:not(.now)");
+    const labelled = c.el.querySelector("h2 .label:not(.now):not(.at)");
     t.className = "tick" + (labelled ? " marked" : "") + (date === today ? " now" : "");
     t.title = compactDate(date);
     t.onclick = () => focusCard(date, "start");
