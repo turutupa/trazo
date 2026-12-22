@@ -2051,13 +2051,13 @@ cal.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ")
 // counts and visual block) while every other card stays in the reading font; the date line never changes. The mono
 // is sized from the reading font's real line width, on the card's own words and per font pair, and the line height
 // stays in px, so lines break where they did and the card keeps its height. A card switches on a click, an edit (or
-// vim's insert mode), or after 600 ms on it, so moving through cards with j/k doesn't flash each one; it switches back
+// vim's insert mode), or once the caret rests on it for 120 ms, so holding j/k doesn't flash each card; it switches back
 // as soon as focus leaves it. Insert and normal mode use the same font. Off with standard or emacs keys (the choice
 // is kept for when vim comes back) and when the reading font is already monospaced.
 const ADAPT_KEY = "diary.adaptive";
 PREF_KEYS.push(ADAPT_KEY);
 const ADAPT_MONOS = [["atkinson-mono", "Atkinson Mono"], ["xenon", "Monaspace Xenon"], ["courier", "Courier Prime"], ["plex-mono", "IBM Plex Mono"]];
-const ADAPT_DWELL = 600, ADAPT_DIP = 140;
+const ADAPT_DWELL = 120, ADAPT_FADE = 90;
 const MIN_BODY = 14;          // body text is never drawn smaller than this
 const MONO_TIGHTEST = -0.1;   // em: any tighter and a mono's letters start to touch
 function loadAdapt() {
@@ -2227,11 +2227,19 @@ function setMono(view, on) {
   clearTimeout(st.swap);
   if (on) clearTimeout(st.dwell);
   if (st.mono === on) return;
+  // The font changes at once and the new letters settle in with a short fade; nothing grows, shrinks or slides.
   // (after the current editor update, never inside it: the switch may itself update the editor)
-  if (reducedMotion()) { Promise.resolve().then(() => { if (st.want === on) swapNow(view, on); }); return; }
-  // a soft dip (1 → 0.82 → 1) with the font changing at its lowest point; nothing grows, shrinks or slides
-  view.contentDOM.animate([{ opacity: 1 }, { opacity: 0.82 }, { opacity: 1 }], { duration: ADAPT_DIP, easing: "ease-in-out" });
-  st.swap = setTimeout(() => { if (st.want === on) swapNow(view, on); }, ADAPT_DIP / 2);
+  st.swap = setTimeout(async () => {
+    if (st.want !== on) return;
+    await swapNow(view, on);
+    if (st.mono === on && !reducedMotion()) view.contentDOM.animate([{ opacity: 0.82 }, { opacity: 1 }], { duration: ADAPT_FADE, easing: "ease-out" });
+  }, 0);
+}
+// Resting on a card switches it. Every caret move starts the wait again, so a held j or k passes through quietly.
+function restOn(view) {
+  const st = stOf(view);
+  clearTimeout(st.dwell);
+  st.dwell = setTimeout(() => { st.dwell = 0; if (adaptOn() && focusWithin(view)) setMono(view, true); }, ADAPT_DWELL);
 }
 // Called when the text settings, the keys or this choice change: cards switch back, or are measured again.
 function adaptiveRefresh() {
@@ -2246,7 +2254,7 @@ function adaptiveRefresh() {
     } else if (st.mono) swapNow(v, true);
   }
 }
-// A click is intent: it switches the card at once, also one that already had focus but was still in its 600 ms.
+// A click is intent: it switches the card at once, also one that already had focus but was still in its wait.
 let lastPress = { t: -1e9, el: null };
 document.addEventListener("pointerdown", (e) => {
   const el = e.target.closest?.("article.day") || null;
@@ -2264,8 +2272,7 @@ const adaptiveFont = [lineTracks, monoAttrs, ViewPlugin.fromClass(class {
       preloadMono();
       const clicked = performance.now() - lastPress.t < 600 && !!lastPress.el?.contains(view.dom);
       if (clicked) { setMono(view, true); return; }
-      clearTimeout(st.dwell);
-      st.dwell = setTimeout(() => { if (adaptOn() && focusWithin(view)) setMono(view, true); }, ADAPT_DWELL);
+      restOn(view);
     };
     // Focus going to another card or to Settings switches back at once. Focus going nowhere gets a moment first:
     // vim's : line takes focus from the text only after passing through the page itself.
@@ -2293,7 +2300,9 @@ const adaptiveFont = [lineTracks, monoAttrs, ViewPlugin.fromClass(class {
     // vim's insert mode and any edit are a clear sign of writing: the card switches at once
     const cm = usesVim() ? getCM(u.view) : null;
     if (cm !== this.cm) { this.cm?.off?.("vim-mode-change", this.onMode); this.cm = cm; cm?.on("vim-mode-change", this.onMode); }
-    if (u.docChanged && adaptOn() && focusWithin(u.view) && !stOf(u.view).want) setMono(u.view, true);
+    const st = stOf(u.view);
+    if (st.want || !(u.docChanged || (u.selectionSet && st.dwell)) || !adaptOn() || !focusWithin(u.view)) return;
+    if (u.docChanged) setMono(u.view, true); else restOn(u.view);
   }
   destroy() {
     const st = stOf(this.view);

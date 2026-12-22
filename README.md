@@ -126,8 +126,8 @@ default) or turns the card you are in monospaced (Atkinson Mono, Monaspace Xenon
 while every other card stays in your reading font. Only the card's text switches, not its date. The mono is sized
 from your own words so each line is as wide as in the reading font, with the same line height, so the lines break
 where they did and the card keeps its height; a paragraph that would still gain or lose a line gets a slightly
-different letter spacing. A card switches when you click in it, write in it (or press `i`), or after 600 ms on it, so
-moving through cards with `j`/`k` doesn't flash each one; it switches back when you leave it, never between insert and
+different letter spacing. A card switches when you click in it, write in it (or press `i`), or once the caret rests on it for a moment (120 ms),
+so holding `j` or `k` doesn't flash each card; it switches back when you leave it, never between insert and
 normal mode, with a short fade (none with reduced motion), and the line you are on stays where it is on screen. It
 is a vim choice only: with standard or emacs keys it is hidden and off (kept for when vim comes back), and nothing
 switches when the reading font is already monospaced. The mono never goes below 14 px; at a small size in a narrow
