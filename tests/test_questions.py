@@ -240,6 +240,26 @@ class Prefs(Base):
         with self.assertRaises(TypeError):
             self.s.save_prefs(["diary.theme"])
 
+    def test_saves_at_once_all_land(self):
+        # Settings saves on every slider step, from several server threads at a time.
+        import threading
+        errors = []
+
+        def save(i):
+            try:
+                for _ in range(20):
+                    self.s.save_prefs({"diary.text": str(i)} if i % 2 else {"diary.theme": str(i)})
+            except Exception as e:   # any failed save is the bug
+                errors.append(e)
+
+        threads = [threading.Thread(target=save, args=(i,)) for i in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(errors, [])
+        self.assertEqual(set(self.s.load_prefs()), {"diary.text", "diary.theme"})
+
 
 class Home(unittest.TestCase):
     """The data folder moves once from its old name (~/.quiet-diary) to ~/.candlewick, models and all."""

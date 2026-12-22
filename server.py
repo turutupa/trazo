@@ -634,28 +634,34 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 # they survive a new browser profile or the move to the desktop app. Only these keys, as short strings.
 PREF_KEYS = ("diary.text", "diary.theme", "diary.whisperHints", "diary.keys", "diary.adaptive")
 PREFS_FILE = ai_engine.HOME / "prefs.json"
+# The server answers requests on several threads, and Settings saves on every slider step. One lock keeps each
+# read-change-write whole, so two saves can't share the temp file or lose each other's keys, and on Windows a read
+# never holds prefs.json open while a save replaces it.
+_prefs_lock = threading.RLock()
 
 
 def load_prefs() -> dict:
-    try:
-        p = json.loads(PREFS_FILE.read_text(encoding="utf-8"))
-        return {k: v for k, v in p.items() if k in PREF_KEYS and isinstance(v, str)}
-    except (OSError, ValueError, AttributeError):
-        return {}
+    with _prefs_lock:
+        try:
+            p = json.loads(PREFS_FILE.read_text(encoding="utf-8"))
+            return {k: v for k, v in p.items() if k in PREF_KEYS and isinstance(v, str)}
+        except (OSError, ValueError, AttributeError):
+            return {}
 
 
 def save_prefs(patch: dict) -> dict:
     if not isinstance(patch, dict):
         raise TypeError("prefs must be an object")
-    p = load_prefs()
-    for k, v in patch.items():
-        if k in PREF_KEYS and isinstance(v, str) and len(v) <= 2000:
-            p[k] = v
-    PREFS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = PREFS_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(p, indent=1), encoding="utf-8")
-    os.replace(tmp, PREFS_FILE)
-    return p
+    with _prefs_lock:
+        p = load_prefs()
+        for k, v in patch.items():
+            if k in PREF_KEYS and isinstance(v, str) and len(v) <= 2000:
+                p[k] = v
+        PREFS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = PREFS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(p, indent=1), encoding="utf-8")
+        os.replace(tmp, PREFS_FILE)
+        return p
 
 
 class H(BaseHTTPRequestHandler):
