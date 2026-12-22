@@ -90,7 +90,10 @@ html[data-ink="strong"] { --ink: color-mix(in srgb, var(--ink0), var(--pole) 65%
 html[data-ink="soft"] { --ink: color-mix(in srgb, var(--ink0), var(--paper) 20%); --past-ink: color-mix(in srgb, var(--past0), var(--paper) 15%); }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--paper); color: var(--ink); }
-html { scroll-padding-bottom: 96px; }   /* things scrolled into view clear the footer and its fade */
+html { scroll-padding-bottom: 96px; scroll-padding-top: 40px; }   /* things scrolled into view clear the footer and the fades */
+/* the top edge fades the cards out softly, like the footer does at the bottom, instead of cutting them at the window */
+body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 30px; z-index: 4; pointer-events: none;
+  background: linear-gradient(to bottom, var(--paper), color-mix(in srgb, var(--paper) 70%, transparent) 40%, transparent); }
 body { font-family: var(--serif); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -285,7 +288,7 @@ kbd { font: 500 12px/1 var(--sans); padding: 2px 5px; border: 1px solid var(--li
 .day.today.settle.warm { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent), 0 12px 32px -14px var(--shadow); }
 
 /* ---------------- timeline rail ---------------- */
-.rail { position: fixed; top: 18px; bottom: 62px; right: 6px; width: 30px; z-index: 5; cursor: grab; touch-action: none; }
+.rail { position: fixed; top: 18px; bottom: 80px; right: 6px; width: 30px; z-index: 5; cursor: grab; touch-action: none; }
 .rail[hidden] { display: none; }
 .rail::before { content: ""; position: absolute; top: 0; bottom: 0; right: 14px; width: 1px; background: var(--line-strong); }
 .rail.dragging { cursor: grabbing; }
@@ -294,18 +297,29 @@ kbd { font: 500 12px/1 var(--sans); padding: 2px 5px; border: 1px solid var(--li
 .tick::after { content: ""; position: absolute; right: 2px; top: 3.75px; width: 7px; height: 1.5px; border-radius: 1px; background: var(--tick); }
 .tick.marked::after { width: 6px; height: 6px; top: 1.5px; right: 2.5px; border-radius: 50%; background: var(--accent); }
 .tick.now::after { background: var(--accent); }
-.thumb { position: absolute; right: 9px; transform: translateY(-50%); display: flex; align-items: center; gap: 6px;
-  background: none; border: 0; padding: 0; font: 500 14px/1 var(--sans); color: var(--muted); cursor: inherit; white-space: nowrap; }
-.thumb #cal-text { background: var(--paper); padding: 4px 7px; border-radius: 7px; transition: opacity .3s ease, color .2s ease; }
-.thumb .mark { width: 12px; height: 2px; border-radius: 1px; background: var(--accent); }
-.rail:hover .thumb, .rail.active .thumb { color: var(--ink); }
-.thumb.today-on #cal-text { color: var(--accent); }
-/* narrow windows: the date shows only while scrolling or pointing, so it never sits on the text */
+/* Where you are: the day being read with a calendar mark, and quieter above and below it the entries just before
+   and after. The middle row sits on the rail's position (the block is centred on it). */
+.thumb { position: absolute; right: 9px; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-end;
+  gap: 14px; background: none; border: 0; padding: 0; font: 500 14px/1 var(--sans); color: var(--muted); cursor: inherit;
+  white-space: nowrap; }
+.thumb > span { display: flex; align-items: center; gap: 8px; }
+.thumb .pill { display: inline-flex; align-items: center; gap: 7px; background: var(--paper); padding: 5px 8px; border-radius: 8px;
+  transition: opacity .3s ease, color .2s ease; }
+.thumb .ic { width: 16px; height: 16px; flex: none; color: var(--accent); }
+.thumb .cur .mark { width: 12px; height: 2px; border-radius: 1px; background: var(--accent); }
+.thumb .near { font: 400 13px/1 var(--sans); opacity: .62; transition: opacity .3s ease; }
+.thumb .near .t { background: var(--paper); padding: 2px 8px; border-radius: 6px; }
+.thumb .near .mark { width: 8px; height: 1.5px; margin-right: 2px; border-radius: 1px; background: var(--tick); }
+.thumb .near.none { visibility: hidden; }
+.rail:hover .thumb .cur, .rail.active .thumb .cur { color: var(--ink); }
+.thumb.today-on .pill { color: var(--accent); }
+/* narrow windows: the dates show only while scrolling or pointing, so they never sit on the text */
 @media (max-width: 860px) {
-  .thumb #cal-text { opacity: 0; }
-  .rail:hover #cal-text, .rail.active #cal-text, .thumb:focus-visible #cal-text { opacity: 1; }
+  .thumb .pill, .thumb .near { opacity: 0; }
+  .rail:hover .pill, .rail.active .pill, .thumb:focus-visible .pill { opacity: 1; }
+  .rail:hover .near, .rail.active .near, .thumb:focus-visible .near { opacity: .62; }
 }
-@media (prefers-reduced-motion: reduce) { .thumb #cal-text { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .thumb .pill, .thumb .near { transition: none; } }
 
 /* ---------------- settings ---------------- */
 /* Motion: one ease and a few durations for the whole app (fast 120, base 200, slow 320 ms) */

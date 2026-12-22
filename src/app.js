@@ -646,6 +646,78 @@ function dismiss(view) {
   return true;
 }
 
+// ---------------- starter questions: hand-written, for a writer's first week and when the model can't answer ----
+// They come in the same quiet place as the AI's questions. Each is used once (remembered in this webview), by
+// situation: an empty day, a first short paragraph, the time of day, or anything.
+const STARTERS = {
+  empty: [
+    "What's one thing from today you'd like to remember a year from now?",
+    "How are you, really, right now?",
+    "What's taking up the most room in your head today?",
+    "Where are you writing from, and what can you hear?",
+    "What would make today feel like a good day?",
+  ],
+  morning: [
+    "What are you looking forward to today, even a little?",
+    "How did you sleep, and how do you feel about the day ahead?",
+    "What's one small thing you could do today just for yourself?",
+  ],
+  evening: [
+    "What was the best part of today?",
+    "What did today ask of you?",
+    "Was there a moment today you'd like to have more of?",
+    "What can you let go of before tomorrow?",
+  ],
+  more: [
+    "How did that feel while it was happening?",
+    "What do you make of it now that it's written down?",
+    "Who else was part of this, and what would you tell them?",
+    "What would a kind friend notice about how you're doing?",
+    "If this went well tomorrow, what would it look like?",
+    "What's one small next step, if there is one?",
+    "What surprised you about today?",
+    "What are you grateful for in this, even something small?",
+  ],
+};
+const STARTERS_USED = "diary.startersUsed", FIRST_SEEN = "diary.firstSeen";
+if (!localStorage.getItem(FIRST_SEEN)) localStorage.setItem(FIRST_SEEN, String(Date.now()));
+const newWriter = () => Date.now() - (+localStorage.getItem(FIRST_SEEN) || Date.now()) < 7 * 864e5;
+function starter(kind) {
+  let used = [];
+  try { used = JSON.parse(localStorage.getItem(STARTERS_USED) || "[]"); } catch { /* broken value: start over */ }
+  const h = new Date().getHours();
+  const pools = kind === "empty" ? [STARTERS.empty, h < 12 ? STARTERS.morning : h >= 18 ? STARTERS.evening : []]
+    : [STARTERS.more, h >= 18 ? STARTERS.evening : []];
+  const all = pools.flat();
+  let left = all.filter((q) => !used.includes(q));
+  if (!left.length) { used = used.filter((q) => !all.includes(q)); left = all; }   // every one seen: go round again
+  const q = left[Math.floor(Math.random() * left.length)];
+  used.push(q);
+  localStorage.setItem(STARTERS_USED, JSON.stringify(used.slice(-60)));
+  return { kind: "question", question: q, style: "starter" };
+}
+// When a starter may come: the AI is on (Off means no questions at all), and either the writer is in their first
+// week or the model can't answer right now (asleep, still loading, or an error).
+const starterFits = (data) => settings.ai && data && data.kind === "none" && !data.off && !data.style
+  && (newWriter() || data.asleep || data.error);
+function showQuestion(v, data) {
+  const pos = v.state.doc.lineAt(v.state.selection.main.head).to;
+  v.dispatch({ effects: setWhisper.of({ pos, data }) });
+  requestAnimationFrame(() => v.dom.querySelector(".whisper")?.scrollIntoView({ block: "nearest",
+    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+  setPref(HINTS_SHOWN, String((+localStorage.getItem(HINTS_SHOWN) || 0) + 1));
+  announce(data.kind === "care" ? "Where to find help is shown below your line." : `Question: ${data.question}`);
+}
+// An empty today, opened by someone new: one gentle question under the first line after a few seconds of quiet.
+function offerEmptyStarter() {
+  const day = cards.get(today);
+  if (!day || !settings.ai || !newWriter() || day.offeredEmpty) return;
+  const v = day.entries.at(-1).view;
+  if (!v.hasFocus || v.state.doc.toString().trim() || v.state.field(whisperField)) return;
+  day.offeredEmpty = true;
+  showQuestion(v, starter("empty"));
+}
+
 async function maybeAsk(date) {
   const card = cards.get(date);
   if (!card || !settings.ai) return;
@@ -661,20 +733,21 @@ async function maybeAsk(date) {
   try {
     const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ date, text, focus, asked: card.asked }), signal: AbortSignal.timeout(90000) });
-    const data = await r.json();
+    let data = await r.json();
     status(data.error ? "AI unavailable right now" : undefined);
+    if (starterFits(data) && starterAllowed(card, text)) data = starter(text.split(/\s+/).filter(Boolean).length < 25 ? "empty" : "more");
     // A small model on a laptop takes several seconds to answer, and people keep writing meanwhile: the question
     // still comes (under the line they are on now). Dropping it whenever a word was added meant it almost never came.
     if (data.kind === "none" || !v.dom.isConnected || !v.hasFocus) return;
-    const pos = v.state.doc.lineAt(v.state.selection.main.head).to;
-    v.dispatch({ effects: setWhisper.of({ pos, data }) });
-    // a question that lands near the bottom would sit in the footer's fade: bring it fully into view
-    requestAnimationFrame(() => v.dom.querySelector(".whisper")?.scrollIntoView({ block: "nearest",
-      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
-    setPref(HINTS_SHOWN, String((+localStorage.getItem(HINTS_SHOWN) || 0) + 1));
-    announce(data.kind === "care" ? "Where to find help is shown below your line." : `Question: ${data.question}`);
-  } catch { status("AI unavailable"); }
+    // a question that lands near the bottom would sit in the footer's fade: showQuestion brings it fully into view
+    showQuestion(v, data);
+  } catch {
+    status("AI unavailable");
+    if (v.dom.isConnected && v.hasFocus && starterAllowed(card, text) && !v.state.field(whisperField)) showQuestion(v, starter("more"));
+  }
 }
+// never on a private day, and no more questions in a day than the AI itself would ask
+const starterAllowed = (card, text) => !/^\s*> \[!private\]/im.test(text) && card.asked.length < 4;
 
 // ---------------- saving ----------------
 async function save(date) {
@@ -1076,6 +1149,8 @@ function addEntry(day, text, time, labels) {
         history(),
         baseKeys.of(baseKeymap()),
         EditorView.lineWrapping,
+        // moving the cursor keeps its line clear of the top fade and of the footer
+        EditorView.scrollMargins.of(() => ({ top: 40, bottom: 96 })),
         EditorView.theme({
           "&": { backgroundColor: "transparent", fontSize: "var(--size)" },
           // the page scrolls, never the card: callout bands reach past the text column on purpose, and an editor that
@@ -1092,7 +1167,10 @@ function addEntry(day, text, time, labels) {
         EditorView.contentAttributes.of({ "aria-label": `Entry for ${longDate(date)}${time ? ` at ${time}` : ""}` }),
         EditorView.updateListener.of((u) => {
           if (u.focusChanged) {
-            if (u.view.hasFocus) { showMode(u.view); lastView = u.view; }
+            if (u.view.hasFocus) {
+              showMode(u.view); lastView = u.view;
+              if (date === today) setTimeout(offerEmptyStarter, 3000);   // someone new on an empty day: a first question
+            }
             editingLabel();
             // a new card left without words goes away again once the writer moves on inside the diary
             // (not when the window is just hidden: they may come back to it)
@@ -1673,7 +1751,7 @@ const ping = (opened = false) => fetch("/api/ping", { method: "POST", headers: {
 // day, click the date to go back to today. Rail position p of a day = the scroll position at which that day's
 // card reaches the reading line, so the date label sits on the tick of the day it names.
 const rail = $("#rail"), ticks = $("#ticks"), cal = $("#cal");
-const RAIL_TOP = 18, RAIL_BOTTOM = 44 + 18;   // keep clear of the footer bar
+const RAIL_TOP = 18, RAIL_BOTTOM = 44 + 36;   // keep clear of the footer bar and its fade (today's date sits at the end)
 const READ_AT = 0.35;                           // the reading line, as a share of the window height
 let calShown = "", calIdle;
 function scrollRange() { return Math.max(0, document.documentElement.scrollHeight - innerHeight); }
@@ -1712,6 +1790,7 @@ function buildRail() {
     t.title = g.querySelector(".label")?.textContent || "";
     place(t, g.getBoundingClientRect().top);
   }
+  calShown = "";            // days may have come or gone: the neighbours above and below are worked out again
   placeCal();
 }
 function placeCal() {
@@ -1721,8 +1800,15 @@ function placeCal() {
   const date = dayAtReadingLine();
   if (!date || date === calShown) return;
   calShown = date;
-  $("#cal-text").textContent = date === today ? "Today" : compactDate(date);
+  $("#cal-text").textContent = date === today ? `Today · ${compactDate(date)}` : compactDate(date);
   cal.classList.toggle("today-on", date === today);
+  // the entries just before and after the one being read, quieter, above and below it
+  const ds = sortedDates(), i = ds.indexOf(date);
+  for (const [id, d] of [["#cal-prev", ds[i - 1]], ["#cal-next", ds[i + 1]]]) {
+    const el = $(id);
+    el.querySelector(".t").textContent = d ? (d === today ? "Today" : compactDate(d)) : "";
+    el.classList.toggle("none", !d);
+  }
   cal.setAttribute("aria-label", `Showing ${longDate(date)}. Back to today`);
 }
 let calRaf = 0, railTimer = 0;
