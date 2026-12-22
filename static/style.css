@@ -153,6 +153,13 @@ html[data-theme="dark"][data-cursor="soft"] .cm-fat-cursor { background: color-m
     box-shadow: inset 0 -3px 0 var(--accent); }
 }
 .cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection { background: var(--sel) !important; }
+/* the selection is drawn line-tall by the page's own layer (cw-sel, see fullSelection in app.js); CodeMirror's
+   glyph-tall one would show through as stripes */
+.cm-editor .cm-selectionLayer { display: none; }
+.cm-editor .cw-sel { z-index: -1; contain: size style; }
+/* room under the last day so vim's zz / zt and Ctrl-d can bring the page's last lines to the middle (app.js grows it
+   only when asked and lets it go once it is out of view) */
+#page-room { height: 0; }
 .cm-placeholder { color: var(--muted); font-style: italic; }
 html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i to write."; }
 
@@ -734,7 +741,7 @@ html[data-theme="dark"] { --soft: color-mix(in srgb, var(--accent) 11%, #282420)
 .cm-tbl th:last-child, .cm-tbl td:last-child { padding-right: 0; }
 .cm-tbl .n { text-align: right; font-variant-numeric: tabular-nums; }
 .cm-tbl .ctr { text-align: center; }
-.cm-tbl .c { outline: none; min-height: 1lh; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.cm-tbl .c { outline: none; min-width: 3.5em; min-height: 1lh; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
 /* CodeMirror gives a focused element inside the editor the system caret and selection colours; cells use the diary's */
 .cm-editor .cm-content .cm-tbl .c:focus { caret-color: var(--accent) !important; }
 .cm-editor .cm-content .cm-tbl .c:focus::selection, .cm-editor .cm-content .cm-tbl .c:focus ::selection { background-color: var(--sel) !important; }

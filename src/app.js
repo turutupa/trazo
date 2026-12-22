@@ -1,4 +1,4 @@
-import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder, drawSelection } from "@codemirror/view";
+import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder, drawSelection, layer, RectangleMarker } from "@codemirror/view";
 import { EditorState, EditorSelection, Compartment, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
 import { history, defaultKeymap, historyKeymap } from "@codemirror/commands";
 import { vim, Vim, getCM } from "@replit/codemirror-vim";
@@ -98,7 +98,12 @@ const keyExt = () => ({ vim: vim(), emacs: emacs() })[keysMode()] || [];
 // Ctrl+A (select all, not line start), Ctrl+Y (redo, not yank) and Ctrl+/ (comment, not undo).
 const baseKeys = new Compartment();
 const EMACS_OWNS = new Set(["Mod-a", "Mod-y", "Mod-/"]);
-const baseKeymap = () => keymap.of([...defaultKeymap, ...historyKeymap].filter((b) => keysMode() !== "emacs" || !EMACS_OWNS.has(b.key)));
+// CodeMirror's own keys run before vim sees a key, so in vim mode the ones vim uses itself are left out: Ctrl-u
+// (half a page up; CodeMirror's "undo selection" made it jump back to the last cursor spot), Ctrl-[ (Escape),
+// Ctrl-i / Ctrl-] (jumps), Ctrl-a (add to a number).
+const VIM_OWNS = new Set(["Mod-u", "Mod-Shift-u", "Mod-[", "Mod-]", "Mod-i", "Mod-a", "Shift-Mod-k"]);
+const baseKeymap = () => keymap.of([...defaultKeymap, ...historyKeymap].filter((b) =>
+  !(keysMode() === "emacs" && EMACS_OWNS.has(b.key)) && !(keysMode() === "vim" && VIM_OWNS.has(b.key))));
 function applyKeys() {
   const on = usesVim();
   for (const v of allViews()) {
@@ -111,7 +116,10 @@ function applyKeys() {
 }
 function watchVim(view) {
   const cm = getCM(view);
-  if (cm && !cm.__qdWatched) { cm.__qdWatched = true; cm.on("vim-mode-change", (e) => { if (view.hasFocus) setMode(e.mode, e.subMode); }); }
+  if (cm && !cm.__qdWatched) { cm.__qdWatched = true; cm.on("vim-mode-change", (e) => {
+    if (view.hasFocus) setMode(e.mode, e.subMode);
+    if (e.mode === "visual") queueMicrotask(() => view.dispatch({}));   // V on a blank line selects nothing, but it must show
+  }); }
 }
 function setPref(key, value) {
   localStorage.setItem(key, value);
@@ -609,9 +617,12 @@ function keepQuestion(view) {
   if (!w) return false;
   const card = cardOf(view);
   if (w.data.kind === "question") {
+    // the question goes under the paragraph, with an empty line under it and the cursor there, ready for the answer
+    // (on an empty card it becomes the first line)
     const p = currentParagraph(view.state);
-    const insert = `\n\n> [!q] ${w.data.question}`;
-    view.dispatch({ changes: { from: p.to, insert }, effects: setWhisper.of(null) });
+    const insert = `${p.text.trim() ? "\n\n" : ""}> [!q] ${w.data.question}\n`;
+    view.dispatch({ changes: { from: p.to, insert }, selection: { anchor: p.to + insert.length }, effects: setWhisper.of(null),
+      scrollIntoView: true, userEvent: "input" });
     if (card) card.asked.push(w.data.question);
   } else view.dispatch({ effects: setWhisper.of(null) });
   return true;
@@ -964,7 +975,7 @@ const screenLine = (cm, head, args, vim) => {
     if (to == null) {
       // at the card's edge j and k run on into the next card, and the next day, like one long page (not while
       // selecting: a selection stays inside its card)
-      if (!vim.visualMode) setTimeout(() => crossTo(view, args.forward ? 1 : -1), 0);
+      if (!vim.visualMode) setTimeout(() => crossTo(view, args.forward ? 1 : -1) || (args.forward && roomBelow(view)), 0);
       break;
     }
     off = to;
@@ -987,6 +998,158 @@ Vim.defineMotion("cardEnd", (cm, head, args) => {
   return new P(last, cm.getLine(last).length);
 });
 Vim.mapCommand("G", "motion", "cardEnd", { linewise: true, toJumplist: true, explicitRepeat: true });
+
+// ---------------- scrolling the page from vim ----------------
+// The page scrolls, not the card: vim's own zz / zt / zb and Ctrl-d / Ctrl-u scroll inside the editor, which here
+// never scrolls. These move the window instead. The visible band is the window between the top fade and the footer.
+const FOOT_H = 44, TOP_EDGE = 40;
+const visibleMid = () => (TOP_EDGE + innerHeight - FOOT_H) / 2;
+// Scrolls so the screen line at height y (window coordinates) sits at the centre, top or bottom of the visible band.
+// The page ends at the last line, so it can't scroll that line up to the middle (vim scrolls into empty space past
+// the end). An empty block under the days grows when a scroll needs room there, and shrinks back to nothing once it is
+// out of view again, so the page never jumps and the mouse never meets it.
+function pageRoom() {
+  let el = document.getElementById("page-room");
+  if (!el) {
+    el = document.createElement("div"); el.id = "page-room"; el.setAttribute("aria-hidden", "true");
+    daysEl.after(el);
+    addEventListener("scroll", () => {
+      if (el.offsetHeight && el.getBoundingClientRect().top > innerHeight) el.style.height = "0px";
+    }, { passive: true });
+  }
+  return el;
+}
+function scrollLineTo(y, where = "center") {
+  const want = where === "top" ? TOP_EDGE + 24 : where === "bottom" ? innerHeight - FOOT_H - 52 : visibleMid();
+  if (Math.abs(y - want) < 1) return;
+  stopGlide(false);
+  const top = scrollY + y - want, max = document.documentElement.scrollHeight - innerHeight;
+  if (top > max) { const room = pageRoom(); room.style.height = `${room.offsetHeight + Math.ceil(top - max)}px`; }
+  scrollTo({ top, behavior: "instant" });
+}
+function caretMid(view, pos = view.state.selection.main.head) {
+  const c = view.coordsAtPos(pos);
+  return c ? (c.top + c.bottom) / 2 : null;
+}
+// The card holding height y on the page; between cards (or past the last), the next one in the direction of travel.
+function viewAtY(y, dir) {
+  const vs = sortedDates().flatMap((d) => cards.get(d).entries.map((e) => e.view));
+  let best = null;
+  for (const v of vs) {
+    const r = v.contentDOM.getBoundingClientRect();
+    if (y >= r.top && y <= r.bottom) return v;
+    if (dir > 0 && r.top > y && !best) best = v;
+    if (dir < 0 && r.bottom < y) best = v;
+  }
+  return best || (dir > 0 ? vs.at(-1) : vs[0]);
+}
+Vim.defineAction("qdScroll", (cm, args) => {
+  const y = caretMid(cm.cm6);
+  if (y != null) scrollLineTo(y, args.where);
+});
+Vim.mapCommand("zz", "action", "qdScroll", { where: "center" });
+Vim.mapCommand("zt", "action", "qdScroll", { where: "top" });
+Vim.mapCommand("zb", "action", "qdScroll", { where: "bottom" });
+// Ctrl-d / Ctrl-u move half a window down or up (Ctrl-f / Ctrl-b a whole one), keep the column, run on through the
+// cards and days like j and k, and leave the line in the middle of the window, as zz would. A visual selection and
+// an operator (d Ctrl-d) stay inside their card.
+const pageMove = (cm, head, args, vim) => {
+  const view = cm.cm6, off = cm.indexFromPos(head), at = view.coordsAtPos(off);
+  if (!at) return head;
+  const x = vim.qdGoalX != null && vim.lastMotion === pageMove ? vim.qdGoalX : at.left;
+  vim.qdGoalX = x;
+  const dir = args.forward ? 1 : -1;
+  const amount = (innerHeight - FOOT_H - TOP_EDGE) * (args.full ? 0.9 : 0.5);
+  const y = (at.top + at.bottom) / 2 + dir * amount;
+  const stay = vim.visualMode || (vim.inputState && vim.inputState.operator);
+  const target = stay ? view : viewAtY(y, dir);
+  const r = target.contentDOM.getBoundingClientRect();
+  const yy = Math.min(Math.max(y, r.top + 1), r.bottom - 1);
+  const pos = target.posAtCoords({ x, y: yy }, false);
+  // the page moves first, so the new line is already in the middle when the cursor lands and CodeMirror has
+  // nothing left to scroll; a second look after layout corrects lines that were only estimated off screen
+  scrollLineTo(yy);
+  // (measured at the new position itself: the cursor may not have moved yet when the frame comes)
+  const settleMid = (v) => requestAnimationFrame(() => { const cy = caretMid(v, pos); if (cy != null) scrollLineTo(cy); });
+  if (target !== view) {
+    setTimeout(() => { target.focus(); target.dispatch({ selection: { anchor: pos } }); settleMid(target); }, 0);
+    return head;
+  }
+  settleMid(view);
+  return cm.posFromIndex(pos);
+};
+Vim.defineMotion("pageMove", pageMove);
+Vim.mapCommand("<C-d>", "motion", "pageMove", { forward: true });
+Vim.mapCommand("<C-u>", "motion", "pageMove", { forward: false });
+Vim.mapCommand("<C-f>", "motion", "pageMove", { forward: true, full: true });
+Vim.mapCommand("<C-b>", "motion", "pageMove", { forward: false, full: true });
+
+// A kept question, a feeling or memory band, a table, a photo or a pause can't be typed after on its own line: when
+// one ends the last card on the page, moving down from it opens an empty line under it to write on.
+const BLOCK_END = /^(>\s*\[!|\s*\||!\[|-{3,}\s*$)/;
+function roomBelow(view) {
+  const doc = view.state.doc, last = doc.line(doc.lines);
+  if (!BLOCK_END.test(last.text)) return false;
+  view.dispatch({ changes: { from: doc.length, insert: "\n" }, selection: { anchor: doc.length + 1 }, scrollIntoView: true, userEvent: "input" });
+  return true;
+}
+
+// ---------------- the selection, drawn to the full height of each screen line ----------------
+// CodeMirror draws a selection as tall as the letters, so at a roomy line height a selection over wrapped lines
+// shows stripes of page between its rows. Here each piece is stretched to the edges of the screen lines it covers
+// (the same line boxes j and k use), so a selection reads as one block.
+function rowEdges(view) {
+  const edges = [];
+  for (const { from, to } of view.visibleRanges) {
+    for (let pos = from; pos <= to;) {
+      const line = view.state.doc.lineAt(pos), b = lineBand(view, line.number);
+      for (let k = 0; k <= b.rows; k++) edges.push({ y: b.top + k * b.pitch, half: b.pitch / 2 });
+      pos = line.to + 1;
+    }
+  }
+  return edges;
+}
+function snapY(edges, y) {
+  let best = y, d = Infinity;
+  for (const e of edges) { const dd = Math.abs(e.y - y); if (dd < d && dd < e.half) { d = dd; best = e.y; } }
+  return best;
+}
+const fullSelection = layer({
+  above: false,
+  class: "cw-sel",
+  markers(view) {
+    const whole = linewise(view);
+    const ranges = view.state.selection.ranges.filter((r) => whole || !r.empty);
+    if (!ranges.length) return [];
+    const box = view.scrollDOM.getBoundingClientRect(), base = box.top - view.scrollDOM.scrollTop;
+    // rows meet on whole screen pixels, or a hairline of page shows between them
+    const px = (y) => Math.round(y * devicePixelRatio) / devicePixelRatio;
+    const mark = (left, top, width, bottom) =>
+      new RectangleMarker("cm-selectionBackground", left, px(top) - base, width, Math.max(1, px(bottom) - px(top)));
+    if (whole) {                                // V takes whole lines: one block, edge to edge, blank lines too
+      const c = view.contentDOM.getBoundingClientRect(), l = view.contentDOM.querySelector(".cm-line");
+      const cs = l && getComputedStyle(l), pl = cs ? parseFloat(cs.paddingLeft) || 0 : 0, pr = cs ? parseFloat(cs.paddingRight) || 0 : 0;
+      const doc = view.state.doc, left = c.left + pl - box.left + view.scrollDOM.scrollLeft;
+      return ranges.map((r) => mark(left, lineBand(view, doc.lineAt(r.from).number).top, c.width - pl - pr,
+        lineBand(view, doc.lineAt(r.to).number).bottom));
+    }
+    const edges = rowEdges(view), out = [];
+    for (const range of ranges) {
+      for (const m of RectangleMarker.forRange(view, "cm-selectionBackground", range))
+        out.push(mark(m.left, snapY(edges, m.top + base), m.width, snapY(edges, m.top + m.height + base)));
+    }
+    return out;
+  },
+  update(u, dom) {
+    const whole = linewise(u.view), turned = whole !== !!dom.__whole;
+    dom.__whole = whole;
+    return turned || u.docChanged || u.selectionSet || u.viewportChanged || u.geometryChanged || u.focusChanged;
+  },
+});
+function linewise(view) {
+  const v = keysMode() === "vim" && getCM(view)?.state.vim;
+  return !!(v && v.visualMode && v.visualLine);
+}
 Vim.defineEx("ai", "ai", (cm, p) => {
   // `:ai off` turns the AI off; `:ai` (or `:ai on`) opens Settings to choose a model.
   if ((p.args || [])[0] === "off") {
@@ -1078,7 +1241,7 @@ function crossEntry(dir) {
     const a = view.coordsAtPos(sel.head), b = view.coordsAtPos(edge);
     if (!a || !b || Math.abs(a.top - b.top) > 2) return false;   // not on the card's first or last line yet
     // vim's insert mode carries over to the next card (each card has its own vim state)
-    return crossTo(view, dir, !!getCM(view)?.state.vim?.insertMode);
+    return crossTo(view, dir, !!getCM(view)?.state.vim?.insertMode) || (dir > 0 && roomBelow(view));
   };
 }
 // Moves on from a card's edge into the next card of the day, else into the next (or previous) day, loading older
@@ -1147,6 +1310,7 @@ function addEntry(day, text, time, labels) {
         // CodeMirror draws the selection and the writing cursor itself: vim's visual mode (v, V, Ctrl-v) needs this
         // to show what is selected, and the cursor gets the diary's colour in both themes.
         drawSelection({ cursorBlinkRate: 1100 }),
+        fullSelection,      // the selection itself, drawn line-tall (CodeMirror's own selection layer is hidden in CSS)
         history(),
         baseKeys.of(baseKeymap()),
         EditorView.lineWrapping,

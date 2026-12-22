@@ -479,7 +479,10 @@ function enterTable(view, t, { fromBelow = false, g = null, c = 0, where = "end"
 function onKey(e, dom) {
   const el = e.target.closest?.(".c");
   if (!el || e.isComposing) return;
-  const view = dom.__view, mode = host.keysMode(), k = e.key;
+  const view = dom.__view, mode = host.keysMode();
+  // Ctrl+[ and Ctrl+C are vim's other ways to press Escape (Ctrl+C still copies when something is selected)
+  const asEsc = mode === "vim" && e.ctrlKey && !e.altKey && (e.key === "[" || (e.key === "c" && getSelection().isCollapsed));
+  const k = asEsc ? "Escape" : e.key;
   const g = +el.dataset.g, c = +el.dataset.c, rows = dom.__rows, cols = dom.__cols;
   const ctrl = e.ctrlKey || e.metaKey;
   const done = () => { e.preventDefault(); e.stopPropagation(); };
@@ -501,7 +504,7 @@ function onKey(e, dom) {
   if (ctrl && k === "y" && mode === "plain") { done(); history(redo); return; }
   if (ctrl && (k === "/" || k === "_") && mode === "emacs") { done(); history(undo); return; }
 
-  if (mode === "vim" && dom.__vim === "normal") { done(); vimNormal(e, dom, el, { g, c, rows, cols, move, next, prev, down, up, history }); return; }
+  if (mode === "vim" && dom.__vim === "normal") { done(); vimNormal(e, dom, el, { k, g, c, rows, cols, move, next, prev, down, up, history }); return; }
 
   if (k === "Escape" || (mode === "emacs" && ctrl && k === "g")) {
     done();
@@ -554,11 +557,12 @@ function insertBreak(el) {
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
 // vim's normal mode inside a table: h j k l move between cells, i or a write, o opens a row, Esc leaves.
-function vimNormal(e, dom, el, { g, c, rows, cols, move, next, prev, down, up, history }) {
-  const k = e.key, pend = dom.__pend;
+function vimNormal(e, dom, el, { k, g, c, rows, cols, move, next, prev, down, up, history }) {
+  const pend = dom.__pend;
   dom.__pend = null;
   const write = (where) => { dom.__vim = "insert"; if (where != null) setCaret(el, where); showKeys(dom); };
   if (e.ctrlKey && k === "r") return history(redo);
+  if (k === "Escape") return leave(dom, 1, true);
   if (e.ctrlKey) return;
   if (pend === "g" && k === ".") return openTableMenu(dom);
   if (pend === "g" && k === "g") return focusCell(dom, 0, c);
@@ -581,7 +585,6 @@ function vimNormal(e, dom, el, { g, c, rows, cols, move, next, prev, down, up, h
     case "O": return structural(dom, (m) => { newRow(m, Math.max(1, g)); return [Math.max(1, g), 0, "end", "insert"]; });
     case "u": return history(undo);
     case "g": case "d": dom.__pend = k; return;
-    case "Escape": return leave(dom, 1, true);
     default:
   }
 }
@@ -651,7 +654,8 @@ addBlockMenu((view) => {
 // the cursor in its first title cell. Text that followed on the line goes under it, after a blank line (in markdown a
 // line right under a table reads as another row).
 export function insertTable(view, from, to) {
-  const lines = serialize({ grid: [["", ""], ["", ""]], align: ["", ""] });
+  // a header row and a 2 × 2 body: enough to start typing without adding rows first
+  const lines = serialize({ grid: [["", ""], ["", ""], ["", ""]], align: ["", ""] });
   const doc = view.state.doc, line = doc.lineAt(to);
   const rest = doc.sliceString(to, line.to);
   const next = line.number < doc.lines ? doc.line(line.number + 1).text : "";
