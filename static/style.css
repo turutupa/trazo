@@ -83,7 +83,7 @@ html { scrollbar-width: none; }
 html::-webkit-scrollbar { display: none; }
 
 main { max-width: var(--col); margin: 0 auto; padding: 40px 20px 120px; display: flex; flex-direction: column; }
-@media (max-width: 860px) { main { padding-inline: 40px; } }   /* room for the rail beside the cards */
+@media (max-width: 860px) { main { padding-inline: 48px; } }   /* room for the rail beside the cards */
 #top { height: 1px; }
 
 /* ---------------- days ---------------- */
@@ -121,6 +121,17 @@ html[data-cursor="soft"] .cm-fat-cursor { background: color-mix(in srgb, var(--a
 html[data-cursor="line"] .cm-fat-cursor { background: transparent !important; color: transparent !important;
   box-shadow: inset 2.5px 0 0 var(--accent), inset 0 -1px 0 color-mix(in srgb, var(--accent) 45%, transparent); }
 .cm-editor:not(.cm-focused) .cm-fat-cursor, .cm-editor:not(.cm-focused) .cm-cursor { display: none !important; }
+/* the resting (normal-mode) cursor stays put: no blinking, so it is always where the eye left it */
+.cm-cursorLayer:has(.cm-fat-cursor) { animation: none !important; }
+/* evening: a little more weight on both cursors, so they don't sink into the dark page */
+html[data-theme="dark"] .cm-cursor { border-left-width: 3px !important; border-left-color: color-mix(in srgb, var(--accent), #fff 12%) !important; }
+html[data-theme="dark"][data-cursor="soft"] .cm-fat-cursor { background: color-mix(in srgb, var(--accent) 32%, transparent) !important;
+  box-shadow: inset 0 -3px 0 var(--accent); }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] .cm-cursor { border-left-width: 3px !important; border-left-color: color-mix(in srgb, var(--accent), #fff 12%) !important; }
+  html[data-theme="auto"][data-cursor="soft"] .cm-fat-cursor { background: color-mix(in srgb, var(--accent) 32%, transparent) !important;
+    box-shadow: inset 0 -3px 0 var(--accent); }
+}
 .cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection { background: var(--sel) !important; }
 .cm-placeholder { color: var(--muted); font-style: italic; }
 html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i to write."; }
@@ -186,13 +197,27 @@ kbd { font: 500 12px/1 var(--sans); padding: 2px 5px; border: 1px solid var(--li
 @media (prefers-reduced-motion: reduce) { .thumb #cal-text { transition: none; } }
 
 /* ---------------- settings ---------------- */
-dialog#settings { border: 0; padding: 0; background: transparent; max-width: 620px; width: calc(100% - 40px); color: var(--ink);
+dialog#settings { border: 0; padding: 0; background: transparent; max-width: 580px; width: calc(100% - 40px); color: var(--ink);
   max-height: calc(100vh - 48px); overflow: visible; }
-dialog#settings::backdrop { background: rgba(20, 18, 16, 0.36); }
+/* Settings is one clear layer: the page behind softens and steps back, so the sheet never reads as a second card
+   stacked on today's. (No CSS variables in ::backdrop: older WebKit doesn't pass them down.) */
+dialog#settings::backdrop { background: rgba(28, 24, 20, .30); -webkit-backdrop-filter: blur(6px) saturate(.85); backdrop-filter: blur(6px) saturate(.85); }
+html[data-theme="dark"] dialog#settings::backdrop { background: rgba(8, 7, 6, .55); }
+@media (prefers-color-scheme: dark) { html[data-theme="auto"] dialog#settings::backdrop { background: rgba(8, 7, 6, .55); } }
+@media (prefers-reduced-transparency: reduce) {
+  dialog#settings::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(28, 24, 20, .42); }
+  html[data-theme="dark"] dialog#settings::backdrop { background: rgba(8, 7, 6, .66); }
+}
+dialog#settings[open] { animation: sheet-in 160ms ease-out; }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { dialog#settings[open] { animation: none; } }
 /* The sheet scrolls inside its own rounded card, with a slim scrollbar in the diary's colours. */
-.sheet { background: var(--card-today); border: 1px solid var(--line); border-radius: 18px; padding: 28px 32px 30px;
-  font-family: var(--sans); color: var(--ink); box-shadow: 0 24px 60px -20px var(--shadow);
+.sheet { background: var(--card-today); border: 1px solid var(--line); border-radius: 20px; padding: 28px 32px 30px;
+  font-family: var(--sans); color: var(--ink);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 30px 80px -24px var(--shadow), 0 2px 8px -2px var(--shadow);
   max-height: calc(100vh - 48px); overflow-y: auto; overscroll-behavior: contain; }
+html[data-theme="dark"] .sheet { border-color: var(--line-strong); }
+@media (prefers-color-scheme: dark) { html[data-theme="auto"] .sheet { border-color: var(--line-strong); } }
 .sheet::-webkit-scrollbar { width: 12px; }
 .sheet::-webkit-scrollbar-track { background: transparent; margin: 16px 0; }
 .sheet::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 6px; border: 4px solid var(--card-today); }
@@ -200,16 +225,24 @@ dialog#settings::backdrop { background: rgba(20, 18, 16, 0.36); }
 .sheet::-webkit-scrollbar-button { display: none; height: 0; }
 .sheet header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
 .sheet h2 { margin: 0; font: 500 26px/1.2 var(--serif); }
-.sheet h3 { margin: 22px 0 8px; font-size: 14px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.sheet h3 { margin: 20px 0 10px; font-size: 14px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.sheet section + section { border-top: 1px solid var(--line); margin-top: 24px; }
+.sheet .h3row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .sheet h4 { margin: 16px 0 8px; font-size: 14px; font-weight: 500; color: var(--muted); }
-.sheet .close { font: 14px var(--sans); color: var(--muted); background: var(--tint); border: 0; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.sheet .close { font: 500 13px/1 var(--sans); color: var(--muted); background: var(--card); border: 1px solid var(--line-strong);
+  border-bottom-width: 2px; border-radius: 7px; padding: 5px 9px; cursor: pointer; transition: color .15s, border-color .15s; }
+.sheet .close:hover { color: var(--ink); border-color: var(--tick); }
+.sheet button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--card-today), 0 0 0 4px color-mix(in srgb, var(--accent) 70%, transparent); }
 .hw, .note { margin: 0 0 12px; font-size: 14px; color: var(--muted); line-height: 1.5; }
 .note { margin-top: 8px; }
 .models { display: flex; flex-direction: column; gap: 8px; }
 .model-row { display: flex; flex-direction: column; }
-.model { text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 14px; min-height: 68px;
-  border-radius: 12px; border: 1px solid var(--line); background: var(--card); font: 15px/1.45 var(--sans); color: var(--ink); cursor: pointer; }
-.model:hover:not(:disabled):not([aria-disabled="true"]) { border-color: var(--line-strong); }
+.model { position: relative; overflow: hidden; text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px;
+  padding: 12px 14px; min-height: 68px; border-radius: 12px; border: 1px solid var(--line); background: var(--card);
+  font: 15px/1.45 var(--sans); color: var(--ink); cursor: pointer; transition: border-color .15s, background .15s; }
+html[data-theme="dark"] .model { border-color: color-mix(in srgb, var(--line-strong) 70%, var(--line)); }
+@media (prefers-color-scheme: dark) { html[data-theme="auto"] .model { border-color: color-mix(in srgb, var(--line-strong) 70%, var(--line)); } }
+.model:hover:not(:disabled):not([aria-disabled="true"]) { border-color: var(--line-strong); background: color-mix(in srgb, var(--card), var(--tint) 40%); }
 .model[aria-checked="true"] { border-color: var(--accent); background: var(--chosen); }
 .model[aria-disabled="true"] { cursor: default; }
 .model:disabled { cursor: default; color: var(--muted); background: transparent; border-style: dashed; }
@@ -217,13 +250,23 @@ dialog#settings::backdrop { background: rgba(20, 18, 16, 0.36); }
 .model .meta { font-size: 13px; color: var(--muted); text-align: right; }
 .model .line { grid-column: 1 / -1; font-size: 14px; color: var(--past-ink); }
 .model:disabled .line { color: var(--muted); }
-.model .track { grid-column: 1 / -1; height: 4px; margin-top: 6px; background: var(--tint); border-radius: 2px; overflow: hidden; }
-.model .fill { display: block; height: 100%; background: var(--accent); transition: width 300ms; }
-.badge { display: inline-block; margin-left: 8px; font-size: 12px; font-weight: 500; color: var(--accent); }
+/* a download runs along the row's bottom edge: it reserves no space and never changes the row's height */
+.model .track { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; margin: 0;
+  background: color-mix(in srgb, var(--accent) 14%, transparent); overflow: hidden; }
+.model .fill { display: block; height: 100%; background: var(--accent); border-radius: 0 2px 2px 0;
+  transition: width .6s cubic-bezier(.2, .7, .2, 1); }
+.model .fill.waiting { width: 30% !important; animation: sheen 1.4s ease-in-out infinite; }
+@keyframes sheen { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .model .fill { transition: none; } .model .fill.waiting { animation: none; } }
+.badge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .del { align-self: flex-start; font: 13px/1.4 var(--sans); color: var(--muted); text-decoration: underline; text-underline-offset: 2px;
   background: none; border: 0; padding: 4px 2px 0; margin-left: 12px; cursor: pointer; }
 .seg { display: flex; gap: 6px; flex-wrap: wrap; }
-.seg button { font: 14px var(--sans); padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+.seg button { font: 14px var(--sans); padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: transparent;
+  color: var(--ink); cursor: pointer; transition: border-color .15s, background .15s; }
+.seg button:hover { border-color: var(--line-strong); }
+.seg button:active { transform: translateY(.5px); }
 .seg button[aria-checked="true"] { border-color: var(--accent); background: var(--chosen); }
 
 /* Settings → Text: a live sample of your own words, then exact controls */
@@ -231,21 +274,40 @@ dialog#settings::backdrop { background: rgba(20, 18, 16, 0.36); }
   background: var(--card-today); border: 1px solid var(--line-strong); box-shadow: 0 10px 20px -16px var(--shadow);
   font-family: var(--text); font-size: var(--size); line-height: var(--lh); font-weight: var(--w);
   letter-spacing: var(--track); color: var(--ink); max-height: 210px; overflow: hidden; }
+/* the sample's last line fades out instead of being sliced through */
+.sample::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 34px; pointer-events: none;
+  border-radius: 0 0 14px 14px; background: linear-gradient(to bottom, transparent, var(--card-today) 85%); }
 .sample .d { margin: 0 0 6px; font-weight: min(calc(var(--w) + 100), 900); }
 .sample p { margin: 0; }
 .sample p + p { margin-top: calc(var(--para) * var(--size)); }
-.seg button.font { font-size: 15px; }
-.sliders { display: grid; grid-template-columns: max-content 1fr 118px; align-items: center; gap: 6px 14px; margin-top: 14px; }
-.sliders label { font-size: 14px; color: var(--ink); }
-.sliders output { font: 14px var(--sans); white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); text-align: right; }
-.sliders input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; height: 28px; cursor: pointer; }
-.sliders input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.text-row { display: flex; gap: 24px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
-.text-row .lbl { font-size: 14px; color: var(--ink); margin-right: 8px; }
-.text-row > div { display: flex; align-items: center; }
-.reset { font: 14px var(--sans); color: var(--muted); background: none; border: 0; padding: 4px 0; margin-top: 12px;
+.seg button.font { height: 36px; line-height: 1; font-size: 15px; font-size-adjust: ex-height 0.5; display: inline-flex; align-items: center; }
+/* sliders and the Ink / Lines choices share one grid, so every control starts at the same left edge */
+.sliders { display: grid; grid-template-columns: max-content 1fr 9.5em; align-items: center; gap: 6px 16px; margin-top: 14px; }
+.sliders label, .sliders .lbl { font-size: 14px; color: var(--ink); }
+.sliders .seg { grid-column: 2 / -1; margin: 4px 0; }
+.sliders output { font: 14px var(--sans); white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--past-ink); }
+/* the sliders are drawn in the diary's own colours: a thin track filled up to a paper-coloured knob */
+.sliders input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; width: 100%; height: 28px;
+  margin: 0; cursor: pointer; --f: .5; --k: 16px; }
+.sliders input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) 0 calc(var(--k) / 2 + (100% - var(--k)) * var(--f)),
+    color-mix(in srgb, var(--line-strong), var(--card-today) 10%) 0); }
+.sliders input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: var(--k); height: var(--k); margin-top: -6px;
+  border-radius: 50%; background: var(--card-today); border: 1.5px solid var(--accent); box-shadow: 0 1px 3px var(--shadow);
+  transition: transform .15s ease, box-shadow .15s ease; }
+.sliders input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.1); }
+.sliders input[type="range"]:active::-webkit-slider-thumb { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 18%, transparent); }
+.sliders input[type="range"]:focus-visible { outline: none; }
+.sliders input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--card-today), 0 0 0 5px var(--accent); }
+.sliders input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line-strong); }
+.sliders input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+.sliders input[type="range"]::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: var(--card-today); border: 1.5px solid var(--accent); }
+@media (prefers-reduced-motion: reduce) { .sliders input[type="range"]::-webkit-slider-thumb { transition: none; } }
+.reset { font: 13px var(--sans); color: var(--muted); background: none; border: 0; padding: 2px 0; text-transform: none; letter-spacing: 0;
   text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.reset:disabled { visibility: hidden; }
+.reset:hover { color: var(--ink); }
+.reset:disabled { display: none; }
+#cursor-box[hidden] { display: none; }
 
 /* ---------------- footer ---------------- */
 #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 44px; padding: 0 24px; background: var(--paper); z-index: 4;

@@ -369,7 +369,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 
 # The page's own choices (text, look, how many questions have shown their key hints) are kept here on disk, so
 # they survive a new browser profile or the move to the desktop app. Only these keys, as short strings.
-PREF_KEYS = ("diary.text", "diary.theme", "diary.whisperHints")
+PREF_KEYS = ("diary.text", "diary.theme", "diary.whisperHints", "diary.keys")
 PREFS_FILE = ai_engine.HOME / "prefs.json"
 
 

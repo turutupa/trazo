@@ -177,6 +177,10 @@ class Prefs(Base):
         self.s.save_prefs({"diary.text": "x" * 3000, "diary.whisperHints": "4"})
         self.assertEqual(self.s.load_prefs(), {"diary.theme": "dark", "diary.whisperHints": "4"})
 
+    def test_keys_choice_is_kept(self):
+        self.s.save_prefs({"diary.keys": "vim"})
+        self.assertEqual(self.s.load_prefs(), {"diary.keys": "vim"})
+
     def test_broken_file_reads_as_empty(self):
         self.s.PREFS_FILE.parent.mkdir(parents=True)
         self.s.PREFS_FILE.write_text("{not json", encoding="utf-8")

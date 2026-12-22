@@ -1,5 +1,5 @@
-import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder } from "@codemirror/view";
-import { EditorState, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
+import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder, drawSelection } from "@codemirror/view";
+import { EditorState, Compartment, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
 import { history, defaultKeymap, historyKeymap } from "@codemirror/commands";
 import { vim, Vim, getCM } from "@replit/codemirror-vim";
 
@@ -74,7 +74,23 @@ function applyText() {
 }
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
-const PREF_KEYS = ["diary.text", "diary.theme", "diary.whisperHints"];
+const PREF_KEYS = ["diary.text", "diary.theme", "diary.whisperHints", "diary.keys"];
+// Vim keys are a choice, off unless picked in Settings → Keys. A compartment swaps them in and out of every open day.
+const vimKeys = new Compartment();
+const usesVim = () => localStorage.getItem("diary.keys") === "vim";
+function applyKeys() {
+  const on = usesVim();
+  for (const c of cards.values()) {
+    c.view.dispatch({ effects: vimKeys.reconfigure(on ? vim() : []) });
+    if (on) watchVim(c.view);
+  }
+  const f = [...cards.values()].find((c) => c.view.hasFocus);
+  if (f) showMode(f.view); else setMode(on ? "normal" : "plain");
+}
+function watchVim(view) {
+  const cm = getCM(view);
+  if (cm && !cm.__qdWatched) { cm.__qdWatched = true; cm.on("vim-mode-change", (e) => { if (view.hasFocus) setMode(e.mode, e.subMode); }); }
+}
 function setPref(key, value) {
   localStorage.setItem(key, value);
   fetch("/api/prefs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ [key]: value }) })
@@ -91,7 +107,7 @@ async function syncPrefs() {
   }
   let changed = false;
   for (const [k, v] of Object.entries(disk)) if (local[k] !== v) { localStorage.setItem(k, v); changed = true; }
-  if (changed) { text = loadText(); applyText(); applyTheme(); }
+  if (changed) { text = loadText(); applyText(); applyTheme(); applyKeys(); }
 }
 function saveText() { setPref("diary.text", JSON.stringify(text)); }
 function setText(patch) {
@@ -272,7 +288,7 @@ class Whisper extends WidgetType {
       a.onmousedown = (e) => { e.preventDefault(); openDay(w.quote_date); };
       hint.append(a);
     }
-    for (const [k, t] of w.kind === "care" ? [["Ctrl-e", "close"]] : [["Ctrl-y", "keep"], ["Ctrl-e", "let it go"]]) {
+    for (const [k, t] of w.kind === "care" ? [["Ctrl+E", "close"]] : [["Ctrl+Y", "keep"], ["Ctrl+E", "let it go"]]) {
       const s = document.createElement("span"); const kb = document.createElement("kbd"); kb.textContent = k;
       s.append(kb, ` ${t}`); hint.append(s);
     }
@@ -347,6 +363,9 @@ async function maybeAsk(date) {
     if (data.kind === "none" || v.state.doc.toString() !== text || !v.hasFocus) return;
     const pos = v.state.doc.lineAt(v.state.selection.main.head).to;
     v.dispatch({ effects: setWhisper.of({ pos, data }) });
+    // a question that lands near the bottom would sit in the footer's fade: bring it fully into view
+    requestAnimationFrame(() => v.dom.querySelector(".whisper")?.scrollIntoView({ block: "nearest",
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
     setPref(HINTS_SHOWN, String((+localStorage.getItem(HINTS_SHOWN) || 0) + 1));
     announce(data.kind === "care" ? "Where to find help is shown below your line." : `Question: ${data.question}`);
   } catch { status("AI unavailable"); }
@@ -476,7 +495,10 @@ function makeCard(date, text, labels) {
           { key: "Ctrl-y", run: keepQuestion },
           { key: "Ctrl-e", run: dismiss },
         ])),
-        vim(),
+        vimKeys.of(usesVim() ? vim() : []),
+        // CodeMirror draws the selection and the writing cursor itself: vim's visual mode (v, V, Ctrl-v) needs this
+        // to show what is selected, and the cursor gets the diary's colour in both themes.
+        drawSelection({ cursorBlinkRate: 1100 }),
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         EditorView.lineWrapping,
@@ -484,6 +506,7 @@ function makeCard(date, text, labels) {
           "&": { backgroundColor: "transparent", fontSize: "var(--size)" },
           ".cm-scroller": { fontFamily: "var(--text)", lineHeight: "var(--lh)" },
           "&.cm-focused": { outline: "none" },
+          ".cm-cursor, .cm-dropCursor": { borderLeft: "2.5px solid var(--accent)", marginLeft: "-1px" },
         }),
         whisperField,
         preview,
@@ -502,7 +525,7 @@ function makeCard(date, text, labels) {
     }),
   });
   card.view = view;
-  getCM(view)?.on("vim-mode-change", (e) => { if (view.hasFocus) setMode(e.mode, e.subMode); });
+  watchVim(view);
   cards.set(date, card);
   return el;
 }
@@ -563,9 +586,12 @@ let whereText = "";        // "editing Fri 18 Dec" while a past day has focus
 function setMode(mode, sub) {
   const m = (mode || "normal").toLowerCase();
   document.documentElement.dataset.mode = m;  // CSS shows the mode (accent dot in insert, placeholder hint)
-  $("#mode").textContent = (sub ? `${m} ${sub}` : m).toUpperCase();
+  $("#mode").textContent = m === "plain" ? "" : (sub ? `${m} ${sub}` : m).toUpperCase();   // no vim: no mode to show
 }
-function showMode(view) { const v = getCM(view)?.state?.vim; setMode(v?.insertMode ? "insert" : v?.visualMode ? "visual" : "normal"); }
+function showMode(view) {
+  if (!usesVim()) return setMode("plain");
+  const v = getCM(view)?.state?.vim; setMode(v?.insertMode ? "insert" : v?.visualMode ? "visual" : "normal");
+}
 function editingLabel() {
   const c = [...cards.values()].find((x) => x.view.hasFocus);
   whereText = c && c.date !== today ? `editing ${compactDate(c.date)}` : "";
@@ -577,7 +603,7 @@ function aiLabel() {
   if (ai.external) return "questions on";
   const d = ai.download;
   if (d && d.state === "running") return `questions: downloading ${d.total ? Math.round((d.done / d.total) * 100) : 0}%`;
-  return ai.selected && ai.selected !== "off" ? "questions on" : "questions off · :settings";
+  return ai.selected && ai.selected !== "off" ? "questions on" : "questions off";
 }
 function status(msg) { $("#status").textContent = msg || `${words()} words today · ${aiLabel()}`; }
 let modeTimerActive = false;
@@ -631,6 +657,7 @@ async function postSettings(body, path = "/api/settings") {
 }
 // One model row: the choice itself (a radio) and, beside it, a real button for delete/cancel. The second line is
 // always rendered (hidden when unused) so rows never change height.
+const lastFill = new Map();     // model id -> the download share last drawn
 function modelRow({ id, label, name, line, meta, checked, badge, unavailable, busy, progress, action }) {
   const row = document.createElement("div"); row.className = "model-row"; row.dataset.id = id;
   const b = document.createElement("button");
@@ -643,10 +670,15 @@ function modelRow({ id, label, name, line, meta, checked, badge, unavailable, bu
   const m = document.createElement("span"); m.className = "meta"; m.textContent = meta || "";
   const l = document.createElement("span"); l.className = "line"; l.textContent = line;
   b.append(n, m, l);
-  // the progress track is always there (invisible when idle) so a starting download never changes the row height
-  const t = document.createElement("span"); t.className = "track"; t.setAttribute("aria-hidden", "true");
-  if (progress == null) t.style.visibility = "hidden";
-  const f = document.createElement("span"); f.className = "fill"; f.style.width = `${progress || 0}%`; t.append(f); b.append(t);
+  // a download draws a thin bar along the row's bottom edge. Settings redraws the rows every second, so the bar
+  // starts from where the last one was and glides to the new share instead of jumping.
+  if (progress != null) {
+    const t = document.createElement("span"); t.className = "track"; t.setAttribute("aria-hidden", "true");
+    const f = document.createElement("span"); f.className = "fill" + (progress ? "" : " waiting");
+    f.style.width = `${lastFill.get(id) ?? progress}%`; t.append(f); b.append(t);
+    lastFill.set(id, progress);
+    requestAnimationFrame(() => requestAnimationFrame(() => { f.style.width = `${progress}%`; }));
+  } else lastFill.delete(id);
   b.onclick = () => {
     if (unavailable) return;
     if (busy) { toast("A download is running. Cancel it first."); return; }
@@ -782,7 +814,10 @@ function renderText() {
   for (const b of $("#fonts").children) b.style.fontFamily = FONTS[b.dataset.key.slice(2)].css;
   $("#font-note").textContent = f.note;
   const box = $("#sliders");
-  if (!box.children.length) {
+  // the slider track is filled up to the knob (--f, the share from min to max), drawn by the CSS
+  const fillTo = (r) => r.style.setProperty("--f", String((r.value - r.min) / (r.max - r.min) || 0));
+  if (!$("#ts-weight")) {
+    const before = box.firstChild;     // the Ink and Lines rows already in the grid stay below the sliders
     for (const [k, label, min, max, step, fmt] of SLIDERS) {
       const id = `ts-${k}`;
       const l = document.createElement("label"); l.htmlFor = id; l.textContent = label;
@@ -790,20 +825,31 @@ function renderText() {
       r.dataset.key = id;
       const o = document.createElement("output"); o.htmlFor = id;
       r.oninput = () => { setText({ [k]: +r.value }); o.textContent = fmt(text[k]); r.setAttribute("aria-valuetext", o.textContent);
-        $("#text-reset").disabled = isDefaultText(); };
-      box.append(l, r, o);
+        fillTo(r); $("#text-reset").disabled = isDefaultText(); };
+      for (const x of [l, r, o]) box.insertBefore(x, before);
     }
   }
   for (const [k, , , , , fmt] of SLIDERS) {
     const r = $(`#ts-${k}`), o = r.nextElementSibling;
     if (k === "weight") { r.min = f.steps ? f.steps[0] : 200; r.max = f.max; r.step = f.steps ? f.steps[1] - f.steps[0] : 1; }
-    r.value = text[k]; o.textContent = fmt(text[k]); r.setAttribute("aria-valuetext", o.textContent);
+    r.value = text[k]; o.textContent = fmt(text[k]); r.setAttribute("aria-valuetext", o.textContent); fillTo(r);
   }
   segRadios($("#ink"), [["soft", "Soft"], ["regular", "Regular"], ["strong", "Strong"]], text.ink, "k", (v) => setText({ ink: v }));
   segRadios($("#align"), [["left", "Left"], ["justify", "Justified"]], text.align, "a", (v) => setText({ align: v }));
-  segRadios($("#cursor"), [["soft", "Soft"], ["block", "Block"], ["line", "Line"]], text.cursor, "c", (v) => setText({ cursor: v }));
   $("#text-reset").disabled = isDefaultText();
   renderSample();
+  renderKeys();
+}
+function renderKeys() {
+  const on = usesVim();
+  segRadios($("#keys"), [["plain", "Standard"], ["vim", "Vim"]], on ? "vim" : "plain", "v", (v) => {
+    setPref("diary.keys", v); applyKeys();
+  });
+  segRadios($("#cursor"), [["soft", "Soft"], ["block", "Block"], ["line", "Line"]], text.cursor, "c", (v) => setText({ cursor: v }));
+  $("#cursor-box").hidden = !on;
+  $("#keys-note").textContent = on
+    ? "Normal, insert and visual modes; :font, :size and :weight work from the command line."
+    : "Type straight away. Pick Vim for normal, insert and visual modes.";
 }
 const isDefaultText = () => Object.keys(TEXT_DEFAULTS).every((k) => text[k] === TEXT_DEFAULTS[k]);
 $("#text-reset").onclick = () => { setText({ ...TEXT_DEFAULTS }); renderText(); dlg.querySelector('[data-key="f-literata"]')?.focus(); };

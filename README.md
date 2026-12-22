@@ -1,6 +1,6 @@
 # Quiet diary
 
-A very small diary: one page that scrolls through your days, full vim keys, a few markdown-style pieces, and a
+A very small diary: one page that scrolls through your days, vim keys if you want them, a few markdown-style pieces, and a
 local AI that only ever asks a question when you pause. It never writes for you.
 
 ## Run
@@ -46,11 +46,12 @@ Settings (the button at the bottom right, `Ctrl-,` or `:settings`) → Text cont
 sample of your own latest words: seven fonts (Literata, Newsreader, Source Serif, Atkinson Hyperlegible, and the
 monospaced Atkinson Hyperlegible Mono, Monaspace Xenon and Courier Prime), any whole weight from 200 to 800 or 900
 (variable fonts; arrow keys move it by 1; Courier Prime has only 400 and 700), size, line height, letter spacing,
-paragraph gap, page width, ink strength (soft, regular, strong), left or justified lines, and vim's cursor outside
-insert mode (soft, block or line). It is kept in this browser profile.
+paragraph gap, page width, ink strength (soft, regular, strong) and left or justified lines. Settings → Keys
+switches between standard typing (the default) and vim, and with vim picks its cursor outside insert mode (soft,
+block or line). Settings also has a light, dark or automatic look.
 
-Everything saves by itself: 0.7 s after you stop typing, and at once when the diary loses focus, hides or closes. Settings also
-has a light, dark or automatic look. Fonts are part of the diary, so it never loads anything from the web.
+Everything saves by itself: 0.7 s after you stop typing, and at once when the diary loses focus, hides or closes.
+Fonts are part of the diary, so it never loads anything from the web.
 
 ## Desktop app (Windows)
 
@@ -71,14 +72,20 @@ The app writes `%LOCALAPPDATA%\quiet-diary\server.log` and `app.log` (start-up t
 
 ## Keys
 
-Full vim inside each day, plus:
+Standard typing by default; with Settings → Keys → Vim, full vim inside each day. Either way:
 
 | Key | Does |
 |---|---|
-| `Ctrl-y` / `Ctrl-e` | keep / let go of the AI's question |
+| `Ctrl+Y` / `Ctrl+E` | keep / let go of the AI's question |
+| `Ctrl+,` | open Settings (text, keys, model, idle time, look) |
+
+With vim on, also:
+
+| Key | Does |
+|---|---|
 | `[d` / `]d` | previous / next day |
 | `]D` | jump to today |
-| `Ctrl-,`, `:settings`, `:ai` | open Settings (text, model, idle time, look) |
+| `:settings`, `:ai` | open Settings |
 | `:ai off` | turn the AI off |
 | `:font`, `:font newsreader`, `:font mono` | next font, or the one whose name starts so |
 | `:weight 450`, `:size 20` | set the text weight or size (no number: show it) |
