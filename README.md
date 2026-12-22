@@ -34,6 +34,13 @@ Each day is a markdown file, `DIARY_DIR/YYYY/YYYY-MM-DD.md`. The pieces:
 | `~ in Lisbon, on the train` | a short note under the date |
 | `> [!private]` | the AI never reads or quotes this day |
 | `> [!q] …` | a question you kept from the AI, shown in its own colour |
+| `@ 21:40` | another entry in the same day, started at that time |
+
+A day is one entry unless you ask for more. To start another one today, type `/new` at the start of a line, press
+the small `+` at the end of today's card, or with vim keys type `:entry`. It is stamped with the time and stays in
+the same day's file, as a line `@ 21:40` above its text; on the page it shows as that time and a hairline. Only
+today offers it, since the time would be wrong on a past day (a line typed by hand works on any day). The AI's
+search of past days never reads the marker.
 
 Known dates go in `DIARY_DIR/dates.txt`, one per line: `12-03 your birthday` (every year) or
 `2026-12-24 Christmas Eve in Madrid` (once). They show on the date line, or between cards on days with no entry.
@@ -98,6 +105,7 @@ With vim on, also:
 | `:font`, `:font newsreader`, `:font mono` | next font, or the one whose name starts so |
 | `:weight 450`, `:size 20` | set the text weight or size (no number: show it) |
 | `:w` | save now (it also saves by itself) |
+| `:entry` | start another entry in today's card |
 
 ## The AI
 

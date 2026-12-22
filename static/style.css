@@ -150,6 +150,17 @@ html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i 
 .cm-pause { text-align: center; }
 .pause-dots { color: var(--tick); letter-spacing: .3em; font-family: var(--sans); font-size: 15px; }
 .cm-blank { line-height: var(--para); }
+/* another entry in the same day: its time and a soft hairline, a quiet break inside the card rather than a new card */
+.cm-editor .cm-content .cm-entry { padding-top: 10px !important; }
+.entry-time { display: inline-flex; width: 100%; vertical-align: middle; align-items: center; gap: 14px; font: 500 14px/1.6 var(--sans); letter-spacing: .03em;
+  color: var(--muted); font-variant-numeric: tabular-nums; }
+.entry-time::after { content: ""; flex: 1; height: 1px; background: var(--line-strong); }
+.cm-entry-edit { font: 500 14px/1.6 var(--sans); color: var(--muted); }
+.new-entry { align-self: flex-start; display: inline-grid; place-items: center; width: 32px; height: 32px; margin: 2px 0 -8px -8px;
+  padding: 0; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer;
+  transition: color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease); }
+.new-entry:hover { color: var(--accent); border-color: var(--line); background: var(--card); }
+.new-entry[hidden] { display: none; }
 
 /* task lines: a soft rounded box that fills with the accent and a drawn tick when done */
 .task-box { display: inline-block; width: 1.02em; height: 1.02em; margin: 0 .55em 0 0; padding: 0; vertical-align: -0.16em;
