@@ -553,6 +553,108 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
   font: 15px/1.5 var(--sans); caret-color: var(--accent); }
 .cm-vim-panel span, .cm-vim-panel label { color: var(--muted); }
 
+/* ---------------- blocks: the ⋯ button and its menu (shared by every block) ---------------- */
+:root, html[data-theme="light"] { --soft: color-mix(in srgb, var(--accent) 8%, #FFFFFF); --pop: #FFFFFF; --pop-edge: rgba(60, 45, 25, .14); }
+html[data-theme="dark"] { --soft: color-mix(in srgb, var(--accent) 11%, #282420); --pop: #2C2823; --pop-edge: rgba(0, 0, 0, .5); }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] { --soft: color-mix(in srgb, var(--accent) 11%, #282420); --pop: #2C2823; --pop-edge: rgba(0, 0, 0, .5); }
+}
+/* the same 30 px rounded square on every block; shown on hover or while the cursor is in the block */
+.block-more { position: absolute; z-index: 6; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px;
+  display: grid; place-items: center; color: var(--muted); background: transparent; cursor: pointer; opacity: 0;
+  transition: opacity var(--t-fast) var(--ease), background var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
+.block-more svg { width: 18px; height: 18px; }
+.block-more:hover { color: var(--ink); }
+.block-more.open { opacity: 1; background: var(--soft); color: var(--accent); }
+/* the menu floats in a fixed layer above the page, so nothing moves when it opens */
+.block-menu { position: fixed; z-index: 40; min-width: 248px; padding: 6px; border-radius: 12px; background: var(--pop);
+  box-shadow: 0 18px 44px -14px var(--shadow), 0 0 0 1px var(--pop-edge); font: 15px/1.4 var(--sans); color: var(--ink);
+  outline: none; animation: menu-in var(--t-fast) var(--ease); }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .block-menu { animation: none; } }
+.block-menu .it { display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 10px; border-radius: 8px; white-space: nowrap; cursor: pointer; }
+.block-menu .it svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.block-menu .it .k { margin-left: auto; padding-left: 18px; font-size: 13px; color: var(--muted); }
+.block-menu .it.on { background: var(--soft); }
+.block-menu .it.on svg { color: var(--accent); }
+.block-menu .it.quiet { color: var(--muted); }
+.block-menu .it.off { opacity: .45; cursor: default; }
+.block-menu .sep { height: 1px; margin: 5px 8px; background: var(--line); }
+
+/* ---------------- tables: hairlines at rest, a grid of cells while editing ---------------- */
+/* The block always keeps 30 px free under the table: "+ row" on hover and the key hint while editing live there,
+   so the text below never moves. */
+.cm-tbl { padding: 14px 0; }
+.tbl-box { position: relative; padding-bottom: 30px; }
+.cm-tbl table { border-collapse: collapse; width: 100%; font: inherit; isolation: isolate; }
+.cm-tbl td, .cm-tbl th { text-align: left; vertical-align: baseline; position: relative; }
+.cm-tbl th { font: 500 13px/1.4 var(--sans); letter-spacing: .05em; text-transform: uppercase; color: var(--muted);
+  padding: 0 14px 8px 0; border-bottom: 1px solid var(--line-strong); }
+.cm-tbl td { padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line); }
+.cm-tbl tr:last-child td { border-bottom: 0; }
+.cm-tbl th:last-child, .cm-tbl td:last-child { padding-right: 0; }
+.cm-tbl .n { text-align: right; font-variant-numeric: tabular-nums; }
+.cm-tbl .ctr { text-align: center; }
+.cm-tbl .c { outline: none; min-height: 1lh; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+/* CodeMirror gives a focused element inside the editor the system caret and selection colours; cells use the diary's */
+.cm-editor .cm-content .cm-tbl .c:focus { caret-color: var(--accent) !important; }
+.cm-editor .cm-content .cm-tbl .c:focus::selection, .cm-editor .cm-content .cm-tbl .c:focus ::selection { background-color: var(--sel) !important; }
+.cm-editor .cm-content .cm-tbl.vim-normal .c:focus { caret-color: transparent !important; }
+/* the row under the mouse: the faintest wash */
+.cm-tbl tbody tr:hover td::before { content: ""; position: absolute; inset: 1px 0; z-index: -1; pointer-events: none;
+  background: color-mix(in srgb, var(--tint) 70%, transparent); }
+.cm-tbl tbody tr:hover td:first-child::before { left: -8px; border-radius: 6px 0 0 6px; }
+.cm-tbl tbody tr:hover td:last-child::before { right: -4px; border-radius: 0 6px 6px 0; }
+/* the cell being written in: a soft wash and a fine ring drawn outside the text, so the words never move */
+.cm-tbl .focus::after { content: ""; position: absolute; inset: 3px 4px 3px -8px; border-radius: 7px; z-index: -1; pointer-events: none;
+  background: var(--soft); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 65%, transparent); }
+.cm-tbl th.focus::after { inset: -5px 4px 2px -8px; }
+.cm-tbl .focus:last-child::after { right: -8px; }
+.cm-tbl th.focus { color: var(--ink); }
+/* ⋯ in the right margin by the header; "+" down the right edge (new column) and along the bottom (new row) */
+/* the card's side padding narrows with the window (clamp(20px, 4vw, 40px)): the margin controls follow it */
+.cm-tbl .block-more { top: -6px; right: calc(-1 * clamp(22px, 4vw - 4px, 38px)); }
+.cm-tbl:hover .block-more, .cm-tbl.editing .block-more { opacity: 1; background: var(--tint); }
+.cm-tbl .block-more.open { background: var(--soft); }
+.tbl-addcol, .tbl-addrow { position: absolute; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; cursor: pointer;
+  color: var(--muted); background: color-mix(in srgb, var(--tint) 75%, transparent); opacity: 0;
+  transition: opacity var(--t-fast) var(--ease), background var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
+.tbl-addcol { top: 34px; bottom: 34px; right: calc(-1 * clamp(14px, 4vw - 10px, 30px)); width: clamp(12px, 4vw - 18px, 20px); }
+.tbl-addrow { left: 0; right: 0; bottom: 3px; height: 22px; }
+.tbl-addcol svg, .tbl-addrow svg { width: 14px; height: 14px; }
+.cm-tbl:hover .tbl-addcol, .cm-tbl:hover .tbl-addrow { opacity: 1; }
+.tbl-addcol:hover, .tbl-addrow:hover { color: var(--accent); background: var(--soft); }
+/* while editing, the keys sit in the reserved strip; "+ row" shows there only when the pointer is on it */
+.tbl-hint { position: absolute; left: 0; bottom: 3px; display: flex; gap: 4px 18px; white-space: nowrap; pointer-events: none;
+  font: 14px/1.5 var(--sans); color: var(--muted); opacity: 0; transition: opacity var(--t-fast) var(--ease); }
+.tbl-hint kbd { margin-right: 5px; }
+.cm-tbl.editing .tbl-hint { opacity: 1; }
+.cm-tbl.editing .tbl-addrow { opacity: 0; }
+.cm-tbl.editing .tbl-addrow:hover { opacity: 1; }
+.cm-tbl.editing .tbl-box:has(.tbl-addrow:hover) .tbl-hint { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .block-more, .tbl-addcol, .tbl-addrow, .tbl-hint { transition: none; } }
+
+/* Edit as Markdown: the same place becomes a sunk well with the raw table in the monospace font */
+.cm-editor .cm-content .cm-tmd { position: relative; padding: 0 18px; margin: 0 -14px;
+  font: 400 15.5px/1.85 "Atkinson Hyperlegible Mono", ui-monospace, monospace; letter-spacing: 0; color: var(--past-ink); }
+.cm-editor .cm-content .cm-tmd::before { content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none;
+  background: var(--well); box-shadow: inset 1px 0 0 var(--well-edge), inset -1px 0 0 var(--well-edge); }
+.cm-editor .cm-content .cm-tmd-first { padding-top: 30px; }
+.cm-editor .cm-content .cm-tmd-first::before { top: 14px; border-radius: 12px 12px 0 0;
+  box-shadow: inset 0 1px 3px var(--well-edge), inset 1px 0 0 var(--well-edge), inset -1px 0 0 var(--well-edge), inset 0 1px 0 var(--well-edge); }
+.cm-editor .cm-content .cm-tmd-delim { color: var(--tick); }
+.cm-editor .cm-content .cm-tmd-cur { color: var(--ink); }
+.cm-tmd-pipe { color: var(--tick); }
+.cm-tmd-bar { margin: 0 -14px; padding-bottom: 14px; }
+.cm-tmd-bar .in { padding: 10px 18px 14px; border-radius: 0 0 12px 12px; background: var(--well);
+  box-shadow: inset 1px 0 0 var(--well-edge), inset -1px 0 0 var(--well-edge), inset 0 -1px 0 var(--well-edge); }
+.cm-tmd-bar .row { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px dashed var(--line-strong); }
+.cm-tmd-bar .lbl { font: 500 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.tbl-done { font: 500 14px/1 var(--sans); color: var(--ink); padding: 7px 8px 7px 12px; border: 0; border-radius: 8px; cursor: pointer;
+  background: var(--seg-on); box-shadow: 0 0 0 1px var(--line-strong); }
+.tbl-done:hover { box-shadow: 0 0 0 1px var(--tick); }
+.tbl-done kbd { margin-left: 8px; }
+
 /* ---------------- footer ---------------- */
 #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 44px; padding: 0 24px; background: var(--paper); z-index: 6;
   display: flex; align-items: center; justify-content: space-between; gap: 16px; font: 14px var(--sans); color: var(--muted); }
