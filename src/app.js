@@ -1,5 +1,5 @@
 import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder, drawSelection } from "@codemirror/view";
-import { EditorState, Compartment, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
+import { EditorState, EditorSelection, Compartment, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
 import { history, defaultKeymap, historyKeymap } from "@codemirror/commands";
 import { autocompletion, completionStatus, moveCompletionSelection, acceptCompletion, closeCompletion } from "@codemirror/autocomplete";
 import { vim, Vim, getCM } from "@replit/codemirror-vim";
@@ -62,6 +62,7 @@ function loadText() {
   return t;
 }
 let text = loadText();
+let lastView = null;      // the card last written in
 function applyText() {
   const r = document.documentElement, f = FONTS[text.font];
   r.style.setProperty("--text", f.css);
@@ -73,6 +74,11 @@ function applyText() {
   r.style.setProperty("--col", `${text.col}px`);
   r.dataset.ink = text.ink; r.dataset.align = text.align; r.dataset.cursor = text.cursor;
   for (const v of allViews()) v.requestMeasure();   // CodeMirror re-measures lines for the new metrics
+  // bigger or smaller text moves everything: the cursor's card stays in view (also behind Settings, live)
+  const v = lastView;
+  if (v && v.dom.isConnected) requestAnimationFrame(() => {
+    if (v.dom.isConnected) v.dispatch({ effects: EditorView.scrollIntoView(v.state.selection.main.head, { y: "nearest", yMargin: 140 }) });
+  });
 }
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
@@ -238,6 +244,7 @@ function newEntry() {
     if (!reducedMotion()) e.el.animate([{ opacity: 0, translate: "0 8px" }, { opacity: 1, translate: "0 0" }], { duration: 260, easing: "cubic-bezier(.22, .61, .36, 1)" });
     buildRail();
   }
+  showNewEntryLink(day);     // no "New entry" under a card that has no words yet
   jumpTo(e.el, "end");
   putCursor(e.view, "end", true);
   return true;
@@ -246,10 +253,12 @@ function newEntry() {
 function removeEntry(entry, focusPrev) {
   const day = entry.day, i = day.entries.indexOf(entry);
   if (i <= 0) return false;
+  // the card above keeps the writer's vim mode (Backspace in normal mode stays in normal mode)
+  const insert = !usesVim() || !!getCM(entry.view)?.state.vim?.insertMode;
   day.entries.splice(i, 1);
   clearTimeout(day.pruneTimer);
   entry.view.destroy(); entry.el.remove();
-  if (focusPrev) putCursor(day.entries[i - 1].view, "end", true);
+  if (focusPrev) putCursor(day.entries[i - 1].view, "end", insert);
   day.el.classList.toggle("several", day.entries.length > 1); showNewEntryLink(day);
   save(day.date); buildRail();
   return true;
@@ -390,11 +399,15 @@ function inlineMarks(b, text, base, editing) {
 function buildPreview(view) {
   const b = new RangeSetBuilder();
   const focusLine = view.hasFocus ? view.state.doc.lineAt(view.state.selection.main.head).number : -1;
+  // lines inside a selection show their plain text too: a selection can't be painted over a widget (the private
+  // or memory tag), so V j over those lines would show a stray strip instead of the selected line
+  const picked = view.hasFocus ? view.state.selection.ranges.filter((r) => !r.empty) : [];
+  const inPick = (l) => picked.some((r) => r.from <= l.to && r.to >= l.from);
   for (const { from, to } of view.visibleRanges) {
     for (let pos = from; pos <= to;) {
       const line = view.state.doc.lineAt(pos);
       const t = line.text;
-      const editing = line.number === focusLine;
+      const editing = line.number === focusLine || (picked.length > 0 && inPick(line));
       let m, after = line.from;     // where the line's own text starts (inline bold/italic… are styled from there)
       if ((m = /^#{1,3}\s+/.exec(t))) {
         b.add(line.from, line.from, lineDeco("cm-h"));
@@ -501,7 +514,7 @@ const slashKeys = Prec.highest(keymap.of([
   { key: "ArrowDown", run: menuMove(true) }, { key: "ArrowUp", run: menuMove(false) },
   { key: "PageDown", run: (v) => completionStatus(v.state) === "active" && moveCompletionSelection(true, "page")(v) },
   { key: "PageUp", run: (v) => completionStatus(v.state) === "active" && moveCompletionSelection(false, "page")(v) },
-  { key: "Enter", run: acceptCompletion }, { key: "Escape", run: closeCompletion },
+  { key: "Enter", run: acceptCompletion }, { key: "Escape", run: closeCompletion }, { key: "Ctrl-g", run: closeCompletion },
 ]));
 const slashMenu = autocompletion({
   // the menu's own keys are above: its defaults would also take Ctrl+Space, which Emacs needs to set the mark
@@ -727,9 +740,11 @@ function settle(el) {
 function stopGlide(finish) { const g = glide; glide = null; g?.stop(finish); }
 // Wheel, touch and clicks hand the page back to the writer; a key finishes the jump. Events from before the jump
 // started (the key that asked for it) are ignored.
-function watchTakeover(t0) {
-  const hand = (e) => { if (e.timeStamp >= t0) stopGlide(false); };
-  const key = (e) => { if (e.timeStamp >= t0) stopGlide(true); };
+function watchTakeover(t0) { return watchTakeoverFn(t0, stopGlide); }
+// the same watch with its own reaction: fn(finish) — finish is true for a key, false for wheel / touch / click
+function watchTakeoverFn(t0, fn) {
+  const hand = (e) => { if (e.timeStamp >= t0) fn(false); };
+  const key = (e) => { if (e.timeStamp >= t0) fn(true); };
   const opts = { capture: true, passive: true };
   for (const t of ["wheel", "touchstart", "pointerdown"]) addEventListener(t, hand, opts);
   addEventListener("keydown", key, opts);
@@ -752,6 +767,15 @@ function jumpTo(el, where) {
       if (landed) return;
       landed = true; off(); if (glide === g) glide = null;
       scrollTo(0, landing(el, where));
+      // a card that was far off screen had its lines measured roughly (CodeMirror only lays out what is near the
+      // view), so once it is in view it can come out shorter: two frames later, while the page is still fading in,
+      // it is placed again on its real height (older days may also load above it then); the writer's own wheel,
+      // touch, click or key ends this
+      let moved = false;
+      const t1 = performance.now(), stopWatch = watchTakeoverFn(t1, () => { moved = true; });
+      const again = () => { if (!moved && !glide) scrollTo(0, landing(el, where)); };
+      requestAnimationFrame(() => requestAnimationFrame(again));
+      setTimeout(again, 140); setTimeout(() => { again(); stopWatch(); }, 320);
       daysEl.animate([{ opacity: 0.1 }, { opacity: 1 }], { duration: 280, easing: "cubic-bezier(.22, .61, .36, 1)" });
       dim.cancel();
       settle(el);
@@ -797,12 +821,50 @@ Vim.defineAction("toToday", () => focusCard(today));
 Vim.mapCommand("[d", "action", "prevDay", {}, { context: "normal" });
 Vim.mapCommand("]d", "action", "nextDay", {}, { context: "normal" });
 Vim.mapCommand("]D", "action", "toToday", {}, { context: "normal" });
-// j and k move by the line you see, like gj / gk: a paragraph wraps over several screen lines, and plain j would
-// skip all of them at once. Vim's own gj measures one line height down, which jumps over the short paragraph-gap
-// lines, so this aims at the next screen line itself: the next wrapped line of this paragraph, else the first (or,
-// going up, last) screen line of the next text line. With an operator (dj, yk) j and k stay whole-line moves.
+// Up and down move by the line you see: the next wrapped line of this paragraph, else the first (or, going up, the
+// last) screen line of the next text line. CodeMirror's own vertical move (and vim's gj) steps one line height,
+// which jumps over the short paragraph-gap lines; this aims at each line itself. Returns null at the card's edge.
+function nextScreenPos(view, off, forward, x) {
+  const doc = view.state.doc, at = view.coordsAtPos(off), line = doc.lineAt(off);
+  if (!at) return null;
+  let y;
+  if (forward) {
+    const end = view.coordsAtPos(line.to, -1);
+    if (end && at.bottom < end.bottom - 2) y = at.bottom + 3;               // a wrapped line further down this paragraph
+    else if (line.number < doc.lines) { const bl = view.lineBlockAt(doc.line(line.number + 1).from); y = view.documentTop + bl.top + Math.min(8, bl.height / 2); }
+    else return null;
+  } else {
+    const start = view.coordsAtPos(line.from, 1);
+    if (start && at.top > start.top + 2) y = at.top - 3;
+    else if (line.number > 1) { const bl = view.lineBlockAt(doc.line(line.number - 1).from); y = view.documentTop + bl.bottom - Math.min(8, bl.height / 2); }
+    else return null;
+  }
+  const to = view.posAtCoords({ x, y }, false);
+  return to == null || to === off ? null : to;
+}
+// The arrow keys (and Emacs C-n / C-p) use it outside vim's normal and visual modes; the column is kept while moving.
+const goalX = new WeakMap();
+function screenMove(forward, extend = false) {
+  return (view) => {
+    if (usesVim()) { const cm = getCM(view); if (!cm?.state.vim?.insertMode) return false; }
+    const sel = view.state.selection.main;
+    if (!extend && !sel.empty) return false;
+    const at = view.coordsAtPos(sel.head);
+    if (!at) return false;
+    let g = goalX.get(view);
+    if (!g || g.pos !== sel.head) g = { x: at.left };
+    const to = nextScreenPos(view, sel.head, forward, g.x);
+    if (to == null) return false;
+    view.dispatch({ selection: extend ? EditorSelection.range(sel.anchor, to) : EditorSelection.cursor(to), scrollIntoView: true, userEvent: "select" });
+    goalX.set(view, { x: g.x, pos: to });
+    return true;
+  };
+}
+const emacsLine = (forward) => { const run = screenMove(forward); return (view) => keysMode() === "emacs" && run(view); };
+// Vim's j and k do the same, like gj / gk (a paragraph wraps over several screen lines, and plain j would skip all of
+// them at once). With an operator (dj, yk) they stay whole-line moves.
 const screenLine = (cm, head, args, vim) => {
-  const view = cm.cm6, doc = view.state.doc, P = head.constructor;
+  const view = cm.cm6, P = head.constructor;
   const logical = (n) => new P(Math.min(Math.max(head.line + n, cm.firstLine()), cm.lastLine()), head.ch);
   if (vim.inputState && vim.inputState.operator) return logical(args.forward ? args.repeat : -args.repeat);
   let off = cm.indexFromPos(head);
@@ -810,22 +872,8 @@ const screenLine = (cm, head, args, vim) => {
   if (!here) return logical(args.forward ? args.repeat : -args.repeat);
   if (vim.lastMotion !== screenLine || vim.qdGoalX == null) vim.qdGoalX = here.left;
   for (let i = 0; i < args.repeat; i++) {
-    const at = view.coordsAtPos(off), line = doc.lineAt(off);
-    if (!at) break;
-    let y;
-    if (args.forward) {
-      const end = view.coordsAtPos(line.to, -1);
-      if (end && at.bottom < end.bottom - 2) y = at.bottom + 3;            // a wrapped line further down this paragraph
-      else if (line.number < doc.lines) { const bl = view.lineBlockAt(doc.line(line.number + 1).from); y = view.documentTop + bl.top + Math.min(8, bl.height / 2); }
-      else break;
-    } else {
-      const start = view.coordsAtPos(line.from, 1);
-      if (start && at.top > start.top + 2) y = at.top - 3;
-      else if (line.number > 1) { const bl = view.lineBlockAt(doc.line(line.number - 1).from); y = view.documentTop + bl.bottom - Math.min(8, bl.height / 2); }
-      else break;
-    }
-    const to = view.posAtCoords({ x: vim.qdGoalX, y }, false);
-    if (to == null || to === off) break;
+    const to = nextScreenPos(view, off, args.forward, vim.qdGoalX);
+    if (to == null) break;
     off = to;
   }
   return cm.posFromIndex(off);
@@ -936,7 +984,8 @@ function crossEntry(dir) {
     const edge = dir > 0 ? view.state.doc.length : 0;
     const a = view.coordsAtPos(sel.head), b = view.coordsAtPos(edge);
     if (!a || !b || Math.abs(a.top - b.top) > 2) return false;   // not on the card's first or last line yet
-    putCursor(next.view, dir > 0 ? "start" : "end");
+    // vim's insert mode carries over to the next card (each card has its own vim state)
+    putCursor(next.view, dir > 0 ? "start" : "end", !!getCM(view)?.state.vim?.insertMode);
     return true;
   };
 }
@@ -973,6 +1022,14 @@ function addEntry(day, text, time, labels) {
           { key: "Backspace", run: (v) => !v.state.doc.length && removeEntry(card, true) },
           { key: "ArrowDown", run: crossEntry(1) },
           { key: "ArrowUp", run: crossEntry(-1) },
+          { key: "ArrowDown", run: screenMove(true) },
+          { key: "ArrowUp", run: screenMove(false) },
+          { key: "Shift-ArrowDown", run: screenMove(true, true) },
+          { key: "Shift-ArrowUp", run: screenMove(false, true) },
+          { key: "Ctrl-n", run: (v) => keysMode() === "emacs" && crossEntry(1)(v) },
+          { key: "Ctrl-p", run: (v) => keysMode() === "emacs" && crossEntry(-1)(v) },
+          { key: "Ctrl-n", run: emacsLine(true) },
+          { key: "Ctrl-p", run: emacsLine(false) },
         ])),
         vimKeys.of(keyExt()),
         // CodeMirror draws the selection and the writing cursor itself: vim's visual mode (v, V, Ctrl-v) needs this
@@ -997,12 +1054,13 @@ function addEntry(day, text, time, labels) {
         EditorView.contentAttributes.of({ "aria-label": `Entry for ${longDate(date)}${time ? ` at ${time}` : ""}` }),
         EditorView.updateListener.of((u) => {
           if (u.focusChanged) {
-            if (u.view.hasFocus) showMode(u.view);
+            if (u.view.hasFocus) { showMode(u.view); lastView = u.view; }
             editingLabel();
             // a new card left without words goes away again once the writer moves on inside the diary
             // (not when the window is just hidden: they may come back to it)
             if (!u.view.hasFocus) setTimeout(() => {
-              if (document.hasFocus() && !view.hasFocus && view.dom.isConnected && !view.state.doc.toString().trim()) removeEntry(card);
+              // (Settings opened from the card keeps it: focus comes back to it when Settings closes)
+              if (document.hasFocus() && !dlg.open && !view.hasFocus && view.dom.isConnected && !view.state.doc.toString().trim()) removeEntry(card);
             }, 0);
           }
           if (!u.docChanged) return;
@@ -1053,10 +1111,14 @@ function renderBatch(days, spanLabels, todayLabels, prepend) {
   if (prepend && prev && nextAfter) { const g = gapEl(prev, nextAfter, spanLabels); if (g) frag.append(g); }
   if (list.length) firstDate = list[0].date;
   if (prepend) {
+    // what was on screen stays exactly where it was: measured on the first old day itself, not on the page height
+    // (which also changes with the top label, and which the browser's own scroll anchoring may already have fixed)
     const anchor = $("#top").nextSibling;
+    const was = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect().top : null;
     const before = document.documentElement.scrollHeight;
     daysEl.insertBefore(frag, anchor);
-    window.scrollBy(0, document.documentElement.scrollHeight - before);
+    if (was != null && anchor.isConnected) window.scrollBy(0, anchor.getBoundingClientRect().top - was);
+    else window.scrollBy(0, document.documentElement.scrollHeight - before);
   } else daysEl.append(frag);
 }
 
@@ -1095,8 +1157,18 @@ function editingLabel() {
 function words() {
   const c = cards.get(today);
   if (!c) return 0;
-  const body = c.entries.map((e) => e.view.state.doc.toString()).join("\n");
+  const body = c.entries.map((e) => e.view.state.doc.toString()).join("\n").split("\n").map(shownText).join("\n");
   return (body.match(/[\p{L}\p{N}']+/gu) || []).length;
+}
+// A line as the reader sees it: without the markup the page hides (callout and list markers, a memory's date,
+// heading hashes, bold and code marks), so word counts and the Settings sample only hold the writer's own words.
+function shownText(line) {
+  let t = line;
+  const m = CALLOUT.exec(t);
+  if (m) { t = t.slice(m[0].length); if (m[1].toLowerCase() === "memory") t = t.replace(/\d{4}-\d{2}-\d{2}/, ""); }
+  if (/^-{3,}\s*$/.test(t) || ENTRY.test(t)) return "";
+  t = t.replace(TASK, "").replace(LIST, "").replace(/^#{1,3}\s+/, "").replace(/^~\s*/, "");
+  return t.replace(/\*\*|__|~~|`/g, "").replace(/(^|[^\w*])[*_](?=\S)|(?<=\S)[*_](?![\w*])/g, "$1");
 }
 // the AI's state has its own ember in the footer; the status names it only when there is no ember to show
 function status(msg) {
@@ -1323,6 +1395,7 @@ function renderSettings() {
   const managed = !!ai && !ai.external;
   $("#strip").hidden = $("#pick").hidden = $("#idle-section").hidden = !managed;
   if (!managed) return;
+  $("#idle-section").hidden = inUse() === "off";      // nothing to put to sleep while the AI is off
   if (looking && !modelById(looking) && looking !== "off") looking = null;
   if (looking === inUse()) looking = null;
   renderStrip();
@@ -1407,7 +1480,8 @@ function renderSample() {
   const s = $("#sample"); s.textContent = "";
   const c = cards.get(today);
   const paras = (c ? dayText(c) : "").split(/\n\s*\n/)
-    .map((p) => p.split("\n").filter((l) => !/^\s*(>|#|~|---)/.test(l) && !ENTRY.test(l)).join(" ").trim())
+    // only running prose: no callouts, headings, lists or tasks, and no bold or code marks
+    .map((p) => p.split("\n").filter((l) => plainLine(l) && !ENTRY.test(l)).map(shownText).join(" ").trim())
     .filter((p) => p.length > 30);
   const words = paras.length ? paras.slice(-2) : [
     "The rain stopped around six and the street went quiet. I sat by the window longer than I meant to.",
