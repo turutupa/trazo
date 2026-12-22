@@ -5,6 +5,7 @@ import { autocompletion, completionStatus, moveCompletionSelection, acceptComple
 import { vim, Vim, getCM } from "@replit/codemirror-vim";
 import { emacs } from "@replit/codemirror-emacs";
 import { tables, tableHost, inTable } from "./tables.js";
+import { blockExtensions, linkSpans, host as blocksHost } from "./blocks.js";
 
 // ---------------- settings ----------------
 const PAUSE_MS = 4000;          // stillness before the AI may ask
@@ -381,7 +382,7 @@ const INLINE = [
 const markOf = {};
 const mdMark = Decoration.mark({ class: "cm-mdmark" });
 function inlineMarks(b, text, base, editing) {
-  const found = [];
+  const found = linkSpans(text).map((l) => ({ a: l.from, z: l.to, skip: true }));   // an address's _ and * are not marks
   for (const [re, cls, n] of INLINE) {
     re.lastIndex = 0;
     for (let m; (m = re.exec(text));) {
@@ -390,7 +391,8 @@ function inlineMarks(b, text, base, editing) {
     }
   }
   found.sort((x, y) => x.a - y.a);
-  for (const { a, z, n, cls } of found) {
+  for (const { a, z, n, cls, skip } of found) {
+    if (skip) continue;
     const mark = markOf[cls] || (markOf[cls] = Decoration.mark({ class: cls }));
     const open = editing ? mdMark : hide;
     b.add(base + a, base + a + n, open);
@@ -574,7 +576,9 @@ class Whisper extends WidgetType {
     const el = document.createElement("aside");
     el.__w = w;
     const seen = +localStorage.getItem(HINTS_SHOWN) || 0;
-    el.className = "whisper" + (w.kind === "care" ? " care" : "") + (this.faded ? " faded" : "") + (seen > 5 ? " quiet" : "");
+    // a starter's own small label ("a starter question") stays visible through the writer's first week
+    const starterLabel = w.style === "starter" && newWriter();
+    el.className = "whisper" + (w.kind === "care" ? " care" : "") + (this.faded ? " faded" : "") + (seen > 5 && !starterLabel ? " quiet" : "");
     el.setAttribute("aria-label", w.kind === "care" ? "Where to find help" : "A question from your diary");
     el.innerHTML = w.kind === "care" ? ICON.heart : ICON.q("var(--voice)");
     const box = document.createElement("div");
@@ -586,6 +590,10 @@ class Whisper extends WidgetType {
     const q = document.createElement("p"); q.className = "q";
     if (w.kind === "care") careContent(q); else q.textContent = w.question;
     const hint = document.createElement("p"); hint.className = "hint";
+    if (w.style === "starter") {
+      // the AI's questions have read the writer's days; a hand-written starter has not, and says so in one word
+      const s = document.createElement("span"); s.className = "src"; s.textContent = "a starter question"; hint.append(s);
+    }
     if (w.quote) {
       const a = document.createElement("button"); a.className = "mem quiet"; a.type = "button";
       a.textContent = `open ${shortDate(w.quote_date)}`;
@@ -710,14 +718,30 @@ function showQuestion(v, data) {
   setPref(HINTS_SHOWN, String((+localStorage.getItem(HINTS_SHOWN) || 0) + 1));
   announce(data.kind === "care" ? "Where to find help is shown below your line." : `Question: ${data.question}`);
 }
-// An empty today, opened by someone new: one gentle question under the first line after a few seconds of quiet.
+// An empty today, opened by someone new (or while the model can't answer): about 1.5 s later, if nothing has been
+// typed, a starter fades in under the first line. The today card is tall enough to hold it, so nothing below moves.
+// Someone who starts typing first gets it once their first line has ended, at the next short pause.
+const EMPTY_STARTER_MS = 1500;
+const modelUnready = () => !!ai && !ai.external && !(ai.engine?.running && ai.engine?.warm);
+const starterWanted = () => settings.ai && (newWriter() || modelUnready());
 function offerEmptyStarter() {
   const day = cards.get(today);
-  if (!day || !settings.ai || !newWriter() || day.offeredEmpty) return;
+  if (!day || !day.openedEmpty || !starterWanted() || day.offeredEmpty) return;
   const v = day.entries.at(-1).view;
-  if (!v.hasFocus || v.state.doc.toString().trim() || v.state.field(whisperField)) return;
+  if (!v.hasFocus || v.state.field(whisperField)) return;
+  if (v.state.doc.toString().trim()) { day.starterAfterLine = true; return; }
   day.offeredEmpty = true;
   showQuestion(v, starter("empty"));
+}
+function starterAfterFirstLine(day, v) {
+  clearTimeout(day.starterTimer);
+  const doc = v.state.doc;
+  if (day.offeredEmpty || doc.lines < 2 || !doc.line(1).text.trim()) return;
+  day.starterTimer = setTimeout(() => {
+    if (day.offeredEmpty || !v.hasFocus || !v.dom.isConnected || v.state.field(whisperField) || !starterWanted()) return;
+    day.offeredEmpty = true;
+    showQuestion(v, starter("more"));
+  }, EMPTY_STARTER_MS);
 }
 
 async function maybeAsk(date) {
@@ -914,21 +938,24 @@ function lineBand(view, n) {
   const padT = cs ? parseFloat(cs.paddingTop) || 0 : 0, padB = cs ? parseFloat(cs.paddingBottom) || 0 : 0;
   const top = view.documentTop + bl.top + padT, bottom = view.documentTop + bl.bottom - padB;
   const pitch = Math.min((cs && parseFloat(cs.lineHeight)) || view.defaultLineHeight, Math.max(bottom - top, 1));
-  return { top, bottom, pitch, rows: Math.max(1, Math.round((bottom - top) / pitch)) };
+  // a photo (a block drawn in place of its line) is one stop for the cursor, however tall it is
+  return { top, bottom, pitch, rows: el ? Math.max(1, Math.round((bottom - top) / pitch)) : 1 };
 }
 function nextScreenPos(view, off, forward, x) {
   const doc = view.state.doc, at = view.coordsAtPos(off), line = doc.lineAt(off);
   if (!at) return null;
   const b = lineBand(view, line.number);
   const row = Math.min(b.rows - 1, Math.max(0, Math.floor(((at.top + at.bottom) / 2 - b.top) / b.pitch)));
+  // the lines just outside this one's block (two Small photos side by side are one block over two lines)
+  const blk = view.lineBlockAt(off), below = doc.lineAt(blk.to).number + 1, above = doc.lineAt(blk.from).number - 1;
   let y;
   if (forward) {
     if (row < b.rows - 1) y = b.top + (row + 1.5) * b.pitch;                 // a wrapped line further down this paragraph
-    else if (line.number < doc.lines) { const n = lineBand(view, line.number + 1); y = n.top + n.pitch / 2; }
+    else if (below <= doc.lines) { const n = lineBand(view, below); y = n.top + n.pitch / 2; }
     else return null;
   } else {
     if (row > 0) y = b.top + (row - 0.5) * b.pitch;
-    else if (line.number > 1) { const p = lineBand(view, line.number - 1); y = p.bottom - p.pitch / 2; }
+    else if (above >= 1) { const p = lineBand(view, above); y = p.bottom - p.pitch / 2; }
     else return null;
   }
   const to = view.posAtCoords({ x, y }, false);
@@ -1125,6 +1152,7 @@ function addEntry(day, text, time, labels) {
       doc: text,
       extensions: [
         slashKeys,
+        blockExtensions(),
         Prec.highest(keymap.of([
           { key: "Ctrl-y", run: keepQuestion },
           { key: "Ctrl-e", run: dismiss },
@@ -1174,7 +1202,10 @@ function addEntry(day, text, time, labels) {
           if (u.focusChanged) {
             if (u.view.hasFocus) {
               showMode(u.view); lastView = u.view;
-              if (date === today) setTimeout(offerEmptyStarter, 3000);   // someone new on an empty day: a first question
+              if (date === today) {      // someone new on an empty day: a first question
+                if (!u.view.state.doc.length) day.openedEmpty = true;
+                setTimeout(offerEmptyStarter, EMPTY_STARTER_MS);
+              }
             }
             editingLabel();
             // a new card left without words goes away again once the writer moves on inside the diary
@@ -1185,6 +1216,7 @@ function addEntry(day, text, time, labels) {
             }, 0);
           }
           if (!u.docChanged) return;
+          if (day.starterAfterLine) starterAfterFirstLine(day, u.view);
           showNewEntryLink(day);
           clearTimeout(day.saveTimer);
           day.saveTimer = setTimeout(() => save(date), SAVE_MS);
@@ -1257,6 +1289,31 @@ async function openDay(date) {
   if (cards.has(date)) focusCard(date, "start");
   else toast(`${longDate(date)} is not in the diary`);
 }
+// Opens a day with the cursor on one of its lines (from the tag page), the line in the middle of the window.
+async function openDayAt(date, lineText) {
+  for (let i = 0; i < 40 && !cards.has(date) && older; i++) await loadOlder();
+  const c = cards.get(date);
+  if (!c) { toast(`${longDate(date)} is not in the diary`); return; }
+  for (const e of c.entries) {
+    const doc = e.view.state.doc;
+    for (let n = 1; n <= doc.lines; n++) {
+      if (doc.line(n).text !== lineText) continue;
+      stopGlide(false);
+      e.view.focus();
+      e.view.dispatch({ selection: { anchor: doc.line(n).from }, effects: EditorView.scrollIntoView(doc.line(n).from, { y: "center" }) });
+      settle(c.el);
+      return;
+    }
+  }
+  focusCard(date, "start");
+}
+// What the blocks (photos, quotes, links, tags; src/blocks.js) need from the page.
+Object.assign(blocksHost, {
+  dateOf: (view) => cardOf(view)?.date || null,
+  today: () => today || localToday(),
+  remeasure: () => { for (const v of allViews()) v.requestMeasure(); rebuildRailSoon(); },
+  toast, shownText, longDate, usesVim, keysMode, openDayAt, daysEl,
+});
 
 // ---------------- bar ----------------
 let modeTimer;

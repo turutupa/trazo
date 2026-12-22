@@ -30,7 +30,9 @@ fn note(what: &str) {
     }
 }
 
-// Links that leave the diary (the helpline page, tel: numbers) open in the system's own apps, never inside the window.
+// Links that leave the diary (the helpline page, tel: numbers, links written in the diary) open in the system's own
+// apps, never inside the window. The page opens links with window.open; here that becomes a navigation, which
+// on_navigation below refuses and hands to the system browser, so the diary stays where it was.
 const LINKS_OUTSIDE: &str = r#"
 document.addEventListener("click", (e) => {
   const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
@@ -38,6 +40,16 @@ document.addEventListener("click", (e) => {
   const u = new URL(a.href, location.href);
   if (u.origin !== location.origin) { e.preventDefault(); location.assign(u.href); }
 }, true);
+(() => {
+  const open = window.open;
+  window.open = function (url, ...rest) {
+    try {
+      const u = new URL(url, location.href);
+      if (u.origin !== location.origin) { location.assign(u.href); return null; }
+    } catch (err) { /* not an address: leave it to the browser */ }
+    return open.call(window, url, ...rest);
+  };
+})();
 "#;
 
 fn listening() -> bool {
