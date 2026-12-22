@@ -55,6 +55,18 @@
         <div class="sliders" id="cursor-box">
           <span class="lbl" id="cursor-title">Cursor when not writing</span><div class="seg" id="cursor" role="radiogroup" aria-labelledby="cursor-title"></div>
         </div>
+        <div class="adapt" id="adapt" hidden>
+          <div class="adapt-top">
+            <div><span class="adapt-t" id="adapt-title">While you edit a card</span><p class="adapt-d" id="adapt-desc"></p></div>
+            <div class="seg" id="adapt-on" role="radiogroup" aria-labelledby="adapt-title"></div>
+          </div>
+          <div class="tiles adapt-monos" id="adapt-monos" role="radiogroup" aria-label="Monospaced font while you edit"></div>
+          <div class="adapt-pv" id="adapt-pv" aria-hidden="true">
+            <div class="r"><small>Reading</small><p></p></div>
+            <div class="w"><small>Editing</small><p></p></div>
+          </div>
+          <p class="note" id="adapt-note"></p>
+        </div>
       </section>
       <section class="pane" id="pane-ai" role="tabpanel" aria-labelledby="ai-title" hidden>
         <div class="shead"><div><h3 id="ai-title">The quiet AI</h3><p>A small model on this PC that leaves a question beside your words now and then. It never writes for you.</p></div></div>

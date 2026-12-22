@@ -542,6 +542,42 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .reset:disabled { visibility: hidden; }
 #cursor-box[hidden] { display: none; }
 
+/* ---------------- adaptive font (Settings → Keys, with vim) ----------------
+   The card being edited draws its body in a monospaced font sized to the reading font's line width (--msize, --mtrack
+   and --mw come from the script). Every line height and indent stays in px from the reading size, so the lines break
+   where they did and the card keeps its height. The date line is outside the editor and never changes. */
+.cm-editor.cw-mono { font-size: var(--msize); }
+.cm-editor.cw-mono .cm-scroller { font-family: var(--mono); font-weight: var(--mw); letter-spacing: var(--mtrack);
+  line-height: calc(var(--size) * var(--lh)); }
+.cm-editor.cw-mono .cm-h { font-size: calc(var(--msize) * 1.26); line-height: calc(var(--size) * 1.26 * 1.3); letter-spacing: var(--mtrack); }
+.cm-editor.cw-mono .cm-meta { font-family: var(--mono); font-size: calc(var(--msize) * 0.84); line-height: calc(var(--size) * 0.84 * 1.6); }
+.cm-editor.cw-mono .cm-c-q { font-size: calc(var(--msize) * 0.9); line-height: calc(var(--size) * 0.9 * var(--lh)); }
+.cm-editor.cw-mono .cm-content .cm-line.cm-li { padding-left: calc((var(--lvl, 0) * 1.5 + 1.5) * var(--size)) !important; }
+.cm-editor.cw-mono .cm-content .cm-line.cm-task { padding-left: calc(var(--lvl, 0) * 1.5 * var(--size)) !important; }
+.cm-editor.cw-mono .li-mark { width: calc(1.5 * var(--size)); margin-left: calc(-1.5 * var(--size)); }
+.cm-editor.cw-mono .task-box { width: calc(1.02 * var(--size)); height: calc(1.02 * var(--size)); margin-right: calc(.55 * var(--size)); }
+/* a paragraph whose lines still came out a line longer or shorter gets its own spacing (--ltrack, from the script) */
+.cm-editor.cw-mono .cm-content .cm-line.cw-lt { letter-spacing: var(--ltrack); }
+/* inline code is already monospaced: in a mono card it keeps only its tint */
+.cm-editor.cw-mono .cm-code { font-family: inherit; font-size: 1em; }
+/* the choice in Settings → Keys: a heading with Same font / Monospaced, the four monos, a reading / editing preview */
+.adapt { margin-top: 32px; padding-top: 26px; border-top: 1px solid var(--line); }
+.adapt[hidden] { display: none; }
+.adapt-top { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.adapt-top .seg { flex: none; }
+.adapt-t { display: block; font: 600 15px/1.4 var(--sans); color: var(--ink); }
+.adapt-d { margin: 2px 0 0; max-width: 360px; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.tiles.adapt-monos { margin-top: 16px; }
+.adapt-pv { margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; border-radius: 14px; overflow: hidden; background: var(--well);
+  box-shadow: inset 0 1px 3px var(--well-edge), inset 0 0 0 1px var(--well-edge); }
+.adapt-pv > div { min-width: 0; padding: 14px 18px 16px; }
+.adapt-pv > div + div { border-left: 1px solid var(--line); }
+.adapt-pv small { display: block; margin-bottom: 6px; font: 13px var(--sans); color: var(--muted); }
+/* one line pitch on both sides (the page keeps it too), and room for three lines so a pick never moves the note */
+.adapt-pv p { margin: 0; line-height: 28px; min-height: 84px; color: var(--ink); }
+.adapt-monos, .adapt-pv { transition: opacity var(--t-base) var(--ease); }
+.adapt.off .adapt-monos, .adapt.off .adapt-pv { opacity: .55; }
+
 /* ---------------- vim's : command line ----------------
    The editor's panel (vim's ":" line, "/" search) comes with light default colours; draw it in the diary's own. */
 /* .cm-editor twice: CodeMirror's own light theme (.ͼ2 .cm-panels, a grey band) is injected after this sheet */

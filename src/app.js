@@ -76,6 +76,7 @@ function applyText() {
   r.style.setProperty("--col", `${text.col}px`);
   r.dataset.ink = text.ink; r.dataset.align = text.align; r.dataset.cursor = text.cursor;
   for (const v of allViews()) v.requestMeasure();   // CodeMirror re-measures lines for the new metrics
+  adaptiveRefresh();
   // bigger or smaller text moves everything: the cursor's card stays in view (also behind Settings, live)
   const v = lastView;
   if (v && v.dom.isConnected) requestAnimationFrame(() => {
@@ -104,6 +105,7 @@ function applyKeys() {
   }
   const f = focusedEntry();
   if (f) showMode(f.view); else setMode(on ? "normal" : "plain");
+  adaptiveRefresh();
 }
 function watchVim(view) {
   const cm = getCM(view);
@@ -1162,6 +1164,7 @@ function addEntry(day, text, time, labels) {
         whisperField,
         listCursor,
         preview,
+        adaptiveFont,
         slashMenu,
         placeholder(date === today && first ? "Start anywhere." : ""),
         EditorView.contentAttributes.of({ "aria-label": `Entry for ${longDate(date)}${time ? ` at ${time}` : ""}` }),
@@ -1671,6 +1674,7 @@ function renderKeys() {
   ], mode, "v", (v) => { setPref("diary.keys", v); applyKeys(); });
   segRadios($("#cursor"), [["soft", "Soft"], ["block", "Block"], ["line", "Line"]], text.cursor, "c", (v) => setText({ cursor: v }));
   $("#cursor-box").hidden = mode !== "vim";
+  renderAdaptive(mode);
   $("#keys-note").textContent = mode === "vim"
     ? ":font, :size and :weight also work from the command line. Ctrl+Y keeps a question, Ctrl+E lets it go."
     : mode === "emacs"
@@ -1848,6 +1852,290 @@ rail.addEventListener("pointerup", (e) => {
 });
 rail.addEventListener("pointercancel", () => { drag = null; rail.classList.remove("dragging"); });
 cal.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focusCard(today); } });
+
+// ---------------- adaptive font: the card being edited turns monospaced (Settings → Keys, with vim) ----------------
+// With vim keys, the card being edited can show its body in a monospaced font (an even grid for the block cursor,
+// counts and visual block) while every other card stays in the reading font; the date line never changes. The mono
+// is sized from the reading font's real line width, on the card's own words and per font pair, and the line height
+// stays in px, so lines break where they did and the card keeps its height. A card switches on a click, an edit (or
+// vim's insert mode), or after 600 ms on it, so moving through cards with j/k doesn't flash each one; it switches back
+// as soon as focus leaves it. Insert and normal mode use the same font. Off with standard or emacs keys (the choice
+// is kept for when vim comes back) and when the reading font is already monospaced.
+const ADAPT_KEY = "diary.adaptive";
+PREF_KEYS.push(ADAPT_KEY);
+const ADAPT_MONOS = [["atkinson-mono", "Atkinson Mono"], ["xenon", "Monaspace Xenon"], ["courier", "Courier Prime"], ["plex-mono", "IBM Plex Mono"]];
+const ADAPT_DWELL = 600, ADAPT_DIP = 140;
+const MIN_BODY = 14;          // body text is never drawn smaller than this
+const MONO_TIGHTEST = -0.1;   // em: any tighter and a mono's letters start to touch
+function loadAdapt() {
+  let a = {};
+  try { a = JSON.parse(localStorage.getItem(ADAPT_KEY) || "{}") || {}; } catch { /* broken value: defaults */ }
+  return { on: a.on === true, mono: ADAPT_MONOS.some(([k]) => k === a.mono) ? a.mono : "plex-mono" };
+}
+const isMonoFont = (k) => ADAPT_MONOS.some(([m]) => m === k);
+const adaptOn = () => usesVim() && loadAdapt().on && !isMonoFont(text.font);
+function setAdapt(patch) { setPref(ADAPT_KEY, JSON.stringify({ ...loadAdapt(), ...patch })); adaptiveRefresh(); }
+const monoWeight = (mono) => fitWeight(mono, text.weight);
+// The mono must be loaded before the first switch, or the card would show a fallback font and then rewrap.
+function preloadMono() {
+  const m = loadAdapt().mono;
+  for (const w of new Set([monoWeight(m), fitWeight(m, text.weight + 250)]))
+    for (const s of ["", "italic "]) document.fonts.load(`${s}${w} 16px ${FONTS[m].css}`).catch(() => {});
+}
+function monoReady(mono) {
+  const spec = `${monoWeight(mono)} 16px ${FONTS[mono].css}`;
+  return document.fonts.check(spec) ? null : document.fonts.load(spec);
+}
+// Width matching: the same text set on one line in the reading font and in the mono. The probe uses the real sizes
+// (the serifs have optical sizes, so their width per em changes with the size).
+const MATCH_FILL = "The rain stopped around six and the street went quiet. I sat by the window longer than I meant to, " +
+  "watching the lamps come on one by one, and thought about calling my sister. Tomorrow I want to walk to the market " +
+  "early, before the day fills up, and buy bread, oranges and something small for the weekend.";
+let probe = null;
+function probeWidth(s, family, size, weight, trackEm) {
+  if (!probe) {
+    probe = document.createElement("span");
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText = "position:fixed;left:0;top:0;visibility:hidden;white-space:pre;pointer-events:none";
+    document.body.append(probe);
+  }
+  Object.assign(probe.style, { fontFamily: family, fontSize: `${size}px`, fontWeight: String(weight), letterSpacing: `${trackEm}em` });
+  probe.textContent = s;
+  return probe.getBoundingClientRect().width;
+}
+// The mono size whose line is as wide as the reading font's at serifSize. Below the 14 px floor the mono stays at
+// 14 px and takes the rest of the difference from a slightly tighter letter spacing.
+function matchMono(sample, mono, serifSize) {
+  let s = sample.replace(/\s+/g, " ").trim().slice(0, 3000);
+  if (s.length < 400) s = `${s} ${MATCH_FILL}`.trim();   // a few words are too few to average over
+  const weight = monoWeight(mono);
+  const serif = probeWidth(s, FONTS[text.font].css, serifSize, text.weight, text.track);
+  const one = probeWidth(s, FONTS[mono].css, serifSize, weight, 0);
+  probe.textContent = "";
+  if (!serif || !one) return null;
+  let size = (serifSize * serif) / one, track = 0;
+  if (size < MIN_BODY) {
+    size = MIN_BODY;
+    track = Math.max(MONO_TIGHTEST, (serif - (one * MIN_BODY) / serifSize) / [...s].length / MIN_BODY);
+  }
+  return { size: Math.round(size * 100) / 100, track: Math.round(track * 10000) / 10000, weight };
+}
+// view → { mono (drawn in the mono now), want, dwell and swap timers, paint (the size and font drawn) }
+const adaptState = new WeakMap();
+function stOf(view) {
+  let s = adaptState.get(view);
+  if (!s) adaptState.set(view, (s = { mono: false, want: false, dwell: 0, swap: 0, paint: null }));
+  return s;
+}
+// Focus is still in the card: in its text, or in vim's : line under it. (When the window itself loses focus the
+// active element stays, so switching to another app doesn't switch the card back.)
+const focusWithin = (view) => view.dom.isConnected && view.dom.contains(document.activeElement);
+// The editor's own element carries the switch (a class and the mono's size). CodeMirror owns that element's class and
+// style and rewrites them on its updates (focus moving to vim's : line is one), so they go through its attributes.
+const monoAttrs = EditorView.editorAttributes.of((view) => {
+  const p = adaptState.get(view)?.paint;
+  return p ? { class: "cw-mono", style: `--mono:${p.css};--msize:${p.size}px;--mtrack:${p.track}em;--mw:${p.weight}` } : null;
+});
+function paintMono(view, m, mono) {
+  stOf(view).paint = m ? { ...m, css: FONTS[mono].css } : null;
+  view.dispatch({});
+}
+// The top of the screen line the caret is on, from the line's box (the letters' own boxes sit a few px higher or
+// lower from font to font, which would read as a move).
+const caretY = (view) => {
+  if (!view?.dom.isConnected) return null;
+  const head = view.state.selection.main.head, c = view.coordsAtPos(head);
+  if (!c) return view.dom.getBoundingClientRect().top;
+  const b = lineBand(view, view.state.doc.lineAt(head).number);
+  const row = Math.min(b.rows - 1, Math.max(0, Math.floor(((c.top + c.bottom) / 2 - b.top) / b.pitch)));
+  return b.top + row * b.pitch;
+};
+async function swapNow(view, on) {
+  const st = stOf(view), mono = loadAdapt().mono;
+  let m = null;
+  if (on) {
+    const wait = monoReady(mono);
+    if (wait) { await wait.catch(() => {}); if (!st.want || !view.dom.isConnected) return; }
+    m = matchMono(view.state.doc.toString().split("\n").map(shownText).join(" "), mono, text.size);
+    if (!m) return;
+  }
+  // The page holds still: the caret line of the card being written in (this one, or the card focus moved to) keeps
+  // its place on screen, even if a long word went to another line. The browser's own scroll anchoring is paused for
+  // the moment, or it would correct the same change a second time.
+  const root = document.documentElement;
+  root.style.overflowAnchor = "none";
+  const anchor = focusedEntry()?.view || view, y0 = caretY(anchor);
+  if (st.mono) paintMono(view, null);      // measured again (new size or mono): the reading font's heights are the aim
+  if (view.state.field(lineTracks) !== Decoration.none) view.dispatch({ effects: setLineTracks.of(Decoration.none) });
+  const before = m ? lineHeights(view) : null;
+  paintMono(view, m, mono);
+  if (m) fitLines(view, m, before);
+  st.mono = on;
+  // CodeMirror measures the new lines now rather than on the next frame: a focused editor keeps its own top line in
+  // place when line heights change, and that must happen before the caret is put back, not after (twice the move).
+  // The measure also brings the cursor, the selection and vim's block cursor to the new letters.
+  if (typeof view.measure === "function") view.measure(); else view.requestMeasure();
+  const y1 = caretY(anchor);
+  if (y0 != null && y1 != null && Math.abs(y1 - y0) >= 0.5) scrollBy(0, y1 - y0);
+  requestAnimationFrame(() => requestAnimationFrame(() => { root.style.overflowAnchor = ""; }));
+}
+// The width match is an average over the card, so one paragraph can still come out a line shorter or longer. Such a
+// paragraph gets its own letter spacing, nudged by a few hundredths of an em at most, until it is as tall as it was
+// in the reading font. The nudge is tried on a hidden copy of the line (the editor's own lines are CodeMirror's to
+// change) and then set as a line decoration, which stays with the paragraph while the card is in the mono.
+const setLineTracks = StateEffect.define();
+const lineTracks = StateField.define({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) if (e.is(setLineTracks)) deco = e.value;
+    return deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+const LINE_NUDGE = 0.05;      // em, either way from the card's spacing
+function lineHeights(view) {
+  return new Map([...view.contentDOM.querySelectorAll(":scope > .cm-line")].map((el) => [el, el.getBoundingClientRect().height]));
+}
+function fitLines(view, m, before) {
+  const lines = [...view.contentDOM.querySelectorAll(":scope > .cm-line")].filter((el) => before.has(el));
+  const off = lines.filter((el) => Math.abs(el.getBoundingClientRect().height - before.get(el)) >= 1);
+  if (!off.length) return;
+  // the copy sits in the same classes and variables as the editor, so every rule of the page applies to it
+  const box = document.createElement("div");
+  box.className = view.dom.className; box.style.cssText = view.dom.style.cssText;
+  Object.assign(box.style, { position: "fixed", left: "0", top: "0", visibility: "hidden", pointerEvents: "none", width: `${view.contentDOM.clientWidth}px` });
+  const scroller = document.createElement("div"); scroller.className = view.scrollDOM.className;
+  const content = document.createElement("div"); content.className = view.contentDOM.className;
+  box.append(scroller); scroller.append(content); document.body.append(box);
+  const fixes = [];
+  for (const el of off) {
+    const goal = before.get(el), copy = el.cloneNode(true);
+    content.textContent = ""; content.append(copy);
+    const tall = (t) => { copy.style.letterSpacing = `${t}em`; return copy.getBoundingClientRect().height; };
+    if (Math.abs(tall(m.track) - el.getBoundingClientRect().height) >= 1) continue;   // the copy doesn't lay out like the line
+    const wider = tall(m.track) < goal;
+    // the spacing closest to the card's own that gives the old height: search out from it
+    let near = m.track, far = wider ? m.track + LINE_NUDGE : Math.max(MONO_TIGHTEST, m.track - LINE_NUDGE);
+    if (wider ? tall(far) < goal : tall(far) > goal) continue;                           // out of reach: leave it
+    for (let i = 0; i < 9; i++) {
+      const t = (near + far) / 2;
+      if (wider ? tall(t) < goal : tall(t) > goal) near = t; else far = t;
+    }
+    if (Math.abs(tall(far) - goal) < 1) fixes.push({ from: view.posAtDOM(el, 0), t: Math.round(far * 10000) / 10000 });
+  }
+  box.remove();
+  if (fixes.length) view.dispatch({ effects: setLineTracks.of(Decoration.set(fixes.map(({ from, t }) =>
+    Decoration.line({ class: "cw-lt", attributes: { style: `--ltrack:${t}em` } }).range(view.state.doc.lineAt(from).from)), true)) });
+}
+function setMono(view, on) {
+  const st = stOf(view);
+  st.want = on;
+  clearTimeout(st.swap);
+  if (on) clearTimeout(st.dwell);
+  if (st.mono === on) return;
+  // (after the current editor update, never inside it: the switch may itself update the editor)
+  if (reducedMotion()) { Promise.resolve().then(() => { if (st.want === on) swapNow(view, on); }); return; }
+  // a soft dip (1 → 0.82 → 1) with the font changing at its lowest point; nothing grows, shrinks or slides
+  view.contentDOM.animate([{ opacity: 1 }, { opacity: 0.82 }, { opacity: 1 }], { duration: ADAPT_DIP, easing: "ease-in-out" });
+  st.swap = setTimeout(() => { if (st.want === on) swapNow(view, on); }, ADAPT_DIP / 2);
+}
+// Called when the text settings, the keys or this choice change: cards switch back, or are measured again.
+function adaptiveRefresh() {
+  if (!cards.size) return;         // start-up, before any card exists (this also runs before this section is set up)
+  const on = adaptOn();
+  if (on) preloadMono();
+  for (const v of allViews()) {
+    const st = stOf(v);
+    if (!on) {
+      clearTimeout(st.dwell); clearTimeout(st.swap);
+      if (st.mono || st.want) { st.want = false; swapNow(v, false); }
+    } else if (st.mono) swapNow(v, true);
+  }
+}
+// A click is intent: it switches the card at once, also one that already had focus but was still in its 600 ms.
+let lastPress = { t: -1e9, el: null };
+document.addEventListener("pointerdown", (e) => {
+  const el = e.target.closest?.("article.day") || null;
+  lastPress = { t: performance.now(), el };
+  const dom = el?.querySelector(".cm-editor"), v = dom && EditorView.findFromDOM(dom);
+  if (v && adaptOn() && focusWithin(v)) setMono(v, true);
+}, true);
+const adaptiveFont = [lineTracks, monoAttrs, ViewPlugin.fromClass(class {
+  constructor(view) {
+    this.view = view;
+    this.onIn = () => {
+      if (!adaptOn()) return;
+      const st = stOf(view);
+      if (st.mono) { setMono(view, true); return; }     // back before a switch-back happened: stays
+      preloadMono();
+      const clicked = performance.now() - lastPress.t < 600 && !!lastPress.el?.contains(view.dom);
+      if (clicked) { setMono(view, true); return; }
+      clearTimeout(st.dwell);
+      st.dwell = setTimeout(() => { if (adaptOn() && focusWithin(view)) setMono(view, true); }, ADAPT_DWELL);
+    };
+    // Focus going to another card or to Settings switches back at once. Focus going nowhere gets a moment first:
+    // vim's : line takes focus from the text only after passing through the page itself.
+    this.onOut = (e) => {
+      if (e.relatedTarget && view.dom.contains(e.relatedTarget)) return;
+      setTimeout(() => {
+        if (focusWithin(view)) return;
+        clearTimeout(stOf(view).dwell);
+        setMono(view, false);
+      }, e.relatedTarget ? 0 : 120);
+    };
+    this.onMode = (e) => { if (e.mode === "insert" && adaptOn() && focusWithin(view)) setMono(view, true); };
+    view.dom.addEventListener("focusin", this.onIn);
+    view.dom.addEventListener("focusout", this.onOut);
+  }
+  update(u) {
+    // vim's insert mode and any edit are a clear sign of writing: the card switches at once
+    const cm = usesVim() ? getCM(u.view) : null;
+    if (cm !== this.cm) { this.cm?.off?.("vim-mode-change", this.onMode); this.cm = cm; cm?.on("vim-mode-change", this.onMode); }
+    if (u.docChanged && adaptOn() && focusWithin(u.view) && !stOf(u.view).want) setMono(u.view, true);
+  }
+  destroy() {
+    const st = stOf(this.view);
+    clearTimeout(st.dwell); clearTimeout(st.swap);
+    this.view.dom.removeEventListener("focusin", this.onIn);
+    this.view.dom.removeEventListener("focusout", this.onOut);
+    this.cm?.off?.("vim-mode-change", this.onMode);
+  }
+})];
+// Settings → Keys, shown with vim: Same font / Monospaced, the four monos and a small reading / editing preview drawn
+// with the same width matching as the page.
+const ADAPT_SAMPLE = "Then the bakery opened and the smell pulled me back into the day. Bought two cardamom buns.";
+const PV_SIZE = 18;
+const pvWaited = new Set();
+function renderAdaptive(mode) {
+  const box = $("#adapt");
+  box.hidden = mode !== "vim";
+  if (box.hidden) return;
+  const a = loadAdapt(), already = isMonoFont(text.font), name = FONTS[text.font].name;
+  segRadios($("#adapt-on"), [["same", "Same font"], ["mono", "Monospaced"]], a.on ? "mono" : "same", "ad", (v) => setAdapt({ on: v === "mono" }));
+  // picking a mono also turns the choice on: that is what the click asks for
+  segRadios($("#adapt-monos"), ADAPT_MONOS.map(([k, label]) => [k, label, "font", "", FONTS[k].css]), a.mono, "am",
+    (v) => setAdapt({ mono: v, on: true }));
+  box.classList.toggle("off", !a.on || already);
+  $("#adapt-desc").textContent = already ? "The card you are in can switch to a monospaced font; the others stay in your reading font."
+    : `The card you are in can switch to a monospaced font; the others stay in ${name}.`;
+  // a small reading size in a narrow font can need a mono smaller than 14 px, which the page never draws: then say so
+  const page = already ? null : matchMono("", a.mono, text.size);
+  $("#adapt-note").textContent = already ? "Your font is already monospaced, so the card you edit stays as it is."
+    : page && page.track <= MONO_TIGHTEST + 0.001 ? `At ${text.size} px the monospaced text can't get as narrow as ${name}, so some lines will break differently. A larger size keeps them in place.`
+    : "Sized so every line breaks where it did: the page never moves when you click in or out.";
+  const r = $("#adapt-pv .r p"), w = $("#adapt-pv .w p");
+  r.textContent = w.textContent = ADAPT_SAMPLE;
+  const serifStyle = { fontFamily: FONTS[text.font].css, fontWeight: String(text.weight), fontSize: `${PV_SIZE}px`, letterSpacing: `${text.track}em` };
+  Object.assign(r.style, serifStyle);
+  // matched on the sentence itself (repeated, so the measure is long enough to stand on its own)
+  const m = already ? null : matchMono(Array(5).fill(ADAPT_SAMPLE).join(" "), a.mono, PV_SIZE);
+  Object.assign(w.style, m ? { fontFamily: FONTS[a.mono].css, fontWeight: String(m.weight), fontSize: `${m.size}px`, letterSpacing: `${m.track}em` } : serifStyle);
+  // the first time Settings opens the mono may still be loading: measure again once it is there
+  const wait = pvWaited.has(a.mono) ? null : monoReady(a.mono);
+  if (wait) pvWaited.add(a.mono);
+  if (wait) wait.then(() => { if (!$("#adapt").hidden) renderAdaptive(keysMode()); }).catch(() => {});
+}
 
 // ---------------- start ----------------
 async function start() {
