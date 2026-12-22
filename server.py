@@ -15,6 +15,7 @@ import os
 import random
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -52,11 +53,257 @@ def write_day(d: str, text: str) -> None:
     if not text.strip():
         if p.exists():
             p.unlink()
+        tidy_photos(d, "")
         return
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(text, encoding="utf-8")
     tmp.replace(p)
+    tidy_photos(d, text)
+
+
+# ---------- photos ----------
+# A photo is copied next to the day's file, in a folder named after the day: DIARY/2026/2026-12-20/weir.jpg. The
+# day's markdown points at it relative to its own folder, `![caption](2026-12-20/weir.jpg)`, so any markdown viewer
+# shows it too. A photo taken out of the day goes first to DIARY/.trash/<day>/ (undo in the page brings it straight
+# back), and from there to the system's trash the next time the diary starts.
+PHOTO_TYPES = {"jpg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp", "avif": "image/avif"}
+PHOTO_MAX = 25_000_000
+PHOTO_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}\.(jpg|png|gif|webp|avif)$")
+PHOTO_REF_RE = re.compile(r"\]\(\s*(\d{4}-\d{2}-\d{2})/([^)\s\"]+)")
+PHOTO_GRACE_S = 120      # a photo just uploaded may not be in the saved text yet: leave it alone for a while
+STAGE = DIARY / ".trash"
+GENERIC_NAMES = {"image", "img", "photo", "picture", "pic", "blob", "clipboard", "screenshot", "untitled", "file"}
+
+
+def photo_kind(data: bytes) -> str | None:
+    """The image type from the file's first bytes (never from its name or the browser's word for it)."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    if data[4:8] == b"ftyp" and data[8:12] in (b"avif", b"avis"):
+        return "avif"
+    return None
+
+
+def photo_dir(d: str) -> Path:
+    return DIARY / d[:4] / d
+
+
+def photo_path(d: str, name: str) -> Path | None:
+    """The file for a day's photo, or None when the name could leave the day's folder or isn't a photo name."""
+    if not DATE_RE.match(d) or not PHOTO_NAME_RE.match(name):
+        return None
+    p = (photo_dir(d) / name).resolve()
+    root = DIARY.resolve()
+    return p if root in p.parents and p.parent == (root / d[:4] / d) else None
+
+
+def photo_stem(original: str) -> str:
+    """A safe file name from the picture's own name: `IMG_2041.JPG` → `img-2041`; generic names give ''."""
+    import unicodedata
+    base = re.split(r"[\\/]", original or "")[-1]
+    stem = base.rsplit(".", 1)[0] if "." in base else base
+    stem = unicodedata.normalize("NFKD", stem).encode("ascii", "ignore").decode().lower()
+    stem = re.sub(r"[^a-z0-9]+", "-", stem).strip("-")[:60].strip("-")
+    return "" if not stem or stem in GENERIC_NAMES else stem
+
+
+def save_photo(d: str, original: str, data: bytes) -> str:
+    """Copies a picture into the day's folder. Returns its path as the day's markdown writes it (`<day>/<name>`)."""
+    if not DATE_RE.match(d):
+        raise ValueError("bad date")
+    if len(data) > PHOTO_MAX:
+        raise ValueError("too large")
+    kind = photo_kind(data)
+    if not kind:
+        raise ValueError("not a picture this diary can show (jpg, png, gif, webp, avif)")
+    with PHOTO_LOCK:      # two pictures dropped at once never get the same name
+        return _store_photo(d, photo_stem(original), kind, data)
+
+
+PHOTO_LOCK = threading.Lock()
+
+
+def _store_photo(d: str, stem: str, kind: str, data: bytes) -> str:
+    folder = photo_dir(d)
+    folder.mkdir(parents=True, exist_ok=True)
+    taken ={p.name for p in folder.iterdir()} | ({p.name for p in (STAGE / d).iterdir()} if (STAGE / d).is_dir() else set())
+    n, name = 1, ""
+    while True:
+        name = f"{stem}{'' if n == 1 else f'-{n}'}.{kind}" if stem else f"photo-{n}.{kind}"
+        if name not in taken:
+            break
+        n += 1
+    p = folder / name
+    tmp = folder / f".{name}.part"
+    tmp.write_bytes(data)
+    tmp.replace(p)
+    return f"{d}/{name}"
+
+
+def photo_refs(text: str) -> set[tuple[str, str]]:
+    return {(m.group(1), m.group(2)) for m in PHOTO_REF_RE.finditer(text)}
+
+
+def to_system_trash(p: Path) -> bool:
+    """Moves a file to the system's trash. False when this platform has no trash the diary knows how to use."""
+    try:
+        from send2trash import send2trash  # optional, if installed
+        send2trash(str(p))
+        return True
+    except ImportError:
+        pass
+    except OSError:
+        return False
+    try:
+        if sys.platform == "win32":
+            return _windows_trash(p)
+        if sys.platform.startswith("linux"):
+            return _freedesktop_trash(p)
+    except OSError:
+        return False
+    return False
+
+
+def _windows_trash(p: Path) -> bool:
+    """The Recycle Bin, through the shell's own file operation (with undo allowed, no dialogs)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class SHFILEOPSTRUCTW(ctypes.Structure):
+        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", ctypes.c_uint), ("pFrom", wintypes.LPCWSTR),
+                    ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
+                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
+    FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI = 3, 0x4, 0x10, 0x40, 0x400
+    op = SHFILEOPSTRUCTW(None, FO_DELETE, str(p.resolve()) + "\0", None,
+                         FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI, False, None, None)
+    return ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op)) == 0 and not p.exists()
+
+
+def _freedesktop_trash(p: Path) -> bool:
+    """The desktop trash on Linux (the freedesktop.org layout that file managers read)."""
+    import shutil
+    from urllib.parse import quote
+    home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "Trash"
+    (home / "files").mkdir(parents=True, exist_ok=True)
+    (home / "info").mkdir(parents=True, exist_ok=True)
+    name, n = p.name, 1
+    while (home / "files" / name).exists() or (home / "info" / f"{name}.trashinfo").exists():
+        n += 1
+        name = f"{p.stem}.{n}{p.suffix}"
+    info = home / "info" / f"{name}.trashinfo"
+    info.write_text(f"[Trash Info]\nPath={quote(str(p.resolve()))}\nDeletionDate={time.strftime('%Y-%m-%dT%H:%M:%S')}\n",
+                    encoding="utf-8")
+    try:
+        shutil.move(str(p), str(home / "files" / name))
+    except OSError:
+        info.unlink(missing_ok=True)
+        raise
+    return True
+
+
+def _year_refs(year: str, skip: str) -> set[tuple[str, str]]:
+    """Photos pointed at by the other days of a year (a photo line cut from one day and pasted into another)."""
+    refs = set()
+    for f in (DIARY / year).glob("*.md") if (DIARY / year).is_dir() else []:
+        if DATE_RE.match(f.stem) and f.stem != skip:
+            refs |= photo_refs(f.read_text(encoding="utf-8"))
+    return refs
+
+
+def tidy_photos(d: str, text: str, grace: float = PHOTO_GRACE_S) -> None:
+    """After a day is saved: photos it points at again (an undo) come back from the staging trash, and photos of
+    its folder that no day points at any more go into it."""
+    refs = photo_refs(text)
+    for rd, name in refs:
+        p = photo_path(rd, name)
+        staged = STAGE / rd / name
+        if p and not p.exists() and staged.is_file():
+            p.parent.mkdir(parents=True, exist_ok=True)
+            staged.replace(p)
+    folder = photo_dir(d)
+    if not folder.is_dir():
+        return
+    now = time.time()
+    loose = [f for f in folder.iterdir() if f.is_file() and PHOTO_NAME_RE.match(f.name) and (d, f.name) not in refs
+             and now - f.stat().st_mtime >= grace]
+    if not loose:
+        return
+    elsewhere = _year_refs(d[:4], d)
+    for f in loose:
+        if (d, f.name) in elsewhere:
+            continue
+        (STAGE / d).mkdir(parents=True, exist_ok=True)
+        f.replace(STAGE / d / f.name)
+    try:
+        folder.rmdir()      # only when it is empty
+    except OSError:
+        pass
+
+
+def empty_stage() -> list[str]:
+    """At start: every day's loose photos are staged, and the staged ones go to the system trash. Returns what
+    stayed in DIARY/.trash because this system has no trash the diary can use."""
+    for year in DIARY.glob("[0-9][0-9][0-9][0-9]"):
+        for folder in year.iterdir():
+            if folder.is_dir() and DATE_RE.match(folder.name):
+                tidy_photos(folder.name, read_day(folder.name), grace=0)
+    kept = []
+    for f in STAGE.glob("*/*") if STAGE.is_dir() else []:
+        if f.is_file() and not to_system_trash(f):
+            kept.append(str(f.relative_to(DIARY)))
+    for folder in [*STAGE.glob("*"), STAGE] if STAGE.is_dir() else []:
+        try:
+            folder.rmdir()      # only the empty ones
+        except OSError:
+            pass
+    return kept
+
+
+def reveal(p: Path) -> bool:
+    """Shows the photo in the system's file manager (on this machine: the server runs where the diary is open)."""
+    import shutil
+    import subprocess
+    try:
+        if sys.platform == "win32":
+            subprocess.Popen(["explorer", f"/select,{p}"], creationflags=0x08000000)
+            return True
+        if sys.platform == "darwin":
+            subprocess.Popen(["open", "-R", str(p)])
+            return True
+        if shutil.which("xdg-open") and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+            subprocess.Popen(["xdg-open", str(p.parent)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+    except OSError:
+        pass
+    return False
+
+
+# ---------- tags ----------
+# `#walks` in the text is a tag: `#` then a letter, then letters, digits, `_` or `-` (not ending in `_` or `-`).
+# Not in the middle of a word or an address (`page#top`), and never a number (`#3`) or a heading (`# Title`).
+TAG_NAME_RE = re.compile(r"^[^\W\d_](?:[\w-]*\w)?$")
+
+
+def tag_re(name: str) -> re.Pattern:
+    return re.compile(r"(?<![\w#&/\\])#" + re.escape(name) + r"(?![\w-]*[^\W_])", re.I)
+
+
+def tagged(name: str) -> list[dict]:
+    """Every day that carries the tag, newest first, with only the lines that carry it."""
+    rx = tag_re(name)
+    out = []
+    for d in reversed(all_days()):
+        lines = [l for l in read_day(d).splitlines() if rx.search(l)]
+        if lines:
+            out.append({"date": d, "lines": lines})
+    return out
 
 
 def all_days() -> list[str]:
@@ -443,6 +690,10 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, ENGINE.status())
         if path == "/api/prefs":
             return self.send(200, load_prefs())
+        if path.startswith("/api/photo/"):
+            return self.photo_get(path)
+        if path == "/api/tag":
+            return self.tag_get()
         if path == "/" or path == "/index.html":
             path = "/index.html"
         f = (STATIC / path.lstrip("/")).resolve()
@@ -474,6 +725,51 @@ class H(BaseHTTPRequestHandler):
         self.send(200, {"today": today, "todayLabels": labels_for(today, table), "days": out,
                         "spanLabels": span, "older": older})
 
+    def photo_get(self, path):
+        from urllib.parse import unquote
+        m = re.match(r"^/api/photo/(\d{4}-\d{2}-\d{2})/([^/]+)$", path)
+        p = photo_path(m.group(1), unquote(m.group(2))) if m else None
+        if not p or not p.is_file():
+            return self.send(404, {"error": "not found"})
+        data = p.read_bytes()
+        self.send_response(200)
+        self.send_header("content-type", PHOTO_TYPES.get(photo_kind(data) or "", "application/octet-stream"))
+        self.send_header("content-length", str(len(data)))
+        self.send_header("cache-control", "no-cache")
+        self.send_header("x-content-type-options", "nosniff")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def tag_get(self):
+        from urllib.parse import parse_qs, urlsplit
+        name = (parse_qs(urlsplit(self.path).query).get("name") or [""])[0].lstrip("#")
+        if not TAG_NAME_RE.match(name) or len(name) > 80:
+            return self.send(400, {"error": "bad tag"})
+        self.send(200, {"tag": name, "days": tagged(name)})
+
+    def photo_post(self, d):
+        from urllib.parse import unquote
+        n = int(self.headers.get("content-length") or 0)
+        if n > PHOTO_MAX:
+            return self.send(413, {"error": "That picture is too large (25 MB at most)."})
+        data = self.rfile.read(n)
+        try:
+            path = save_photo(d, unquote(self.headers.get("x-filename") or ""), data)
+        except ValueError as e:
+            return self.send(415 if "picture" in str(e) else 400, {"error": str(e)})
+        self.send(200, {"path": path})
+
+    def photo_reveal(self):
+        try:
+            req = json.loads(self.body() or b"{}")
+            rd, _, name = str(req.get("path", "")).partition("/")
+        except (ValueError, AttributeError):
+            return self.send(400, {"error": "bad request"})
+        p = photo_path(rd, name)
+        if not p or not p.is_file():
+            return self.send(404, {"error": "not found"})
+        self.send(200, {"ok": reveal(p)})
+
     def do_PUT(self):
         m = re.match(r"^/api/day/(\d{4}-\d{2}-\d{2})$", self.path)
         if not m:
@@ -494,6 +790,11 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, save_prefs(json.loads(self.body() or b"{}")))
             except (ValueError, TypeError):
                 return self.send(400, {"error": "bad prefs"})
+        if self.path == "/api/photo/reveal":
+            return self.photo_reveal()
+        m = re.match(r"^/api/photo/(\d{4}-\d{2}-\d{2})$", self.path)
+        if m:
+            return self.photo_post(m.group(1))
         if self.path != "/api/ask":
             return self.send(404, {"error": "not found"})
         try:
@@ -538,6 +839,9 @@ class H(BaseHTTPRequestHandler):
 
 def main():
     DIARY.mkdir(parents=True, exist_ok=True)
+    kept = empty_stage()
+    if kept:
+        print(f"photos taken out of the diary are kept in {STAGE} (no system trash here): {len(kept)}", flush=True)
     srv = ThreadingHTTPServer((HOST, PORT), H)
     print(f"candlewick on http://{HOST}:{PORT}  diary={DIARY}  model={LLM_MODEL}", flush=True)
     srv.serve_forever()

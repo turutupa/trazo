@@ -268,6 +268,147 @@ kbd { font: 500 12px/1 var(--sans); padding: 2px 5px; border: 1px solid var(--li
 .whisper.care a { color: var(--accent); text-underline-offset: 3px; }
 @keyframes whisper { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .whisper { animation: none; transition: none; } }
+/* a hand-written starter question says what it is in one quiet word on its key line, after a small dot */
+.whisper .hint .src { color: var(--muted); }
+.whisper .hint .src::before { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--tick);
+  margin: 0 8px 2px 0; }
+
+/* ---------------- blocks: photos, quotes, links, tags, their ⋯ menu, the tag page ---------------- */
+:root, html[data-theme="light"] { --pop: #FFFFFF; --pop-edge: rgba(60, 45, 25, .14); --seg-bg: #F1ECE3;
+  --soft: color-mix(in srgb, var(--accent) 8%, #FFFFFF); }
+html[data-theme="dark"] { --pop: #2C2823; --pop-edge: rgba(0, 0, 0, .5); --seg-bg: #1F1C19;
+  --soft: color-mix(in srgb, var(--accent) 11%, #282420); }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] { --pop: #2C2823; --pop-edge: rgba(0, 0, 0, .5); --seg-bg: #1F1C19;
+    --soft: color-mix(in srgb, var(--accent) 11%, #282420); }
+}
+.day { position: relative; }      /* the drop line is placed inside the card */
+
+/* the ⋯ button: the same 30 px rounded square on every block */
+.cw-more { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px; display: grid; place-items: center;
+  background: transparent; color: var(--muted); cursor: pointer; transition: background var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease); }
+.cw-more svg { width: 18px; height: 18px; }
+.cw-more:hover { background: var(--tint); }
+.cw-more.open { background: var(--soft); color: var(--accent); }
+/* its menu: a small card in the theme's colours, 15 px sans, keys on the right */
+.cw-menu { position: fixed; z-index: 60; min-width: 248px; padding: 6px; border-radius: 12px; background: var(--pop); outline: none;
+  box-shadow: 0 18px 44px -14px var(--shadow), 0 0 0 1px var(--pop-edge); font: 15px/1.4 var(--sans); color: var(--ink);
+  animation: slash-in .14s ease-out; }
+.cw-menu .it { display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 10px; border-radius: 8px; white-space: nowrap; cursor: pointer; }
+.cw-menu .it svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.cw-menu .it .k { margin-left: auto; padding-left: 18px; font-size: 13px; color: var(--muted); }
+.cw-menu .it.on { background: var(--soft); }
+.cw-menu .it.on svg { color: var(--accent); }
+.cw-menu .it.quiet { color: var(--muted); }
+.cw-menu .sep { height: 1px; margin: 5px 8px; background: var(--line); }
+.cw-menu .grp { padding: 6px 10px 4px; font: 500 12px/1.3 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cw-menu .seg2 { display: flex; gap: 2px; margin: 2px 6px 4px; padding: 3px; border-radius: 9px; background: var(--seg-bg);
+  box-shadow: inset 0 0 0 1px var(--line); }
+.cw-menu .seg2.on { box-shadow: inset 0 0 0 1px var(--line), 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.cw-menu .seg2 span { flex: 1; text-align: center; height: 30px; line-height: 30px; border-radius: 7px; font-size: 14px; color: var(--muted); cursor: pointer; }
+.cw-menu .seg2 span.on { background: var(--seg-on); color: var(--ink); box-shadow: 0 1px 2px var(--shadow), 0 0 0 1px var(--line); }
+
+/* photos: column width at any height (never cropped), rounded, a quiet italic caption under them; padding, not
+   margins, because the editor measures the block */
+.cw-photos { padding: calc(var(--para) * var(--size) * .6) 0 2px; }
+.cw-photos.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+.cw-photos.small .cw-photo { width: calc(50% - 7px); }
+.cw-photo { position: relative; margin: 0; }
+.cw-photo .frame { position: relative; border-radius: 12px; cursor: pointer; transition: box-shadow var(--t-fast) var(--ease); }
+.cw-photos.pair .frame { border-radius: 10px; }
+.cw-photo img { display: block; width: 100%; height: auto; border-radius: inherit; }
+.cw-photo figcaption { margin-top: 9px; font: italic 16px/1.5 var(--text); font-weight: var(--w); color: var(--muted); min-height: 24px; }
+/* selected (the cursor on its line, or a click): a fine accent ring outside the picture */
+.cm-editor.cm-focused .cw-photo.sel .frame, .cw-photo.menu-open .frame, .cw-photo.editing .frame {
+  box-shadow: 0 0 0 2px var(--card-today), 0 0 0 3.5px color-mix(in srgb, var(--accent) 65%, transparent); }
+.day:not(.today) .cm-editor.cm-focused .cw-photo.sel .frame, .day:not(.today) .cw-photo.menu-open .frame, .day:not(.today) .cw-photo.editing .frame {
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px color-mix(in srgb, var(--accent) 65%, transparent); }
+.cm-editor.cw-photo-on .cm-cursorLayer { visibility: hidden; }    /* the ring is the cursor */
+/* its ⋯ sits on the picture in a small dark frosted chip that reads in both themes */
+.cw-more.chip { position: absolute; top: 12px; right: 12px; background: rgba(28, 24, 20, .48); color: #F4EEE4;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; }
+.cw-photo:hover .cw-more.chip, .cm-editor.cm-focused .cw-photo.sel .cw-more.chip, .cw-photo.menu-open .cw-more.chip { opacity: 1; }
+.cw-more.chip:hover, .cw-more.chip.open { background: rgba(28, 24, 20, .68); color: #FFF; }
+.cw-photo .frame.missing { min-height: 96px; background: var(--tint); }
+.cw-photo .frame.missing img { display: none; }
+.cw-photo .frame.missing::after { content: "This photo is missing: " attr(data-path); position: absolute; left: 16px; top: 14px; right: 56px;
+  font: 14px/1.5 var(--sans); color: var(--muted); }
+/* the caption being edited: a field in the same place, font and size (an underline drawn inside, so nothing moves) */
+.cw-cap-input { display: block; width: 100%; height: 24px; margin: 0; padding: 0; border: 0; outline: 0; background: transparent;
+  font: italic 16px/24px var(--text); font-weight: var(--w); color: var(--ink); caret-color: var(--accent); }
+.cw-cap-input::placeholder { color: var(--muted); }
+.cw-photo.editing figcaption { box-shadow: inset 0 -1px 0 var(--line-strong); }
+/* a picture dragged over a day: a faint accent outline on the card and a line where it will land */
+.day.cw-drop { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 0; }
+.cw-dropline { position: absolute; z-index: 5; height: 2px; margin-top: -1px; border-radius: 2px; background: var(--accent); pointer-events: none;
+  left: calc(clamp(20px, 4vw, 40px) - 6px); right: calc(clamp(20px, 4vw, 40px) - 6px); }
+.cw-dropline::before { content: ""; position: absolute; left: -6px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.cw-dropline span { position: absolute; right: 0; bottom: 8px; padding: 6px 8px; border-radius: 7px; background: var(--card-today);
+  font: 500 14px/1 var(--sans); color: var(--accent); white-space: nowrap; }
+
+/* quotes ("> " lines): someone else's words, set in 26 px behind a fine rule, in softer italics. With the cursor in
+   the quote the rule fades and the > marks show, faint, in its place, so the words never move. A last line starting
+   "— " is the source, in a small sans at the same line height. */
+.cm-editor .cm-content .cm-line.cw-quote { position: relative; padding-left: 26px; font-style: italic; color: var(--past-ink); }
+.cm-editor .cm-content .cm-line.cw-quote::before { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px;
+  background: var(--line-strong); transition: opacity var(--t-base) var(--ease); }
+.cm-editor .cm-content .cm-line.cw-quote.cw-q-first::before { top: 6px; }
+.cm-editor .cm-content .cm-line.cw-quote.cw-q-first.cm-para::before { top: calc(var(--para) * var(--size) + 6px); }
+.cm-editor .cm-content .cm-line.cw-quote.cw-q-last::before { bottom: 6px; }
+.cm-editor .cm-content .cm-line.cw-quote.cw-q-edit::before { opacity: 0; }
+.cm-editor .cm-content .cm-line.cw-quote.cw-q-cur { color: var(--ink); }
+.cm-editor .cm-content .cm-line.cw-q-src { font: 400 14px var(--sans); font-style: normal; line-height: calc(var(--size) * var(--lh));
+  letter-spacing: .01em; color: var(--muted); }
+.cw-qmark { position: absolute; left: 1px; font: 400 17px "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-style: normal;
+  line-height: inherit; color: var(--tick); opacity: 0; transition: opacity var(--t-base) var(--ease); pointer-events: none; }
+.cw-q-src .cw-qmark { line-height: calc(var(--size) * var(--lh)); }
+.cw-q-edit .cw-qmark { opacity: 1; }
+
+/* links: the site (or your own words) in the accent colour with a small arrow; underlined on hover */
+.cw-link { color: var(--accent); white-space: nowrap; cursor: pointer; text-decoration: underline 1px transparent; text-underline-offset: 4px;
+  transition: text-decoration-color var(--t-fast) var(--ease); }
+.cw-link:hover { text-decoration-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.cw-link svg { width: 13px; height: 13px; margin-left: 3px; vertical-align: 1px; opacity: .8; }
+.cw-link-raw { color: var(--muted); word-break: break-all; }
+.cw-link-b { color: var(--tick); }
+.cw-tip { position: fixed; z-index: 55; max-width: min(620px, calc(100vw - 16px)); padding: 9px 12px; border-radius: 10px; pointer-events: none;
+  background: var(--pop); box-shadow: 0 14px 34px -12px var(--shadow), 0 0 0 1px var(--pop-edge); font: 14px/1.5 var(--sans);
+  color: var(--past-ink); animation: slash-in .14s ease-out; }
+.cw-tip .u { color: var(--ink); word-break: break-all; }
+.cw-tip .keys { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 5px; color: var(--muted); }
+.cw-tip kbd { margin-right: 4px; }
+
+/* tags: a quiet sans in the warm tag colour on a faint wash, the # a shade lighter */
+.cw-tag, .cw-tg { font: 500 15px/1 var(--sans); font-style: normal; color: var(--tag); background: color-mix(in srgb, var(--tint) 80%, transparent);
+  padding: 3px 7px 4px; border-radius: 6px; vertical-align: 1px; }
+.cw-tag { cursor: pointer; }
+.cw-tag-hash, .cw-tg i { font-style: normal; color: var(--tick); margin-right: 1px; }
+.cw-tag .cw-tag-hash { background: none; padding: 0; }
+.cw-tg { white-space: nowrap; }
+.cw-tg.hl { background: var(--soft); color: var(--accent); }
+.cw-tg.hl i { color: color-mix(in srgb, var(--accent) 55%, transparent); }
+/* the tag page: the same column, only the days that carry the tag, each reduced to those lines */
+html.cw-tagmode #days, html.cw-tagmode #rail { display: none !important; }
+.cw-tagpage { max-width: var(--col); margin: 0 auto; padding: 44px 20px 120px; outline: none; }
+.cw-tagpage .fhead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 0 4px 22px; }
+.cw-tagpage h2 { margin: 0; font: 500 30px/1.2 var(--text); color: var(--ink); }
+.cw-tagpage h2 i { font-style: normal; color: var(--tick); }
+.cw-tagpage .sub2 { margin: 6px 0 0; font: 15px/1.4 var(--sans); color: var(--muted); }
+.cw-back { flex: none; display: inline-flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px 0 14px; border: 0; border-radius: 10px;
+  font: 15px var(--sans); color: var(--ink); background: var(--card); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.cw-back:hover { box-shadow: 0 0 0 1px var(--line-strong); }
+.cw-tagpage .hit { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 24px 18px; cursor: pointer;
+  font: 18px/1.6 var(--text); font-weight: var(--w); color: var(--past-ink); scroll-margin: 60px 0 110px; }
+.cw-tagpage .hit + .hit { margin-top: 12px; }
+.cw-tagpage .hit p { margin: 0; }
+.cw-tagpage .hit .dt { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+.cw-tagpage .hit .dt b { font: 600 16px/1.4 var(--text); color: var(--ink); }
+.cw-tagpage .hit .dt span { font: 400 14px var(--sans); color: var(--muted); }
+.cw-tagpage .hit.sel { background: var(--card-today); border-color: transparent;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent), 0 10px 26px -14px var(--shadow); }
+.cw-tagpage .hit.sel .dt span { color: var(--accent); }
+.cw-hit-link { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .cw-menu, .cw-tip { animation: none; } }
 
 /* ---------------- moving through the days ---------------- */
 /* Cards ease in as they rise into view: a short fade and a few pixels of lift, tied to the scroll position itself

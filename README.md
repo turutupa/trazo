@@ -35,6 +35,33 @@ Each day is a markdown file, `DIARY_DIR/YYYY/YYYY-MM-DD.md`. The pieces:
 | `> [!private]` | the AI never reads or quotes this day |
 | `> [!q] …` | a question you kept from the AI, shown in its own colour |
 | `@ 21:40` | another entry in the same day, started at that time (its own card) |
+| `![The weir, just before four.](2026-12-20/weir.jpg)` | a photo with its caption (`"small"` after the path: half width) |
+| `> The river is everywhere…` / `> — Hesse, Siddhartha` | a quote: someone else's words behind a fine rule, the source under it |
+| `https://…` or `[the tide tables](https://…)` | a link, shown as its site (`theguardian.com ↗`) or your own words |
+| `#walks` | a tag |
+
+**Photos.** Paste a picture (Ctrl+V) or drag one onto a day: a line shows where it will land, and it goes in on its
+own line with the caret in its caption. The file is copied next to the day's file, in a folder named after the day
+(`DIARY_DIR/2026/2026-12-20/weir.jpg`, from the picture's own name, or `photo-1.jpg`), and the markdown points at it,
+so other markdown viewers show it too. Photos are jpg, png, gif, webp or avif, 25 MB at most. Click a photo or move
+the caret onto it to select it: Enter edits the caption, Delete or Backspace removes it (Ctrl+Z brings it back), and
+the ⋯ on its corner (or `Ctrl+.`) has Edit caption, Size (Small or Full width; two Small photos in a row sit side by
+side), Replace…, Copy image, Show in folder and Remove photo. A photo taken out of the day goes to
+`DIARY_DIR/.trash/<day>/` at once (undo brings it straight back), and from there to the system's trash (the Recycle
+Bin on Windows, the desktop trash on Linux) the next time the diary starts; where there is no trash it stays in
+`DIARY_DIR/.trash`.
+
+**Quotes.** A line starting `> ` is a quote. With the caret in it the rule gives way to the faint `>` marks, in the
+same place. Enter continues the quote; Enter on an empty `> ` line ends it.
+
+**Links.** An address shows as its site's name and a small arrow; nothing is fetched. A click opens it in your browser
+(the desktop app hands it to the system browser), as do `Ctrl+Enter` with the caret on it, or `gx` with vim keys. The
+address shows as written only while the caret is inside it (arrow into it). Pasting an address over selected words
+makes `[words](https://…)`.
+
+**Tags.** `#` and a word (not a number, and not `# ` with a space) is a tag. Click it (or `Ctrl+Enter` / `gx` on it)
+and the page shows only the days that carry it, each reduced to the lines with the tag, newest first. ↑ ↓ (or j k)
+move, Enter opens that day at the line, Esc ("All days") goes back to where you were.
 
 A day is one card unless you ask for more. To start another entry today, press "New entry" under today's last
 card, type `/new` at the start of a line, or with vim keys type `:entry`. It opens as a card of its own under the
@@ -102,6 +129,8 @@ editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
 |---|---|
 | `Ctrl+Y` / `Ctrl+E` | keep / let go of the AI's question (with emacs keys, only while a question shows) |
 | `Ctrl+,` | open Settings (text, keys, model, idle time, look) |
+| `Ctrl+.` | the ⋯ menu of the block under the caret (a photo); vim: `g.` too |
+| `Ctrl+Enter` | open the link or the tag under the caret; vim: `gx` |
 
 With vim on, also:
 
@@ -119,6 +148,9 @@ With vim on, also:
 ## The AI
 
 After a few seconds of stillness it may ask one short question under the line you are on, at most four a day.
+In your first week, and whenever the model is asleep, loading or failing, the questions are hand-written starters
+instead; they look the same and say so with a quiet "a starter question" on their key line. On an empty day a starter
+comes about 1.5 s after the diary opens (if you start typing first, it waits until your first line has ended).
 It searches your past entries (plain BM25 keyword search, no embeddings) for similar moments; a quote is shown only
 if it appears word for word in that day's file, and only when the question asks how a similar day passed. Days
 marked `> [!private]` are skipped. Typing on fades the question; it leaves when you start a new line. On entries
