@@ -17,8 +17,9 @@ import { Vim, getCM } from "@replit/codemirror-vim";
 import { openMenu, addBlockMenu, openBlockMenu, menuOpen } from "./popover.js";
 
 // What the table needs from the rest of the diary (key mode, the footer's mode label, moving on to the next card,
-// the toast); app.js fills these in.
-const host = { keysMode: () => "plain", setMode: () => {}, showMode: () => {}, crossTo: () => false, toast: () => {} };
+// the toast, vim's { and } from card to card, and whether the page is gliding to a card); app.js fills these in.
+const host = { keysMode: () => "plain", setMode: () => {}, showMode: () => {}, crossTo: () => false, toast: () => {},
+  hopCards: () => null, gliding: () => false };
 export function tableHost(h) { Object.assign(host, h); }
 
 // ---- reading the markdown ----
@@ -205,7 +206,7 @@ const ICON = {
 const HINTS = {
   plain: [["Tab", "next cell"], ["↑↓←→", "move"], ["Enter", "new row"], ["Esc", "leave table"]],
   emacs: [["Tab", "next cell"], ["C-n C-p C-f C-b", "move"], ["Enter", "new row"], ["Esc", "leave table"]],
-  normal: [["h j k l", "move"], ["i", "write"], ["o", "new row"], ["g.", "menu"], ["Esc", "leave table"]],
+  normal: [["h j k l", "move"], ["i", "write"], ["o", "new row"], ["g.", "menu"], ["{ }", "card"], ["Esc", "leave table"]],
   insert: [["Tab", "next cell"], ["Enter", "new row"], ["Esc", "normal mode"]],
 };
 
@@ -365,7 +366,7 @@ function focusCell(dom, g, c, where = "end") {
   if (!el) return false;
   el.focus({ preventScroll: true });
   setCaret(el, where === "start" ? 0 : where === "end" ? el.textContent.length : where);
-  el.parentElement.scrollIntoView({ block: "nearest" });
+  if (!host.gliding()) el.parentElement.scrollIntoView({ block: "nearest" });   // a glide to this card brings it into view
   return true;
 }
 function cellFocused(dom, el) {
@@ -387,13 +388,16 @@ function showKeys(dom) {
   const mode = host.keysMode();
   dom.classList.toggle("vim-normal", dom.__vim === "normal");
   const list = mode === "vim" ? HINTS[dom.__vim === "normal" ? "normal" : "insert"] : HINTS[mode] || HINTS.plain;
-  dom.__hint.innerHTML = list.map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join("");
+  const draw = (l) => { dom.__hint.innerHTML = l.map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join(""); };
+  draw(list);
+  // in a narrow window the row would stick out of the card: the way to other cards is left out first
+  if (list === HINTS.normal && dom.__hint.scrollWidth > dom.__hint.parentElement.clientWidth) draw(list.filter(([k]) => k !== "{ }"));
   host.setMode(mode === "vim" ? (dom.__vim === "normal" ? "normal" : "insert") : "plain");
 }
 function stopEditing(dom) {
   dom.classList.remove("editing", "vim-normal");
   for (const f of dom.__table.querySelectorAll(".focus")) f.classList.remove("focus");
-  dom.__vim = null; dom.__pend = null; dom.__act = null;
+  dom.__vim = null; dom.__pend = null; dom.__act = null; dom.__hop = null;
 }
 // The table this block draws, found from where the block sits in the editor.
 function tableOf(dom) {
@@ -558,6 +562,7 @@ function insertBreak(el) {
 }
 // vim's normal mode inside a table: h j k l move between cells, i or a write, o opens a row, Esc leaves.
 function vimNormal(e, dom, el, { k, g, c, rows, cols, move, next, prev, down, up, history }) {
+  if (cardKey(e, k, dom)) return;
   const pend = dom.__pend;
   dom.__pend = null;
   const write = (where) => { dom.__vim = "insert"; if (where != null) setCaret(el, where); showKeys(dom); };
@@ -587,6 +592,19 @@ function vimNormal(e, dom, el, { k, g, c, rows, cols, move, next, prev, down, up
     case "g": case "d": dom.__pend = k; return;
     default:
   }
+}
+// { and } leave the table for the start of the previous / next card, with a count too (3}). After a key that waits for
+// more (d}, y{, f}) they do nothing here: those never leave the card. dom.__hop holds what came before the brace:
+// { n: the count typed so far, held: a key is waiting }. True when the key was all about this.
+function cardKey(e, k, dom) {
+  if (/^(Shift|AltGraph|Control|Alt|Meta|CapsLock)$/.test(k)) return true;      // on the way to the brace
+  const was = dom.__hop || { n: 0, held: false };
+  dom.__hop = null;
+  if (e.metaKey || (e.ctrlKey && !e.altKey)) return false;     // a shortcut (AltGr can arrive as Ctrl and Alt together)
+  if (/^[1-9]$/.test(k) || (k === "0" && was.n)) { dom.__hop = { n: Math.min(was.n * 10 + +k, 9999), held: was.held }; return k === "0"; }
+  if (k === "{" || k === "}") { if (!was.held) host.hopCards(dom.__view, k === "}" ? 1 : -1, was.n || 1); }
+  else if (!was.held && /^[dcygzrfFtTm"'`@q<>=[\]]$/.test(k)) dom.__hop = { n: 0, held: true };
+  return false;
 }
 function rowRemove(dom, g) {
   if (g < 1) { host.toast("The title row stays; Delete table removes the whole table"); return; }

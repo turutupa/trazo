@@ -1,7 +1,7 @@
 import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder, drawSelection, layer, RectangleMarker } from "@codemirror/view";
 import { EditorState, EditorSelection, Compartment, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
 import { history, defaultKeymap, historyKeymap } from "@codemirror/commands";
-import { vim, Vim, getCM } from "@replit/codemirror-vim";
+import { vim, Vim, getCM, CodeMirror } from "@replit/codemirror-vim";
 import { emacs } from "@replit/codemirror-emacs";
 import { tables, tableHost, inTable } from "./tables.js";
 import { blockExtensions, linkSpans, host as blocksHost } from "./blocks.js";
@@ -823,11 +823,11 @@ function settle(el) {
 function stopGlide(finish) { const g = glide; glide = null; g?.stop(finish); }
 // Wheel, touch and clicks hand the page back to the writer; a key finishes the jump. Events from before the jump
 // started (the key that asked for it) are ignored.
-function watchTakeover(t0) { return watchTakeoverFn(t0, stopGlide); }
-// the same watch with its own reaction: fn(finish) — finish is true for a key, false for wheel / touch / click
+function watchTakeover(t0) { return watchTakeoverFn(t0, (finish, e) => { if (!(finish && glideGoesOn(e))) stopGlide(finish); }); }
+// the same watch with its own reaction: fn(finish, event); finish is true for a key, false for wheel / touch / click
 function watchTakeoverFn(t0, fn) {
-  const hand = (e) => { if (e.timeStamp >= t0) fn(false); };
-  const key = (e) => { if (e.timeStamp >= t0) fn(true); };
+  const hand = (e) => { if (e.timeStamp >= t0) fn(false, e); };
+  const key = (e) => { if (e.timeStamp >= t0) fn(true, e); };
   const opts = { capture: true, passive: true };
   for (const t of ["wheel", "touchstart", "pointerdown"]) addEventListener(t, hand, opts);
   addEventListener("keydown", key, opts);
@@ -836,13 +836,22 @@ function watchTakeoverFn(t0, fn) {
     removeEventListener("keydown", key, opts);
   };
 }
-function jumpTo(el, where) {
+// Keys that leave a glide running: a modifier going down (Shift or AltGr on the way to a brace), and in vim's normal
+// mode another { or }, with or without a count, which turns the glide towards the next card from where the page is.
+function glideGoesOn(e) {
+  if (["Shift", "AltGraph", "Control", "Alt", "Meta"].includes(e.key)) return true;
+  return /^[{}\d]$/.test(e.key) && document.documentElement.dataset.mode === "normal" && e.target.tagName !== "INPUT";
+}
+let glideFrame = 0;        // when a glide last moved the page
+// follow: the page is already on its way through the cards, so it keeps gliding however far the target is
+function jumpTo(el, where, follow = false) {
+  if (follow && glide?.turn) { glide.turn(el, where); return; }
   stopGlide(false);
   if (reducedMotion()) { scrollTo(0, landing(el, where)); return; }
   const from = scrollY, dist = Math.abs(landing(el, where) - from);
   if (dist < 2) { settle(el); return; }
   const t0 = performance.now(), off = watchTakeover(t0);
-  if (dist > innerHeight * 3) {
+  if (dist > innerHeight * 3 && !follow) {
     // a long way: the page dims, moves, and comes back up on the day
     const dim = daysEl.animate([{ opacity: 1 }, { opacity: 0.1 }], { duration: 150, easing: "cubic-bezier(.4, 0, 1, 1)", fill: "forwards" });
     let landed = false;
@@ -863,7 +872,8 @@ function jumpTo(el, where) {
       dim.cancel();
       settle(el);
     };
-    const g = glide = { stop: land };
+    // turn: another { or } while the page dims only changes the card it comes back up on
+    const g = glide = { stop: land, turn(nextEl, nextWhere) { el = nextEl; where = nextWhere; } };
     dim.onfinish = land;
     return;
   }
@@ -871,8 +881,11 @@ function jumpTo(el, where) {
   const top0 = el.getBoundingClientRect().top + from;
   let raf = 0;
   const g = glide = { stop(finish) { cancelAnimationFrame(raf); off(); if (finish) { scrollTo(0, landing(el, where)); settle(el); } } };
+  // a glide that turns on to the next card counts from the last frame drawn, so a held key doesn't stop and start it
+  const begin = follow ? Math.max(t0 - 34, Math.min(t0, glideFrame)) : t0;
   const frame = (now) => {
-    const p = Math.min(1, (now - t0) / ms);
+    glideFrame = now;
+    const p = Math.max(0, Math.min(1, (now - begin) / ms));
     // older days loaded above the page push everything down: the glide moves with them
     const shift = el.getBoundingClientRect().top + scrollY - top0;
     scrollTo(0, from + shift + (landing(el, where) - from - shift) * EASE(p));
@@ -904,6 +917,140 @@ Vim.defineAction("toToday", () => focusCard(today));
 Vim.mapCommand("[d", "action", "prevDay", {}, { context: "normal" });
 Vim.mapCommand("]d", "action", "nextDay", {}, { context: "normal" });
 Vim.mapCommand("]D", "action", "toToday", {}, { context: "normal" });
+// { and } go to the start of the previous / next card, from anywhere in a card; 3} goes three cards on, or as far as
+// there are cards. They are mapped for normal mode only: after an operator (d}, y{) and in visual mode they stay vim's
+// paragraph motions, which end inside the card.
+// Returns the view it went to, or null: no card that way, or older days are loading first and the move comes after.
+function hopCards(view, dir, n = 1) {
+  const all = sortedDates().flatMap((d) => cards.get(d).entries), i = all.findIndex((e) => e.view === view);
+  if (i < 0) return null;
+  const to = i + dir * n;
+  if (to < 0 && older) { hopWhenLoaded(view, n); return null; }
+  const t = all[Math.min(Math.max(to, 0), all.length - 1)];
+  if (t.view === view) return null;
+  jumpTo(t.el, "start", !!glide);
+  toNormal(t.view);
+  // (the caret is there before the focus: a table that opens the card is then entered from above, by its first cell)
+  t.view.dispatch({ selection: { anchor: 0 } });
+  putCursor(t.view, "start");
+  toNormal(view);          // (a table's cells can be in normal mode while the text around them is not)
+  return t.view;
+}
+// Each card has its own vim state. One left while writing would take the next { or } as text, and one left after a d
+// would delete with it, so Escape is pressed there first. That Escape is no part of a macro being recorded or played,
+// and doesn't write the repeats of a count (3i) left unfinished.
+function toNormal(view) {
+  const cm = getCM(view), v = cm?.state.vim;
+  if (!v) return;
+  const state = Vim.getVimGlobalState_().macroModeState, { isRecording, isPlaying } = state;
+  state.isRecording = state.isPlaying = false;
+  delete v.insertModeRepeat;
+  Vim.handleKey(cm, "<Esc>", "mapping");
+  Object.assign(state, { isRecording, isPlaying });
+}
+// { past the first loaded card: loads as many days as the count needs, then goes on, unless the writer has pressed
+// another key, clicked or scrolled meanwhile. More presses of { while it waits add up. Resolves to the view it went
+// to, or null.
+let hopWait = null;        // { view, n, off (the writer moved on), done (the promise) }
+function hopWhenLoaded(view, n) {
+  if (hopWait?.view === view && !hopWait.off) { hopWait.n += n; return; }
+  const w = hopWait = { view, n, off: false };
+  w.done = loadAndHop(w);
+}
+async function loadAndHop(w) {
+  const view = w.view;
+  const above = () => sortedDates().flatMap((d) => cards.get(d).entries).findIndex((e) => e.view === view);
+  const waiting = () => hopWait === w && !w.off && focusWithin(view) && document.documentElement.dataset.mode === "normal";
+  const stopWatch = watchTakeoverFn(performance.now(), (key, e) => { if (!(key && glideGoesOn(e))) w.off = true; });
+  try {
+    for (let idle = 0; older && above() < w.n && waiting() && idle < 100;) {
+      const was = firstDate;
+      await loadOlder();
+      // nothing new: the page is already loading days by itself (it does near the top), so look again shortly
+      if (firstDate === was) { idle++; await new Promise((done) => setTimeout(done, 40)); } else idle = 0;
+    }
+  } catch { /* the server didn't answer: go as far as the loaded days reach */ }
+  stopWatch();
+  const go = waiting(), k = Math.min(w.n, above());
+  if (hopWait === w) hopWait = null;
+  return go && k > 0 ? hopCards(view, -1, k) : null;
+}
+// For macros, where the last { or } went: a view, null when it didn't move (a macro ends there), or a promise of
+// either while older days load.
+let hopped;
+Vim.defineAction("cardHop", (cm, args) => {
+  hopped = hopCards(cm.cm6, args.forward ? 1 : -1, args.repeat);
+  if (!hopped && hopWait?.view === cm.cm6) hopped = hopWait.done;
+  // while a macro is recorded, its "recording @a" line sits in the card where that began, and closing it (q) would
+  // take the caret back there: the caret stays in the card it has moved to
+  const state = Vim.getVimGlobalState_().macroModeState, close = state.onRecordingDone;
+  if (close && !close.stays) {
+    state.onRecordingDone = () => { const now = focusedEntry(); close(); now?.view.focus(); };
+    state.onRecordingDone.stays = true;
+  }
+});
+Vim.mapCommand("{", "action", "cardHop", { forward: false }, { context: "normal" });
+Vim.mapCommand("}", "action", "cardHop", { forward: true }, { context: "normal" });
+// Vim plays a macro back in the editor it was started in. Every card is an editor of its own, so a macro with a { or
+// } (or an @, which may play one that has them) is played here instead: its keys follow the caret into the next card,
+// and it ends at the last one, as vim's macros do when a motion fails. Any other macro goes to vim's own player, under
+// a key nobody can type (a private-use character).
+const VIM_REPLAY = String.fromCharCode(0xe000);
+Vim.mapCommand(`${VIM_REPLAY}<register>`, "action", "replayMacro", {});
+Vim.defineAction("cardMacro", (cm, args) => {
+  const state = Vim.getVimGlobalState_().macroModeState, asked = args.selectedCharacter;
+  const name = asked === "@" ? state.latestRegister : asked;
+  const reg = name && name !== ":" ? Vim.getRegisterController().getRegister(name) : null;
+  if (!reg || !/[{}@]/.test(reg.toString())) {
+    for (const k of [...String(args.repeat), VIM_REPLAY, asked]) Vim.handleKey(cm, k, "mapping");
+    return;
+  }
+  state.latestRegister = name;
+  const waits = playAcrossCards(cm, state, reg, args.repeat);
+  if (hopped instanceof Promise) hopped = waits;               // for a macro that plays this one
+});
+Vim.mapCommand("@<register>", "action", "cardMacro", {});
+// Runs straight through; only a { that has to load older days first makes it wait. Leaves in `hopped`, and resolves
+// to, where it ended (undefined: in the card it began in).
+async function playAcrossCards(cm, state, reg, repeat) {
+  const keys = reg.keyBuffer.flatMap((s) => s.match(/<(?:[CSMA]-)*\w+>|./gi) || []), inserts = [...reg.insertModeChanges];
+  let at = cm, ended = false, onTable = false;
+  try {
+    for (let r = 0; r < repeat && !ended; r++) {
+      let nth = 0;
+      state.replaySearchQueries = [...reg.searchQueries];
+      for (const k of keys) {
+        // in a card that opens with a table the caret goes into a cell, out of a macro's reach: only moving on works
+        if (onTable && !/^[{}\d]$/.test(k)) { ended = true; break; }
+        hopped = undefined;
+        state.isPlaying = true;
+        Vim.handleKey(at, k, "macro");
+        if (hopped instanceof Promise) { state.isPlaying = false; hopped = await hopped; }
+        if (hopped === null) { ended = true; break; }
+        if (hopped) { at = getCM(hopped); onTable = inTable(hopped.state, 0); }
+        if (at.state.vim.insertMode) typeAgain(at, state, inserts[nth++]?.changes || []);
+      }
+    }
+  } finally { state.isPlaying = false; }
+  return (hopped = ended ? null : at === cm ? undefined : at.cm6);
+}
+// What was written in insert mode while the macro was recorded: text, text typed over an autocompleted part, or a
+// key such as Backspace. Then back to normal mode.
+function typeAgain(cm, state, changes) {
+  state.lastInsertModeChanges.changes = changes;
+  for (const c of changes) {
+    if (typeof c === "string") cm.replaceSelection(c);
+    else if (Array.isArray(c)) {
+      const from = cm.getCursor(), to = new from.constructor(from.line, from.ch + c[0].length - (c[1] || 0));
+      cm.replaceRange(c[0], from, c[1] ? from : to);
+      cm.setCursor(to);
+    } else CodeMirror.lookupKey(c.keyName, "vim-insert", (run) => {
+      if (typeof run === "string") CodeMirror.commands[run](cm); else run(cm);
+      return true;
+    });
+  }
+  Vim.exitInsertMode(cm);
+}
 // Up and down move by the line you see: the next wrapped line of this paragraph, else the first (or, going up, the
 // last) screen line of the next text line. CodeMirror's own vertical move (and vim's gj) steps one line height,
 // which jumps over the short paragraph-gap lines; this aims at each line itself. Returns null at the card's edge.
@@ -1262,7 +1409,13 @@ function crossTo(view, dir, insert = false) {
   return false;
 }
 // tables (tables.js) move on into the next card, show their key mode in the footer and use the toast
-tableHost({ keysMode, setMode, showMode, crossTo, toast });
+tableHost({ keysMode, setMode, showMode, crossTo, toast, hopCards: hopFromTable, gliding: () => !!glide });
+// The cells take their keys before vim sees them, so a { or } pressed there is added to a macro being recorded here.
+function hopFromTable(view, dir, n) {
+  const state = Vim.getVimGlobalState_().macroModeState;
+  if (state.isRecording) Vim.getRegisterController().getRegister(state.latestRegister).pushText(`${n > 1 ? n : ""}${dir > 0 ? "}" : "{"}`);
+  hopCards(view, dir, n);
+}
 function addEntry(day, text, time, labels) {
   const { date } = day, first = !day.entries.length;
   const el = document.createElement("article");
@@ -1869,7 +2022,7 @@ function renderKeys() {
   $("#cursor-box").hidden = mode !== "vim";
   renderAdaptive(mode);
   $("#keys-note").textContent = mode === "vim"
-    ? ":font, :size and :weight also work from the command line. Ctrl+Y keeps a question, Ctrl+E lets it go."
+    ? "{ and } go to the previous and next card. :font, :size and :weight also work from the command line. Ctrl+Y keeps a question, Ctrl+E lets it go."
     : mode === "emacs"
       ? "While a question shows, Ctrl+Y keeps it and Ctrl+E lets it go; otherwise they yank and go to the line end."
       : "Ctrl+Y keeps a question, Ctrl+E lets it go. Type / at the start of a line for headings, tasks and more.";
