@@ -14,6 +14,7 @@ import math
 import os
 import random
 import re
+import struct
 import sys
 import threading
 import time
@@ -624,6 +625,123 @@ def ask(today: str, text: str, focus: str, asked: list[str]) -> dict:
     return res
 
 
+# ---------- the monospaced fonts on this PC (Settings → Keys → "Your own…") ----------
+# Only family names, for the picker's list. The page draws the font itself, so a font this misses can still be typed.
+FONTS_TTL_S = 60          # a font installed while the diary is open shows up a minute later at most
+_fonts_lock = threading.Lock()
+_fonts_seen: tuple[float, list[str]] | None = None
+
+
+def mono_fonts() -> list[str]:
+    """The installed monospaced families, sorted by name; an empty list when they can't be read."""
+    global _fonts_seen
+    with _fonts_lock:
+        if _fonts_seen and time.monotonic() - _fonts_seen[0] < FONTS_TTL_S:
+            return _fonts_seen[1]
+        try:
+            names = _windows_monos() if sys.platform == "win32" else _fontconfig_monos()
+        except Exception as e:   # a broken font or registry never breaks Settings
+            print(f"font list: {e}", file=sys.stderr, flush=True)
+            names = []
+        clean = {n.strip() for n in names if n.strip() and len(n) <= 80 and n.isprintable() and n[0] not in ".@"}
+        out = sorted(clean, key=str.casefold)
+        _fonts_seen = (time.monotonic(), out)
+        return out
+
+
+def _fontconfig_monos() -> list[str]:
+    import shutil
+    import subprocess
+    exe = shutil.which("fc-list")
+    if not exe:
+        return []
+    r = subprocess.run([exe, "--format", "%{family[0]}\t%{spacing}\n", ":lang=en"], capture_output=True, timeout=5)
+    out = []
+    for line in r.stdout.decode("utf-8", "replace").splitlines():
+        name, _, spacing = line.rpartition("\t")
+        if spacing.isdigit() and int(spacing) >= 90:      # fontconfig: 90 dual width, 100 mono, 110 one cell
+            out.append(name)
+    return out
+
+
+def _windows_monos() -> list[str]:
+    # The registry names each font file, for all users and for this one, but not its family or whether it is
+    # monospaced: those are read from the file's own tables.
+    import winreg
+    shared = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+    files = {}
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            key = winreg.OpenKey(hive, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts")
+        except OSError:
+            continue
+        with key:
+            for i in range(winreg.QueryInfoKey(key)[1]):
+                try:
+                    _, value, _ = winreg.EnumValue(key, i)
+                except OSError:
+                    continue
+                if isinstance(value, str) and value.lower().endswith((".ttf", ".otf", ".ttc", ".otc")) and value[:2] != "\\\\":
+                    files[str(shared / value).lower()] = shared / value      # a full path stays as it is
+    out = []
+    for p in files.values():
+        try:
+            out += font_monos(p)
+        except (OSError, ValueError, struct.error):
+            continue
+    return out
+
+
+def font_monos(path: Path) -> list[str]:
+    """The monospaced families in a TrueType / OpenType file or collection."""
+    with open(path, "rb") as f:
+        def at(offset, n):
+            f.seek(offset)
+            data = f.read(n)
+            if len(data) < n:
+                raise ValueError("font file cut short")
+            return data
+        starts = [0]
+        if at(0, 4) == b"ttcf":
+            n = min(struct.unpack(">I", at(8, 4))[0], 64)
+            starts = struct.unpack(f">{n}I", at(12, 4 * n))
+        out = []
+        for start in starts:
+            count = min(struct.unpack(">H", at(start + 4, 2))[0], 128)
+            head = at(start + 12, 16 * count)
+            tables = {head[i:i + 4]: struct.unpack(">II", head[i + 8:i + 16]) for i in range(0, len(head), 16)}
+            if b"name" not in tables:
+                continue
+            fixed = b"post" in tables and at(tables[b"post"][0] + 12, 4) != b"\0\0\0\0"
+            if not fixed and b"OS/2" in tables:
+                panose = at(tables[b"OS/2"][0] + 32, 10)
+                fixed = panose[0] == 2 and panose[3] == 9       # Latin text, proportion: monospaced
+            if fixed:
+                offset, size = tables[b"name"]
+                family = _family_name(at(offset, min(size, 1_000_000)))
+                if family:
+                    out.append(family)
+        return out
+
+
+def _family_name(table: bytes) -> str:
+    # name 16 is the family with all its weights together, name 1 the older one of four styles at most
+    count, strings = struct.unpack(">HH", table[2:6])
+    best, rank = "", (0, 0)
+    for i in range(count):
+        rec = table[6 + 12 * i:18 + 12 * i]
+        if len(rec) < 12:
+            break
+        platform, _, lang, name_id, size, offset = struct.unpack(">6H", rec)
+        if platform != 3 or name_id not in (1, 16):
+            continue
+        r = (2 if name_id == 16 else 1, 1 if lang == 0x409 else 0)     # the English one first
+        text = table[strings + offset:strings + offset + size].decode("utf-16-be", "replace").strip("\0 ")
+        if text and r > rank:
+            best, rank = text, r
+    return best
+
+
 # ---------- http ----------
 
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -696,6 +814,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, ENGINE.status())
         if path == "/api/prefs":
             return self.send(200, load_prefs())
+        if path == "/api/fonts":
+            return self.send(200, {"fonts": mono_fonts()})
         if path.startswith("/api/photo/"):
             return self.photo_get(path)
         if path == "/api/tag":

@@ -95,6 +95,7 @@
         <p class="note" id="keys-note"></p>
         <div class="sliders" id="cursor-box">
           <span class="lbl" id="cursor-title">Cursor when not writing</span><div class="seg" id="cursor" role="radiogroup" aria-labelledby="cursor-title"></div>
+          <span class="lbl" id="caret-title">Cursor while writing</span><div class="seg" id="caret" role="radiogroup" aria-labelledby="caret-title"></div>
         </div>
         <div class="adapt" id="adapt" hidden>
           <div class="adapt-top">
@@ -102,9 +103,16 @@
             <div class="seg" id="adapt-on" role="radiogroup" aria-labelledby="adapt-title"></div>
           </div>
           <div class="tiles adapt-monos" id="adapt-monos" role="radiogroup" aria-label="Monospaced font while you edit"></div>
+          <div class="adapt-row"><span class="lbl" id="mono-w-title">Weight</span><div class="seg" id="mono-weight" role="radiogroup" aria-labelledby="mono-w-title"></div></div>
+          <div class="adapt-more">
+            <button type="button" class="adapt-fold" id="mono-fold" aria-expanded="false" aria-controls="mono-fine"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5l5 5-5 5"/></svg>Fine-tune</button>
+            <span class="adapt-sum" id="mono-sum"></span>
+            <button type="button" class="reset" id="mono-reset">Match everything</button>
+          </div>
+          <div class="sliders adapt-fine" id="mono-fine" role="group" aria-label="Fine-tune" hidden></div>
           <div class="adapt-pv" id="adapt-pv" aria-hidden="true">
-            <div class="r"><small>Reading</small><p></p></div>
-            <div class="w"><small>Editing</small><p></p></div>
+            <div class="r"><small>Reading</small><div class="clip"><p></p></div></div>
+            <div class="w"><small>Editing</small><div class="clip"><p></p></div></div>
           </div>
           <p class="note" id="adapt-note"></p>
         </div>

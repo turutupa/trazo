@@ -170,9 +170,13 @@ html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i 
 /* The band is painted under CodeMirror's selection layer (z-index -1 in the editor's own stacking context), not on the
    line itself: a line background would cover the selection, and text selected inside a callout wouldn't show. */
 .cm-editor .cm-content .cm-c-feel, .cm-editor .cm-content .cm-c-memory, .cm-editor .cm-content .cm-c-private {
-  position: relative; padding: 8px 16px; margin: 4px -16px; }
+  position: relative; padding: 12px 16px; margin: 0 -16px; }
+/* (the 4px of air above and below a band is padding: CodeMirror doesn't count a line's vertical margins, and every line
+   further down would sit lower than it thinks) */
+.cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private) + :is(.cm-c-feel, .cm-c-memory, .cm-c-private) { padding-top: 8px; }
 .cm-editor .cm-content .cm-c-feel::before, .cm-editor .cm-content .cm-c-memory::before, .cm-editor .cm-content .cm-c-private::before {
-  content: ""; position: absolute; inset: 0; z-index: -2; background: var(--tint); border-radius: 12px; pointer-events: none; }
+  content: ""; position: absolute; inset: 4px 0; z-index: -2; background: var(--tint); border-radius: 12px; pointer-events: none; }
+.cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private) + :is(.cm-c-feel, .cm-c-memory, .cm-c-private)::before { top: 0; }
 .cm-c-q { color: var(--voice); font-style: italic; font-size: calc(var(--size) * 0.9); }
 .cm-pause { text-align: center; }
 .pause-dots { color: var(--tick); letter-spacing: .3em; font-family: var(--sans); font-size: 15px; }
@@ -639,22 +643,32 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
   text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; cursor: pointer; }
 .reset:hover { color: var(--ink); }
 .reset:disabled { visibility: hidden; }
-#cursor-box[hidden] { display: none; }
+#cursor-box [hidden] { display: none; }
 
 /* ---------------- adaptive font (Settings → Keys, with vim) ----------------
    The card being edited draws its body in a monospaced font sized to the reading font's line width (--msize, --mtrack
    and --mw come from the script). Every line height and indent stays in px from the reading size, so the lines break
    where they did and the card keeps its height. The date line is outside the editor and never changes. */
 .cm-editor.cw-mono { font-size: var(--msize); }
+/* With a size or line spacing of the writer's own the script also sets the line heights (--mline, --mh, --mh1, --mmeta,
+   --msrc) and the unit of the indents (--mroom); without them the values from the reading size apply. */
 .cm-editor.cw-mono .cm-scroller { font-family: var(--mono); font-weight: var(--mw); letter-spacing: var(--mtrack);
-  line-height: calc(var(--size) * var(--lh)); }
-.cm-editor.cw-mono .cm-h { font-size: calc(var(--msize) * 1.26); line-height: calc(var(--size) * 1.26 * 1.3); letter-spacing: var(--mtrack); }
-.cm-editor.cw-mono .cm-meta { font-family: var(--mono); font-size: calc(var(--msize) * 0.84); line-height: calc(var(--size) * 0.84 * 1.6); }
-.cm-editor.cw-mono .cm-c-q { font-size: calc(var(--msize) * 0.9); line-height: calc(var(--size) * 0.9 * var(--lh)); }
-.cm-editor.cw-mono .cm-content .cm-line.cm-li { padding-left: calc((var(--lvl, 0) * 1.5 + 1.5) * var(--size)) !important; }
-.cm-editor.cw-mono .cm-content .cm-line.cm-task { padding-left: calc(var(--lvl, 0) * 1.5 * var(--size)) !important; }
-.cm-editor.cw-mono .li-mark { width: calc(1.5 * var(--size)); margin-left: calc(-1.5 * var(--size)); }
-.cm-editor.cw-mono .task-box { width: calc(1.02 * var(--size)); height: calc(1.02 * var(--size)); margin-right: calc(.55 * var(--size)); }
+  line-height: var(--mline, calc(var(--size) * var(--lh))); }
+.cm-editor.cw-mono .cm-h { font-size: calc(var(--msize) * 1.26); line-height: var(--mh, calc(var(--size) * 1.26 * 1.3)); letter-spacing: var(--mtrack); }
+.cm-editor.cw-mono .cm-meta { font-family: var(--mono); font-size: calc(var(--msize) * 0.84); line-height: var(--mmeta, calc(var(--size) * 0.84 * 1.6)); }
+.cm-editor.cw-mono .cm-c-q { font-size: calc(var(--msize) * 0.9); line-height: calc(var(--mline, calc(var(--size) * var(--lh))) * 0.9); }
+.cm-editor.cw-mono .cm-content .cm-line.cm-li { padding-left: calc((var(--lvl, 0) * 1.5 + 1.5) * var(--mroom, var(--size))) !important; }
+.cm-editor.cw-mono .cm-content .cm-line.cm-task { padding-left: calc(var(--lvl, 0) * 1.5 * var(--mroom, var(--size))) !important; }
+.cm-editor.cw-mono .li-mark { width: calc(1.5 * var(--mroom, var(--size))); margin-left: calc(-1.5 * var(--mroom, var(--size))); }
+.cm-editor.cw-mono .task-box { width: calc(1.02 * var(--mroom, var(--size))); height: calc(1.02 * var(--mroom, var(--size))); margin-right: calc(.55 * var(--mroom, var(--size))); }
+.cm-editor.cw-mono .cm-content .cm-h3 { font-size: max(14px, calc(var(--mroom, var(--size)) * 0.74)); }
+.cm-editor.cw-mono .cm-content .cm-line.cw-q-src, .cm-editor.cw-mono .cw-q-src .cw-qmark { line-height: var(--msrc, calc(var(--size) * var(--lh))); }
+/* a weight picked for the mono: headings and bold words stay as many steps heavier than the text as they always are */
+.cm-editor.cw-mw .cm-meta { font-weight: var(--mw); }
+.cm-editor.cw-mw .cm-h { font-weight: min(calc(var(--mw) + 120), 900); }
+.cm-editor.cw-mw .cm-content .cm-h1 { font-weight: min(calc(var(--mw) + 160), 900); }
+.cm-editor.cw-mw .cm-content .cm-h3 { font-weight: 600; }
+.cm-editor.cw-mw .cm-strong { font-weight: min(calc(var(--mw) + 250), 900); }
 /* a paragraph whose lines still came out a line longer or shorter gets its own spacing (--ltrack, from the script) */
 .cm-editor.cw-mono .cm-content .cm-line.cw-lt { letter-spacing: var(--ltrack); }
 /* inline code is already monospaced: in a mono card it keeps only its tint */
@@ -670,12 +684,64 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .adapt-pv { margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; border-radius: 14px; overflow: hidden; background: var(--well);
   box-shadow: inset 0 1px 3px var(--well-edge), inset 0 0 0 1px var(--well-edge); }
 .adapt-pv > div { min-width: 0; padding: 14px 18px 16px; }
-.adapt-pv > div + div { border-left: 1px solid var(--line); }
-.adapt-pv small { display: block; margin-bottom: 6px; font: 13px var(--sans); color: var(--muted); }
-/* one line pitch on both sides (the page keeps it too), and room for three lines so a pick never moves the note */
-.adapt-pv p { margin: 0; line-height: 28px; min-height: 84px; color: var(--ink); }
-.adapt-monos, .adapt-pv { transition: opacity var(--t-base) var(--ease); }
-.adapt.off .adapt-monos, .adapt.off .adapt-pv { opacity: .55; }
+.adapt-pv > div + div { box-shadow: inset 1px 0 0 var(--line); }      /* (not a border: both sides are equally wide) */
+.adapt-pv small { display: block; margin-bottom: 6px; font: 14px var(--sans); color: var(--muted); }
+/* as tall as the reading side whatever the editing side does (--pv, from the script): no pick ever moves the note */
+.adapt-pv .clip { height: var(--pv, 124px); overflow: hidden; }
+.adapt-pv .clip.more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent calc(100% - 10px)); mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent calc(100% - 10px)); }
+.adapt-pv p { margin: 0; color: var(--ink); overflow-wrap: break-word; }
+html[data-align="justify"] .adapt-pv p { text-align: justify; hyphens: auto; }
+#adapt-note { min-height: 2lh; }
+.adapt-monos, .adapt-pv, .adapt-row, .adapt-more, .adapt-fine { transition: opacity var(--t-base) var(--ease); }
+.adapt.off :is(.adapt-monos, .adapt-pv, .adapt-row, .adapt-more, .adapt-fine) { opacity: .55; }
+/* the writer's own font: a tile of its own under the four, its name on the left, a word about it on the right */
+.adapt-monos button.own { grid-column: 1 / -1; height: 44px; gap: 16px; }
+.adapt-monos .own .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
+.adapt-monos .own.none .nm { font: 15px/1.4 var(--sans); font-size-adjust: none; }
+.adapt-monos .own .sub { flex: none; margin: 0 -14px 0 auto; font: 14px var(--sans); font-size-adjust: none; color: var(--muted); }
+.adapt-monos .own[aria-checked="true"] .sub { margin-right: 8px; }
+/* the weight, and the finer choices folded away under it */
+.adapt-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 18px; }
+.adapt-row .lbl { font-size: 15px; color: var(--ink); }
+.adapt-row .seg button { padding: 0 16px; }
+.adapt-more { display: flex; align-items: center; gap: 14px; margin-top: 8px; min-height: 32px; }
+.adapt-fold { display: inline-flex; align-items: center; gap: 6px; margin-left: -4px; padding: 5px 6px 5px 2px; border: 0; border-radius: 8px;
+  background: none; font: 15px/1.4 var(--sans); color: var(--past-ink); cursor: pointer; transition: color var(--t-fast) var(--ease); }
+.adapt-fold:hover { color: var(--ink); }
+.adapt-fold svg { color: var(--muted); transition: transform var(--t-base) var(--ease); }
+.adapt-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.adapt-sum { flex: 1; min-width: 0; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#pane-keys .sliders.adapt-fine { grid-template-columns: 112px 1fr 80px auto; gap: 6px 18px; margin-top: 6px; }
+.sliders.adapt-fine[hidden] { display: none; }
+.adapt-fine output { line-height: 1.6; }
+.adapt-fine .reset { padding: 2px 0; line-height: 1.7; }
+.adapt-fine .reset[aria-pressed="true"] { color: var(--ink); text-decoration-color: transparent; cursor: default; }
+.adapt-fine input.match + output { color: var(--muted); }
+/* on Match the knob rests in the quiet colours: nothing is set here yet */
+.adapt-fine input[type="range"].match::-webkit-slider-runnable-track { background: color-mix(in srgb, var(--line-strong), var(--card-today) 10%); }
+.adapt-fine input[type="range"].match::-webkit-slider-thumb { border-color: var(--tick); }
+.adapt-fine input[type="range"].match::-moz-range-progress { background: var(--line-strong); }
+.adapt-fine input[type="range"].match::-moz-range-thumb { border-color: var(--tick); }
+@media (prefers-reduced-motion: reduce) { .adapt-fold svg { transition: none; } }
+/* the font picker: one fixed size, so typing never moves it */
+.font-pop { padding: 8px; }
+.font-in { display: block; width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; outline: 0;
+  background: var(--card-today); font: 15px var(--sans); color: var(--ink); caret-color: var(--accent); }
+.font-in::placeholder { color: var(--muted); }
+.font-in:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.font-list { margin-top: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.font-row { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 10px 0 12px; border-radius: 10px; color: var(--past-ink); cursor: pointer; }
+.font-row.on { background: var(--chosen); color: var(--ink); }
+.font-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-size-adjust: ex-height 0.5; line-height: 1.6; }
+.font-row svg { flex: none; color: var(--accent); }
+.font-none { margin: 0; padding: 12px; font-size: 15px; color: var(--muted); }
+.font-say { margin: 8px 4px 0; padding: 8px 8px 2px; min-height: calc(2lh + 10px); border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; color: var(--muted);
+  overflow-wrap: anywhere; }
+.font-say.bad { color: var(--ink); }
+
+/* ---------------- the smooth writing cursor (Settings → Keys → "Cursor while writing") ----------------
+   A block cursor (emacs) carries a copy of its letter: while it glides only the block moves, not the letter. */
+.cm-fat-cursor.cw-gliding { color: transparent !important; }
 
 /* ---------------- vim's : command line ----------------
    The editor's panel (vim's ":" line, "/" search) comes with light default colours; draw it in the diary's own. */
@@ -843,7 +909,7 @@ html[data-theme="dark"] .ai-card { border-color: var(--line-strong); }
   font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--past-ink); padding-top: 10px !important; }
 /* in a card drawn in the mono (adaptive font) the large title is sized like the rest of its text, its line height kept
    in px from the reading size; the small label stays in the sans either way */
-.cm-editor.cw-mono .cm-content .cm-h1 { font-size: calc(var(--msize) * 1.45); line-height: calc(var(--size) * 1.45 * 1.28); letter-spacing: var(--mtrack); }
+.cm-editor.cw-mono .cm-content .cm-h1 { font-size: calc(var(--msize) * 1.45); line-height: var(--mh1, calc(var(--size) * 1.45 * 1.28)); letter-spacing: var(--mtrack); }
 
 /* ---------------- popovers: the slash menu, the list-type switcher, the Memory's date picker ----------------
    Fixed on the page (opening one never moves anything), in the diary's colours, with one look for titles and key hints. */

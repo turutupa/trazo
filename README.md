@@ -131,7 +131,20 @@ so holding `j` or `k` doesn't flash each card; it switches back when you leave i
 normal mode, with a short fade (none with reduced motion), and the line you are on stays where it is on screen. It
 is a vim choice only: with standard or emacs keys it is hidden and off (kept for when vim comes back), and nothing
 switches when the reading font is already monospaced. The mono never goes below 14 px; at a small size in a narrow
-font Settings says that some lines will break differently. Settings → The quiet AI shows the models as a row of candles: the taller the flame, the more
+font Settings says that some lines will break differently.
+
+The mono can also look the way you want. "Your own…" takes any font installed on this PC, from a list of its
+monospaced ones or by name (if the font is ever removed, IBM Plex Mono stands in and your choice is kept). Weight is
+Match (the weight of your reading font), Light, Regular, Medium or Bold, as far as the font has them. "Fine-tune" opens
+Size (14 to 28 px), Line spacing (1.2 to 2.2) and Letter spacing (-0.05 to +0.1 em); each starts on Match, as described
+above, and goes back to it with its own button, or all at once with "Match everything". With a size or spacing of its
+own the text can wrap differently in the mono; the line you are on still stays where it is on screen.
+
+"Cursor while writing" (Settings → Keys, with any keys) is Instant, the default, or Smooth: the cursor then glides to
+its place in about 90 ms as you type, delete or move, and keeps up with a held key. Clicks, scrolling, long jumps and
+changes of font stay instant, and so does everything with reduced motion set in the system.
+
+Settings → The quiet AI shows the models as a row of candles: the taller the flame, the more
 thoughtful the questions (set by hand from model size and public tests). Picking a candle only shows it; nothing
 downloads until you press Download. Once a model has answered a few questions, its speed on this PC appears next to
 it. Settings also has a light, dark or automatic look.
