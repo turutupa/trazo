@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import types
 import unittest
 import urllib.request
@@ -64,6 +65,19 @@ class Fonts(unittest.TestCase):
         f = self.font("g.ttc", struct.pack(">4sIIII", b"ttcf", 0x10000, 2, 20, 20 + len(one)) + one + two)
         self.assertEqual(self.s.font_monos(f), ["MS Gothic"])
 
+    def test_a_damaged_font_in_a_collection_does_not_hide_the_others(self):
+        one = sfnt([(1, 0x409, "MS Gothic")], fixed=True, base=20)
+        f = self.font("g.ttc", struct.pack(">4sIIII", b"ttcf", 0x10000, 2, 9_000_000, 20) + one)
+        self.assertEqual(self.s.font_monos(f), ["MS Gothic"])
+
+    def test_a_name_table_built_to_be_slow_is_read_quickly(self):
+        count = 60_000                               # every record a name, all of them over the same long blank text
+        records = struct.pack(">6H", 3, 1, 0x409, 16, 65_534, 0) * count
+        table = struct.pack(">HHH", 0, count, 65_535) + records + b"\0" * 100_000
+        t0 = time.monotonic()
+        self.assertEqual(self.s._family_name(table), "")
+        self.assertLess(time.monotonic() - t0, 0.5)
+
     def windows(self, machine, user):
         hives = {"HKLM": machine, "HKCU": user}
 
@@ -93,8 +107,13 @@ class Fonts(unittest.TestCase):
         own = self.font("mine.otf", sfnt([(1, 0x409, "JetBrains Mono")], fixed=True))
         machine = [("Consolas (TrueType)", "consola.ttf", 1), ("Consolas Bold (TrueType)", "consolab.ttf", 1), ("Arial (TrueType)", "arial.ttf", 1),
                    ("Broken (TrueType)", "broken.ttf", 1), ("Gone (TrueType)", "gone.ttf", 1), ("Courier 10", "coure.fon", 1), ("Odd", 7, 4)]
-        user = [("JetBrains Mono (TrueType)", str(own), 1), ("Far (TrueType)", r"\\server\share\far.ttf", 1)]
+        user = [("JetBrains Mono (TrueType)", str(own), 1), ("Far (TrueType)", r"\\server\share\far.ttf", 1), ("Far too", "//server/share/far.ttf", 1)]
+        read, seen = self.s.font_monos, []
+        spy = mock.patch.object(self.s, "font_monos", side_effect=lambda p: seen.append(str(p)) or read(p))
+        spy.start()
+        self.addCleanup(spy.stop)
         self.assertEqual(self.listed(self.windows(machine, user)), ["Consolas", "JetBrains Mono"])
+        self.assertFalse([p for p in seen if "server" in p])      # never waits for another computer
 
     def test_windows_without_a_list_for_this_user(self):
         (self.dir / "Fonts").mkdir()

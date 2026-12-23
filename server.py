@@ -681,7 +681,7 @@ def _windows_monos() -> list[str]:
                     _, value, _ = winreg.EnumValue(key, i)
                 except OSError:
                     continue
-                if isinstance(value, str) and value.lower().endswith((".ttf", ".otf", ".ttc", ".otc")) and value[:2] != "\\\\":
+                if isinstance(value, str) and value.lower().endswith((".ttf", ".otf", ".ttc", ".otc")) and value[:2].replace("/", "\\") != "\\\\":
                     files[str(shared / value).lower()] = shared / value      # a full path stays as it is
     out = []
     for p in files.values():
@@ -705,39 +705,46 @@ def font_monos(path: Path) -> list[str]:
         if at(0, 4) == b"ttcf":
             n = min(struct.unpack(">I", at(8, 4))[0], 64)
             starts = struct.unpack(f">{n}I", at(12, 4 * n))
-        out = []
-        for start in starts:
+
+        def family(start):
             count = min(struct.unpack(">H", at(start + 4, 2))[0], 128)
             head = at(start + 12, 16 * count)
             tables = {head[i:i + 4]: struct.unpack(">II", head[i + 8:i + 16]) for i in range(0, len(head), 16)}
             if b"name" not in tables:
-                continue
+                return ""
             fixed = b"post" in tables and at(tables[b"post"][0] + 12, 4) != b"\0\0\0\0"
             if not fixed and b"OS/2" in tables:
                 panose = at(tables[b"OS/2"][0] + 32, 10)
                 fixed = panose[0] == 2 and panose[3] == 9       # Latin text, proportion: monospaced
-            if fixed:
-                offset, size = tables[b"name"]
-                family = _family_name(at(offset, min(size, 1_000_000)))
-                if family:
-                    out.append(family)
-        return out
+            if not fixed:
+                return ""
+            offset, size = tables[b"name"]
+            return _family_name(at(offset, min(size, 1_000_000)))
+        out = []
+        for start in starts:
+            try:
+                out.append(family(start))
+            except (OSError, ValueError, struct.error):   # one damaged font doesn't hide the others in its file
+                continue
+        return [n for n in out if n]
 
 
 def _family_name(table: bytes) -> str:
     # name 16 is the family with all its weights together, name 1 the older one of four styles at most
     count, strings = struct.unpack(">HH", table[2:6])
     best, rank = "", (0, 0)
-    for i in range(count):
+    for i in range(min(count, 4096)):
         rec = table[6 + 12 * i:18 + 12 * i]
         if len(rec) < 12:
             break
         platform, _, lang, name_id, size, offset = struct.unpack(">6H", rec)
-        if platform != 3 or name_id not in (1, 16):
+        if platform != 3 or name_id not in (1, 16) or size > 1024:
             continue
         r = (2 if name_id == 16 else 1, 1 if lang == 0x409 else 0)     # the English one first
+        if r <= rank:
+            continue
         text = table[strings + offset:strings + offset + size].decode("utf-16-be", "replace").strip("\0 ")
-        if text and r > rank:
+        if text:
             best, rank = text, r
     return best
 

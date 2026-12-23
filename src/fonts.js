@@ -110,13 +110,16 @@ export function openFontPicker({ host, anchor, current, onPick }) {
     const hits = all.filter((n) => n.toLowerCase().includes(q))
       .sort((a, b) => b.toLowerCase().startsWith(q) - a.toLowerCase().startsWith(q));
     for (const n of hits) row(n, false);
-    if (typed && !all.some((n) => n.toLowerCase() === q)) row(typed, true);
+    const listed = !typed || all.some((n) => n.toLowerCase() === q);
+    if (!listed) row(typed, true);
     if (!rows.length) {
       const p = document.createElement("p"); p.className = "font-none";
       p.textContent = loading ? "Looking for your fonts…" : "Type the name of any font installed on this PC.";
       list.append(p);
     }
-    light(typed ? 0 : Math.max(-1, hits.indexOf(current)));
+    // Enter takes the best match, but a whole name of a font that is here means that font ("DejaVu Sans", not "… Mono")
+    const whole = listed ? hits.findIndex((n) => n.toLowerCase() === q) : drawable([typed])[0] ? rows.length - 1 : 0;
+    light(typed ? whole : hits.indexOf(current));
   };
   async function pick(raw) {
     const name = cleanFamily(raw);

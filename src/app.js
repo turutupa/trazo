@@ -124,10 +124,21 @@ function watchVim(view) {
     if (e.mode === "visual") queueMicrotask(() => view.dispatch({}));   // V on a blank line selects nothing, but it must show
   }); }
 }
+// One save at a time, the latest values next: a slider changes a setting many times a second, and saves sent side by
+// side could arrive in another order and leave an older value on disk.
+let prefsNext = {}, prefsBusy = false;
+function sendPrefs() {
+  if (prefsBusy || !Object.keys(prefsNext).length) return;
+  const body = JSON.stringify(prefsNext);
+  prefsNext = {}; prefsBusy = true;
+  fetch("/api/prefs", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: true })
+    .catch(() => {}).then(() => { prefsBusy = false; sendPrefs(); });
+}
+addEventListener("pagehide", () => { prefsBusy = false; sendPrefs(); });
 function setPref(key, value) {
   localStorage.setItem(key, value);
-  fetch("/api/prefs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ [key]: value }) })
-    .catch(() => {});
+  prefsNext[key] = value;
+  sendPrefs();
 }
 async function syncPrefs() {
   let disk;
@@ -2274,6 +2285,12 @@ async function swapNow(view, on) {
     const y1 = y0 == null ? null : caretY(anchor, shown);
     if (y1 == null || Math.abs(y1 - y0) < 0.5) break;
     holdPage(y1 - y0);
+    // The same guess is made for the cards around it, which this can bring near the window for the first time: they are
+    // measured now too, or the line would be pushed away a frame later.
+    if (whole) for (const v of allViews()) {
+      const r = v === view ? null : v.dom.getBoundingClientRect();
+      if (r && r.bottom > -1500 && r.top < innerHeight + 1500) v.measure();
+    }
   }
   if (whole) { view.viewState.printing = false; view.requestMeasure(); }
   requestAnimationFrame(() => requestAnimationFrame(() => { root.style.overflowAnchor = ""; }));

@@ -71,7 +71,8 @@ export const smoothCaret = ({ on, mode, look }) => ViewPlugin.fromClass(class {
     // To another line only straight up or down, and only to a near one. Enter in the middle of a line, a word that
     // wraps and long jumps land at once: a swoop across the text would only draw the eye to the wrong place.
     const h = Math.max(from.h, parseFloat(el.style.height) || 0);
-    if (Math.abs(dy) > h * 0.6 && (Math.abs(dx) > h || Math.abs(dy) > h * 3)) return;
+    // (Straight, but for the few px by which the letters of two lines never quite line up.)
+    if (Math.abs(dy) > h * 0.3 && (Math.abs(dx) > h * 0.35 || Math.abs(dy) > h * 3)) return;
     const ms = Math.max(2 * FRAME, Math.min(GLIDE, since * 0.9));
     const anim = el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
       { duration: ms, easing: ms < GLIDE / 2 ? "linear" : EASE_OUT });     // held keys: one even motion
