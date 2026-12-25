@@ -975,11 +975,12 @@ addEventListener("pagehide", flushAll);
 document.addEventListener("visibilitychange", () => { if (document.hidden) flushAll(); });
 
 // ---------------- jumps between days ----------------
-// A jump to a day (the dates beside the page, [d ]d ]D, memory links) eases the page there along the app's
-// ease-out curve, and the card warms for a moment as it arrives. A jump of many screens fades the page down, moves
-// at once and fades back, instead of racing past every card. With reduced motion the page simply moves.
-// A wheel, touch or click stops a glide where it is; any key finishes it at once, so nothing is still moving while
-// the writer types.
+// A jump to a day (the dates beside the page, [d ]d ]D, memory links) or a card ({ }) is one breath, the same for
+// tomorrow and for a day months back: the page as it was fades with a small drift, and the day comes in with its date
+// first, then its words, then its neighbours, then the cursor. The page itself moves at once, unseen, so nothing
+// rushes past. A short hop only slides, and a held key glides on past the cards. With reduced motion the page moves at
+// once with a short fade. A wheel, touch or click takes over at once, and so does any key but another { or }: the page
+// is then where it was going, so nothing is still moving while the writer types.
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function cubicBezier(x1, y1, x2, y2) {
   const at = (a, b, t) => (((1 - 3 * b + 3 * a) * t + (3 * b - 6 * a)) * t + 3 * a) * t;
@@ -989,15 +990,18 @@ function cubicBezier(x1, y1, x2, y2) {
     return at(y1, y2, (lo + hi) / 2);
   };
 }
-const EASE = cubicBezier(0.22, 0.61, 0.36, 1);       // the same curve as --ease in style.css
+const EASE_CSS = "cubic-bezier(.22, .61, .36, 1)", EASE = cubicBezier(0.22, 0.61, 0.36, 1);   // --ease in style.css
 const FOOTER_ROOM = 96;                               // the footer and its fade (html's scroll-padding-bottom)
-let glide = null;                                     // the jump under way: { stop(finish) }
+let glide = null;                                     // the jump under way: { stop(finish), waiting, turn(el, where) }
+const moveY = (y) => `translateY(${y}px)`;
+// how far the page is drawn from its place while a day comes in
+function drift() { const t = glide ? getComputedStyle(daysEl).transform : "none"; return t === "none" ? 0 : new DOMMatrix(t).m42; }
 // Where the page rests for a card: centred above the footer; a card taller than that shows its start or its end
 // (where the cursor lands), so the first keystroke never has to scroll.
 function landing(el, where) {
-  const r = el.getBoundingClientRect(), room = innerHeight - FOOTER_ROOM;
+  const r = el.getBoundingClientRect(), room = innerHeight - FOOTER_ROOM, off = drift();
   const y = r.height <= room - 40 ? r.top - (room - r.height) / 2 : where === "start" ? r.top - 40 : r.bottom - room;
-  return Math.min(scrollRange(), Math.max(0, scrollY + y));
+  return Math.min(scrollRange() - Math.max(0, off), Math.max(0, scrollY + y - off));
 }
 function settle(el) {
   if (reducedMotion()) return;
@@ -1031,48 +1035,125 @@ function glideGoesOn(e) {
   if (["Shift", "AltGraph", "Control", "Alt", "Meta"].includes(e.key)) return true;
   return /^[{}\d]$/.test(e.key) && document.documentElement.dataset.mode === "normal" && e.target.tagName !== "INPUT";
 }
-let glideFrame = 0;        // when a glide last moved the page
-// follow: the page is already on its way through the cards, so it keeps gliding however far the target is
+// A held { or } (or presses as fast as one) goes on past the cards instead of taking a breath for each.
+let keyHeld = false, jumpedAt = -1e9;
+addEventListener("keydown", (e) => { keyHeld = e.repeat; }, true);
+addEventListener("keyup", () => { keyHeld = false; }, true);
 function jumpTo(el, where, follow = false) {
-  pinDate(el);
-  if (follow && glide?.turn) { glide.turn(el, where); return; }
-  stopGlide(false);
-  if (reducedMotion()) { scrollTo(0, landing(el, where)); return; }
-  const from = scrollY, dist = Math.abs(landing(el, where) - from);
-  if (dist < 2) { settle(el); return; }
-  const t0 = performance.now(), off = watchTakeover(t0);
-  if (dist > innerHeight * 3 && !follow) {
-    // a long way: the page dims, moves, and comes back up on the day
-    const dim = daysEl.animate([{ opacity: 1 }, { opacity: 0.1 }], { duration: 150, easing: "cubic-bezier(.4, 0, 1, 1)", fill: "forwards" });
-    let landed = false;
-    const land = () => {
-      if (landed) return;
-      landed = true; off(); if (glide === g) glide = null;
-      scrollTo(0, landing(el, where));
-      // a card that was far off screen had its lines measured roughly (CodeMirror only lays out what is near the
-      // view), so once it is in view it can come out shorter: two frames later, while the page is still fading in,
-      // it is placed again on its real height (older days may also load above it then); the writer's own wheel,
-      // touch, click or key ends this
-      let moved = false;
-      const t1 = performance.now(), stopWatch = watchTakeoverFn(t1, () => { moved = true; });
-      const again = () => { if (!moved && !glide) scrollTo(0, landing(el, where)); };
-      requestAnimationFrame(() => requestAnimationFrame(again));
-      setTimeout(again, 140); setTimeout(() => { again(); stopWatch(); }, 320);
-      daysEl.animate([{ opacity: 0.1 }, { opacity: 1 }], { duration: 280, easing: "cubic-bezier(.22, .61, .36, 1)" });
-      dim.cancel();
-      settle(el);
-    };
-    // turn: another { or } while the page dims only changes the card it comes back up on
-    const g = glide = { stop: land, turn(nextEl, nextWhere) { el = nextEl; where = nextWhere; } };
-    dim.onfinish = land;
+  const now = performance.now(), held = follow && (keyHeld || now - jumpedAt < 70);
+  jumpedAt = now;
+  pinDate(el, held);
+  if (reducedMotion()) {
+    stopGlide(false);
+    const to = landing(el, where);
+    if (Math.abs(to - scrollY) >= 2) { scrollTo(0, to); daysEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 }); }
     return;
   }
+  if (held) { glideTo(el, where); return; }
+  if (glide?.waiting) { glide.turn(el, where); return; }
+  breatheTo(el, where);
+}
+const BREATH = { wait: 50, out: 110, page: 290, words: 270, near: 240, caret: 160, drift: 26, rise: 9 };
+function breatheTo(el, where) {
+  const way = landing(el, where) - scrollY, arriving = !!glide;
+  if (Math.abs(way) < 2 && !arriving) return;
+  const dir = way < 0 ? -1 : 1, near = el.closest("section.entries").contains(document.activeElement);
+  let anims = [], timers = [], done = false, off = () => {};
+  const run = (n, frames, o) => { const a = n.animate(frames, { easing: EASE_CSS, fill: "backwards", ...o }); anims.push(a); return a; };
+  const drop = () => { for (const a of anims) a.cancel(); anims = []; };
+  const end = () => { done = true; off(); timers.forEach(clearTimeout); if (glide === g) glide = null; };
+  const place = () => {                              // the day's lines are measured for real once it is in view: see to it again
+    const y = scrollY, by = landing(el, where) - y;
+    if (Math.abs(by) < 1) return;
+    scrollTo(0, y + by);
+    const went = scrollY - y;
+    run(daysEl, [{ transform: moveY(went) }, { transform: moveY(0) }], { duration: 160, composite: "add" });
+  };
+  const caretIn = (after) => { for (const l of el.querySelectorAll(".cm-cursorLayer")) run(l, [{ opacity: 0 }, { opacity: 1 }], { duration: BREATH.caret, delay: after }); };
+  const watchPlace = (ms) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (!done) place(); }));
+    timers.push(setTimeout(place, 140), setTimeout(() => { place(); }, ms - 60), setTimeout(() => { end(); drop(); }, ms));
+  };
+  const arrive = () => {
+    g.waiting = false;
+    const to = landing(el, where);
+    drop();
+    scrollTo(0, to);
+    run(daysEl, [{ opacity: 0, transform: moveY(BREATH.drift * g.dir) }, { opacity: 1, transform: moveY(0) }], { duration: BREATH.page });
+    for (const w of el.querySelectorAll(".cm-editor")) run(w, [{ opacity: 0, transform: moveY(BREATH.rise * g.dir) }, { opacity: 1, transform: moveY(0) }], { duration: BREATH.words, delay: 40 });
+    for (const n of daysEl.querySelectorAll(".day, .gap")) {
+      if (n === el || el.contains(n) || n.contains(el)) continue;
+      const r = n.getBoundingClientRect();
+      if (r.bottom > -100 && r.top < innerHeight + 100) run(n, [{ opacity: 0 }, {}], { duration: BREATH.near, delay: 110, easing: "ease-out" });
+    }
+    caretIn(170);
+    watchPlace(420);
+  };
+  const g = {
+    waiting: false, dir,
+    // another { or } before the day has come in: it is the next one that comes
+    turn(nextEl, nextWhere) {
+      el = nextEl; where = nextWhere; g.dir = landing(el, where) < scrollY ? -1 : 1;
+      clearTimeout(timers.pop()); timers.push(setTimeout(arrive, BREATH.wait));
+    },
+    stop() {
+      if (done) return;
+      const o = +getComputedStyle(daysEl).opacity, to = g.waiting ? landing(el, where) : null;
+      end(); drop();
+      if (to != null) scrollTo(0, to);
+      if (o < 0.98) daysEl.animate([{ opacity: o }, { opacity: 1 }], { duration: 100 });
+    },
+  };
+  // a hop: the page is almost there, and a fade would look like a blink
+  if (!arriving && Math.abs(way) < innerHeight * (near ? 0.6 : 0.25)) {
+    off = watchTakeover(performance.now());
+    glide = g;
+    scrollTo(0, scrollY + way);
+    run(daysEl, [{ transform: moveY(way) }, { transform: moveY(0) }], { duration: 280 });
+    caretIn(60);
+    watchPlace(300);
+    return;
+  }
+  echo(dir);
+  if (glide) { const old = glide; glide = null; old.stop(); }
+  off = watchTakeover(performance.now());
+  glide = g; g.waiting = true;
+  run(daysEl, [{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: "both" });
+  timers.push(setTimeout(arrive, BREATH.wait));
+}
+// The page as it is on screen this moment, as a picture that drifts off and fades: copies of the cards in view, behind
+// the footer and the fades, out of reach of the pointer, the keyboard and screen readers.
+function echo(dir) {
+  const box = document.createElement("div"), page = getComputedStyle(daysEl);
+  box.className = "echo"; box.inert = true; box.setAttribute("aria-hidden", "true");
+  for (const n of daysEl.children) {
+    const r = n.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight || !r.height) continue;
+    const c = n.cloneNode(true), was = [n, ...n.querySelectorAll(".day, .cm-editor")], now = [c, ...c.querySelectorAll(".day, .cm-editor")];
+    was.forEach((w, i) => { const s = getComputedStyle(w); now[i].style.animation = "none"; now[i].style.opacity = s.opacity; now[i].style.transform = s.transform; now[i].style.translate = s.translate; });
+    for (const x of c.querySelectorAll("[id]")) x.removeAttribute("id");
+    for (const x of c.querySelectorAll("[contenteditable]")) x.removeAttribute("contenteditable");
+    Object.assign(c.style, { position: "absolute", margin: 0, left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, boxSizing: "border-box" });
+    c.removeAttribute("data-date");
+    box.append(c);
+  }
+  document.querySelector(".echo")?.remove();
+  document.body.prepend(box);
+  box.animate([{ opacity: page.opacity, transform: moveY(0) }, { opacity: 0, transform: moveY(-14 * dir) }],
+    { duration: BREATH.out, easing: "cubic-bezier(.3, 0, .8, .7)", fill: "forwards" }).finished.finally(() => box.remove());
+}
+let glideFrame = 0;        // when a glide last moved the page
+function glideTo(el, where) {
+  stopGlide(false);
+  const from = scrollY, dist = Math.abs(landing(el, where) - from);
+  if (dist < 2) return;
+  const t0 = performance.now(), off = watchTakeover(t0);
   const ms = 320 + Math.min(130, (dist / innerHeight) * 50);
   const top0 = el.getBoundingClientRect().top + from;
   let raf = 0;
-  const g = glide = { stop(finish) { cancelAnimationFrame(raf); off(); if (finish) { scrollTo(0, landing(el, where)); settle(el); } } };
+  const g = glide = { stop(finish) { cancelAnimationFrame(raf); off(); if (finish) scrollTo(0, landing(el, where)); } };
   // a glide that turns on to the next card counts from the last frame drawn, so a held key doesn't stop and start it
-  const begin = follow ? Math.max(t0 - 34, Math.min(t0, glideFrame)) : t0;
+  const begin = Math.max(t0 - 34, Math.min(t0, glideFrame));
   const frame = (now) => {
     glideFrame = now;
     const p = Math.max(0, Math.min(1, (now - begin) / ms));
@@ -1080,7 +1161,7 @@ function jumpTo(el, where, follow = false) {
     const shift = el.getBoundingClientRect().top + scrollY - top0;
     scrollTo(0, from + shift + (landing(el, where) - from - shift) * EASE(p));
     if (p < 1) raf = requestAnimationFrame(frame);
-    else { off(); if (glide === g) glide = null; settle(el); }
+    else { off(); if (glide === g) glide = null; }
   };
   raf = requestAnimationFrame(frame);
 }
@@ -2363,8 +2444,23 @@ function readingPos(ds) {
 // A day that was jumped to is the day being read until the page is scrolled away from it, also when it is so close to
 // the end of the page that it can't come to the middle.
 let pin = null;                                  // { date, top (where its card rests on screen), until (still landing) }
-function pinDate(el) {
+// The dates roll with the jump: one even turn to a day nearby; for one further away they fade, and come back rolling the
+// last bit of the way. (roll: { date, from: { date, off }, t0, ms }; t0 is null while they are fading.)
+let roll = null;
+function rollDates(date) {
+  const ds = sortedDates(), a = ds.indexOf(shownPos.date) + shownPos.off, b = ds.indexOf(date);
+  if (Math.abs(b - a) <= 3) { roll = { date, from: { date: shownPos.date, off: shownPos.off }, t0: performance.now(), ms: 360 }; return; }
+  const r = roll = { date, from: { date: shownPos.date, off: shownPos.off }, t0: null, ms: 270 };
+  rail.animate([{ opacity: getComputedStyle(rail).opacity }, { opacity: 0 }], { duration: 90, easing: "cubic-bezier(.4, 0, 1, 1)" }).onfinish = () => {
+    if (roll !== r) return;
+    r.from = { date, off: b > a ? -0.8 : 0.8 }; r.t0 = performance.now();
+    rail.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 270, easing: EASE_CSS });
+    placeDates();
+  };
+}
+function pinDate(el, held = false) {
   const date = el.closest("section.entries")?.dataset.date;
+  if (date && shownPos && !held && !reducedMotion() && !rail.hidden) rollDates(date); else roll = null;
   pin = date ? { date, top: 0, until: performance.now() + 450 } : null;
   placeDates();
 }
@@ -2407,7 +2503,13 @@ function placeDates() {
   // Scrolling moves the dates directly. A sudden change (a jump, a day let go of) is caught up with over a moment;
   // the place shown is remembered by date, because older days loading above change every day's number.
   let pos = aim;
-  if (shownPos && !reducedMotion()) {
+  const start = roll && to === roll.date ? ds.indexOf(roll.from.date) : -1;
+  if (start < 0) roll = null;
+  if (roll) {
+    const p = roll.t0 == null ? 0 : Math.min(1, (now - roll.t0) / roll.ms), from = start + roll.from.off;
+    pos = from + (aim - from) * EASE(p);
+    if (p === 1) { pos = aim; roll = null; }
+  } else if (shownPos && !reducedMotion()) {
     const i = ds.indexOf(shownPos.date);
     if (i >= 0) {
       const from = i + shownPos.off, gap = aim - from;
@@ -2417,7 +2519,7 @@ function placeDates() {
       }
     }
   }
-  const mid = Math.round(pos), date = ds[mid], easing = pos !== aim;
+  const mid = Math.round(pos), date = ds[mid], easing = pos !== aim || !!roll;
   shownPos = { date, off: pos - mid, easing }; shownAt = now;
   for (const [d, b] of dateEls) {
     const i = ds.indexOf(d);

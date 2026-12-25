@@ -410,6 +410,9 @@ html.cw-tagmode #days, html.cw-tagmode #rail { display: none !important; }
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent), 0 14px 34px -16px color-mix(in srgb, var(--accent) 45%, transparent); }
 .day.today.settle.warm { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent), 0 12px 32px -14px var(--shadow); }
 
+/* the page as it was, fading behind the day that comes in (a jump between days) */
+.echo { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+
 /* ---------------- the dates beside the page ---------------- */
 /* Centred on the reading line (half the window above the footer and its fade), where a jump brings a card to rest. */
 .rail { position: fixed; top: calc((100vh - 96px) / 2); right: 0; width: 0; height: 0; z-index: 5; }

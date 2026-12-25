@@ -109,12 +109,12 @@ today, and turn the wheel over them to move a day at a time. In narrow windows t
 weekday, beside the card.
 
 Scrolling is ordinary scrolling; cards fade in and rise a few pixels as they come up into view (in browsers that
-have scroll-driven animations). Jumps to a day (the dates, `[d` / `]d` / `]D`, memory links) or a card (vim's
-`{` / `}`) ease the page there in about 0.4 s and the card warms for a moment as it arrives; a jump of many screens
-dims the page, moves and brightens again instead of rushing past every card. A wheel, touch or click stops a jump
-where it is, and any key finishes it at once, so the page is never moving while you type; only another `{` or `}`
-turns the glide on towards the next card, so holding one is a single smooth move. With reduced motion set in the system,
-jumps are instant and cards don't fade in.
+have scroll-driven animations). A jump to a day (the dates, `[d` / `]d` / `]D`, memory links) or a card (vim's
+`{` / `}`) is one breath of about 0.4 s, however far it goes: the page fades with a small drift, and the day comes in,
+its date first, then its words, then the days around it. A step of less than a quarter of the window only slides, and a
+held `{` or `}` glides on past the cards. A wheel, touch or click takes over at once, and any key but another `{` or
+`}` finishes the jump, so the page is never moving while you type. With reduced motion set in the system, jumps are
+instant with a short fade and cards don't fade in.
 
 Settings (the button at the bottom right, `Ctrl-,` or `:settings`) → Text controls the writing text, with a live
 sample of your own latest words: eight fonts (Literata, Newsreader, Source Serif, Atkinson Hyperlegible, and the
