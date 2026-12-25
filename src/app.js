@@ -323,7 +323,8 @@ class ListMark extends WidgetType {
   toDOM(view) {
     const s = document.createElement("span");
     s.className = "li-mark " + (this.num ? "num" : ["dot", "ring", "dash"][this.lvl % 3]);
-    s.textContent = this.num;
+    // the number has a box of its own inside the gutter, so its highlight is as wide as the number, not the gutter
+    if (this.num) { const n = document.createElement("span"); n.textContent = this.num; s.append(n); }
     s.setAttribute("aria-hidden", "true");
     s.onmousedown = (e) => { e.preventDefault(); if (e.button === 0) slash.openListSwitcher(view, view.posAtDOM(s), s); };
     return s;

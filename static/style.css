@@ -900,12 +900,16 @@ html[data-theme="dark"] { --pop-ic: #36302A; }
 /* list markers: a click opens the list-type switcher. They sit in a fixed 1.5em gutter, a task's box too, so
    switching between dots, numbers, letters and boxes never moves the text. */
 .li-mark { position: relative; cursor: pointer; }
-.li-mark::after { content: ""; position: absolute; left: -.12em; top: 50%; width: 1.1em; height: 1.1em; transform: translateY(-50%);
+.li-mark:not(.num)::after, .li-mark.num > span::after { content: ""; position: absolute; left: -.12em; top: 50%; width: 1.1em; height: 1.1em; transform: translateY(-50%);
   border-radius: 50%; background: color-mix(in srgb, var(--accent) 16%, transparent); pointer-events: none;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); opacity: 0; transition: opacity var(--t-fast) var(--ease); }
-.li-mark.num::after { left: -.4em; width: 2.2em; height: 1.6em; border-radius: .8em; }
-.li-mark:hover::after, .li-mark.li-open::after { opacity: 1; }
-.li-mark:active::after { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+/* a number's highlight is as wide as the number and a little more; a number too long for the gutter ("10.") moves out to
+   the left, so there is always room between it and the words */
+.li-mark.num > span { position: relative; display: inline-block; white-space: nowrap; transform: translateX(min(0px, var(--gutter, 1.5em) - .5em - 100%)); }
+.li-mark.num > span::after { left: -.4em; width: calc(100% + .8em); height: 1.6em; border-radius: .8em; }
+.cm-editor.cw-mono .li-mark { --gutter: calc(1.5 * var(--size)); }
+.li-mark:hover::after, .li-mark.li-open::after, .li-mark:hover > span::after, .li-mark.li-open > span::after { opacity: 1; }
+.li-mark:active::after, .li-mark:active > span::after { background: color-mix(in srgb, var(--accent) 26%, transparent); }
 /* (the box is a button, whose em is the browser's button font size, not the text's: the gap is worked out from --size) */
 .cm-task .task-box { margin-right: calc(var(--size) * 1.5 - 1.02em); }
 .task-box.li-open { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }

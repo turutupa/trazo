@@ -464,8 +464,11 @@ export function createSlash(ctx) {
     const kb = () => rows.forEach((o, i) => o.classList.toggle("kb", i === sel));
     kb();
     document.body.append(box);
-    const at = placeAt(box, r, { gap: 9, left: r.left + r.width / 2 - 24 });
-    box.style.setProperty("--arrow", `${Math.round(r.left + r.width / 2 - at.left - 6)}px`);
+    // the arrow points at the middle of the number or dot itself (its gutter is wider) and stays clear of the highlight
+    const num = anchor?.matches(".num") ? anchor.firstElementChild.getBoundingClientRect() : null;
+    const mid = num ? num.left + num.width / 2 : anchor?.matches(".li-mark") ? r.left + 0.47 * parseFloat(getComputedStyle(anchor).fontSize) : r.left + r.width / 2;
+    const at = placeAt(box, num || r, { gap: num ? 16 : 9, left: mid - 24 });
+    box.style.setProperty("--arrow", `${Math.round(mid - at.left - 6)}px`);
     const lineNo = line.number;
     function pick(i) { closePop(); switchList(view, lineNo, KINDS[i].kind); }
     pop = {
