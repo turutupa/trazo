@@ -210,11 +210,13 @@ export function openFontPicker({ host, anchor, current, mono = false, onPick }) 
     const [a, b] = inView(), show = rows.slice(a, b);
     if (rows[at] && (at < a || at >= b)) show.push(rows[at]);      // the lit one stays, for screen readers
     for (const [r, el] of drawn) if (!show.includes(r)) { el.remove(); drawn.delete(r); }
-    for (const r of show) {
+    let last = spacer;                                            // (in the list's order in the page too)
+    for (const r of show.sort((x, y) => rows.indexOf(x) - rows.indexOf(y))) {
       const i = rows.indexOf(r), el = drawn.get(r) || element(r);
       el.id = `font-o${i}`; el.style.top = `${i * ROW}px`; el.classList.toggle("on", i === at);
       for (const [k, v] of [["aria-selected", i === at], ["aria-posinset", i + 1], ["aria-setsize", rows.length]]) el.setAttribute(k, String(v));
-      if (!drawn.has(r)) { drawn.set(r, el); list.append(el); }
+      if (!drawn.has(r)) { drawn.set(r, el); last.after(el); }
+      last = el;
     }
     if (rows[at]) input.setAttribute("aria-activedescendant", `font-o${at}`); else input.removeAttribute("aria-activedescendant");
     none.textContent = loading ? "Looking for your fonts…" : "Type the name of any font installed on this PC.";
@@ -273,14 +275,22 @@ export function openFontPicker({ host, anchor, current, mono = false, onPick }) 
     if (refocus) anchor.focus({ preventScroll: true });
   }
   const away = () => close(false);
-  // (a scroll from just before it opened can still be reported now: only one that moves the button counts)
-  const top = anchor.getBoundingClientRect().top;
-  const moved = (e) => { if (!pop.contains(e.target) && Math.abs(anchor.getBoundingClientRect().top - top) > 1) close(pop.contains(document.activeElement)); };
+  // A scroll from just before it opened can still be reported now, and the browser scrolls by itself to hold the page
+  // when something above changes height: only one that moves the button counts. Its place is taken from the layout, as
+  // a pane that has just been switched to still slides in on screen.
+  const placeOf = () => {
+    let y = 0;
+    for (let el = anchor; el; el = el.offsetParent) y += el.offsetTop;
+    for (let el = anchor.parentElement; el; el = el.parentElement) y -= el.scrollTop;
+    return y;
+  };
+  const y0 = placeOf();
+  const moved = (e) => { if (!pop.contains(e.target) && Math.abs(placeOf() - y0) > 1) close(pop.contains(document.activeElement)); };
   input.oninput = () => { tell(HELP); fill(); };
   pop.onkeydown = (e) => {
     if (e.isComposing) return;
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 6, PageUp: -6 }[e.key];
-    if (step && rows.length) light(Math.abs(step) === 1 ? (at + step + rows.length) % rows.length : Math.min(rows.length - 1, Math.max(0, at + step)));
+    if (step && rows.length) light(Math.abs(step) === 1 ? ((at < 0 && step < 0 ? 0 : at) + step + rows.length) % rows.length : Math.min(rows.length - 1, Math.max(0, at + step)));
     else if (e.key === "Enter") { if (rows[at]) pick(rows[at].name); }
     else if (e.key === "Escape") close();
     else if (e.key === "Tab") { close(); return; }          // Tab goes on from the button
@@ -296,6 +306,11 @@ export function openFontPicker({ host, anchor, current, mono = false, onPick }) 
   const before = JSON.stringify(known);
   installed().then((l) => {
     loading = false;
-    if (open === close && JSON.stringify(l) !== before) { const keep = rows[at]?.name; fill(); const i = rows.findIndex((r) => r.name === keep); if (i >= 0) light(i); }
+    if (open === close && JSON.stringify(l) !== before) {
+      const keep = rows[at]?.typed ? null : rows[at]?.name;      // (a typed name gives way to the best match in the list)
+      fill();
+      const i = rows.findIndex((r) => r.name === keep);
+      if (i >= 0) light(i);
+    }
   });
 }

@@ -830,7 +830,7 @@ def _weight_axis(at, offset: int) -> tuple[int, int] | None:
     for i in range(min(count, 64)):
         tag, lo, _, hi = struct.unpack(">4siii", at(offset + axes + size * i, 16))
         if tag == b"wght":
-            return _weight(lo / 65536), _weight(hi / 65536)
+            return min(max(lo >> 16, 100), 900), min(max(hi >> 16, 100), 900)
     return None
 
 

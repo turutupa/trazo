@@ -47,10 +47,11 @@ function readingFont(t = text) {
   if (t.font !== "own") return FONTS[t.font];
   const twin = builtinCalled(t.own);             // one of the diary's own files, picked by name: it is that font
   if (twin) return { ...twin, name: t.own, mono: twin.css.endsWith("monospace") };
-  const { here, mono } = fontFacts(t.own), nameless = t.ownw?.length === 0;       // a single weight, not known which
-  const stops = nameless ? [400] : Array.isArray(t.ownw) ? t.ownw : null;
+  const { here, mono } = fontFacts(t.own), w = here ? t.ownw : { min: 200 };       // (Literata's weights while it stands in)
+  const nameless = w?.length === 0;              // a single weight, not known which
+  const stops = nameless ? [400] : Array.isArray(w) ? w : null;
   return { name: here ? t.own : FONTS.literata.name, css: `${cssFamily(t.own)}, ${FONTS.literata.css}`, here, mono, stops, nameless,
-    min: t.ownw?.min ?? 200, max: t.ownw?.max ?? 900,
+    min: w?.min ?? 200, max: w?.max ?? 900,
     note: !here ? "Your choice is kept, and shows again as soon as the font is back on this PC."
       : `A font of your own, from this PC.${!stops ? "" : stops.length === 1 ? " It comes in one weight only." : ` It comes in ${stops.length} weights: the slider stops at each.`}` };
 }
@@ -172,14 +173,20 @@ async function syncPrefs() {
   if (changed) { text = loadText(); applyText(); applyTheme(); applyKeys(); }
 }
 function saveText() { setPref("diary.text", JSON.stringify(text)); }
+let fontTurn = 0;        // goes up with every choice of a font, so one still being looked up can tell that a newer one came
 function setText(patch) {
+  if ("font" in patch) fontTurn++;
   text = { ...text, ...patch };
   text.weight = fitWeight(readingFont(), text.weight);
   saveText(); applyText();
 }
 async function setOwnFont(own) {
+  const turn = ++fontTurn;
   fontFacts(own, true);
-  setText({ font: "own", own, ownw: await weightsOf(own) });
+  const ownw = await weightsOf(own);
+  if (turn !== fontTurn) return false;
+  setText({ font: "own", own, ownw });
+  return true;
 }
 const daysEl = $("#days");
 const cards = new Map();        // date -> { view, el, timer, asked: [] }
@@ -1341,18 +1348,17 @@ Vim.defineEx("ai", "ai", (cm, p) => {
     toast("AI questions off");
   } else openSettings();
 });
-let fontAsked = 0;
 Vim.defineEx("font", "font", async (cm, p) => {
   // `:font` steps to the next font; `:font mono`, `:font atk`… pick one by the start of its name. Any other name is
   // looked for on this PC (`:font Georgia`), and `:font own` goes back to the last one found so.
-  const turn = ++fontAsked, name = cleanFamily(p.argString), arg = name.toLowerCase();
+  const turn = ++fontTurn, name = cleanFamily(p.argString), arg = name.toLowerCase();
   const keys = Object.keys(FONTS), all = text.own ? [...keys, "own"] : keys;
   let pick = !arg ? all[(all.indexOf(text.font) + 1) % all.length] : arg === "own" && text.own ? "own" : builtinFont(arg);
   if (!pick) {
     const found = await findFont(name);
-    if (turn !== fontAsked) return;            // another :font came meanwhile
+    if (turn !== fontTurn) return;             // another font was chosen meanwhile
     if (!found) { toast(`No font "${name}". Fonts: ${keys.join(", ")}, or any on this PC`); return; }
-    await setOwnFont(found);
+    if (!await setOwnFont(found)) return;
     pick = "own";
   } else setText({ font: pick });
   toast(pick !== "own" ? `${FONTS[pick].name} font` : readingFont().here === false ? `${text.own} isn't on this PC now: Literata stands in` : `${text.own} font`);
@@ -2078,7 +2084,7 @@ async function checkOwnFont() {
   const { font, own } = text;
   if (font !== "own" || builtinCalled(own)) return;
   const was = fontFacts(own).here, { here } = fontFacts(own, true);
-  if (here !== was) { applyText(); renderText(); }
+  if (here !== was) { setText({}); renderText(); }          // (also brings the weight to what is drawn now)
   if (!here) return;
   const ownw = await weightsOf(own);
   if (text.font === "own" && text.own === own && JSON.stringify(ownw) !== JSON.stringify(text.ownw)) { setText({ ownw }); renderText(); }
@@ -2117,6 +2123,8 @@ function showPane(name, focusTab = false) {
     else if (!on) p.hidden = true;
     if (on && focusTab) t.focus();
   }
+  // its preview is as tall as the reading font makes it, which can be measured only now if the font changed meanwhile
+  if (name === "keys" && dlg.open) renderKeys();
   $(".panes").scrollTop = 0;
 }
 for (const t of tabs) t.onclick = () => showPane(t.dataset.pane);
@@ -2514,12 +2522,23 @@ const setLineTracks = StateEffect.define();
 const lineTracks = StateField.define({
   create: () => Decoration.none,
   update(deco, tr) {
-    deco = deco.map(tr.changes);
+    if (tr.docChanged && deco !== Decoration.none) deco = moveLineTracks(deco, tr);
     for (const e of tr.effects) if (e.is(setLineTracks)) deco = e.value;
     return deco;
   },
   provide: (f) => EditorView.decorations.from(f),
 });
+// The adjustment goes with its paragraph's words: Enter in front of them takes it along instead of leaving it on the new
+// blank line, and it ends when the words are deleted or join the line above.
+function moveLineTracks(deco, tr) {
+  const kept = [];
+  for (const it = deco.iter(); it.value; it.next()) {
+    const old = tr.startState.doc.lineAt(it.from), start = tr.changes.mapPos(old.from, 1), end = tr.changes.mapPos(old.to, -1);
+    const line = tr.newDoc.lineAt(start);
+    if (end > start && line.from >= tr.changes.mapPos(old.from, -1)) kept.push(it.value.range(line.from));
+  }
+  return Decoration.set(kept);
+}
 const LINE_NUDGE = 0.05;      // em, either way from the card's spacing
 function lineHeights(view) {
   return new Map([...view.contentDOM.querySelectorAll(":scope > .cm-line")].map((el) => [el, el.getBoundingClientRect().height]));

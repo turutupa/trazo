@@ -93,6 +93,7 @@ class Fonts(unittest.TestCase):
         self.assertEqual(one(weight=7), (700, 700, (0, 0)))
         self.assertEqual(one(weight=1000), (900, 900, (0, 0)))
         self.assertEqual(one(axis=(300, 850)), (300, 850, (0, 0)))
+        self.assertEqual(one(axis=(0, 900)), (100, 900, (0, 0)))
 
     def test_symbol_fonts_are_left_out(self):
         n = [(1, 0x409, "A")]
