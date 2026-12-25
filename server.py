@@ -435,6 +435,7 @@ Your only job: when it helps, ask ONE short question (at most 22 words) that hel
 what happened, in plain everyday words.
 - Ask about what they wrote today, using their own words and a concrete detail they gave.
 - Prefer "what" and "how" questions. Never an abstract "why" about themselves ("why am I like this").
+- Speak to them as "you"; never say "we", "us" or "I". Use only people and facts they wrote. Never guess at who was there or what they thought.
 - No advice, no praise, no agreeing or reassuring, no summaries, no therapy jargon, nothing about yourself.
   You are not their friend or company; you only ask.
 - Follow the STYLE FOR THIS QUESTION below.
@@ -450,9 +451,11 @@ STYLES = {
     "meaning": "Help them make sense of it. Do NOT ask for more detail about what happened, what they noticed, "
                "or what was going through their mind. Ask what it means to them, for example: what do you make of "
                "it now? what does it tell you about what you need? what matters to you in it? No quote.",
-    "distance": "Help them see it from a little distance: how it might look a month from now, or what a kind "
-                "friend watching would understand about how they were doing (about them, not about the room). "
-                "A 'why' is allowed only in that observer form. No quote.",
+    "distance": "Help them step back and see it from further away. If the moment was hard (hurt, worry, shame, a quarrel): "
+                "ask what they would say to a good friend who told them this same story. If it was good or ordinary: "
+                "ask what they will want to remember of it a year from now, or what made it possible. Name the thing "
+                "in their own words. Do NOT use the words feel, felt or feeling, and do not ask for more detail about "
+                "what happened. No quote.",
     "past": "Connect to the most similar PAST EXCERPT to give perspective. Ask how that earlier moment eased or "
             "ended, or what helped then, and whether that could help now. Do NOT ask how they felt back then. "
             "Prefer quoting the part where it eased or what helped. Quote it exactly, with its date.",
@@ -462,8 +465,16 @@ STYLES = {
     "loop": "They have written about this same thing on several recent days. Do NOT ask them to analyse it "
             "again or ask what it means or why. Ask one concrete question about the present moment or about "
             "something else in their day, or return an empty question. No quote.",
+    "followup": "They kept the QUESTION THEY ANSWERED below and wrote THEIR ANSWER. Ask one question that builds on the "
+                "answer: take the thing in it that seems to matter most one step further, for example: what would that "
+                "change? what makes it hard? what would you need for it? where else does it show up? Use their words "
+                "from the answer. Do NOT use the words feel, felt or feeling, do not ask the same thing again, and do "
+                "not ask for more detail about what happened. If the answer already closes the matter (they decided "
+                "what to do), return an empty question. No quote.",
 }
-MAX_QUESTIONS_PER_DAY = 4
+# A calm day: one question comes on its own, and one more only to follow up on an answer. Every question the writer was
+# shown counts, answered or not (the page keeps the count); a question they ask for (/ask) is never held back.
+OWN_PER_DAY, MAX_PER_DAY = 1, 2
 NUDGE_CHANCE = 0.15
 LOOP_DAYS, LOOP_MIN = 21, 3   # the same topic on 3+ of the last 21 days counts as circling
 # Parts of life the diary may gently ask about when they have been absent for a while. DIARY_DIR/topics.txt
@@ -504,12 +515,17 @@ def circling(today: str, query: str) -> bool:
     return len({d for d, _, _ in related(today, query, k=20) if d >= start}) >= LOOP_MIN
 
 
-def pick_style(today: str, text: str, body: str, focus: str, asked: list[str], rel) -> tuple[str, str] | None:
-    """(style name, instruction) for the next question, or None for silence."""
-    if len(asked) >= MAX_QUESTIONS_PER_DAY:
+def pick_style(today: str, text: str, body: str, focus: str, asked: list[str], rel, *, shown: int = 0,
+               manual: bool = False, last: str = "", used=(), follow: bool = False) -> tuple[str, str] | None:
+    """(style name, instruction) for the next question, or None for silence.
+    shown: questions that came on their own today; last: the style of the question before this one, from any day;
+    used: the styles already used today."""
+    if not manual and shown >= (MAX_PER_DAY if follow else OWN_PER_DAY):
         return None
     if circling(today, focus or body):
-        return "loop", STYLES["loop"]
+        return None if follow else ("loop", STYLES["loop"])
+    if follow:
+        return "followup", STYLES["followup"]
     if asked and not _nudged.get(today) and random.random() < NUDGE_CHANCE:
         topic = absent_topic(today, body)
         if topic:
@@ -517,9 +533,12 @@ def pick_style(today: str, text: str, body: str, focus: str, asked: list[str], r
             return "nudge", (f"If it fits naturally after what they wrote, ask lightly about {topic}, which they "
                              "have not written about lately. If it would feel abrupt, return an empty question. "
                              "No quote.")
-    named = "> [!feel]" in text.lower()   # they already named the feeling: skip straight to meaning
-    order = (["meaning"] if named else ["feeling", "meaning"]) + ["past" if rel else "distance", "outward"]
-    name = order[len(asked) % len(order)]
+    # Making sense of it or a step back comes first: going over what happened and how it felt can make it worse.
+    # The feeling is asked about later, and only if they have not named one. Never the same style twice running.
+    named = "> [!feel]" in text.lower()
+    order = ["meaning", "past" if rel else "distance"] + ([] if named else ["feeling"]) + ["outward"]
+    fresh = [s for s in order if s not in used and s != last]
+    name = (fresh or [s for s in order if s != last])[0]
     return name, STYLES[name]
 
 
@@ -582,13 +601,22 @@ def norm(s: str) -> str:
     return re.sub(r"\s+", " ", s.replace("’", "'").replace("“", '"').replace("”", '"')).strip().lower()
 
 
-def ask(today: str, text: str, focus: str, asked: list[str]) -> dict:
+def care(text: str) -> dict:
+    """Where to find help, when the day sounds like a crisis. No model is asked, and no daily limit applies.
+    n: how many such places the text has, so the page shows it again only when there is a new one."""
+    n = 0 if is_private(text) else len(CRISIS.findall(text))
+    return {"kind": "care", "text": CARE, "n": n} if n else {"kind": "none"}
+
+
+def ask(today: str, text: str, focus: str, asked: list[str], *, shown: int = 0, manual: bool = False, last: str = "",
+        used=(), follow: dict | None = None) -> dict:
     if is_private(text):
         return {"kind": "none"}
-    if CRISIS.search(text):
-        return {"kind": "care", "text": CARE}
+    found = care(text)
+    if found["kind"] == "care":
+        return found
     body = strip_marks(text).strip()
-    focus = "\n".join(l for l in focus.splitlines() if not is_entry_line(l))
+    focus = strip_marks(focus).strip()
     if len(tokens(body)) < 8:
         return {"kind": "none"}
     if ENGINE:
@@ -600,19 +628,21 @@ def ask(today: str, text: str, focus: str, asked: list[str]) -> dict:
         if not ENGINE.ready():
             return {"kind": "none", "error": "the model is not ready yet"}
     rel = related(today, focus or body)
-    style = pick_style(today, text, body, focus, asked, rel)
+    style = pick_style(today, text, body, focus, asked, rel, shown=shown, manual=manual, last=last, used=used, follow=bool(follow))
     if not style:
         return {"kind": "none"}
     name, instruction = style
     past = "\n\n".join(f"[{d}] {p}" for d, p, _ in rel) if name == "past" else "(none)"
+    answered = (f"QUESTION THEY ANSWERED:\n{str(follow.get('question', ''))[:300]}\n\nTHEIR ANSWER:\n"
+                f"{str(follow.get('answer', ''))[-800:]}\n\n") if name == "followup" else ""
     user = (f"TODAY ({today}):\n{body[-3000:]}\n\nTHE PART BEING WRITTEN NOW:\n{(focus or body)[-800:]}\n\n"
-            f"PAST EXCERPTS:\n{past}\n\nSTYLE FOR THIS QUESTION:\n{instruction}\n\nALREADY ASKED:\n"
+            f"PAST EXCERPTS:\n{past}\n\n{answered}STYLE FOR THIS QUESTION:\n{instruction}\n\nALREADY ASKED:\n"
             + ("\n".join(asked[-8:]) or "(none)"))
     t0 = time.monotonic()
     out = parse_json(call_llm([{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]))
     if ENGINE and ENGINE.model_id:
         ENGINE.timed(ENGINE.model_id, time.monotonic() - t0)
-    q = (out.get("question") or "").strip()
+    q = " ".join(str(out.get("question") or "").split())      # one line: it may be kept in the diary as one
     if not q:
         return {"kind": "none", "style": name}
     res = {"kind": "question", "question": q[:300], "style": name}
@@ -935,7 +965,12 @@ class H(BaseHTTPRequestHandler):
             d = req.get("date", "")
             if not DATE_RE.match(d):
                 return self.send(400, {"error": "bad date"})
-            self.send(200, ask(d, req.get("text", ""), req.get("focus", ""), list(req.get("asked", []))))
+            if req.get("care"):
+                return self.send(200, care(req.get("text", "")))
+            follow = req.get("follow")
+            self.send(200, ask(d, req.get("text", ""), req.get("focus", ""), list(req.get("asked", [])),
+                               shown=int(req.get("shown") or 0), manual=bool(req.get("manual")), last=str(req.get("last") or ""),
+                               used=list(req.get("used") or []), follow=follow if isinstance(follow, dict) else None))
         except Exception as e:  # the AI is optional: never break writing
             self.send(200, {"kind": "none", "error": str(e)[:200]})
 

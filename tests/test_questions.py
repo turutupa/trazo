@@ -35,27 +35,41 @@ class Base(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def style(self, asked=(), text=ENTRY, rel=()):
+    def style(self, asked=(), text=ENTRY, rel=(), **kw):
         body = self.s.strip_marks(text)
         with mock.patch.object(self.s.random, "random", return_value=0.99):  # no nudge
-            return self.s.pick_style(TODAY, text, body, body, list(asked), list(rel))
+            return self.s.pick_style(TODAY, text, body, body, list(asked), list(rel), **kw)
 
 
 class Styles(Base):
-    def test_rotation_without_past(self):
-        names = [self.style(["q"] * i)[0] for i in range(4)]
-        self.assertEqual(names, ["feeling", "meaning", "distance", "outward"])
+    def test_starts_with_meaning_or_a_step_back(self):
+        self.assertEqual(self.style()[0], "meaning")
+        self.assertEqual(self.style(last="meaning")[0], "distance")
+        self.assertEqual(self.style(last="distance")[0], "meaning")
+
+    def test_styles_of_one_day_differ_and_the_feeling_comes_late(self):
+        used, last = [], ""
+        for _ in range(4):
+            last = self.style(["q"] * len(used), manual=True, last=last, used=used)[0]
+            used.append(last)
+        self.assertEqual(used, ["meaning", "distance", "feeling", "outward"])
+        self.assertNotEqual(self.style(["q"] * 4, manual=True, last="outward", used=used)[0], "outward")
 
     def test_past_style_when_a_similar_day_exists(self):
-        self.assertEqual(self.style(["a", "b"], rel=[("2026-11-03", "x", 3.0)])[0], "past")
+        self.assertEqual(self.style(last="meaning", rel=[("2026-11-03", "x", 3.0)])[0], "past")
 
-    def test_named_feeling_skips_feeling_question(self):
+    def test_named_feeling_is_never_asked_for(self):
         text = ENTRY + "\n\n> [!feel] tense, tired"
-        self.assertEqual(self.style([], text=text)[0], "meaning")
+        self.assertNotEqual(self.style(["q"] * 2, text=text, manual=True, last="distance", used=["meaning", "distance"])[0], "feeling")
 
-    def test_daily_cap(self):
-        self.assertIsNone(self.style(["q"] * self.s.MAX_QUESTIONS_PER_DAY))
-        self.assertIsNotNone(self.style(["q"] * (self.s.MAX_QUESTIONS_PER_DAY - 1)))
+    def test_one_a_day_on_its_own_and_one_follow_up(self):
+        self.assertIsNotNone(self.style(shown=0))
+        self.assertIsNone(self.style(shown=1))
+        self.assertEqual(self.style(["q"], shown=1, follow=True)[0], "followup")
+        self.assertIsNone(self.style(["q"], shown=2, follow=True))
+
+    def test_a_question_asked_for_is_never_held_back(self):
+        self.assertIsNotNone(self.style(["q"] * 9, shown=2, manual=True))
 
 
 class Circling(Base):
@@ -137,9 +151,9 @@ class Ask(Base):
                         quote="saying it out loud helped"), \
              mock.patch.object(self.s, "related", return_value=rel), \
              mock.patch.object(self.s.random, "random", return_value=0.99):
-            first = self.s.ask(TODAY, ENTRY, ENTRY, [])          # feeling style: quote dropped
-            third = self.s.ask(TODAY, ENTRY, ENTRY, ["a", "b"])  # past style: quote kept
-        self.assertEqual(first["style"], "feeling")
+            first = self.s.ask(TODAY, ENTRY, ENTRY, [])                  # meaning style: quote dropped
+            third = self.s.ask(TODAY, ENTRY, ENTRY, [], last="meaning")  # past style: quote kept
+        self.assertEqual(first["style"], "meaning")
         self.assertNotIn("quote", first)
         self.assertEqual(third["style"], "past")
         self.assertEqual(third["quote"], "saying it out loud helped")
@@ -148,19 +162,31 @@ class Ask(Base):
         with self.reply(question="x") as m, mock.patch.object(self.s.random, "random", return_value=0.99):
             self.s.ask(TODAY, ENTRY, ENTRY, [])
         user = m.call_args[0][0][1]["content"]
-        self.assertIn(self.s.STYLES["feeling"], user)
+        self.assertIn(self.s.STYLES["meaning"], user)
 
     def test_cap_means_no_model_call(self):
         with self.reply(question="x") as m:
-            r = self.s.ask(TODAY, ENTRY, ENTRY, ["q"] * self.s.MAX_QUESTIONS_PER_DAY)
+            r = self.s.ask(TODAY, ENTRY, ENTRY, ["q"], shown=self.s.OWN_PER_DAY)
         self.assertEqual(r["kind"], "none")
         m.assert_not_called()
 
-    def test_crisis_still_wins(self):
+    def test_follow_up_carries_the_answer_to_the_model(self):
+        with self.reply(question="x\n y") as m:
+            r = self.s.ask(TODAY, ENTRY, ENTRY, ["What now?"], shown=1, follow={"question": "What now?", "answer": "I need a slower week."})
+        user = m.call_args[0][0][1]["content"]
+        self.assertIn("I need a slower week.", user)
+        self.assertIn(self.s.STYLES["followup"], user)
+        self.assertEqual((r["style"], r["question"]), ("followup", "x y"))
+
+    def test_crisis_wins_whatever_the_count(self):
+        text = ENTRY + " Some days I want to die."
         with self.reply(question="x") as m:
-            r = self.s.ask(TODAY, ENTRY + " Some days I want to die.", ENTRY, [])
-        self.assertEqual(r["kind"], "care")
+            for kw in ({}, {"shown": 2}, {"manual": True}):
+                self.assertEqual(self.s.ask(TODAY, text, ENTRY, [], **kw)["kind"], "care")
         m.assert_not_called()
+        self.assertEqual(self.s.care(text)["n"], 1)
+        self.assertEqual(self.s.care(ENTRY)["kind"], "none")
+        self.assertEqual(self.s.care("> [!private]\n" + text)["kind"], "none")
 
 
 class Entries(Base):

@@ -10,7 +10,8 @@ import { cleanFamily, cssFamily, drawable, sameWidths, inkHeight, openFontPicker
 import { smoothCaret } from "./caret.js";
 
 // ---------------- settings ----------------
-const PAUSE_MS = 4000;          // stillness before the AI may ask
+const PAUSE_MS = 15000;         // stillness after a finished thought before a question may come
+const CARE_MS = 4000;           // stillness before the day is checked for a crisis (no model, no limit)
 const SAVE_MS = 700;
 const settings = {
   ai: false,              // set from the server's settings at start
@@ -160,7 +161,7 @@ function setText(patch) {
   saveText(); applyText();
 }
 const daysEl = $("#days");
-const cards = new Map();        // date -> { view, el, timer, asked: [] }
+const cards = new Map();        // date -> the day's record (see makeCard)
 let today = "";
 let older = false;
 let firstDate = null;
@@ -513,6 +514,7 @@ const slash = createSlash({
   hasEntry: (d) => !!cards.get(d)?.entries.some((e) => e.view.state.doc.toString().trim()),
   inVimNormal: (view) => inVimNormal(view),
   newEntryFromSlash: (view, f, to) => slashNewEntry(view, f, to),
+  askFromSlash: (view, f, to) => { view.dispatch({ changes: { from: f, to }, userEvent: "delete" }); askNow(view); },
 });
 // "/new" takes its own line away (and the line itself, when that leaves it empty) and opens a new card.
 function slashNewEntry(view, f, to) {
@@ -557,8 +559,8 @@ function careContent(p) {
   l.textContent = "findahelpline.com"; p.append(l, ".");
 }
 
-// The question floats: it opens under the cursor and folds to a small "?" at the card's edge as soon as the writer
-// types or moves on. It takes no room in the text, so no line ever moves for it. A click on the "?" opens it again.
+// A question waits as a small "?" at the card's edge until the writer wants it: a click on it, Ctrl+? or vim's g? opens
+// it in a bubble, and typing or moving on folds it again. It takes no room in the text, so no line ever moves for it.
 // { data, at: where the bubble points, pos: the line the "?" stays level with, head: the cursor when it opened, folded }
 const setWhisper = StateEffect.define();
 const whisperField = StateField.define({
@@ -621,12 +623,12 @@ const whisperBubble = ViewPlugin.fromClass(class {
         const dot = this.dot = document.createElement("button");
         dot.type = "button"; dot.className = "whisper-dot" + (w.data.kind === "care" ? " care" : "");
         if (w.data.kind === "care") dot.innerHTML = ICON.heart; else dot.textContent = "?";
-        dot.title = w.data.kind === "care" ? "Where to find help" : "Show the question again"; dot.setAttribute("aria-label", dot.title);
+        dot.title = w.data.kind === "care" ? "Where to find help" : `A question for you (${usesVim() ? "g?" : "Ctrl+?"})`; dot.setAttribute("aria-label", dot.title);
         dot.onmousedown = (e) => e.preventDefault();
         dot.onclick = () => {
           const v = this.view, now = v.state.field(whisperField);
           v.focus();
-          if (now) v.dispatch({ effects: setWhisper.of({ ...now, at: now.pos, head: v.state.selection.main.head, folded: false }) });
+          if (now) unfold(v, now, now.pos);
         };
         card.append(this.el, dot);
       }
@@ -656,15 +658,16 @@ const whisperBubble = ViewPlugin.fromClass(class {
     if (row) this.dot.style.top = `${(row.top + row.bottom) / 2 - 12 - m.y}px`;
     this.el.classList.toggle("on", open);
     this.dot.classList.toggle("on", w.folded && !!row);
+    this.dot.classList.toggle("unread", !w.data.read);
   }
   clear() { this.el?.remove(); this.dot?.remove(); this.el = this.dot = null; this.data = undefined; }
   destroy() { this.clear(); }
 });
 function announce(text) { const l = $("#live"); l.textContent = ""; setTimeout(() => (l.textContent = text), 50); }
 
-function currentParagraph(state) {
+function currentParagraph(state, n = state.doc.lineAt(state.selection.main.head).number) {
   const doc = state.doc;
-  let a = doc.lineAt(state.selection.main.head).number, z = a;
+  let a = n, z = n;
   while (a > 1 && doc.line(a - 1).text.trim()) a--;
   while (z < doc.lines && doc.line(z + 1).text.trim()) z++;
   return { from: doc.line(a).from, to: doc.line(z).to, text: doc.sliceString(doc.line(a).from, doc.line(z).to) };
@@ -674,23 +677,19 @@ function currentParagraph(state) {
 function keepQuestion(view) {
   const w = openWhisper(view);
   if (!w) return false;
-  const card = cardOf(view);
   if (w.data.kind === "question") {
-    // the question goes under the paragraph, with an empty line under it and the cursor there, ready for the answer
+    // the question goes under the paragraph, with an empty line above it, and the cursor under it, ready for the answer
     // (on an empty card it becomes the first line)
     const p = currentParagraph(view.state);
-    const insert = `${p.text.trim() ? "\n\n" : ""}> [!q] ${w.data.question}\n`;
+    const insert = `${!p.text.trim() ? "" : p.text.endsWith("\n") ? "\n" : "\n\n"}> [!q] ${w.data.question}\n`;
     view.dispatch({ changes: { from: p.to, insert }, selection: { anchor: p.to + insert.length }, effects: setWhisper.of(null),
       scrollIntoView: true, userEvent: "input" });
-    if (card) card.asked.push(w.data.question);
   } else view.dispatch({ effects: setWhisper.of(null) });
   return true;
 }
 function dismiss(view) {
   const w = openWhisper(view);
   if (!w) return false;
-  const card = cardOf(view);
-  if (card && w.data.question) card.asked.push(w.data.question);
   view.dispatch({ effects: setWhisper.of(null) });
   return true;
 }
@@ -747,68 +746,174 @@ function starter(kind) {
 }
 // When a starter may come: the AI is on (Off means no questions at all), and either the writer is in their first
 // week or the model can't answer right now (asleep, still loading, or an error).
+// (never on a private day)
+const starterAllowed = (text) => !/^\s*> ?\[!private\]/im.test(text);
+const starterFor = (text) => starter(text.split(/\s+/).filter(Boolean).length < 25 ? "empty" : "more");
 const starterFits = (data) => settings.ai && data && data.kind === "none" && !data.off && !data.style
   && (newWriter() || data.asleep || data.error);
-function showQuestion(v, data) {
-  const head = v.state.selection.main.head;
-  for (const o of allViews()) if (o !== v && o.state.field(whisperField)) o.dispatch({ effects: setWhisper.of(null) });   // one at a time
-  v.dispatch({ effects: setWhisper.of({ data, at: head, pos: head, head, folded: false }) });
-  announce(data.kind === "care" ? "Where to find help is shown below your line." : `Question: ${data.question}`);
+// ---------------- how many questions, and when ----------------
+// One a day comes on its own and one more may follow up on an answer (the server holds the same limits). A question
+// counts once the writer could see its "?", whether they open it or not, and across restarts. /ask is never counted.
+const QUESTIONS = "diary.questions", OWN_A_DAY = 1, MAX_A_DAY = 2;
+function questionsToday() {
+  let r = null;
+  try { r = JSON.parse(localStorage.getItem(QUESTIONS)); } catch { /* broken value: start over */ }
+  if (r && r.date === localToday() && Array.isArray(r.asked) && Array.isArray(r.used)) return r;
+  return { date: localToday(), shown: 0, asked: [], used: [], followed: false, last: r && typeof r.last === "string" ? r.last : "" };
 }
+function countQuestion(data, own) {
+  const r = questionsToday();
+  if (own) r.shown++;
+  r.asked.push(data.question);
+  if (data.style === "followup") r.followed = true;
+  else if (data.style !== "starter") { r.used.push(data.style); r.last = data.style; }
+  localStorage.setItem(QUESTIONS, JSON.stringify(r));
+}
+const waiting = () => { for (const v of allViews()) { const w = v.state.field(whisperField); if (w) return { v, w }; } return null; };
+function placeWhisper(v, w) {
+  for (const o of allViews()) if (o !== v && o.state.field(whisperField)) o.dispatch({ effects: setWhisper.of(null) });   // one at a time
+  v.dispatch({ effects: setWhisper.of(w) });
+}
+function unfold(v, w, at) {
+  if (w.data.countLate) { w.data.countLate = false; countQuestion(w.data, true); }
+  w.data.read = true;
+  placeWhisper(v, { ...w, at, pos: v.state.field(whisperField) === w ? w.pos : at, head: v.state.selection.main.head, folded: false });
+  announce(w.data.kind === "care" ? "Where to find help is shown below your line." : `Question: ${w.data.question}`);
+}
+// open: right away under the cursor (help, and questions the writer asked for); otherwise it waits as a "?"
+function showQuestion(v, data, open) {
+  const doc = v.state.doc, head = v.state.selection.main.head;
+  let n = doc.lineAt(head).number;
+  while (n > 1 && !doc.line(n).text.trim()) n--;
+  const pos = !open && doc.line(n).text.trim() ? doc.line(n).to : head;     // level with the words it is about
+  const w = { data, at: head, pos, head, folded: true };
+  if (open) return unfold(v, w, head);
+  placeWhisper(v, w);
+  announce(`A question is waiting. ${usesVim() ? "g?" : "Control question mark"} opens it.`);
+}
+// Ctrl+?, vim's g? and /ask: open the question that waits, or ask for one now.
+function askNow(view) {
+  if (openWhisper(view)) return true;
+  const there = waiting();
+  if (there) { unfold(view, there.w, view.state.selection.main.head); return true; }
+  const card = cardOf(view);
+  if (!card) return false;
+  const text = dayText(card);
+  if (!settings.ai) toast("Questions are off. Turn them on in Settings");
+  else if (!starterAllowed(text)) toast("This day is private, so no questions");
+  else if (!card.asking) fetchNow(card, view, text);
+  return true;
+}
+async function fetchNow(card, view, text) {
+  card.asking = true;
+  status("thinking quietly…");
+  let data = null;
+  try { data = await askServer(card, view, text, { manual: true }); } catch { /* a starter instead */ }
+  card.asking = false; status();
+  if (!view.dom.isConnected) return;
+  if (data?.kind === "care") return showCare(card, view, data);
+  if (data?.kind !== "question") data = starterFor(text);
+  countQuestion(data, false);
+  showQuestion(view, data, true);
+}
+Vim.defineAction("askNow", (cm) => { askNow(cm.cm6); });
+Vim.mapCommand("g?", "action", "askNow", {}, { context: "normal" });
+
+async function askServer(card, v, text, extra) {
+  const r = questionsToday(), doc = v.state.doc;
+  let n = doc.lineAt(v.state.selection.main.head).number;
+  while (n > 1 && !doc.line(n).text.trim()) n--;
+  const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ date: card.date, text, focus: currentParagraph(v.state, n).text, asked: r.asked, shown: r.shown, last: r.last, used: r.used, ...extra }),
+    signal: AbortSignal.timeout(90000) });
+  if (!res.ok) throw new Error(`ask ${res.status}`);
+  return res.json();
+}
+// Help is never counted, never waits and never gives way to a question. It comes back only for something new.
+function showCare(card, v, data) {
+  if (data.n > (card.care || 0)) showQuestion(v, data, true);
+  card.care = data.n;
+}
+async function checkCare(date) {
+  const card = cards.get(date), v = card?.entries.find((e) => e.view.hasFocus)?.view;
+  if (!v || !settings.ai) return;
+  const text = dayText(card);
+  if (text === card.careText) return;
+  try {
+    const data = await askServer(card, v, text, { care: true });
+    card.careText = text;
+    if (data.kind !== "care") card.care = 0; else if (v.dom.isConnected) showCare(card, v, data);
+  } catch { /* the next pause checks again */ }
+}
+
+// A thought is finished when the cursor has left it: on an empty line under some words, at the end of a sentence that
+// ends its line, or out of vim's insert mode.
+function finishedThought(view) {
+  const doc = view.state.doc, head = view.state.selection.main.head, line = doc.lineAt(head);
+  if (!doc.sliceString(0, line.to).trim()) return false;
+  if (inVimNormal(view) || !shownText(line.text).replace(/^>\s?/, "").trim()) return true;
+  return !doc.sliceString(head, line.to).trim() && /[.!?…]["'”’)\]*_]*\s*$/.test(line.text);
+}
+// The kept question with an answer under it that has not been followed up yet: { question, answer }, or null.
+function answeredQuestion(view, r) {
+  if (r.followed) return null;
+  const doc = view.state.doc;
+  for (let n = doc.lines; n >= 1; n--) {
+    const m = /^>\s*\[!q\]\s?(.*)$/i.exec(doc.line(n).text);
+    if (!m) continue;
+    if (!r.asked.includes(m[1].trim())) return null;
+    const lines = [];
+    for (let k = n + 1; k <= doc.lines && !/^#{1,3}\s/.test(doc.line(k).text); k++) lines.push(shownText(doc.line(k).text));
+    const answer = lines.join("\n").trim();
+    return (answer.match(/[\p{L}\p{N}']+/gu) || []).length >= 8 ? { question: m[1].trim(), answer } : null;
+  }
+  return null;
+}
+
 // An empty today, opened by someone new (or while the model can't answer): about 1.5 s later, if nothing has been
-// typed, a starter fades in under the first line. It floats over the page, so nothing moves.
-// Someone who starts typing first gets it once their first line has ended, at the next short pause.
+// typed, a starter waits as a "?" beside the first line. It counts only if they open it.
 const EMPTY_STARTER_MS = 1500;
 const modelUnready = () => !!ai && !ai.external && !(ai.engine?.running && ai.engine?.warm);
 const starterWanted = () => settings.ai && (newWriter() || modelUnready());
 function offerEmptyStarter() {
   const day = cards.get(today);
-  if (!day || !day.openedEmpty || !starterWanted() || day.offeredEmpty) return;
+  if (!day || !day.openedEmpty || !starterWanted() || day.offeredEmpty || questionsToday().shown) return;
   const v = day.entries.at(-1).view;
-  if (!v.hasFocus || v.state.field(whisperField)) return;
-  if (v.state.doc.toString().trim()) { day.starterAfterLine = true; return; }
+  if (!v.hasFocus || waiting() || v.state.doc.toString().trim()) return;
   day.offeredEmpty = true;
-  showQuestion(v, starter("empty"));
-}
-function starterAfterFirstLine(day, v) {
-  clearTimeout(day.starterTimer);
-  const doc = v.state.doc;
-  if (day.offeredEmpty || doc.lines < 2 || !doc.line(1).text.trim()) return;
-  day.starterTimer = setTimeout(() => {
-    if (day.offeredEmpty || !v.hasFocus || !v.dom.isConnected || v.state.field(whisperField) || !starterWanted()) return;
-    day.offeredEmpty = true;
-    showQuestion(v, starter("more"));
-  }, EMPTY_STARTER_MS);
+  showQuestion(v, { ...starter("empty"), countLate: true });
 }
 
 async function maybeAsk(date) {
   const card = cards.get(date);
-  if (!card || !settings.ai) return;
-  const v = card.entries.find((e) => e.view.hasFocus)?.view;   // the question goes under the card being written in
-  if (!v) return;
-  if (openWhisper(v)) return;
+  if (!card || !settings.ai || card.asking) return;
+  const v = card.entries.find((e) => e.view.hasFocus)?.view;   // the question goes with the card being written in
+  if (!v || !finishedThought(v)) return;
+  const r = questionsToday(), follow = r.shown < MAX_A_DAY ? answeredQuestion(v, r) : null;
+  if (r.shown >= OWN_A_DAY && !follow) return;
+  const busy = () => { const o = waiting(); return !!o && (!o.w.folded || o.w.data.kind === "care"); };
+  if (busy()) return;
   const text = dayText(card);
   if (text === card.lastAsked) return;
-  card.lastAsked = text;
-  const focus = currentParagraph(v.state).text;
+  card.lastAsked = text; card.asking = true;
   status("thinking quietly…");
+  let data = null;
   try {
-    const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ date, text, focus, asked: card.asked }), signal: AbortSignal.timeout(90000) });
-    let data = await r.json();
+    data = await askServer(card, v, text, follow ? { follow } : {});
     status(data.error ? "AI unavailable right now" : undefined);
-    if (starterFits(data) && starterAllowed(card, text)) data = starter(text.split(/\s+/).filter(Boolean).length < 25 ? "empty" : "more");
-    // A small model on a laptop takes several seconds to answer, and people keep writing meanwhile: the question
-    // still comes (under the line they are on now). Dropping it whenever a word was added meant it almost never came.
-    if (data.kind === "none" || !v.dom.isConnected || !v.hasFocus) return;
-    showQuestion(v, data);
+    if (!follow && starterFits(data) && starterAllowed(text)) data = starterFor(text);
   } catch {
     status("AI unavailable");
-    if (v.dom.isConnected && v.hasFocus && starterAllowed(card, text) && !openWhisper(v)) showQuestion(v, starter("more"));
+    if (!follow && starterAllowed(text)) data = starter("more");
   }
+  card.asking = false;
+  if (!v.dom.isConnected || !data) return;
+  if (data.kind === "care") return showCare(card, v, data);
+  // it only ever arrives as a small "?", so it may come even if they have gone on writing meanwhile
+  if (data.kind !== "question" || busy()) return;
+  countQuestion(data, true);
+  showQuestion(v, data);
 }
-// never on a private day, and no more questions in a day than the AI itself would ask
-const starterAllowed = (card, text) => !/^\s*> \[!private\]/im.test(text) && card.asked.length < 4;
 
 // ---------------- saving ----------------
 async function save(date) {
@@ -1424,7 +1529,7 @@ function makeCard(date, text, labels) {
   el.className = "entries";
   el.dataset.date = date;
   el.setAttribute("aria-labelledby", `d-${date}`);
-  const day = { date, el, entries: [], asked: [], timer: null, lastAsked: null };
+  const day = { date, el, entries: [], timer: null, lastAsked: null };
   cards.set(date, day);
   splitDay(text).forEach((p, i) => addEntry(day, p.text, p.time, i === 0 ? labels : null));
   day.saved = dayText(day);
@@ -1506,6 +1611,7 @@ function addEntry(day, text, time, labels) {
         Prec.highest(keymap.of([
           { key: "Ctrl-y", run: keepQuestion },
           { key: "Ctrl-e", run: dismiss },
+          { key: "Ctrl-?", run: askNow },
           // lists continue on Enter; Tab / Shift+Tab nest them; Backspace after a marker undoes it
           { key: "Enter", run: listEnter },
           { key: "Tab", run: (v) => shiftItems(v, 1) },
@@ -1569,12 +1675,13 @@ function addEntry(day, text, time, labels) {
             }, 0);
           }
           if (!u.docChanged) return;
-          if (day.starterAfterLine) starterAfterFirstLine(day, u.view);
           showNewEntryLink(day);
           clearTimeout(day.saveTimer);
           day.saveTimer = setTimeout(() => save(date), SAVE_MS);
           clearTimeout(day.timer);
           day.timer = setTimeout(() => maybeAsk(date), PAUSE_MS);
+          clearTimeout(day.careTimer);
+          day.careTimer = setTimeout(() => checkCare(date), CARE_MS);
           if (date === today) status();
         }),
       ],
@@ -2089,10 +2196,10 @@ function renderKeys() {
   segRadios($("#caret"), [["instant", "Instant"], ["smooth", "Smooth"]], text.caret, "w", (v) => setText({ caret: v }));
   renderAdaptive(mode);
   $("#keys-note").textContent = mode === "vim"
-    ? "{ and } go to the previous and next card. :font, :size and :weight also work from the command line. Ctrl+Y keeps a question, Ctrl+E lets it go."
+    ? "{ and } go to the previous and next card. :font, :size and :weight also work from the command line. g? opens a question or asks for one; Ctrl+Y keeps it, Ctrl+E lets it go."
     : mode === "emacs"
-      ? "While a question shows, Ctrl+Y keeps it and Ctrl+E lets it go; otherwise they yank and go to the line end."
-      : "Ctrl+Y keeps a question, Ctrl+E lets it go. Type / at the start of a line for headings, tasks and more.";
+      ? "Ctrl+? opens a question or asks for one. While it shows, Ctrl+Y keeps it and Ctrl+E lets it go; otherwise they yank and go to the line end."
+      : "Ctrl+? opens a question or asks for one; Ctrl+Y keeps it, Ctrl+E lets it go. Type / at the start of a line for headings, tasks and more.";
 }
 const isDefaultText = () => Object.keys(TEXT_DEFAULTS).every((k) => text[k] === TEXT_DEFAULTS[k]);
 $("#text-reset").onclick = () => { setText({ ...TEXT_DEFAULTS }); renderText(); dlg.querySelector('[data-key="f-literata"]')?.focus(); };

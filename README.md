@@ -1,7 +1,7 @@
 # Candlewick
 
 Candlewick is a very small diary: one page that scrolls through your days, vim keys if you want them, a few markdown-style pieces, and a
-local AI that only ever asks a question when you pause. It never writes for you.
+local AI that only ever asks a question, about one a day. It never writes for you.
 
 ## Run
 
@@ -181,6 +181,7 @@ editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
 
 | Key | Does |
 |---|---|
+| `Ctrl+?` (vim: `g?`) | open the question that waits, or ask for one now (also `/ask`) |
 | `Ctrl+Y` / `Ctrl+E` | keep / let go of the AI's question while its bubble is open (otherwise they do what they always do) |
 | `Ctrl+,` | open Settings (text, keys, model, idle time, look) |
 | `/` at a line start | the menu of pieces (headings, lists, feelings, memories, photos, tables…) |
@@ -204,22 +205,26 @@ With vim on, also:
 
 ## The AI
 
-After a few seconds of stillness it may ask one short question in a bubble under the cursor, at most four a day.
+One question a day may come on its own: once you have finished a thought (an empty line under it, a finished sentence, or
+vim's normal mode) and been still for about 15 seconds. It waits as a small `?` at the card's edge and opens when you
+click it or press `Ctrl+?` (vim: `g?`). If you keep it and answer it, one more may follow up on your answer, and then
+it is quiet for the day; a question you ignore counts too. `/ask` (or `Ctrl+?` when none is waiting) asks for one at
+any time, outside that limit.
 In your first week, and whenever the model is asleep, loading or failing, the questions are hand-written starters
 instead; they look the same and say so with a quiet "a starter question" on their key line. On an empty day a starter
-comes about 1.5 s after the diary opens (if you start typing first, it waits until your first line has ended).
+waits as a `?` about 1.5 s after the diary opens, and counts only if you open it.
 It searches your past entries (plain BM25 keyword search, no embeddings) for similar moments; a quote is shown only
 if it appears word for word in that day's file, and only when the question asks how a similar day passed. Days
 marked `> [!private]` are skipped. The bubble floats over the page and moves no text: typing
 or moving on folds it to a small `?` at the card's edge, and a click on that opens it again. On entries
-that sound like a crisis it asks nothing and shows where to find help: the local crisis line and emergency number
+that sound like a crisis it asks nothing and, whatever the day's count, shows where to find help: the local crisis line and emergency number
 for Spain, the UK, Ireland and the US (picked from your time zone), and findahelpline.com everywhere else.
 
-Each question has one job, in turn: name the feeling (skipped if you wrote a `> [!feel]` line), make sense of it,
-see it from a distance (or, when a similar past day exists, how that one passed), then turn outward to the people
-and things around you. If you have written about the same thing on three of the last 21 days, it stops asking
-what it means and asks something concrete instead. Now and then (about one pause in seven, once a day at most) it
-asks about a part of life you haven't mentioned for a week. Those parts are people close to you, body, sleep and
+Each question has one job, and never the same one twice running, even from one day to the next: make sense of it, or see
+it from a distance (or, when a similar past day exists, how that one passed). If you ask for more, it may help name the
+feeling (never once you wrote a `> [!feel]` line), then turn outward to the people and things around you. If you have written about the same thing on three of the last 21 days, it stops asking
+what it means and asks something concrete instead. Now and then, when you ask for another (about one
+time in seven, once a day at most), it asks about a part of life you haven't mentioned for a week. Those parts are people close to you, body, sleep and
 food, and things you enjoyed. You can replace them with `DIARY_DIR/topics.txt`, one per line:
 `your climbing: climb, climbing, wall`.
 
