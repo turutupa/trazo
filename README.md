@@ -108,10 +108,11 @@ follows the day you are reading. Drag along it to scroll, click a tick to open t
 to today. In narrow windows the date shows only while you scroll or hover.
 
 Scrolling is ordinary scrolling; cards fade in and rise a few pixels as they come up into view (in browsers that
-have scroll-driven animations). Jumps to a day (the rail, the date, `[d` / `]d` / `]D`, memory links) ease the page
-there in about 0.4 s and the day's card warms for a moment as it arrives; a jump of many screens dims the page,
-moves and brightens again instead of rushing past every card. A wheel, touch or click stops a jump where it is, and
-any key finishes it at once, so the page is never moving while you type. With reduced motion set in the system,
+have scroll-driven animations). Jumps to a day (the rail, the date, `[d` / `]d` / `]D`, memory links) or a card (vim's
+`{` / `}`) ease the page there in about 0.4 s and the card warms for a moment as it arrives; a jump of many screens
+dims the page, moves and brightens again instead of rushing past every card. A wheel, touch or click stops a jump
+where it is, and any key finishes it at once, so the page is never moving while you type; only another `{` or `}`
+turns the glide on towards the next card, so holding one is a single smooth move. With reduced motion set in the system,
 jumps are instant and cards don't fade in.
 
 Settings (the button at the bottom right, `Ctrl-,` or `:settings`) → Text controls the writing text, with a live
@@ -131,7 +132,20 @@ so holding `j` or `k` doesn't flash each card; it switches back when you leave i
 normal mode, with a short fade (none with reduced motion), and the line you are on stays where it is on screen. It
 is a vim choice only: with standard or emacs keys it is hidden and off (kept for when vim comes back), and nothing
 switches when the reading font is already monospaced. The mono never goes below 14 px; at a small size in a narrow
-font Settings says that some lines will break differently. Settings → The quiet AI shows the models as a row of candles: the taller the flame, the more
+font Settings says that some lines will break differently.
+
+The mono can also look the way you want. "Your own…" takes any font installed on this PC, from a list of its
+monospaced ones or by name (if the font is ever removed, IBM Plex Mono stands in and your choice is kept). Weight is
+Match (the weight of your reading font), Light, Regular, Medium or Bold, as far as the font has them. "Fine-tune" opens
+Size (14 to 28 px), Line spacing (1.2 to 2.2) and Letter spacing (-0.05 to +0.1 em); each starts on Match, as described
+above, and goes back to it with its own button, or all at once with "Match everything". With a size or spacing of its
+own the text can wrap differently in the mono; the line you are on still stays where it is on screen.
+
+"Cursor while writing" (Settings → Keys, with any keys) is Instant, the default, or Smooth: the cursor then glides to
+its place in about 90 ms as you type, delete or move, and keeps up with a held key. Clicks, scrolling, long jumps and
+changes of font stay instant, and so does everything with reduced motion set in the system.
+
+Settings → The quiet AI shows the models as a row of candles: the taller the flame, the more
 thoughtful the questions (set by hand from model size and public tests). Picking a candle only shows it; nothing
 downloads until you press Download. Once a model has answered a few questions, its speed on this PC appears next to
 it. Settings also has a light, dark or automatic look.
@@ -178,6 +192,7 @@ With vim on, also:
 
 | Key | Does |
 |---|---|
+| `{` / `}` | start of the previous / next card, from anywhere in a card (a table too); `3}` goes three cards on. After an operator (`d}`) and in visual mode they stay paragraph motions inside the card |
 | `[d` / `]d` | previous / next day |
 | `]D` | jump to today |
 | `:settings`, `:ai` | open Settings |
