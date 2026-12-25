@@ -134,6 +134,11 @@ is a vim choice only: with standard or emacs keys it is hidden and off (kept for
 switches when the reading font is already monospaced. The mono never goes below 14 px; at a small size in a narrow
 font Settings says that some lines will break differently.
 
+Any font installed on this PC can be the writing font too: "Your own…" under the eight in Settings → Text opens a list of
+them, each name in its own letters, or takes a name you type (`:font Georgia` does the same). Its name is kept while you
+use another font, and separately from the mono's own font below. The Weight slider stops only at the weights the font has;
+with a single weight there is nothing to move. If the font is ever removed, Literata stands in and your choice is kept.
+
 The mono can also look the way you want. "Your own…" takes any font installed on this PC, from a list of its
 monospaced ones or by name (if the font is ever removed, IBM Plex Mono stands in and your choice is kept). Weight is
 Match (the weight of your reading font), Light, Regular, Medium or Bold, as far as the font has them. "Fine-tune" opens
@@ -198,6 +203,7 @@ With vim on, also:
 | `:settings`, `:ai` | open Settings |
 | `:ai off` | turn the AI off |
 | `:font`, `:font newsreader`, `:font mono` | next font, or the one whose name starts so |
+| `:font Georgia`, `:font own` | any font on this PC by its name; back to the last one picked so |
 | `:weight 450`, `:size 20` | set the text weight or size (no number: show it) |
 | `:w` | save now (it also saves by itself) |
 | `:entry` | start another entry today, in a card of its own |

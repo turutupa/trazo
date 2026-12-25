@@ -23,6 +23,7 @@ import urllib.request
 from datetime import date, timedelta
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
+from typing import NamedTuple
 
 import ai_engine
 
@@ -625,48 +626,101 @@ def ask(today: str, text: str, focus: str, asked: list[str]) -> dict:
     return res
 
 
-# ---------- the monospaced fonts on this PC (Settings → Keys → "Your own…") ----------
-# Only family names, for the picker's list. The page draws the font itself, so a font this misses can still be typed.
+# ---------- the fonts on this PC (Settings → Text and Keys → "Your own…") ----------
+# Family names for the picker's list, with what it needs to know of each: whether it is monospaced and which weights it
+# has. The page draws the font itself, so a font this misses can still be typed.
 FONTS_TTL_S = 60          # a font installed while the diary is open shows up a minute later at most
 _fonts_lock = threading.Lock()
-_fonts_seen: tuple[float, list[str]] | None = None
+_fonts_seen: tuple[float, list[dict]] | None = None
 
 
-def mono_fonts() -> list[str]:
-    """The installed monospaced families, sorted by name; an empty list when they can't be read."""
+class Face(NamedTuple):
+    """One face of a family: a weight (lo == hi), or a variable font's range of weights."""
+    family: str
+    mono: bool
+    off: tuple[float, int]      # how far from upright and of normal width: (width, 1 if slanted)
+    lo: int
+    hi: int
+
+
+def fonts() -> list[dict]:
+    """The installed text families, sorted by name: {name, mono, weights}. Weights are a list, or {min, max} for a
+    variable font. An empty list when the fonts can't be read."""
     global _fonts_seen
     with _fonts_lock:
         if _fonts_seen and time.monotonic() - _fonts_seen[0] < FONTS_TTL_S:
             return _fonts_seen[1]
         try:
-            names = _windows_monos() if sys.platform == "win32" else _fontconfig_monos()
+            faces = _windows_faces() if sys.platform == "win32" else _fontconfig_faces()
         except Exception as e:   # a broken font or registry never breaks Settings
             print(f"font list: {e}", file=sys.stderr, flush=True)
-            names = []
-        clean = {n.strip() for n in names if n.strip() and len(n) <= 80 and n.isprintable() and n[0] not in ".@"}
-        out = sorted(clean, key=str.casefold)
+            faces = []
+        families: dict[str, list[Face]] = {}
+        for f in faces:
+            n = f.family.strip()
+            # (a name that starts with "." is hidden by its maker, one with "@" is set for vertical writing)
+            if n and len(n) <= 80 and n.isprintable() and n[0] not in ".@":
+                families.setdefault(n, []).append(f)
+        out = [{"name": n, "mono": any(f.mono for f in families[n]), "weights": _weights(families[n])}
+               for n in sorted(families, key=lambda n: (n.casefold(), n))]
         _fonts_seen = (time.monotonic(), out)
         return out
 
 
-def _fontconfig_monos() -> list[str]:
+def _weights(faces: list[Face]) -> list[int] | dict:
+    # upright text of normal width is what the page draws: a weight only an italic or a condensed face has doesn't count
+    best = min(f.off for f in faces)
+    faces = [f for f in faces if f.off == best]
+    if any(f.lo < f.hi for f in faces):
+        return {"min": min(f.lo for f in faces), "max": max(f.hi for f in faces)}
+    return sorted({f.lo for f in faces})
+
+
+def _weight(w: float) -> int:
+    # 1 to 9 is how some old fonts write 100 to 900; 0 says nothing
+    return int(min(max(w * 100 if 0 < w < 10 else w or 400, 100), 900))
+
+
+# fontconfig has a weight scale of its own: (its value, the usual one), straight lines in between
+_FC_WEIGHTS = [(0, 100), (40, 200), (50, 300), (55, 350), (75, 380), (80, 400), (100, 500), (180, 600), (200, 700), (205, 800), (210, 900)]
+
+
+def _fc_weight(v: float) -> int:
+    for (a, wa), (b, wb) in zip(_FC_WEIGHTS, _FC_WEIGHTS[1:]):
+        if v <= b:
+            return _weight(round(wa + (max(v, a) - a) * (wb - wa) / (b - a)))
+    return 900
+
+
+def _fontconfig_faces() -> list[Face]:
     import shutil
     import subprocess
     exe = shutil.which("fc-list")
     if not exe:
         return []
-    r = subprocess.run([exe, "--format", "%{family[0]}\t%{spacing}\n", ":lang=en"], capture_output=True, timeout=5)
+    fields = "\t".join(f"%{{{f}}}" for f in ("family[0]", "spacing", "slant", "width", "weight", "symbol"))
+    r = subprocess.run([exe, "--format", fields + "\n", ":lang=en"], capture_output=True, timeout=5)
     out = []
     for line in r.stdout.decode("utf-8", "replace").splitlines():
-        name, _, spacing = line.rpartition("\t")
-        if spacing.isdigit() and int(spacing) >= 90:      # fontconfig: 90 dual width, 100 mono, 110 one cell
-            out.append(name)
+        parts = line.rsplit("\t", 5)
+        if len(parts) != 6 or parts[5] == "True":
+            continue
+        # one number, a variable font's range "[50 200]", or nothing
+        spacing, slant, width, weight = ([float(x) for x in re.findall(r"\d+(?:\.\d+)?", p)] for p in parts[1:5])
+        wide = 0 if not width or width[0] <= 100 <= width[-1] else abs(width[0] - 100)
+        w = [_fc_weight(x) for x in weight] or [400]
+        # spacing: 90 dual width, 100 mono, 110 one cell
+        out.append(Face(parts[0], bool(spacing) and spacing[0] >= 90, (wide, int(bool(slant) and slant[0] > 0)), w[0], w[-1]))
     return out
 
 
-def _windows_monos() -> list[str]:
-    # The registry names each font file, for all users and for this one, but not its family or whether it is
-    # monospaced: those are read from the file's own tables.
+# What was read from each font file, so that only new and changed ones are opened again: path → ((time, size), faces)
+_font_files: dict[str, tuple[tuple[int, int], list[Face]]] = {}
+
+
+def _windows_faces() -> list[Face]:
+    # The registry names each font file, for all users and for this one, but not its family, its weight or whether it
+    # is monospaced: those are read from the file's own tables.
     import winreg
     shared = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
     files = {}
@@ -684,16 +738,23 @@ def _windows_monos() -> list[str]:
                 if isinstance(value, str) and value.lower().endswith((".ttf", ".otf", ".ttc", ".otc")) and value[:2].replace("/", "\\") != "\\\\":
                     files[str(shared / value).lower()] = shared / value      # a full path stays as it is
     out = []
-    for p in files.values():
+    for key, p in files.items():
         try:
-            out += font_monos(p)
-        except (OSError, ValueError, struct.error):
+            st = p.stat()
+            stamp = (st.st_mtime_ns, st.st_size)
+            if _font_files.get(key, (None,))[0] != stamp:
+                try:
+                    _font_files[key] = (stamp, font_faces(p))
+                except (ValueError, struct.error):      # a damaged file isn't read again until it changes
+                    _font_files[key] = (stamp, [])
+            out += _font_files[key][1]
+        except OSError:
             continue
     return out
 
 
-def font_monos(path: Path) -> list[str]:
-    """The monospaced families in a TrueType / OpenType file or collection."""
+def font_faces(path: Path) -> list[Face]:
+    """The text faces in a TrueType / OpenType file or collection; symbol fonts are left out."""
     with open(path, "rb") as f:
         def at(offset, n):
             f.seek(offset)
@@ -706,27 +767,71 @@ def font_monos(path: Path) -> list[str]:
             n = min(struct.unpack(">I", at(8, 4))[0], 64)
             starts = struct.unpack(f">{n}I", at(12, 4 * n))
 
-        def family(start):
+        def face(start):
             count = min(struct.unpack(">H", at(start + 4, 2))[0], 128)
             head = at(start + 12, 16 * count)
             tables = {head[i:i + 4]: struct.unpack(">II", head[i + 8:i + 16]) for i in range(0, len(head), 16)}
             if b"name" not in tables:
-                return ""
+                return None
             fixed = b"post" in tables and at(tables[b"post"][0] + 12, 4) != b"\0\0\0\0"
-            if not fixed and b"OS/2" in tables:
-                panose = at(tables[b"OS/2"][0] + 32, 10)
-                fixed = panose[0] == 2 and panose[3] == 9       # Latin text, proportion: monospaced
-            if not fixed:
-                return ""
+            lo = hi = 400
+            off = (0, 0)
+            if b"OS/2" in tables:
+                os2 = at(tables[b"OS/2"][0], 64)
+                panose = os2[32:42]
+                if panose[0] == 5:                              # Latin symbol: pictures, not letters
+                    return None
+                fixed = fixed or (panose[0] == 2 and panose[3] == 9)       # Latin text, proportion: monospaced
+                weight, width = struct.unpack(">HH", os2[4:8])
+                lo = hi = _weight(weight)
+                style = struct.unpack(">H", os2[62:64])[0]
+                off = (abs((width or 5) - 5), int(bool(style & 0x201)))      # bit 0 italic, bit 9 oblique
+            if b"cmap" in tables and not _has_letters(at, *tables[b"cmap"]):
+                return None
+            if b"fvar" in tables:
+                lo, hi = _weight_axis(at, tables[b"fvar"][0]) or (lo, hi)
             offset, size = tables[b"name"]
-            return _family_name(at(offset, min(size, 1_000_000)))
+            name = _family_name(at(offset, min(size, 1_000_000)))
+            return Face(name, fixed, off, lo, hi) if name else None
         out = []
         for start in starts:
             try:
-                out.append(family(start))
+                out.append(face(start))
             except (OSError, ValueError, struct.error):   # one damaged font doesn't hide the others in its file
                 continue
-        return [n for n in out if n]
+        return [f for f in out if f]
+
+
+def _has_letters(at, offset: int, size: int) -> bool:
+    # Whether the font's character map has an "a" (0x61). Icon fonts keep their pictures elsewhere, and the old symbol
+    # fonts (Wingdings) map no Unicode letters at all. A map this can't read counts as having one.
+    count = min(struct.unpack(">H", at(offset + 2, 2))[0], 64)
+    recs = [struct.unpack(">HHI", at(offset + 4 + 8 * i, 8)) for i in range(count)]
+    maps = [o for p, e, o in recs if p == 0 and e != 5 or p == 3 and e in (1, 10)]
+    if not maps:
+        return not any(p == 3 and e == 0 for p, e, _ in recs)
+    start = offset + maps[0]
+    kind = struct.unpack(">H", at(start, 2))[0]
+    if kind == 4:
+        n = struct.unpack(">H", at(start + 6, 2))[0] // 2
+        ends = struct.unpack(f">{n}H", at(start + 14, 2 * n))
+        i = next((i for i, end in enumerate(ends) if end >= 0x61), None)
+        return i is not None and struct.unpack(">H", at(start + 16 + 2 * n + 2 * i, 2))[0] <= 0x61
+    if kind == 12:
+        n = min(struct.unpack(">I", at(start + 12, 4))[0], 0x62)      # sorted: the one with "a" is among the first
+        groups = at(start + 16, 12 * n)
+        return any(a <= 0x61 <= b for a, b, _ in struct.iter_unpack(">III", groups))
+    return True
+
+
+def _weight_axis(at, offset: int) -> tuple[int, int] | None:
+    # a variable font's lightest and heaviest weight, or None when its weight is fixed
+    axes, _, count, size = struct.unpack(">4H", at(offset + 4, 8))
+    for i in range(min(count, 64)):
+        tag, lo, _, hi = struct.unpack(">4siii", at(offset + axes + size * i, 16))
+        if tag == b"wght":
+            return _weight(lo / 65536), _weight(hi / 65536)
+    return None
 
 
 def _family_name(table: bytes) -> str:
@@ -822,7 +927,7 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/prefs":
             return self.send(200, load_prefs())
         if path == "/api/fonts":
-            return self.send(200, {"fonts": mono_fonts()})
+            return self.send(200, {"fonts": fonts()})
         if path.startswith("/api/photo/"):
             return self.photo_get(path)
         if path == "/api/tag":
