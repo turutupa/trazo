@@ -621,6 +621,9 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 /* a long font name ("Atkinson Mono") wraps onto a second line instead of being cut off under the check */
 .tiles button.font { font-size: 15px; font-size-adjust: ex-height 0.5; padding: 0 28px 0 14px; white-space: normal; line-height: 1.15; }
 .tiles button.font .ck { right: 9px; width: 16px; height: 16px; margin-top: -8px; }
+/* room for the longest note, so picking a font never moves the sliders */
+#font-note { min-height: 2lh; }
+#font-note + .sliders { margin-top: 24px; }
 /* sliders and the Ink / Lines choices share one grid, so every control starts at the same left edge */
 .sliders { display: grid; grid-template-columns: 150px 1fr 110px; align-items: center; gap: 14px 24px; margin-top: 36px; }
 .sliders label, .sliders .lbl { font-size: 15px; color: var(--ink); }
@@ -699,12 +702,19 @@ html[data-align="justify"] .adapt-pv p { text-align: justify; hyphens: auto; }
 #adapt-note { min-height: 2lh; }
 .adapt-monos, .adapt-pv, .adapt-row, .adapt-more, .adapt-fine { transition: opacity var(--t-base) var(--ease); }
 .adapt.off :is(.adapt-monos, .adapt-pv, .adapt-row, .adapt-more, .adapt-fine) { opacity: .55; }
-/* the writer's own font: a tile of its own under the four, its name on the left, a word about it on the right */
-.adapt-monos button.own { grid-column: 1 / -1; height: 44px; gap: 16px; }
-.adapt-monos .own .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
-.adapt-monos .own.none .nm { font: 15px/1.4 var(--sans); font-size-adjust: none; }
-.adapt-monos .own .sub { flex: none; margin: 0 -14px 0 auto; font: 14px var(--sans); font-size-adjust: none; color: var(--muted); }
-.adapt-monos .own[aria-checked="true"] .sub { margin-right: 8px; }
+/* the writer's own font (here and in Settings → Text): a tile of its own under the others, its name on the left, a word
+   about it on the right */
+.tiles button.own { grid-column: 1 / -1; height: 44px; gap: 16px; }
+.tiles .own .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
+.tiles .own.none .nm { font: 15px/1.4 var(--sans); font-size-adjust: none; }
+.tiles .own .sub { flex: none; margin: 0 -14px 0 auto; font: 14px var(--sans); font-size-adjust: none; color: var(--muted); }
+.tiles .own[aria-checked="true"] .sub { margin-right: 8px; }
+/* a font with a single weight: the line stays, without a knob to move */
+#ts-weight:disabled { cursor: default; }
+#ts-weight:disabled::-webkit-slider-runnable-track { background: var(--line); }
+#ts-weight:disabled::-webkit-slider-thumb { visibility: hidden; }
+#ts-weight:disabled::-moz-range-progress { background: transparent; }
+#ts-weight:disabled::-moz-range-thumb { visibility: hidden; }
 /* the weight, and the finer choices folded away under it */
 .adapt-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 18px; }
 .adapt-row .lbl { font-size: 15px; color: var(--ink); }
@@ -734,8 +744,8 @@ html[data-align="justify"] .adapt-pv p { text-align: justify; hyphens: auto; }
   background: var(--card-today); font: 15px var(--sans); color: var(--ink); caret-color: var(--accent); }
 .font-in::placeholder { color: var(--muted); }
 .font-in:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
-.font-list { margin-top: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-.font-row { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 10px 0 12px; border-radius: 10px; color: var(--past-ink); cursor: pointer; }
+.font-list { position: relative; margin-top: 8px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.font-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 10px 0 12px; border-radius: 10px; color: var(--past-ink); cursor: pointer; }
 .font-row.on { background: var(--chosen); color: var(--ink); }
 .font-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-size-adjust: ex-height 0.5; line-height: 1.6; }
 .font-row svg { flex: none; color: var(--accent); }

@@ -6,7 +6,7 @@ import { emacs } from "@replit/codemirror-emacs";
 import { tables, tableHost, inTable } from "./tables.js";
 import { blockExtensions, linkSpans, feelCard, QUOTE, host as blocksHost } from "./blocks.js";
 import { createSlash } from "./slash.js";
-import { cleanFamily, cssFamily, drawable, sameWidths, inkHeight, openFontPicker } from "./fonts.js";
+import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, inkHeight, weightsOf, findFont, openFontPicker } from "./fonts.js";
 import { smoothCaret } from "./caret.js";
 
 // ---------------- settings ----------------
@@ -40,14 +40,30 @@ const FONTS = {
 };
 const TEXT_DEFAULTS = { font: "literata", weight: 400, size: 19, lh: 1.65, track: 0, para: 0.7, col: 720, ink: "regular", align: "left",
   cursor: "soft", caret: "smooth" };
+// The reading font, described like the ones above. The writer's own (font "own") is kept beside the choice, its name in
+// `own` and its weights in `ownw`, so it is still there after a while with another font. While it is not on this PC,
+// Literata, behind it in the CSS, stands in.
+const builtinCalled = (name) => Object.values(FONTS).find((f) => cleanFamily(f.css.split(",")[0]).toLowerCase() === name.toLowerCase());
+function readingFont(t = text) {
+  if (t.font !== "own") return FONTS[t.font];
+  const twin = builtinCalled(t.own);             // one of the diary's own files, picked by name: it is that font
+  if (twin) return { ...twin, name: t.own, mono: twin.css.endsWith("monospace") };
+  const { here, mono } = fontFacts(t.own), w = here ? t.ownw : { min: 200 };       // (Literata's weights while it stands in)
+  const nameless = w?.length === 0;              // a single weight, not known which
+  const stops = nameless ? [400] : Array.isArray(w) ? w : null;
+  return { name: here ? t.own : FONTS.literata.name, css: `${cssFamily(t.own)}, ${FONTS.literata.css}`, here, mono, stops, nameless,
+    min: w?.min ?? 200, max: w?.max ?? 900,
+    note: !here ? "Your choice is kept, and shows again as soon as the font is back on this PC."
+      : `A font of your own, from this PC.${!stops ? "" : stops.length === 1 ? " It comes in one weight only." : ` It comes in ${stops.length} weights: the slider stops at each.`}` };
+}
 // The weight a font can really draw: any value in its range, or only its fixed weights (Courier Prime: 400 and 700).
-function fitWeight(font, w) {
-  const f = FONTS[font];
-  if (f.steps) return f.steps.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a));
-  return Math.min(Math.max(Math.round(w), 200), f.max);
+function fitWeight(f, w) {
+  const steps = f.steps || f.stops;
+  if (steps) return steps.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a));
+  return Math.min(Math.max(Math.round(w), f.min ?? 200), f.max);
 }
 // [key, label, min, max, step, how the value reads]
-const WEIGHT_NAMES = { 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black" };
+const WEIGHT_NAMES = { 100: "Thin", 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black" };
 const SLIDERS = [
   ["weight", "Weight", 200, 900, 1, (v) => (WEIGHT_NAMES[v] ? `${v} ${WEIGHT_NAMES[v]}` : String(v))],
   ["size", "Size", 14, 30, 0.5, (v) => `${v} px`],
@@ -62,9 +78,12 @@ function loadText() {
   const old = localStorage.getItem("diary.font");          // the font from before there was a Text section
   if (!t.font && old && FONTS[old]) t.font = old;
   t = { ...TEXT_DEFAULTS, ...t };
-  if (!FONTS[t.font]) t.font = TEXT_DEFAULTS.font;
-  for (const [k, , min, max] of SLIDERS) t[k] = Math.min(Math.max(+t[k] || TEXT_DEFAULTS[k], min), max);
-  t.weight = fitWeight(t.font, t.weight);
+  t.own = cleanFamily(t.own); t.ownw = cleanWeights(t.ownw);
+  if (!t.own) { delete t.own; delete t.ownw; }
+  if (t.font === "own" ? !t.own : typeof t.font !== "string" || !Object.hasOwn(FONTS, t.font)) t.font = TEXT_DEFAULTS.font;
+  // (a font of the writer's own can be lighter than any of the diary's)
+  for (const [k, , min, max] of SLIDERS) t[k] = Math.min(Math.max(+t[k] || TEXT_DEFAULTS[k], k === "weight" && t.font === "own" ? 100 : min), max);
+  t.weight = fitWeight(readingFont(t), t.weight);
   if (!["soft", "block", "line"].includes(t.cursor)) t.cursor = TEXT_DEFAULTS.cursor;
   if (!["instant", "smooth"].includes(t.caret)) t.caret = TEXT_DEFAULTS.caret;
   return t;
@@ -72,7 +91,7 @@ function loadText() {
 let text = loadText();
 let lastView = null;      // the card last written in
 function applyText() {
-  const r = document.documentElement, f = FONTS[text.font];
+  const r = document.documentElement, f = readingFont();
   r.style.setProperty("--text", f.css);
   r.style.setProperty("--w", String(text.weight));
   r.style.setProperty("--size", `${text.size}px`);
@@ -155,10 +174,20 @@ async function syncPrefs() {
   if (changed) { text = loadText(); applyText(); applyTheme(); applyKeys(); }
 }
 function saveText() { setPref("diary.text", JSON.stringify(text)); }
+let fontTurn = 0;        // goes up with every choice of a font, so one still being looked up can tell that a newer one came
 function setText(patch) {
+  if ("font" in patch) fontTurn++;
   text = { ...text, ...patch };
-  text.weight = fitWeight(text.font, text.weight);
+  text.weight = fitWeight(readingFont(), text.weight);
   saveText(); applyText();
+}
+async function setOwnFont(own) {
+  const turn = ++fontTurn;
+  fontFacts(own, true);
+  const ownw = await weightsOf(own);
+  if (turn !== fontTurn) return false;
+  setText({ font: "own", own, ownw });
+  return true;
 }
 const daysEl = $("#days");
 const cards = new Map();        // date -> the day's record (see makeCard)
@@ -1476,16 +1505,28 @@ Vim.defineEx("ai", "ai", (cm, p) => {
     toast("AI questions off");
   } else openSettings();
 });
-Vim.defineEx("font", "font", (cm, p) => {
-  // `:font` steps to the next font; `:font mono`, `:font atk`… pick one by the start of its name.
-  const arg = ((p.args || [])[0] || "").toLowerCase();
-  const keys = Object.keys(FONTS);
-  const pick = arg ? keys.find((k) => k.startsWith(arg)) || keys.find((k) => k.includes(arg))
-                   : keys[(keys.indexOf(text.font) + 1) % keys.length];
-  if (!pick) { toast(`No font "${arg}". Fonts: ${keys.join(", ")}`); return; }
-  setText({ font: pick });
-  toast(`${FONTS[pick].name} font`);
+Vim.defineEx("font", "font", async (cm, p) => {
+  // `:font` steps to the next font; `:font mono`, `:font atk`… pick one by the start of its name. Any other name is
+  // looked for on this PC (`:font Georgia`), and `:font own` goes back to the last one found so.
+  const turn = ++fontTurn, name = cleanFamily(p.argString), arg = name.toLowerCase();
+  const keys = Object.keys(FONTS), all = text.own ? [...keys, "own"] : keys;
+  let pick = !arg ? all[(all.indexOf(text.font) + 1) % all.length] : arg === "own" && text.own ? "own" : builtinFont(arg);
+  if (!pick) {
+    const found = await findFont(name);
+    if (turn !== fontTurn) return;             // another font was chosen meanwhile
+    if (!found) { toast(`No font "${name}". Fonts: ${keys.join(", ")}, or any on this PC`); return; }
+    if (!await setOwnFont(found)) return;
+    pick = "own";
+  } else setText({ font: pick });
+  toast(pick !== "own" ? `${FONTS[pick].name} font` : readingFont().here === false ? `${text.own} isn't on this PC now: Literata stands in` : `${text.own} font`);
 });
+// One of the diary's own fonts by its key, name or family, whole or the start of it; one word may also be any part of
+// the key ("mono"). More words must all fit, so "Courier New" is not Courier Prime.
+function builtinFont(arg) {
+  const keys = Object.keys(FONTS), names = (k) => [k, k.replace(/-/g, " "), FONTS[k].name, FONTS[k].css.split(",")[0].replace(/'/g, "")].map((n) => n.toLowerCase());
+  return keys.find((k) => names(k).includes(arg)) || keys.find((k) => k.startsWith(arg))
+    || (arg.includes(" ") ? keys.find((k) => names(k).some((n) => n.startsWith(arg))) : keys.find((k) => k.includes(arg)));
+}
 // `:weight 450`, `:size 20`: the two settings people tune most, without opening Settings
 Vim.defineEx("weight", "weight", (cm, p) => {
   const v = +((p.args || [])[0]);
@@ -2154,9 +2195,13 @@ function segRadios(box, items, current, key, onPick) {
   rovingRadios(box);
 }
 function renderText() {
-  const f = FONTS[text.font];
+  const f = readingFont();
   // each font tile is drawn in its own face, so the choice is visible before picking
-  segRadios($("#fonts"), Object.entries(FONTS).map(([k, v]) => [k, v.name, "font", "", v.css]), text.font, "f", (v) => setText({ font: v }));
+  segRadios($("#fonts"), [...Object.entries(FONTS).map(([k, v]) => [k, v.name, "font", "", v.css]), ["own", "Your own…", "font own"]], text.font, "f",
+    (v) => (v === "own" ? pickTextFont() : setText({ font: v })));
+  const own = text.own || "", chosen = text.font === "own", here = !own || !!builtinCalled(own) || fontFacts(own).here;
+  renderOwnTile($('#fonts [data-key="f-own"]'), own, own && `${cssFamily(own)}, ${FONTS.literata.css}`,
+    !own ? "Any font on this PC" : !here ? "Not on this PC now: Literata stands in" : chosen ? "Change…" : "Your own");
   $("#font-note").textContent = f.note;
   const box = $("#sliders");
   // the slider track is filled up to the knob (--f, the share from min to max), drawn by the CSS
@@ -2169,21 +2214,39 @@ function renderText() {
       const r = document.createElement("input"); r.type = "range"; r.id = id; r.min = min; r.max = max; r.step = step;
       r.dataset.key = id;
       const o = document.createElement("output"); o.htmlFor = id;
-      r.oninput = () => { setText({ [k]: +r.value }); o.textContent = fmt(text[k]); r.setAttribute("aria-valuetext", o.textContent);
+      r.oninput = () => { const stops = k === "weight" && readingFont().stops; setText({ [k]: stops ? stops[+r.value] : +r.value }); o.textContent = fmt(text[k]); r.setAttribute("aria-valuetext", o.textContent);
         fillTo(r); $("#text-reset").disabled = isDefaultText(); };
       for (const x of [l, r, o]) box.insertBefore(x, before);
     }
   }
   for (const [k, , , , , fmt] of SLIDERS) {
     const r = $(`#ts-${k}`), o = r.nextElementSibling;
-    if (k === "weight") { r.min = f.steps ? f.steps[0] : 200; r.max = f.max; r.step = f.steps ? f.steps[1] - f.steps[0] : 1; }
-    r.value = text[k]; o.textContent = fmt(text[k]); r.setAttribute("aria-valuetext", o.textContent); fillTo(r);
+    // (the writer's own font can have weights at any distance: the slider then counts them, one stop each)
+    const stops = k === "weight" && f.stops;
+    if (stops) { r.min = 0; r.max = stops.length - 1; r.step = 1; }
+    else if (k === "weight") { r.min = f.steps ? f.steps[0] : f.min ?? 200; r.max = f.max; r.step = f.steps ? f.steps[1] - f.steps[0] : 1; }
+    if (k === "weight") r.disabled = stops?.length === 1;
+    r.value = stops ? stops.indexOf(text[k]) : text[k]; o.textContent = stops && f.nameless ? "One weight" : fmt(text[k]); r.setAttribute("aria-valuetext", o.textContent); fillTo(r);
   }
   segRadios($("#ink"), [["soft", "Soft"], ["regular", "Regular"], ["strong", "Strong"]], text.ink, "k", (v) => setText({ ink: v }));
   segRadios($("#align"), [["left", "Left"], ["justify", "Justified"]], text.align, "a", (v) => setText({ align: v }));
   $("#text-reset").disabled = isDefaultText();
   renderSample();
   renderKeys();
+}
+function pickTextFont() {
+  if (text.own) setText({ font: "own" });      // the one picked before is back at once; the list can change it
+  openFontPicker({ host: dlg, anchor: $('#fonts [data-key="f-own"]'), current: text.own || "", onPick: (own) => setOwnFont(own).then(renderText) });
+}
+// Settings opening looks again whether the writer's own font is on this PC, and in which weights.
+async function checkOwnFont() {
+  const { font, own } = text;
+  if (font !== "own" || builtinCalled(own)) return;
+  const was = fontFacts(own).here, { here } = fontFacts(own, true);
+  if (here !== was) { setText({}); renderText(); }          // (also brings the weight to what is drawn now)
+  if (!here) return;
+  const ownw = await weightsOf(own);
+  if (text.font === "own" && text.own === own && JSON.stringify(ownw) !== JSON.stringify(text.ownw)) { setText({ ownw }); renderText(); }
 }
 function renderKeys() {
   const mode = keysMode();
@@ -2219,6 +2282,8 @@ function showPane(name, focusTab = false) {
     else if (!on) p.hidden = true;
     if (on && focusTab) t.focus();
   }
+  // its preview is as tall as the reading font makes it, which can be measured only now if the font changed meanwhile
+  if (name === "keys" && dlg.open) renderKeys();
   $(".panes").scrollTop = 0;
 }
 for (const t of tabs) t.onclick = () => showPane(t.dataset.pane);
@@ -2238,7 +2303,7 @@ function openSettings(pane) {
   returnTo = focusedEntry();
   looking = null;
   showPane(pane || localStorage.getItem("diary.pane") || "text");
-  dlg.showModal(); renderText(); renderSettings(); loadSettings();
+  dlg.showModal(); renderText(); renderSettings(); loadSettings(); checkOwnFont();
   dlg.querySelector('#topics [aria-selected="true"]').focus();
   clearInterval(pollTimer); pollTimer = setInterval(loadSettings, 1000);
 }
@@ -2435,12 +2500,13 @@ function loadAdapt() {
   return out;
 }
 const isMonoFont = (k) => ADAPT_MONOS.some(([m]) => m === k);
-const adaptOn = () => usesVim() && loadAdapt().on && !isMonoFont(text.font);
+const readsMono = () => (text.font === "own" ? readingFont().mono : isMonoFont(text.font));
+const adaptOn = () => usesVim() && loadAdapt().on && !readsMono();
 function setAdapt(patch) { setPref(ADAPT_KEY, JSON.stringify({ ...loadAdapt(), ...patch })); adaptiveRefresh(); }
 // The writer's own font has IBM Plex Mono behind it, which takes over if the font is ever taken off the PC.
 const monoCss = (mono) => (mono === "own" ? `${cssFamily(loadAdapt().own)}, ${FONTS["plex-mono"].css}` : FONTS[mono].css);
 // A weight the mono really has. For the writer's own font any will do: the browser takes its nearest.
-const monoFit = (mono, w) => (mono === "own" ? Math.min(Math.max(Math.round(w), 200), 900) : fitWeight(mono, w));
+const monoFit = (mono, w) => (mono === "own" ? Math.min(Math.max(Math.round(w), 200), 900) : fitWeight(FONTS[mono], w));
 // The weight the mono is drawn in: the reading font's, or the one picked for it, or the nearest the font has. The pick
 // itself is kept, so it comes back with a font that has it.
 function monoWeight(mono) {
@@ -2480,7 +2546,7 @@ function matchMono(sample, mono, serifSize) {
   let s = sample.replace(/\s+/g, " ").trim().slice(0, 3000);
   if (s.length < 400) s = `${s} ${MATCH_FILL}`.trim();   // a few words are too few to average over
   const weight = monoWeight(mono);
-  const serif = probeWidth(s, FONTS[text.font].css, serifSize, text.weight, text.track);
+  const serif = probeWidth(s, readingFont().css, serifSize, text.weight, text.track);
   const one = probeWidth(s, monoCss(mono), serifSize, weight, 0);
   probe.textContent = "";
   if (!serif || !one) return null;
@@ -2643,12 +2709,23 @@ const setLineTracks = StateEffect.define();
 const lineTracks = StateField.define({
   create: () => Decoration.none,
   update(deco, tr) {
-    deco = deco.map(tr.changes);
+    if (tr.docChanged && deco !== Decoration.none) deco = moveLineTracks(deco, tr);
     for (const e of tr.effects) if (e.is(setLineTracks)) deco = e.value;
     return deco;
   },
   provide: (f) => EditorView.decorations.from(f),
 });
+// The adjustment goes with its paragraph's words: Enter in front of them takes it along instead of leaving it on the new
+// blank line, and it ends when the words are deleted or join the line above.
+function moveLineTracks(deco, tr) {
+  const kept = [];
+  for (const it = deco.iter(); it.value; it.next()) {
+    const old = tr.startState.doc.lineAt(it.from), start = tr.changes.mapPos(old.from, 1), end = tr.changes.mapPos(old.to, -1);
+    const line = tr.newDoc.lineAt(start);
+    if (end > start && line.from >= tr.changes.mapPos(old.from, -1)) kept.push(it.value.range(line.from));
+  }
+  return Decoration.set(kept);
+}
 const LINE_NUDGE = 0.05;      // em, either way from the card's spacing
 function lineHeights(view) {
   return new Map([...view.contentDOM.querySelectorAll(":scope > .cm-line")].map((el) => [el, el.getBoundingClientRect().height]));
@@ -2665,9 +2742,13 @@ function fitTrack(tall, goal, track) {
   }
   return Math.abs(tall(far) - goal) < 1 ? Math.round(far * 10000) / 10000 : null;
 }
+// A font of the writer's own as the reading font can also sit so high or low that inline code or a number's marker makes
+// its line a few px taller. There the spacing aims for as many screen lines as before, not for the exact height, and
+// the px that are left go under the line, so the card keeps its height whatever the font.
 function fitLines(view, m, before) {
+  const own = text.font === "own", least = own ? 0.1 : 1;
   const lines = [...view.contentDOM.querySelectorAll(":scope > .cm-line")].filter((el) => before.has(el));
-  const off = lines.filter((el) => Math.abs(el.getBoundingClientRect().height - before.get(el)) >= 1);
+  const off = lines.filter((el) => Math.abs(el.getBoundingClientRect().height - before.get(el)) >= least);
   if (!off.length) return;
   // the copy sits in the same classes and variables as the editor, so every rule of the page applies to it
   const box = document.createElement("div");
@@ -2678,16 +2759,23 @@ function fitLines(view, m, before) {
   box.append(scroller); scroller.append(content); document.body.append(box);
   const fixes = [];
   for (const el of off) {
-    const goal = before.get(el), copy = el.cloneNode(true);
+    const now = el.getBoundingClientRect().height, copy = el.cloneNode(true);
+    const cs = getComputedStyle(el), row = parseFloat(cs.lineHeight), rows = own ? Math.round((before.get(el) - now) / row) : 0;
+    const goal = own ? now + rows * row - Math.sign(rows) * 0.5 : before.get(el);      // (heights come in 64ths of a px)
     content.textContent = ""; content.append(copy);
     const tall = (t) => { copy.style.letterSpacing = `${t}em`; return copy.getBoundingClientRect().height; };
-    if (Math.abs(tall(m.track) - el.getBoundingClientRect().height) >= 1) continue;   // the copy doesn't lay out like the line
-    const t = fitTrack(tall, goal, m.track);
-    if (t != null) fixes.push({ from: view.posAtDOM(el, 0), t });
+    if (Math.abs(tall(m.track) - now) >= 1) continue;   // the copy doesn't lay out like the line
+    let t = own && !rows ? null : fitTrack(tall, goal, m.track);
+    if (own && t != null) t = Math.round((t + Math.sign(rows) * 0.0005) * 10000) / 10000;       // not right on the edge
+    const rest = own ? before.get(el) - (t == null ? now : tall(t)) : 0;
+    const under = rest >= least && rest < row / 2 ? parseFloat(cs.paddingBottom) + rest : null;
+    if (t != null || under != null) fixes.push({ from: view.posAtDOM(el, 0), t, under });
   }
   box.remove();
-  if (fixes.length) view.dispatch({ effects: setLineTracks.of(Decoration.set(fixes.map(({ from, t }) =>
-    Decoration.line({ class: "cw-lt", attributes: { style: `--ltrack:${t}em` } }).range(view.state.doc.lineAt(from).from)), true)) });
+  if (fixes.length) view.dispatch({ effects: setLineTracks.of(Decoration.set(fixes.map(({ from, t, under }) =>
+    Decoration.line({ class: t == null ? "" : "cw-lt",
+      attributes: { style: [t != null && `--ltrack:${t}em`, under != null && `padding-bottom:${under.toFixed(2)}px !important`].filter(Boolean).join(";") } })
+      .range(view.state.doc.lineAt(from).from)), true)) });
 }
 function setMono(view, on) {
   const st = stOf(view);
@@ -2800,11 +2888,13 @@ function renderAdaptive(mode) {
   const box = $("#adapt");
   box.hidden = mode !== "vim";
   if (box.hidden) return;
-  const a = loadAdapt(), already = isMonoFont(text.font), name = FONTS[text.font].name;
+  const a = loadAdapt(), already = readsMono(), name = readingFont().name;
   segRadios($("#adapt-on"), [["same", "Same font"], ["mono", "Monospaced"]], a.on ? "mono" : "same", "ad", (v) => setAdapt({ on: v === "mono" }));
   segRadios($("#adapt-monos"), [...ADAPT_MONOS.map(([k, label]) => [k, label, "font", "", FONTS[k].css]), ["own", "Your own…", "font own"]], a.mono, "am",
     (v) => (v === "own" ? pickOwnFont() : setAdapt({ mono: v, on: true })));
-  renderOwnTile(a);
+  renderOwnTile($('#adapt-monos [data-key="am-own"]'), a.own, a.own && monoCss("own"),
+    !a.own ? "Any font on this PC" : !drawable([a.own])[0] ? "Not on this PC now: IBM Plex Mono stands in"
+      : !sameWidths(a.own) ? "Not monospaced, so letters won't line up" : a.mono === "own" ? "Change…" : "Your own");
   box.classList.toggle("off", !a.on || already);
   $("#adapt-desc").textContent = already ? "The card you are in can switch to a monospaced font; the others stay in your reading font."
     : `The card you are in can switch to a monospaced font; the others stay in ${name}.`;
@@ -2832,7 +2922,7 @@ const PV_TALLEST = 176;
 function renderAdaptPreview(m) {
   const r = $("#adapt-pv .r p"), w = $("#adapt-pv .w p");
   r.textContent = w.textContent = ADAPT_SAMPLE;
-  const serif = { fontFamily: FONTS[text.font].css, fontWeight: String(text.weight), fontSize: `${text.size}px`, letterSpacing: `${text.track}em`,
+  const serif = { fontFamily: readingFont().css, fontWeight: String(text.weight), fontSize: `${text.size}px`, letterSpacing: `${text.track}em`,
     lineHeight: `${text.size * text.lh}px` };
   Object.assign(r.style, serif);
   Object.assign(w.style, m ? { fontFamily: m.css, fontWeight: String(m.weight), fontSize: `${m.size}px`, letterSpacing: `${m.track}em`, lineHeight: `${m.line}px` } : serif);
@@ -2846,24 +2936,23 @@ function renderAdaptPreview(m) {
   $("#adapt-pv").style.setProperty("--pv", `${room}px`);
   for (const p of [r, w]) p.parentNode.classList.toggle("more", tall(p) > room + 1);
 }
-// "Your own…" under the four: once a font is picked, its name in its own letters and what there is to know about it.
-function renderOwnTile(a) {
-  const b = $('#adapt-monos [data-key="am-own"]');
+// "Your own…" under the other fonts, here and in the Text section: once a font is picked, its name in its own letters
+// and what there is to know about it.
+function renderOwnTile(b, own, css, sub) {
   if (!b.querySelector(".nm")) {
     b.firstChild.replaceWith(Object.assign(document.createElement("span"), { className: "nm" }), Object.assign(document.createElement("span"), { className: "sub" }));
     b.setAttribute("aria-haspopup", "dialog"); b.setAttribute("aria-expanded", "false");
   }
-  const nm = b.querySelector(".nm"), here = !a.own || drawable([a.own])[0], css = a.own ? monoCss("own") : "";
-  nm.textContent = a.own || "Your own…";
+  const nm = b.querySelector(".nm");
+  nm.textContent = own || "Your own…";
   if (b.dataset.css !== css) { b.dataset.css = css; nm.style.fontFamily = css; }
-  b.classList.toggle("none", !a.own);
-  b.querySelector(".sub").textContent = !a.own ? "Any font on this PC" : !here ? "Not on this PC now: IBM Plex Mono stands in"
-    : !sameWidths(a.own) ? "Not monospaced, so letters won't line up" : a.mono === "own" ? "Change…" : "Your own";
+  b.classList.toggle("none", !own);
+  b.querySelector(".sub").textContent = sub;
 }
 function pickOwnFont() {
   const a = loadAdapt();
   if (a.own) setAdapt({ mono: "own", on: true });      // the one picked before is back at once; the list can change it
-  openFontPicker({ host: dlg, anchor: $('#adapt-monos [data-key="am-own"]'), current: a.own, onPick: (own) => adaptPick({ mono: "own", own }) });
+  openFontPicker({ host: dlg, anchor: $('#adapt-monos [data-key="am-own"]'), current: a.own, mono: true, onPick: (own) => adaptPick({ mono: "own", own }) });
 }
 // Size, line spacing and letter spacing. On Match a knob rests, quietly, where the page's own match is.
 function renderFine(a, m) {

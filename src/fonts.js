@@ -1,5 +1,5 @@
-// A font of the writer's own, by family name (Settings → Keys → "Your own…"): making a typed name safe, finding out
-// whether this PC can draw it, and the picker that lists the installed monospaced ones.
+// A font of the writer's own, by family name (Settings → Text and Keys → "Your own…"): making a typed name safe, finding
+// out whether this PC can draw it and in which weights, and the picker that lists the installed ones.
 
 // A name as it is kept: one line, no control characters, no quotes around it, a sensible length.
 export function cleanFamily(name) {
@@ -55,21 +55,111 @@ export function inkHeight(name) {
   return inks.get(name);
 }
 
-let known = null;             // the last list, shown at once while a fresh one is on its way
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+// Whether a font is here and monospaced, remembered until `fresh` asks again (this is looked up on every edit). One of
+// the diary's own files counts as here before it has loaded.
+const facts = new Map();
+export function fontFacts(name, fresh = false) {
+  if (fresh) facts.delete(name);
+  if (!facts.has(name)) {
+    const file = [...document.fonts].some((f) => same(cleanFamily(f.family), name)), here = file || drawable([name])[0];
+    facts.set(name, { here, mono: here && !file && sameWidths(name) });
+  }
+  return facts.get(name);
+}
+async function present(name) {
+  // the diary's own fonts are files that load on first use; one from the PC is there at once
+  await Promise.race([document.fonts.load(`400 72px ${cssFamily(name)}`).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+  return drawable([name])[0];
+}
+
+// The weights of a font: a list of stops, or { min, max } where any weight in between is drawn. An empty list: a single
+// weight, but which one is not known. null: nothing is known.
+const weight = (w) => Math.min(Math.max(Math.round(w), 100), 900);
+export function cleanWeights(v) {
+  if (Array.isArray(v)) {
+    if (!v.length) return v;
+    const list = [...new Set(v.slice(0, 40).filter(Number.isFinite).map(weight))].sort((a, b) => a - b);
+    return list.length ? list : null;
+  }
+  if (!Number.isFinite(v?.min) || !Number.isFinite(v?.max)) return null;
+  const min = weight(v.min), max = weight(v.max);
+  return min < max ? { min, max } : min === max ? [min] : null;
+}
+// How a word looks in each of these weights: two weights that give the same string are drawn the same.
+function drawings(name, list) {
+  const c = Object.assign(document.createElement("canvas"), { width: 420, height: 64 });
+  const x = c.getContext("2d", { willReadFrequently: true });
+  return list.map((w) => {
+    x.clearRect(0, 0, c.width, c.height);
+    x.font = `${w} 44px ${cssFamily(name)}, monospace`;
+    x.fillText("Handgloves ag 25", 4, 46);
+    let h = 0;
+    for (const p of new Uint32Array(x.getImageData(0, 0, c.width, c.height).data.buffer)) h = (Math.imul(h, 31) + p) | 0;
+    return h;
+  });
+}
+// The weights a font is really drawn in, so that every stop of a slider shows. What the font files say is the start;
+// drawing them settles whether the weights between a variable font's named ones exist here, and stands in for the
+// files when they say nothing (a font the list misses).
+export function drawnWeights(name, listed) {
+  const said = cleanWeights(listed);
+  if (said?.length) {
+    const d = drawings(name, said);
+    return said.filter((_, i) => !i || d[i] !== d[i - 1]);
+  }
+  const { min, max } = said?.min ? said : { min: 100, max: 900 };
+  const list = [min, ...[200, 300, 400, 500, 600, 700, 800].filter((w) => w > min && w < max), max], d = drawings(name, list);
+  const step = list.findIndex((_, i) => i && d[i] !== d[i - 1]);
+  if (step < 0) return said?.min ? [list.includes(400) ? 400 : min] : [];
+  const a = list[step - 1], b = list[step];
+  if (new Set([d[step - 1], ...drawings(name, [a + (b - a) / 3, b - (b - a) / 3].map(Math.round)), d[step]]).size === 4) {
+    let top = list.length - 1;
+    while (d[top - 1] === d[top]) top--;
+    return { min: a, max: list[top] };
+  }
+  // Fixed weights: each group that is drawn alike is one of them. The browser takes the nearest lighter weight below
+  // 400 and the nearest heavier one above 500, so that is the end of the group the real one is at.
+  const groups = [];
+  list.forEach((w, i) => (i && d[i] === d[i - 1] ? groups.at(-1).push(w) : groups.push([w])));
+  return groups.map((g) => (g.includes(400) ? 400 : g.includes(700) ? 700 : g[0] > 400 ? g[0] : g.at(-1)));
+}
+
+let known = null;             // the last list, shown at once while a fresh one is on its way: [{ name, mono, weights }]
 async function installed() {
-  const r = await fetch("/api/fonts");
-  const { fonts } = await r.json();
-  const names = [...new Set((Array.isArray(fonts) ? fonts : []).map(cleanFamily).filter(Boolean))];
-  const ok = drawable(names);
-  return names.filter((_, i) => ok[i]);
+  let list = [];
+  try { list = (await (await fetch("/api/fonts")).json()).fonts; } catch { return (known ||= []); }
+  const byName = new Map();
+  for (const f of Array.isArray(list) ? list : []) {
+    const name = cleanFamily(f?.name);
+    if (name && !byName.has(name)) byName.set(name, { name, mono: f.mono === true, weights: cleanWeights(f.weights) });
+  }
+  return (known = [...byName.values()]);
+}
+// The weights of a font that is here. The list may not have been read yet.
+export async function weightsOf(name) {
+  if (!known) await installed();
+  return drawnWeights(name, known.find((f) => same(f.name, name))?.weights);
+}
+// The font someone means by a name: the one called so, or else the first on this PC whose name starts so. "" if none.
+export async function findFont(typed) {
+  const name = cleanFamily(typed);
+  if (!name) return "";
+  const list = (await installed()).map((f) => f.name), whole = list.find((n) => same(n, name)) || name;
+  if (await present(whole)) return whole;
+  return list.find((n) => n.toLowerCase().startsWith(name.toLowerCase()) && drawable([n])[0]) || "";
 }
 
 const CHECK = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 10.5l3.2 3.2L15 6.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 let open = null;
 export const closeFontPicker = () => open?.();
 // The picker floats under its button (or above it, where there is more room), inside `host` (the Settings dialog, which
-// sits over everything else). It keeps one size whatever it lists. onPick(name) is called only for a font this PC has.
-export function openFontPicker({ host, anchor, current, onPick }) {
+// sits over everything else). It keeps one size whatever it lists. `mono`: only the monospaced ones are listed.
+// onPick(name) is called only for a font this PC has.
+// Each name is drawn in its own letters, and drawing one loads its font. So only the rows in view exist, and only
+// then is a listed font tried out: one the page can't draw leaves the list before it is ever shown.
+const ROW = 36, SPARE = 2;     // px, as in the CSS; rows kept ready above and below the view
+export function openFontPicker({ host, anchor, current, mono = false, onPick }) {
   if (open) { closeFontPicker(); return; }      // a second click on the button puts it away
   const pop = document.createElement("div");
   pop.className = "pop font-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Your own font");
@@ -78,45 +168,80 @@ export function openFontPicker({ host, anchor, current, onPick }) {
   for (const [k, v] of Object.entries({ role: "combobox", "aria-expanded": "true", "aria-controls": "font-list", "aria-autocomplete": "list",
     "aria-label": "Font name", "aria-describedby": "font-say" })) input.setAttribute(k, v);
   const list = document.createElement("div"); list.className = "font-list"; list.id = "font-list";
-  list.setAttribute("role", "listbox"); list.setAttribute("aria-label", "Monospaced fonts on this PC");
+  list.setAttribute("role", "listbox"); list.setAttribute("aria-label", mono ? "Monospaced fonts on this PC" : "Fonts on this PC");
   const say = document.createElement("p"); say.className = "font-say"; say.id = "font-say"; say.setAttribute("role", "status");
   pop.append(input, list, say);
 
-  let rows = [], at = -1, loading = !known, busy = false;
+  let rows = [], at = -1, loading = !known, busy = false;      // rows: [{ name, typed }], drawn or not
+  const drawn = new Map(), tried = new Map();      // row → its element; name → whether this PC draws it
   const HELP = "Enter picks it, Esc keeps the font you have.";
   const tell = (text, bad = false) => { say.textContent = text; say.classList.toggle("bad", bad); };
+  const spacer = document.createElement("div"); spacer.setAttribute("role", "presentation");      // as tall as all the rows
+  const none = document.createElement("p"); none.className = "font-none";
+  const element = (r) => {
+    const el = document.createElement("div"); el.className = "font-row"; el.setAttribute("role", "option");
+    const n = document.createElement("span"); n.className = "nm"; n.textContent = r.typed ? `Use “${r.name}”` : r.name;
+    if (!r.typed) n.style.fontFamily = `${cssFamily(r.name)}, monospace`;
+    el.append(n);
+    if (!r.typed && r.name === current) el.insertAdjacentHTML("beforeend", CHECK);
+    el.onmousemove = () => { const i = rows.indexOf(r); if (at !== i) light(i, false); };
+    el.onmousedown = (e) => e.preventDefault();       // the caret stays in the field
+    el.onclick = () => pick(r.name);
+    return el;
+  };
+  const inView = () => [Math.max(0, Math.floor(list.scrollTop / ROW) - SPARE), Math.min(rows.length, Math.ceil((list.scrollTop + list.clientHeight) / ROW) + SPARE)];
+  // Takes the rows in view that this PC can't draw out of the list, and those that take their place, a few times over.
+  const sift = () => {
+    for (let i = 0; i < 6; i++) {
+      const [a, b] = inView(), seen = rows.slice(a, b).filter((r) => !r.typed), fresh = seen.map((r) => r.name).filter((n) => !tried.has(n));
+      if (fresh.length) drawable(fresh).forEach((ok, k) => tried.set(fresh[k], ok));
+      const gone = new Set(seen.filter((r) => !tried.get(r.name)));
+      if (!gone.size) return;
+      const lit = rows[at], top = Math.floor(list.scrollTop / ROW), above = rows.slice(0, top).filter((r) => gone.has(r)).length;
+      const next = rows.slice(at).find((r) => !gone.has(r));
+      rows = rows.filter((r) => !gone.has(r));
+      if (lit) at = next ? rows.indexOf(next) : rows.length - 1;
+      spacer.style.height = `${rows.length * ROW}px`;
+      if (above) list.scrollTop -= above * ROW;
+    }
+  };
+  const draw = () => {
+    sift();
+    const [a, b] = inView(), show = rows.slice(a, b);
+    if (rows[at] && (at < a || at >= b)) show.push(rows[at]);      // the lit one stays, for screen readers
+    for (const [r, el] of drawn) if (!show.includes(r)) { el.remove(); drawn.delete(r); }
+    let last = spacer;                                            // (in the list's order in the page too)
+    for (const r of show.sort((x, y) => rows.indexOf(x) - rows.indexOf(y))) {
+      const i = rows.indexOf(r), el = drawn.get(r) || element(r);
+      el.id = `font-o${i}`; el.style.top = `${i * ROW}px`; el.classList.toggle("on", i === at);
+      for (const [k, v] of [["aria-selected", i === at], ["aria-posinset", i + 1], ["aria-setsize", rows.length]]) el.setAttribute(k, String(v));
+      if (!drawn.has(r)) { drawn.set(r, el); last.after(el); }
+      last = el;
+    }
+    if (rows[at]) input.setAttribute("aria-activedescendant", `font-o${at}`); else input.removeAttribute("aria-activedescendant");
+    none.textContent = loading ? "Looking for your fonts…" : "Type the name of any font installed on this PC.";
+    if (rows.length) none.remove(); else if (!none.isConnected) list.append(none);
+  };
   const light = (i, scroll = true) => {
     at = i;
-    rows.forEach((r, k) => { r.el.classList.toggle("on", k === i); r.el.setAttribute("aria-selected", String(k === i)); });
-    if (rows[i]) { input.setAttribute("aria-activedescendant", rows[i].el.id); if (scroll) rows[i].el.scrollIntoView({ block: "nearest" }); }
-    else input.removeAttribute("aria-activedescendant");
+    if (rows[i] && scroll) {
+      if (i * ROW < list.scrollTop) list.scrollTop = i * ROW;
+      else if ((i + 1) * ROW > list.scrollTop + list.clientHeight) list.scrollTop = (i + 1) * ROW - list.clientHeight;
+    }
+    draw();
   };
-  const row = (name, typed) => {
-    const el = document.createElement("div"); el.className = "font-row"; el.id = `font-o${rows.length}`; el.setAttribute("role", "option");
-    const n = document.createElement("span"); n.className = "nm"; n.textContent = typed ? `Use “${name}”` : name;
-    if (!typed) n.style.fontFamily = `${cssFamily(name)}, monospace`;
-    el.append(n);
-    if (!typed && name === current) el.insertAdjacentHTML("beforeend", CHECK);
-    const i = rows.length;
-    el.onmousemove = () => { if (at !== i) light(i, false); };
-    el.onmousedown = (e) => e.preventDefault();       // the caret stays in the field
-    el.onclick = () => pick(name);
-    rows.push({ el, name }); list.append(el);
-  };
+  list.addEventListener("scroll", draw);
   const fill = () => {
     const typed = cleanFamily(input.value), q = typed.toLowerCase();
-    rows = []; list.textContent = "";
-    const all = known || [];
+    const all = (known || []).filter((f) => (f.mono || !mono) && tried.get(f.name) !== false).map((f) => f.name);
     const hits = all.filter((n) => n.toLowerCase().includes(q))
       .sort((a, b) => b.toLowerCase().startsWith(q) - a.toLowerCase().startsWith(q));
-    for (const n of hits) row(n, false);
     const listed = !typed || all.some((n) => n.toLowerCase() === q);
-    if (!listed) row(typed, true);
-    if (!rows.length) {
-      const p = document.createElement("p"); p.className = "font-none";
-      p.textContent = loading ? "Looking for your fonts…" : "Type the name of any font installed on this PC.";
-      list.append(p);
-    }
+    for (const el of drawn.values()) el.remove();
+    drawn.clear(); list.replaceChildren(spacer);
+    rows = hits.map((name) => ({ name, typed: false }));
+    if (!listed) rows.push({ name: typed, typed: true });
+    spacer.style.height = `${rows.length * ROW}px`; list.scrollTop = 0;
     // Enter takes the best match, but a whole name of a font that is here means that font ("DejaVu Sans", not "… Mono")
     const whole = listed ? hits.findIndex((n) => n.toLowerCase() === q) : drawable([typed])[0] ? rows.length - 1 : 0;
     light(typed ? whole : hits.indexOf(current));
@@ -125,11 +250,10 @@ export function openFontPicker({ host, anchor, current, onPick }) {
     const name = cleanFamily(raw);
     if (!name || busy) return;
     busy = true;
-    // the diary's own fonts are files that load on first use; one from the PC is there at once
-    await Promise.race([document.fonts.load(`400 72px ${cssFamily(name)}`).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+    const here = await present(name);
     busy = false;
     if (open !== close) return;
-    if (!drawable([name])[0]) { tell(`“${name}” isn't installed on this PC, so your font stays as it is.`, true); input.focus(); return; }
+    if (!here) { tell(`“${name}” isn't installed on this PC, so your font stays as it is.`, true); input.focus(); return; }
     close(); onPick(name);
   }
   const place = () => {
@@ -151,12 +275,22 @@ export function openFontPicker({ host, anchor, current, onPick }) {
     if (refocus) anchor.focus({ preventScroll: true });
   }
   const away = () => close(false);
-  const moved = (e) => { if (!pop.contains(e.target)) close(pop.contains(document.activeElement)); };
+  // A scroll from just before it opened can still be reported now, and the browser scrolls by itself to hold the page
+  // when something above changes height: only one that moves the button counts. Its place is taken from the layout, as
+  // a pane that has just been switched to still slides in on screen.
+  const placeOf = () => {
+    let y = 0;
+    for (let el = anchor; el; el = el.offsetParent) y += el.offsetTop;
+    for (let el = anchor.parentElement; el; el = el.parentElement) y -= el.scrollTop;
+    return y;
+  };
+  const y0 = placeOf();
+  const moved = (e) => { if (!pop.contains(e.target) && Math.abs(placeOf() - y0) > 1) close(pop.contains(document.activeElement)); };
   input.oninput = () => { tell(HELP); fill(); };
   pop.onkeydown = (e) => {
     if (e.isComposing) return;
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 6, PageUp: -6 }[e.key];
-    if (step && rows.length) light(Math.abs(step) === 1 ? (at + step + rows.length) % rows.length : Math.min(rows.length - 1, Math.max(0, at + step)));
+    if (step && rows.length) light(Math.abs(step) === 1 ? ((at < 0 && step < 0 ? 0 : at) + step + rows.length) % rows.length : Math.min(rows.length - 1, Math.max(0, at + step)));
     else if (e.key === "Enter") { if (rows[at]) pick(rows[at].name); }
     else if (e.key === "Escape") close();
     else if (e.key === "Tab") { close(); return; }          // Tab goes on from the button
@@ -165,13 +299,18 @@ export function openFontPicker({ host, anchor, current, onPick }) {
   };
   open = close;
   host.append(pop); anchor.setAttribute("aria-expanded", "true");
-  tell(HELP); fill(); place(); light(at);
+  tell(HELP); place(); fill();
   document.addEventListener("pointerdown", outside, true);
   addEventListener("resize", away); host.addEventListener("scroll", moved, true); host.addEventListener("close", away);
   input.focus({ preventScroll: true });
-  installed().then((l) => l, () => known || []).then((l) => {
-    const same = known && l.join("\n") === known.join("\n");
-    known = l; loading = false;
-    if (open === close && !same) { const keep = rows[at]?.name; fill(); const i = rows.findIndex((r) => r.name === keep); if (i >= 0) light(i); }
+  const before = JSON.stringify(known);
+  installed().then((l) => {
+    loading = false;
+    if (open === close && JSON.stringify(l) !== before) {
+      const keep = rows[at]?.typed ? null : rows[at]?.name;      // (a typed name gives way to the best match in the list)
+      fill();
+      const i = rows.findIndex((r) => r.name === keep);
+      if (i >= 0) light(i);
+    }
   });
 }
