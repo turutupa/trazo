@@ -98,12 +98,13 @@ body { font-family: var(--serif); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* No scrollbar: the timeline rail on the right edge does that job. */
+/* No scrollbar: the dates on the right say where you are. */
 html { scrollbar-width: none; }
 html::-webkit-scrollbar { display: none; }
 
 main { max-width: var(--col); margin: 0 auto; padding: 40px 20px 120px; display: flex; flex-direction: column; }
-@media (max-width: 860px) { main { padding-inline: 48px; } }   /* room for the rail beside the cards */
+/* always room for the dates beside the cards, at any window and text width */
+main { padding-right: max(20px, calc(70px - max(0px, (100vw - var(--col)) / 2))); }
 #top { height: 1px; }
 
 /* ---------------- days ---------------- */
@@ -409,39 +410,24 @@ html.cw-tagmode #days, html.cw-tagmode #rail { display: none !important; }
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent), 0 14px 34px -16px color-mix(in srgb, var(--accent) 45%, transparent); }
 .day.today.settle.warm { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent), 0 12px 32px -14px var(--shadow); }
 
-/* ---------------- timeline rail ---------------- */
-.rail { position: fixed; top: 18px; bottom: 80px; right: 6px; width: 30px; z-index: 5; cursor: grab; touch-action: none; }
+/* ---------------- the dates beside the page ---------------- */
+/* Centred on the reading line (half the window above the footer and its fade), where a jump brings a card to rest. */
+.rail { position: fixed; top: calc((100vh - 96px) / 2); right: 0; width: 0; height: 0; z-index: 5; }
 .rail[hidden] { display: none; }
-.rail::before { content: ""; position: absolute; top: 0; bottom: 0; right: 14px; width: 1px; background: var(--line-strong); }
-.rail.dragging { cursor: grabbing; }
-#ticks { position: absolute; inset: 0; }
-.tick { position: absolute; right: 9px; width: 12px; height: 9px; transform: translateY(-50%); cursor: pointer; }
-.tick::after { content: ""; position: absolute; right: 2px; top: 3.75px; width: 7px; height: 1.5px; border-radius: 1px; background: var(--tick); }
-.tick.marked::after { width: 6px; height: 6px; top: 1.5px; right: 2.5px; border-radius: 50%; background: var(--accent); }
-.tick.now::after { background: var(--accent); }
-/* Where you are: the day being read with a calendar mark, and quieter above and below it the entries just before
-   and after. The middle row sits on the rail's position (the block is centred on it). */
-.thumb { position: absolute; right: 9px; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-end;
-  gap: 14px; background: none; border: 0; padding: 0; font: 500 14px/1 var(--sans); color: var(--muted); cursor: inherit;
-  white-space: nowrap; }
-.thumb > span { display: flex; align-items: center; gap: 8px; }
-.thumb .pill { display: inline-flex; align-items: center; gap: 7px; background: var(--paper); padding: 5px 8px; border-radius: 8px;
-  transition: opacity .3s ease, color .2s ease; }
-.thumb .ic { width: 16px; height: 16px; flex: none; color: var(--accent); }
-.thumb .cur .mark { width: 12px; height: 2px; border-radius: 1px; background: var(--accent); }
-.thumb .near { font: 400 13px/1 var(--sans); opacity: .62; transition: opacity .3s ease; }
-.thumb .near .t { background: var(--paper); padding: 2px 8px; border-radius: 6px; }
-.thumb .near .mark { width: 8px; height: 1.5px; margin-right: 2px; border-radius: 1px; background: var(--tick); }
-.thumb .near.none { visibility: hidden; }
-.rail:hover .thumb .cur, .rail.active .thumb .cur { color: var(--ink); }
-.thumb.today-on .pill { color: var(--accent); }
-/* narrow windows: the dates show only while scrolling or pointing, so they never sit on the text */
-@media (max-width: 860px) {
-  .thumb .pill, .thumb .near { opacity: 0; }
-  .rail:hover .pill, .rail.active .pill, .thumb:focus-visible .pill { opacity: 1; }
-  .rail:hover .near, .rail.active .near, .thumb:focus-visible .near { opacity: .62; }
-}
-@media (prefers-reduced-motion: reduce) { .thumb .pill, .thumb .near { transition: none; } }
+.date { position: absolute; top: 0; right: 24px; height: 34px; padding: 0 6px; display: flex; align-items: center; gap: 8px;
+  border: 0; background: none; font: 500 15px/1 var(--sans); color: var(--muted); white-space: nowrap; cursor: pointer;
+  transform-origin: 100% 50%; border-radius: 8px; touch-action: none; user-select: none; }
+.date.on, .date:hover { color: var(--ink); }
+.date.out { pointer-events: none; }
+.date svg { flex: none; color: var(--accent); opacity: var(--mark, 0); }
+.date .num, .date .wd { display: none; }
+/* little room beside the card: the day's number over its weekday, so the dates never sit on the text */
+.compact .date { right: 4px; width: 60px; height: 48px; padding: 0; flex-direction: column; justify-content: center; gap: 5px;
+  transform-origin: 50% 50%; }
+.compact .date svg, .compact .date .full { display: none; }
+.compact .date .num { display: block; font-size: 19px; }
+.compact .date .wd { display: block; font-weight: 400; color: var(--muted); }
+.compact .date.on .num { color: var(--accent); }
 
 /* ---------------- settings ---------------- */
 /* Motion: one ease and a few durations for the whole app (fast 120, base 200, slow 320 ms) */
@@ -759,7 +745,7 @@ html[data-align="justify"] .adapt-pv p { text-align: justify; hyphens: auto; }
 .font-say.bad { color: var(--ink); }
 
 /* ---------------- the smooth writing cursor (Settings → Keys → "Cursor while writing") ----------------
-   A block cursor (emacs) carries a copy of its letter: while it glides only the block moves, not the letter. */
+   A block cursor (emacs, vim) carries a copy of its letter: while it glides only the block moves, not the letter. */
 .cm-fat-cursor.cw-gliding { color: transparent !important; }
 
 /* ---------------- vim's : command line ----------------

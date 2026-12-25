@@ -103,12 +103,13 @@ editor, and a column of numbers gets `----:` (right-aligned) by itself.
 Known dates go in `DIARY_DIR/dates.txt`, one per line: `12-03 your birthday` (every year) or
 `2026-12-24 Christmas Eve in Madrid` (once). They show on the date line, or between cards on days with no entry.
 
-There is no scrollbar: a thin timeline on the right edge has a tick for each day you wrote, and a date marker that
-follows the day you are reading. Drag along it to scroll, click a tick to open that day, click the date to go back
-to today. In narrow windows the date shows only while you scroll or hover.
+There is no scrollbar: the day you are reading stands at the middle right, with the entries before and after it, and
+the three roll on as you scroll into another day. Click a date to open that day, click the middle one to go back to
+today, and turn the wheel over them to move a day at a time. In narrow windows they shrink to the day's number and
+weekday, beside the card.
 
 Scrolling is ordinary scrolling; cards fade in and rise a few pixels as they come up into view (in browsers that
-have scroll-driven animations). Jumps to a day (the rail, the date, `[d` / `]d` / `]D`, memory links) or a card (vim's
+have scroll-driven animations). Jumps to a day (the dates, `[d` / `]d` / `]D`, memory links) or a card (vim's
 `{` / `}`) ease the page there in about 0.4 s and the card warms for a moment as it arrives; a jump of many screens
 dims the page, moves and brightens again instead of rushing past every card. A wheel, touch or click stops a jump
 where it is, and any key finishes it at once, so the page is never moving while you type; only another `{` or `}`
@@ -141,9 +142,10 @@ Size (14 to 28 px), Line spacing (1.2 to 2.2) and Letter spacing (-0.05 to +0.1 
 above, and goes back to it with its own button, or all at once with "Match everything". With a size or spacing of its
 own the text can wrap differently in the mono; the line you are on still stays where it is on screen.
 
-"Cursor while writing" (Settings → Keys, with any keys) is Instant, the default, or Smooth: the cursor then glides to
-its place in about 90 ms as you type, delete or move, and keeps up with a held key. Clicks, scrolling, long jumps and
-changes of font stay instant, and so does everything with reduced motion set in the system.
+"Cursor while writing" (Settings → Keys, with any keys) is Smooth, the default, or Instant. Smooth: the cursor glides
+to its place as you type, delete, move or click, in every vim mode too, in about a tenth of a second (a little longer
+across the card), and keeps up with a held key. Scrolling and changes of font stay instant, and so does everything with
+reduced motion set in the system.
 
 Settings → The quiet AI shows the models as a row of candles: the taller the flame, the more
 thoughtful the questions (set by hand from model size and public tests). Picking a candle only shows it; nothing

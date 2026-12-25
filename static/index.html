@@ -17,52 +17,56 @@
 <!-- opening: the same block is in static/index.html, so the window looks the same from its first moment until the
      diary is on the page. tests/test_opening.py keeps the two alike. -->
 <style>
-  #opening { --o-paper: #F2EEE6; --o-ink: #6F6A62; --o-body: #DDD3C3; --o-eye: #998A74; color-scheme: light;
-    position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 22px;
+  #opening { --o-paper: #F2EEE6; --o-ink: #6F6A62; --o-wick: #8A7458; --o-glow: .55; --o-skip: 0ms; color-scheme: light;
+    position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 18px;
     background: var(--o-paper); color: var(--o-ink); font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-    cursor: default; user-select: none; transition: opacity .28s ease; }
-  html[data-theme="dark"] #opening { --o-paper: #1C1A17; --o-ink: #A39A8C; --o-body: #38322B; --o-eye: #8C8170; color-scheme: dark; }
+    cursor: default; user-select: none; overflow: hidden; transition: opacity .32s ease; }
+  html[data-theme="dark"] #opening { --o-paper: #1C1A17; --o-ink: #A39A8C; --o-wick: #A08A6C; --o-glow: .42; color-scheme: dark; }
   @media (prefers-color-scheme: dark) {
-    html[data-theme="auto"] #opening { --o-paper: #1C1A17; --o-ink: #A39A8C; --o-body: #38322B; --o-eye: #8C8170; color-scheme: dark; }
+    html[data-theme="auto"] #opening { --o-paper: #1C1A17; --o-ink: #A39A8C; --o-wick: #A08A6C; --o-glow: .42; color-scheme: dark; }
   }
-  #opening svg { width: min(300px, 60vw); height: auto; display: block; overflow: visible; }
-  #opening .pet { animation: o-breathe 3.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
-  #opening .up { visibility: hidden; }
-  #opening.awake .up { visibility: visible; }
-  #opening.awake .shut { visibility: hidden; }
+  /* A pen stroke becomes the wick, then it lights. --o-skip is how far the app's own page already was. */
+  #opening svg { width: min(200px, 46vw); height: auto; display: block; overflow: visible; }
+  #opening .line { stroke-dasharray: 1; animation: o-line .7s cubic-bezier(.45, .05, .35, 1) var(--o-skip) both; }
+  #opening .flame { transform-origin: 100px 114px; animation: o-light .6s cubic-bezier(.22, .61, .36, 1) calc(var(--o-skip) + .65s) both; }
+  #opening .sway { transform-origin: 100px 114px; animation: o-sway 2.6s ease-in-out var(--o-skip) infinite; }
+  #opening .halo { transform-origin: 100px 92px; animation: o-halo .9s ease-out calc(var(--o-skip) + .7s) both; }
+  #opening .glow { transform-origin: 100px 92px; opacity: var(--o-glow); transition: transform .5s ease-out; }
+  #opening.awake .glow { transform: scale(2.2); }
   #opening.gone { opacity: 0; pointer-events: none; }
   #opening p { margin: 0; text-align: center; max-width: 30em; }
-  @keyframes o-breathe { 50% { transform: scale(1.02, 1.055); } }
-  @media (prefers-reduced-motion: reduce) { #opening .pet { animation: none; } #opening { transition: none; } }
+  @keyframes o-line { from { stroke-dashoffset: 1; opacity: 0; } 4% { opacity: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes o-light { from { transform: scale(0); opacity: 0; } 25% { opacity: 1; } 65% { transform: scale(1.06, 1.1); } }
+  @keyframes o-sway { 30% { transform: scale(.97, 1.04) skewX(1.2deg); } 65% { transform: scale(1.02, .97) skewX(-1.4deg); } }
+  @keyframes o-halo { from { transform: scale(.2); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #opening * { animation: none !important; transition: none !important; } #opening { transition: none; } }
 </style>
 <div id="opening" role="status">
-  <svg viewBox="0 0 400 232" aria-hidden="true"><g class="pet">
-    <path d="M104 216C84 120 150 58 236 58C322 58 378 118 376 186C375 212 360 226 336 226H208V216Z" fill="var(--o-body)"/>
-    <path d="M208 198H336V226H208A14 14 0 0 1 208 198Z" fill="var(--o-body)"/>
-    <path d="M322 195.500H208A16.500 16.500 0 0 0 208 228.500" stroke="var(--o-paper)" stroke-width="5" fill="none" stroke-linecap="round"/>
-    <g fill="var(--o-body)" stroke="var(--o-body)" stroke-width="10" stroke-linejoin="round">
-      <path d="M62 146L60 92L98 118H130L168 92L166 146C176 160 180 172 176 186C170 210 144 220 114 220C84 220 58 210 52 186C48 172 52 160 62 146Z" stroke="var(--o-paper)" stroke-width="20"/>
-      <path d="M62 146L60 92L98 118H130L168 92L166 146C176 160 180 172 176 186C170 210 144 220 114 220C84 220 58 210 52 186C48 172 52 160 62 146Z"/>
-    </g>
-    <path class="shut" d="M78 170q10 8 20 0M130 170q10 8 20 0" stroke="var(--o-eye)" stroke-width="4" fill="none" stroke-linecap="round"/>
-    <g class="up" fill="var(--o-eye)"><ellipse cx="88" cy="170" rx="6" ry="8"/><ellipse cx="140" cy="170" rx="6" ry="8"/></g>
-    <path d="M110 185h8l-4 4z" fill="var(--o-eye)" stroke="var(--o-eye)" stroke-width="3" stroke-linejoin="round"/>
-  </g></svg>
+  <svg viewBox="0 0 200 240" aria-hidden="true">
+    <defs><radialGradient id="o-grad"><stop offset="0" stop-color="#F0B987" stop-opacity=".8"/>
+      <stop offset=".45" stop-color="#E0A06C" stop-opacity=".25"/><stop offset="1" stop-color="#D3925F" stop-opacity="0"/></radialGradient></defs>
+    <g class="halo"><circle class="glow" cx="100" cy="92" r="96" fill="url(#o-grad)"/></g>
+    <path class="line" pathLength="1" d="M-6 208C34 214 62 196 82 206S118 214 112 184C107 160 96 146 100 107" stroke="var(--o-wick)" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <g class="flame"><g class="sway">
+      <path d="M100 54C111 73 119 83 119 96A19 19 0 0 1 81 96C81 83 89 73 100 54Z" fill="#D3925F"/>
+      <path d="M100 79C106 89 110 94 110 101A10 10 0 0 1 90 101C90 94 94 89 100 79Z" fill="#F6D2A8"/>
+    </g></g>
+  </svg>
   <p id="opening-msg">Opening your diary…</p>
 </div>
+<script>
+  // In the app this block is shown twice, by the app's page and then by the diary's. The second carries on where the
+  // first was, so the candle is lit once. __cwStart: when the app made its window, .4 s before its page is on screen.
+  if (window.__cwStart && location.hostname !== "tauri.localhost") {
+    document.getElementById("opening").style.setProperty("--o-skip", -Math.max(0, Date.now() - window.__cwStart - 400) + "ms");
+  }
+</script>
 <!-- /opening -->
 <h1 class="sr-only">Candlewick, your diary</h1>
 <main id="days" aria-label="Your days">
   <div id="top" aria-hidden="true"></div>
 </main>
-<div id="rail" class="rail" hidden>
-  <div id="ticks" aria-hidden="true"></div>
-  <button type="button" id="cal" class="thumb" aria-label="Back to today" title="Drag to scroll · click for today">
-    <span class="near" id="cal-prev" aria-hidden="true"><span class="t"></span><span class="mark"></span></span>
-    <span class="cur"><span class="pill"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg><span id="cal-text"></span></span><span class="mark" aria-hidden="true"></span></span>
-    <span class="near" id="cal-next" aria-hidden="true"><span class="t"></span><span class="mark"></span></span>
-  </button>
-</div>
+<nav id="rail" class="rail" aria-label="Days" hidden></nav>
 <div id="live" class="sr-only" aria-live="polite"></div>
 <dialog id="settings" aria-labelledby="settings-title">
   <div class="sheet">

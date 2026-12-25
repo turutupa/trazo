@@ -39,7 +39,7 @@ const FONTS = {
                     note: "IBM Plex Mono: a calm, open monospace made for long writing; the face iA Writer's own font grew from." },
 };
 const TEXT_DEFAULTS = { font: "literata", weight: 400, size: 19, lh: 1.65, track: 0, para: 0.7, col: 720, ink: "regular", align: "left",
-  cursor: "soft", caret: "instant" };
+  cursor: "soft", caret: "smooth" };
 // The weight a font can really draw: any value in its range, or only its fixed weights (Courier Prime: 400 and 700).
 function fitWeight(font, w) {
   const f = FONTS[font];
@@ -946,7 +946,7 @@ addEventListener("pagehide", flushAll);
 document.addEventListener("visibilitychange", () => { if (document.hidden) flushAll(); });
 
 // ---------------- jumps between days ----------------
-// A jump to a day (the rail, the date marker, [d ]d ]D, memory links) eases the page there along the app's
+// A jump to a day (the dates beside the page, [d ]d ]D, memory links) eases the page there along the app's
 // ease-out curve, and the card warms for a moment as it arrives. A jump of many screens fades the page down, moves
 // at once and fades back, instead of racing past every card. With reduced motion the page simply moves.
 // A wheel, touch or click stops a glide where it is; any key finishes it at once, so nothing is still moving while
@@ -1005,6 +1005,7 @@ function glideGoesOn(e) {
 let glideFrame = 0;        // when a glide last moved the page
 // follow: the page is already on its way through the cards, so it keeps gliding however far the target is
 function jumpTo(el, where, follow = false) {
+  pinDate(el);
   if (follow && glide?.turn) { glide.turn(el, where); return; }
   stopGlide(false);
   if (reducedMotion()) { scrollTo(0, landing(el, where)); return; }
@@ -1837,7 +1838,7 @@ async function checkDay() {
   // Someone writing past midnight keeps their place (the footer then says "editing Sun 20 Dec");
   // otherwise the new day takes focus.
   const wasWriting = !!old?.entries.some((e) => e.view.hasFocus);
-  status(); editingLabel(); placeCal(); buildRail();
+  status(); editingLabel(); buildRail();
   if (!wasWriting) focusCard(today);
 }
 addEventListener("focus", checkDay);
@@ -2193,7 +2194,7 @@ function renderKeys() {
   ], mode, "v", (v) => { setPref("diary.keys", v); applyKeys(); });
   segRadios($("#cursor"), [["soft", "Soft"], ["block", "Block"], ["line", "Line"]], text.cursor, "c", (v) => setText({ cursor: v }));
   $("#cursor").hidden = $("#cursor-title").hidden = mode !== "vim";
-  segRadios($("#caret"), [["instant", "Instant"], ["smooth", "Smooth"]], text.caret, "w", (v) => setText({ caret: v }));
+  segRadios($("#caret"), [["smooth", "Smooth"], ["instant", "Instant"]], text.caret, "w", (v) => setText({ caret: v }));
   renderAdaptive(mode);
   $("#keys-note").textContent = mode === "vim"
     ? "{ and } go to the previous and next card. :font, :size and :weight also work from the command line. g? opens a question or asks for one; Ctrl+Y keeps it, Ctrl+E lets it go."
@@ -2269,109 +2270,137 @@ Vim.defineEx("set", "se", () => openSettings());
 const ping = (opened = false) => fetch("/api/ping", { method: "POST", headers: { "content-type": "application/json" },
   body: JSON.stringify({ opened }) }).catch(() => {});
 
-// ---------------- timeline rail (instead of a scrollbar) ----------------
-// A thin line down the right edge with a tick for each day written and an accent dot for marked dates. The day
-// being read rides the line as words ("Today", "Fri 18 Dec"). Drag the rail to scroll, click a tick to open that
-// day, click the date to go back to today. Rail position p of a day = the scroll position at which that day's
-// card reaches the reading line, so the date label sits on the tick of the day it names.
-const rail = $("#rail"), ticks = $("#ticks"), cal = $("#cal");
-const RAIL_TOP = 18, RAIL_BOTTOM = 44 + 36;   // keep clear of the footer bar and its fade (today's date sits at the end)
-const READ_AT = 0.35;                           // the reading line, as a share of the window height
-let calShown = "", calIdle;
+// ---------------- the dates beside the page (instead of a scrollbar) ----------------
+// The day being read, with the entries just before and after it, at a fixed place on the right. They hold still while
+// one day is read and roll by one as the page crosses into the next. Clicking a date goes to that day, clicking the
+// one in the middle goes back to today, and the wheel over them moves a day at a time.
+const rail = $("#rail");
+const NEAR = 2;                                  // how many days either side of the middle one are kept drawn
+const ROLL_FROM = 60, ROLL_TO = 10;              // px around the reading line in which the next card rolls the dates on
+const WIDE_ROOM = 164, WIDE_GAP = 36, COMPACT_GAP = 54;
 function scrollRange() { return Math.max(0, document.documentElement.scrollHeight - innerHeight); }
-function railLength() { return Math.max(0, innerHeight - RAIL_TOP - RAIL_BOTTOM); }
-function dayAtReadingLine() {
-  if (scrollY >= scrollRange() - 8 && cards.has(today)) return today;   // at the bottom: today is in view
-  const line = innerHeight * READ_AT;
-  let best = null;
-  for (const date of sortedDates()) if (cards.get(date).el.getBoundingClientRect().top <= line) best = date;
-  return best || sortedDates()[0];
+// The reading line is the height a jump centres a card on. Towards either end of the page it moves to that edge, so
+// the first and last days get their turn even though they can never reach the middle.
+function readingLine() {
+  const h = innerHeight, mid = (h - FOOTER_ROOM) / 2, range = scrollRange(), y = Math.max(0, Math.min(range, scrollY));
+  if (range < h) return range ? h * (y / range) : h;
+  return Math.min(mid, y) + Math.max(0, h - mid - (range - y));
 }
-function railY(docTop) {
-  const range = scrollRange();
-  const s = Math.min(range, Math.max(0, docTop - innerHeight * READ_AT));
-  return range ? (s / range) * railLength() : railLength();
+// Where the page is between the days: 3 is the fourth loaded day, 3.5 halfway through the roll to the fifth.
+function readingPos(ds) {
+  const line = readingLine();
+  let i = 0;
+  while (i + 1 < ds.length && cards.get(ds[i + 1]).el.getBoundingClientRect().top <= line - ROLL_TO) i++;
+  if (i + 1 >= ds.length) return i;
+  const t = Math.max(0, Math.min(1, (line - cards.get(ds[i + 1]).el.getBoundingClientRect().top + ROLL_FROM) / (ROLL_FROM + ROLL_TO)));
+  return i + t * t * (3 - 2 * t);
 }
+// A day that was jumped to is the day being read until the page is scrolled away from it, also when it is so close to
+// the end of the page that it can't come to the middle.
+let pin = null;                                  // { date, top (where its card rests on screen), until (still landing) }
+function pinDate(el) {
+  const date = el.closest("section.entries")?.dataset.date;
+  pin = date ? { date, top: 0, until: performance.now() + 450 } : null;
+  placeDates();
+}
+function pinned() {
+  const el = pin && cards.get(pin.date)?.el;
+  if (!el) return null;
+  const top = el.getBoundingClientRect().top, now = performance.now();
+  if (glide) pin.until = now + 450;
+  if (now < pin.until) pin.top = top;
+  else if (Math.abs(top - pin.top) > 40) pin = null;
+  return pin?.date || null;
+}
+addEventListener("wheel", (e) => { if (!rail.contains(e.target)) pin = null; }, { passive: true, capture: true });
+addEventListener("touchmove", () => { pin = null; }, { passive: true, capture: true });
+daysEl.addEventListener("focusin", (e) => {
+  const date = e.target.closest?.("section.entries")?.dataset.date;
+  if (pin && date && date !== pin.date && !glide) { pin = null; placeSoon(); }
+});
+
+const dateEls = new Map();                       // date → its button, for the few days around the one being read
+let dateShown = "", shownPos = null, shownAt = 0, dateRaf = 0;
+function dateButton(date) {
+  const b = document.createElement("button"), t = parse(date);
+  b.type = "button"; b.className = "date"; b.dataset.date = date;
+  b.innerHTML = `${svg('<path d="M8 2v4M16 2v4M3 10h18"/><rect width="18" height="18" x="3" y="4" rx="2"/>', "currentColor", 16)}` +
+    `<span class="full">${date === today ? "Today" : compactDate(date)}</span>` +
+    `<span class="num">${t.getUTCDate()}</span><span class="wd">${date === today ? "Today" : WEEKDAYS[t.getUTCDay()].slice(0, 3)}</span>`;
+  b.onpointerdown = (e) => e.preventDefault();   // the caret stays in its card until the jump moves it
+  b.onclick = () => focusCard(date === dateShown ? today : date, date === dateShown ? "end" : "start");
+  const later = [...dateEls.keys()].filter((d) => d > date).sort()[0];
+  rail.insertBefore(b, later ? dateEls.get(later) : null);
+  dateEls.set(date, b);
+  return b;
+}
+function placeDates() {
+  if (rail.hidden) return;
+  const ds = sortedDates();
+  if (!ds.length) return;
+  const now = performance.now(), to = pinned(), aim = to ? ds.indexOf(to) : readingPos(ds);
+  // Scrolling moves the dates directly. A sudden change (a jump, a day let go of) is caught up with over a moment;
+  // the place shown is remembered by date, because older days loading above change every day's number.
+  let pos = aim;
+  if (shownPos && !reducedMotion()) {
+    const i = ds.indexOf(shownPos.date);
+    if (i >= 0) {
+      const from = i + shownPos.off, gap = aim - from;
+      if (shownPos.easing || Math.abs(gap) > 0.6) {
+        const left = gap * Math.exp(-Math.min(50, now - shownAt) / 85);
+        if (Math.abs(left) > 0.004) pos = aim - Math.max(-6, Math.min(6, left));
+      }
+    }
+  }
+  const mid = Math.round(pos), date = ds[mid], easing = pos !== aim;
+  shownPos = { date, off: pos - mid, easing }; shownAt = now;
+  for (const [d, b] of dateEls) {
+    const i = ds.indexOf(d);
+    if (i < 0 || Math.abs(i - pos) > NEAR) { b.remove(); dateEls.delete(d); }
+  }
+  const step = rail.classList.contains("compact") ? COMPACT_GAP : WIDE_GAP;
+  for (let i = Math.max(0, Math.ceil(pos - NEAR)); i <= Math.min(ds.length - 1, Math.floor(pos + NEAR)); i++) {
+    const b = dateEls.get(ds[i]) || dateButton(ds[i]), off = i - pos, a = Math.abs(off), out = a > 1.4;
+    b.style.transform = `translateY(calc(-50% + ${(off * step).toFixed(2)}px)) scale(${(1 - 0.06 * Math.min(1, a)).toFixed(4)})`;
+    b.style.opacity = (a < 1 ? 1 - 0.4 * a : Math.max(0, 0.6 * (1.8 - a) / 0.8)).toFixed(3);
+    b.style.setProperty("--mark", Math.max(0, 1 - a * 2.2).toFixed(3));
+    b.classList.toggle("on", i === mid);
+    if (b.classList.contains("out") !== out) { b.classList.toggle("out", out); b.tabIndex = out ? -1 : 0; }
+    const label = i === mid ? `Reading ${longDate(ds[i])}. Back to today` : `Go to ${longDate(ds[i])}`;
+    if (b.getAttribute("aria-label") !== label) b.setAttribute("aria-label", label);
+  }
+  dateShown = date;
+  if (easing || (pin && now < pin.until)) placeSoon();
+}
+function placeSoon() { if (!dateRaf) dateRaf = requestAnimationFrame(() => { dateRaf = 0; placeDates(); }); }
+// Days came or went, or the window or the text width changed.
+let railTimer = 0;
 function buildRail() {
-  ticks.textContent = "";
-  const range = scrollRange();
-  rail.hidden = range < 40;    // nothing much to scroll: no rail
-  if (rail.hidden) return;
-  const marked = new Set();
-  for (const g of document.querySelectorAll(".gap[data-marks]")) for (const d of g.dataset.marks.split(",")) if (d) marked.add(d);
-  const place = (el, top) => { el.style.top = `${railY(top + scrollY)}px`; ticks.append(el); };
-  for (const [date, c] of cards) {
-    const t = document.createElement("span");
-    const labelled = c.el.querySelector("h2 .label:not(.now):not(.at)");
-    t.className = "tick" + (labelled ? " marked" : "") + (date === today ? " now" : "");
-    t.title = compactDate(date);
-    t.onclick = () => focusCard(date, "start");
-    place(t, c.el.getBoundingClientRect().top);
-  }
-  for (const g of document.querySelectorAll(".gap[data-marks]")) {
-    if (!g.dataset.marks) continue;
-    const t = document.createElement("span"); t.className = "tick marked gapmark";
-    t.title = g.querySelector(".label")?.textContent || "";
-    place(t, g.getBoundingClientRect().top);
-  }
-  calShown = "";            // days may have come or gone: the neighbours above and below are worked out again
-  placeCal();
-}
-function placeCal() {
-  const range = scrollRange();
-  if (rail.hidden) return;
-  cal.style.top = `${range ? (scrollY / range) * railLength() : railLength()}px`;
-  const date = dayAtReadingLine();
-  if (!date || date === calShown) return;
-  calShown = date;
-  $("#cal-text").textContent = date === today ? `Today · ${compactDate(date)}` : compactDate(date);
-  cal.classList.toggle("today-on", date === today);
-  // the entries just before and after the one being read, quieter, above and below it
-  const ds = sortedDates(), i = ds.indexOf(date);
-  for (const [id, d] of [["#cal-prev", ds[i - 1]], ["#cal-next", ds[i + 1]]]) {
-    const el = $(id);
-    el.querySelector(".t").textContent = d ? (d === today ? "Today" : compactDate(d)) : "";
-    el.classList.toggle("none", !d);
-  }
-  cal.setAttribute("aria-label", `Showing ${longDate(date)}. Back to today`);
-}
-let calRaf = 0, railTimer = 0;
-function onScroll() {
-  if (!calRaf) calRaf = requestAnimationFrame(() => { calRaf = 0; placeCal(); });
-  rail.classList.add("active");
-  clearTimeout(calIdle);
-  calIdle = setTimeout(() => rail.classList.remove("active"), 1200);
+  rail.hidden = scrollRange() < 40;              // nothing much to scroll: no dates
+  const main = daysEl.getBoundingClientRect(), room = document.documentElement.clientWidth - main.right + parseFloat(getComputedStyle(daysEl).paddingRight);
+  rail.classList.toggle("compact", room < WIDE_ROOM);
+  for (const [d, b] of dateEls) if ((d === today) !== (b.querySelector(".wd").textContent === "Today")) { b.remove(); dateEls.delete(d); }   // past midnight
+  placeDates();
 }
 function rebuildRailSoon() { clearTimeout(railTimer); railTimer = setTimeout(buildRail, 150); }
-addEventListener("scroll", onScroll, { passive: true });
+addEventListener("scroll", placeSoon, { passive: true });
 addEventListener("resize", rebuildRailSoon);
 new ResizeObserver(rebuildRailSoon).observe(daysEl);
 document.fonts?.ready.then(buildRail);
-let drag = null;
-rail.addEventListener("pointerdown", (e) => {
-  if (e.target.classList.contains("tick")) return;          // ticks are clicked, not dragged
-  drag = { y: e.clientY, scroll: scrollY, moved: false, onDate: !!e.target.closest("#cal") };
-  rail.setPointerCapture(e.pointerId);
-});
-rail.addEventListener("pointermove", (e) => {
-  if (!drag) return;
-  const dy = e.clientY - drag.y;
-  if (!drag.moved && Math.abs(dy) < 4) return;
-  drag.moved = true; rail.classList.add("dragging");
-  const len = railLength();
-  if (len) scrollTo(0, drag.scroll + dy * (scrollRange() / len));
-});
-rail.addEventListener("pointerup", (e) => {
-  const d = drag; drag = null; rail.classList.remove("dragging");
-  if (!d || d.moved) return;
-  if (d.onDate) focusCard(today);
-  else {   // a click on the bare line jumps there
-    const r = rail.getBoundingClientRect();
-    scrollTo({ top: ((e.clientY - r.top) / railLength()) * scrollRange(), behavior: "smooth" });
-  }
-});
-rail.addEventListener("pointercancel", () => { drag = null; rail.classList.remove("dragging"); });
-cal.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focusCard(today); } });
+// The wheel over the dates moves a day at a time, quicker than scrolling through the cards.
+let wheelSum = 0, wheelAt = 0;
+rail.addEventListener("wheel", (e) => {
+  if (e.ctrlKey) return;
+  e.preventDefault();
+  if (e.timeStamp - wheelAt > 250) wheelSum = 0;
+  wheelAt = e.timeStamp;
+  wheelSum += e.deltaMode ? e.deltaY * 33 : e.deltaY;
+  if (Math.abs(wheelSum) < 60) return;
+  const dir = Math.sign(wheelSum), ds = sortedDates(), i = ds.indexOf(pin?.date || dateShown) + dir;
+  wheelSum = 0;
+  if (i < 0) { if (older) loadOlder(); return; }
+  if (i < ds.length) jumpTo(cards.get(ds[i]).el, "start", true);
+}, { passive: false });
 
 // ---------------- adaptive font: the card being edited turns monospaced (Settings → Keys, with vim) ----------------
 // With vim keys, the card being edited can show its body in a monospaced font (an even grid for the block cursor,
@@ -2873,10 +2902,10 @@ $("#mono-fold").onclick = () => {
 };
 $("#mono-reset").onclick = () => { setAdapt(MONO_MATCH); renderAdaptive(keysMode()); $("#mono-fold").focus({ preventScroll: true }); };
 
-// ---------------- the writing cursor, gliding if asked to (Settings → Keys → "Cursor while writing") ----------------
+// ---------------- the writing cursor, gliding unless asked not to (Settings → Keys → "Cursor while writing") ----------------
 const smoothCursor = smoothCaret({
   on: () => text.caret === "smooth" && !reducedMotion(),
-  mode: (view) => { const k = keysMode(); return k === "emacs" ? "block" : k === "vim" && !getCM(view)?.state.vim?.insertMode ? "" : "line"; },
+  mode: (view) => { const k = keysMode(); return k === "emacs" || (k === "vim" && !getCM(view)?.state.vim?.insertMode) ? "block" : "line"; },
   look: (view) => adaptState.get(view)?.paint || null,
 });
 
@@ -2892,13 +2921,13 @@ async function start() {
   requestAnimationFrame(() => { focusCard(today, "end", true); buildRail(); editingLabel(); opened(); });
   new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) loadOlder(); }, { rootMargin: "400px 0px 0px 0px" }).observe($("#top"));
 }
-// The opening page stays until the days are drawn in their own font, and long enough to be seen; then the pet opens
-// its eyes and the page fades in. Today's card already has the caret, so typing early is never lost.
-const OPENING_MIN = 900;
+// The opening page stays until the days are drawn in their own font, and long enough for the candle to be
+// lit; then its light grows and the page fades in. Today's card already has the caret, so typing early is never lost.
+const OPENING_MIN = 900, CANDLE_LIT = 1700;       // ms on this page at least; ms from the first stroke at least
 async function opened() {
   const el = $("#opening"), wait = (ms) => new Promise((done) => setTimeout(done, ms));
   if (!el) return;
-  await Promise.all([Promise.race([document.fonts?.ready, wait(1500)]), wait(OPENING_MIN - performance.now())]);
+  await Promise.all([Promise.race([document.fonts?.ready, wait(1500)]), wait(Math.max(OPENING_MIN, CANDLE_LIT + (parseFloat(el.style.getPropertyValue("--o-skip")) || 0)) - performance.now())]);
   el.classList.add("awake");
   await wait(220);
   el.classList.add("gone");

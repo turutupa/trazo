@@ -203,11 +203,14 @@ fn main() {
             std::thread::spawn(move || {
                 let _ = tx.send(start_server());
             });
+            // when the opening page began, so the diary's page goes on with the same candle instead of lighting it again
+            let began = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
             let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title(TITLE)
                 .inner_size(920.0, 1000.0)
                 .min_inner_size(420.0, 420.0)
                 .initialization_script(LINKS_OUTSIDE)
+                .initialization_script(format!("window.__cwStart = {began};"))
                 // the opening page follows Settings → Look too, not only the system's light or dark
                 .initialization_script(match page_theme().as_str() {
                     "dark" => "window.__cwTheme = 'dark';",
