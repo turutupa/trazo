@@ -352,7 +352,57 @@ addEventListener("drop", (e) => {
 }, true);
 
 // ---------------- quotes: "> " lines (not the "> [!feel]" callouts) ----------------
-const QUOTE = /^>(?!\s*\[!)\s?/;
+export const QUOTE = /^>(?!\s*\[!)\s?/;
+// A feeling can go on for several lines: "> " lines right under "> [!feel]" belong to its card, not to a quote.
+// The card line n is in, as its first and last line; null when it is in none.
+const FEEL = /^>\s*\[!feel\]\s?/i;
+export function feelCard(doc, n) {
+  let a = n;
+  while (a > 1 && QUOTE.test(doc.line(a).text)) a--;
+  if (!FEEL.test(doc.line(a).text)) return null;
+  let z = a;
+  while (z < doc.lines && QUOTE.test(doc.line(z + 1).text)) z++;
+  return { a, z };
+}
+const markLen = (text) => (FEEL.exec(text) || QUOTE.exec(text) || [""])[0].length;
+// Enter goes on inside the card; on an empty last line it leaves the card (like lists and quotes).
+function feelEnter(view) {
+  if (inVimNormal(view)) return false;
+  const { doc, selection } = view.state, sel = selection.main;
+  const line = doc.lineAt(sel.from), card = feelCard(doc, line.number);
+  if (!card || sel.from < line.from + markLen(line.text) || doc.lineAt(sel.to).number > card.z) return false;
+  if (sel.empty && !line.text.slice(markLen(line.text)).trim() && line.number === card.z) {
+    if (card.a === card.z) return false;       // a feeling not named yet: a plain new line, as ever
+    view.dispatch({ changes: { from: line.from, to: line.to, insert: "" }, userEvent: "delete" });
+    return true;
+  }
+  const insert = "\n> ";
+  view.dispatch({ changes: { from: sel.from, to: sel.to, insert }, selection: { anchor: sel.from + insert.length }, scrollIntoView: true, userEvent: "input" });
+  return true;
+}
+// Backspace at the start of a card's line, or Delete at the end of the one above, joins the two.
+const feelJoin = (dir) => (view) => {
+  if (inVimNormal(view)) return false;
+  const { doc, selection } = view.state, sel = selection.main;
+  if (!sel.empty) return false;
+  const here = doc.lineAt(sel.head);
+  if (dir > 0 && (sel.head !== here.to || here.number === doc.lines)) return false;
+  const line = dir > 0 ? doc.line(here.number + 1) : here, card = feelCard(doc, line.number);
+  if (!card || line.number === card.a || (dir < 0 && sel.head !== line.from + markLen(line.text))) return false;
+  view.dispatch({ changes: { from: line.from - 1, to: line.from + markLen(line.text) }, scrollIntoView: true, userEvent: "delete" });
+  return true;
+};
+// vim's J puts a space where the line ended: the next line's "> " goes too, in a feeling or a quote.
+const joinMarks = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || tr.isUserEvent("undo") || tr.isUserEvent("redo")) return tr;
+  const doc = tr.startState.doc, found = [];
+  let n = 0;
+  tr.changes.iterChanges((a, b, c, d, ins) => { n++; if (ins.length === 1 && ins.toString() === " " && b === a + 1 && doc.sliceString(a, b) === "\n") found.push(b); });
+  if (n !== 1 || !found.length) return tr;
+  const line = doc.lineAt(found[0]), up = doc.line(line.number - 1);
+  if (!QUOTE.test(line.text) || !(QUOTE.test(up.text) || feelCard(doc, up.number))) return tr;
+  return [tr, { changes: { from: tr.changes.mapPos(line.from, 1), to: tr.changes.mapPos(line.from, 1) + markLen(line.text) }, sequential: true }];
+});
 class QuoteMark extends WidgetType {
   eq() { return true; }
   toDOM() { const s = document.createElement("span"); s.className = "cw-qmark"; s.textContent = ">"; s.setAttribute("aria-hidden", "true"); return s; }
@@ -495,13 +545,13 @@ function buildBlocks(view) {
   const decos = [], doc = view.state.doc;
   const focus = view.hasFocus, sel = view.state.selection;
   const head = sel.main.head, headLine = doc.lineAt(head).number;
-  const quoted = (n) => n >= 1 && n <= doc.lines && QUOTE.test(doc.line(n).text);
+  const quoted = (n) => n >= 1 && n <= doc.lines && QUOTE.test(doc.line(n).text) && !feelCard(doc, n);
   for (const { from, to } of view.visibleRanges) {
     for (let pos = from; pos <= to;) {
       const line = doc.lineAt(pos), t = line.text;
       pos = line.to + 1;
       if (PHOTO.test(t)) continue;
-      const q = QUOTE.exec(t);
+      const q = quoted(line.number) && QUOTE.exec(t);     // (a feeling's own lines are drawn in app.js)
       if (q) {
         // the quote block this line is in, to know its first and last line and whether the cursor is inside it
         let a = line.number, z = line.number;
@@ -565,6 +615,9 @@ const blockKeys = Prec.highest(keymap.of([
   { key: "Delete", run: photoKeys((v, s) => (removePhoto(v, s.g, s.i), true)) },
   { key: "Backspace", run: photoKeys((v, s) => (removePhoto(v, s.g, s.i), true)) },
   { key: "Mod-Enter", run: openAtCaret },
+  { key: "Enter", run: feelEnter },
+  { key: "Backspace", run: feelJoin(-1) },
+  { key: "Delete", run: feelJoin(1) },
   { key: "Enter", run: quoteEnter },
   { key: "Backspace", run: quoteBackspace },
   { key: "ArrowLeft", run: intoLink(-1) },
@@ -612,7 +665,7 @@ const blockEvents = EditorView.domEventHandlers({
 const photoCaret = EditorView.editorAttributes.compute([photoField], (s) => (selectedPhoto(s) ? { class: "cw-photo-on" } : {}));
 
 export function blockExtensions() {
-  return [blockKeys, photoTyping, photoField, photoCursor, photoCaret, quoteCursor, blocksPreview, blockEvents];
+  return [blockKeys, photoTyping, photoField, photoCursor, photoCaret, quoteCursor, joinMarks, blocksPreview, blockEvents];
 }
 
 // ---------------- the tag page: only the days that carry a tag ----------------

@@ -29,7 +29,7 @@ Each day is a markdown file, `DIARY_DIR/YYYY/YYYY-MM-DD.md`. The pieces:
 |---|---|
 | `# A title`, `## A title`, `### A label` | a heading inside the day: large, medium, or a small label in capitals |
 | `- `, `1. `, `a. `, `- [ ] ` | a bulleted, numbered, lettered or task list (two more spaces nest a point) |
-| `> [!feel] tense, proud` | a soft "Feeling" band |
+| `> [!feel] tense, proud` | a soft "Feeling" card; Enter goes on inside it (`> ` lines), Enter on an empty line leaves it |
 | `> [!memory] 2026-11-03` | a link to that day |
 | `---` | a pause, a breath of space |
 | `~ in Lisbon, on the train` | a short note under the date |
@@ -167,7 +167,7 @@ editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
 
 | Key | Does |
 |---|---|
-| `Ctrl+Y` / `Ctrl+E` | keep / let go of the AI's question (with emacs keys, only while a question shows) |
+| `Ctrl+Y` / `Ctrl+E` | keep / let go of the AI's question while its bubble is open (otherwise they do what they always do) |
 | `Ctrl+,` | open Settings (text, keys, model, idle time, look) |
 | `/` at a line start | the menu of pieces (headings, lists, feelings, memories, photos, tables…) |
 | `Ctrl+Shift+L` | change the list under the cursor: bullets, numbers, letters or tasks |
@@ -189,13 +189,14 @@ With vim on, also:
 
 ## The AI
 
-After a few seconds of stillness it may ask one short question under the line you are on, at most four a day.
+After a few seconds of stillness it may ask one short question in a bubble under the cursor, at most four a day.
 In your first week, and whenever the model is asleep, loading or failing, the questions are hand-written starters
 instead; they look the same and say so with a quiet "a starter question" on their key line. On an empty day a starter
 comes about 1.5 s after the diary opens (if you start typing first, it waits until your first line has ended).
 It searches your past entries (plain BM25 keyword search, no embeddings) for similar moments; a quote is shown only
 if it appears word for word in that day's file, and only when the question asks how a similar day passed. Days
-marked `> [!private]` are skipped. Typing on fades the question; it leaves when you start a new line. On entries
+marked `> [!private]` are skipped. The bubble floats over the page and moves no text: typing
+or moving on folds it to a small `?` at the card's edge, and a click on that opens it again. On entries
 that sound like a crisis it asks nothing and shows where to find help: the local crisis line and emergency number
 for Spain, the UK, Ireland and the US (picked from your time zone), and findahelpline.com everywhere else.
 

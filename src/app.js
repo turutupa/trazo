@@ -1,10 +1,10 @@
 import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder, drawSelection, layer, RectangleMarker } from "@codemirror/view";
 import { EditorState, EditorSelection, Compartment, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
 import { history, defaultKeymap, historyKeymap } from "@codemirror/commands";
-import { vim, Vim, getCM } from "@replit/codemirror-vim";
+import { vim, Vim, getCM, CodeMirror } from "@replit/codemirror-vim";
 import { emacs } from "@replit/codemirror-emacs";
 import { tables, tableHost, inTable } from "./tables.js";
-import { blockExtensions, linkSpans, host as blocksHost } from "./blocks.js";
+import { blockExtensions, linkSpans, feelCard, QUOTE, host as blocksHost } from "./blocks.js";
 import { createSlash } from "./slash.js";
 
 // ---------------- settings ----------------
@@ -87,7 +87,7 @@ function applyText() {
 }
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
-const PREF_KEYS = ["diary.text", "diary.theme", "diary.whisperHints", "diary.keys"];
+const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys"];
 // Vim or Emacs keys are a choice, off unless picked in Settings → Keys. A compartment swaps them in and out of every
 // open day. The question keys (Ctrl-y, Ctrl-e) only act while a question shows, so Emacs keeps yank and end-of-line.
 const vimKeys = new Compartment();
@@ -436,13 +436,19 @@ function buildPreview(view) {
         after = line.from + m[0].length;
       } else if ((m = CALLOUT.exec(t))) {
         const kind = m[1].toLowerCase();
-        b.add(line.from, line.from, lineDeco(`cm-c-${kind}`));
+        const more = kind === "feel" && feelCard(view.state.doc, line.number).z > line.number;
+        b.add(line.from, line.from, lineDeco(`cm-c-${kind}${more ? " cm-c-open" : ""}`));
         after = line.from + m[0].length;
         if (!editing) {
           const arg = kind === "memory" ? (t.slice(m[0].length).match(/\d{4}-\d{2}-\d{2}/) || [""])[0] : "";
           if (kind === "memory") { b.add(line.from, line.to, Decoration.replace({ widget: new Tag(kind, arg) })); after = -1; }
           else b.add(line.from, line.from + m[0].length, Decoration.replace({ widget: new Tag(kind, arg) }));
         }
+      } else if ((m = QUOTE.exec(t)) && feelCard(view.state.doc, line.number)) {
+        // a further line of a feeling: the same band goes on under it, and its "> " never shows
+        b.add(line.from, line.from, lineDeco(feelCard(view.state.doc, line.number).z === line.number ? "cm-c-more cm-c-end" : "cm-c-more"));
+        b.add(line.from, line.from + m[0].length, hide);
+        after = line.from + m[0].length;
       } else if ((m = /^~\s*/.exec(t)) && t.length > m[0].length) {
         b.add(line.from, line.from, lineDeco("cm-meta"));
         if (!editing) b.add(line.from, line.from + m[0].length, hide);
@@ -507,7 +513,7 @@ function slashNewEntry(view, f, to) {
 const slashKeys = [];
 const slashMenu = slash.extension;
 
-// ---------------- the whisper (one question under the current line) ----------------
+// ---------------- the whisper (one question, in a bubble under the cursor) ----------------
 // Where to find help in a crisis, by the writer's region (from the system time zone). Checked numbers only;
 // everyone else gets the international directory.
 const HELPLINES = {
@@ -537,71 +543,108 @@ function careContent(p) {
   l.textContent = "findahelpline.com"; p.append(l, ".");
 }
 
-// The first few questions show their keys; after that the keys appear only on hover.
-const HINTS_SHOWN = "diary.whisperHints";
+// The question floats: it opens under the cursor and folds to a small "?" at the card's edge as soon as the writer
+// types or moves on. It takes no room in the text, so no line ever moves for it. A click on the "?" opens it again.
+// { data, at: where the bubble points, pos: the line the "?" stays level with, head: the cursor when it opened, folded }
 const setWhisper = StateEffect.define();
-class Whisper extends WidgetType {
-  constructor(w, faded) { super(); this.w = w; this.faded = faded; }
-  eq(o) { return o.w === this.w && o.faded === this.faded; }
-  // the same question fading out keeps its element, so it eases away instead of being redrawn (and flashing back)
-  updateDOM(dom) {
-    if (dom.__w !== this.w) return false;
-    dom.classList.toggle("faded", this.faded);
-    return true;
-  }
-  toDOM() {
-    const w = this.w;
-    const el = document.createElement("aside");
-    el.__w = w;
-    const seen = +localStorage.getItem(HINTS_SHOWN) || 0;
-    // a starter's own small label ("a starter question") stays visible through the writer's first week
-    const starterLabel = w.style === "starter" && newWriter();
-    el.className = "whisper" + (w.kind === "care" ? " care" : "") + (this.faded ? " faded" : "") + (seen > 5 && !starterLabel ? " quiet" : "");
-    el.setAttribute("aria-label", w.kind === "care" ? "Where to find help" : "A question from your diary");
-    el.innerHTML = w.kind === "care" ? ICON.heart : ICON.q("var(--voice)");
-    const box = document.createElement("div");
-    if (w.quote) {
-      const qt = document.createElement("p"); qt.className = "quote";
-      qt.textContent = `${compactDate(w.quote_date)}: “${w.quote}”`;
-      box.append(qt);
-    }
-    const q = document.createElement("p"); q.className = "q";
-    if (w.kind === "care") careContent(q); else q.textContent = w.question;
-    const hint = document.createElement("p"); hint.className = "hint";
-    if (w.style === "starter") {
-      // the AI's questions have read the writer's days; a hand-written starter has not, and says so in one word
-      const s = document.createElement("span"); s.className = "src"; s.textContent = "a starter question"; hint.append(s);
-    }
-    if (w.quote) {
-      const a = document.createElement("button"); a.className = "mem quiet"; a.type = "button";
-      a.textContent = `open ${shortDate(w.quote_date)}`;
-      a.onmousedown = (e) => { e.preventDefault(); openDay(w.quote_date); };
-      hint.append(a);
-    }
-    for (const [k, t] of w.kind === "care" ? [["Ctrl+E", "close"]] : [["Ctrl+Y", "keep"], ["Ctrl+E", "let it go"]]) {
-      const s = document.createElement("span"); const kb = document.createElement("kbd"); kb.textContent = k;
-      s.append(kb, ` ${t}`); hint.append(s);
-    }
-    box.append(q, hint); el.append(box);
-    return el;
-  }
-  ignoreEvent(e) { return !!e.target.closest?.("a, button"); }  // links and buttons inside it work normally
-}
-// Typing after a question fades it out but keeps its space until the line ends, so the text below never jumps
-// while the writer is mid-sentence; Enter, Ctrl-y or Ctrl-e remove it.
 const whisperField = StateField.define({
   create: () => null,
   update(val, tr) {
     for (const e of tr.effects) if (e.is(setWhisper)) return e.value;
-    if (!val || !tr.docChanged) return val;
-    let newline = false;
-    tr.changes.iterChanges((a, b, c, d, ins) => { if (ins.toString().includes("\n")) newline = true; });
-    if (newline) return null;
-    const pos = tr.state.doc.lineAt(Math.min(tr.changes.mapPos(val.pos, -1), tr.state.doc.length)).to;
-    return { ...val, pos, faded: true };
+    if (!val) return val;
+    if (tr.docChanged) {
+      const pos = Math.min(tr.changes.mapPos(val.pos, -1), tr.state.doc.length);
+      return { ...val, pos, at: pos, folded: true };
+    }
+    const head = tr.state.selection.main.head, doc = tr.state.doc;
+    // (one step on the same line is not moving on: leaving vim's insert mode takes the cursor one to the left)
+    if (!val.folded && tr.selection && (Math.abs(head - val.head) > 1 || doc.lineAt(head).number !== doc.lineAt(val.head).number)) return { ...val, folded: true };
+    return val;
   },
-  provide: (f) => EditorView.decorations.from(f, (val) =>
-    val ? Decoration.set([Decoration.widget({ widget: new Whisper(val.data, !!val.faded), block: true, side: 1 }).range(val.pos)]) : Decoration.none),
+});
+const openWhisper = (view) => { const w = view.state.field(whisperField); return w && !w.folded ? w : null; };
+function bubble(view, w) {
+  const el = document.createElement("aside"), care = w.kind === "care";
+  el.className = "whisper" + (care ? " care" : "");
+  el.setAttribute("aria-label", care ? "Where to find help" : "A question from your diary");
+  if (w.quote) {
+    const qt = document.createElement("p"); qt.className = "quote";
+    qt.textContent = `${compactDate(w.quote_date)}: “${w.quote}”`;
+    el.append(qt);
+  }
+  const q = document.createElement("p"); q.className = "q";
+  if (care) careContent(q); else q.textContent = w.question;
+  const hint = document.createElement("p"); hint.className = "hint";
+  if (w.quote) {
+    const a = document.createElement("button"); a.className = "mem quiet"; a.type = "button";
+    a.textContent = `open ${shortDate(w.quote_date)}`;
+    a.onclick = () => openDay(w.quote_date);
+    hint.append(a);
+  }
+  for (const [k, t, run] of care ? [["Ctrl+E", "close", dismiss]] : [["Ctrl+Y", "keep", keepQuestion], ["Ctrl+E", "let it go", dismiss]]) {
+    const s = document.createElement("button"), kb = document.createElement("kbd");
+    s.type = "button"; s.className = "act"; s.tabIndex = -1; kb.textContent = k;
+    s.append(kb, t); s.onclick = () => run(view); hint.append(s);
+  }
+  if (w.style === "starter") {
+    // the AI's questions have read the writer's days; a hand-written starter has not, and says so in one word
+    const s = document.createElement("span"); s.className = "src"; s.textContent = "a starter question"; hint.append(s);
+  }
+  el.append(q, hint);
+  el.onmousedown = (e) => { if (!e.target.closest("a")) e.preventDefault(); };     // the cursor stays in the text
+  return el;
+}
+const whisperBubble = ViewPlugin.fromClass(class {
+  constructor(view) { this.view = view; this.key = { read: () => this.read(), write: (m) => this.write(m) }; }
+  update(u) {
+    const w = u.state.field(whisperField);
+    if (w?.data !== this.data) {
+      this.clear();
+      const card = w && this.view.dom.closest("article.day");
+      if (card) {
+        this.data = w.data; this.card = card;
+        this.el = bubble(this.view, w.data);
+        const dot = this.dot = document.createElement("button");
+        dot.type = "button"; dot.className = "whisper-dot" + (w.data.kind === "care" ? " care" : "");
+        if (w.data.kind === "care") dot.innerHTML = ICON.heart; else dot.textContent = "?";
+        dot.title = w.data.kind === "care" ? "Where to find help" : "Show the question again"; dot.setAttribute("aria-label", dot.title);
+        dot.onmousedown = (e) => e.preventDefault();
+        dot.onclick = () => {
+          const v = this.view, now = v.state.field(whisperField);
+          v.focus();
+          if (now) v.dispatch({ effects: setWhisper.of({ ...now, at: now.pos, head: v.state.selection.main.head, folded: false }) });
+        };
+        card.append(this.el, dot);
+      }
+    }
+    if (this.el && (u.docChanged || u.geometryChanged || u.selectionSet || u.viewportChanged || u.startState.field(whisperField) !== w)) this.view.requestMeasure(this.key);
+  }
+  read() {
+    const w = this.view.state.field(whisperField);
+    if (!w || !this.el) return null;
+    const at = this.view.coordsAtPos(w.at), row = this.view.coordsAtPos(w.pos);
+    const card = this.card.getBoundingClientRect(), text = this.view.contentDOM.getBoundingClientRect();
+    const width = Math.min(360, text.width + 16);
+    this.el.style.width = `${width}px`;                 // its height depends on it
+    return { w, at, row, width, text, height: this.el.offsetHeight, x: card.left + this.card.clientLeft, y: card.top + this.card.clientTop };
+  }
+  write(m) {
+    if (!m || !this.el) return;
+    const { w, at, row } = m, open = !w.folded && !!at;
+    if (open) {
+      const left = Math.max(m.text.left - 8, Math.min(at.left - 28, m.text.right + 8 - m.width));
+      const up = at.bottom + 14 + m.height > innerHeight - FOOTER_ROOM + 40 && at.top - 14 - m.height > 20;
+      this.el.style.left = `${left - m.x}px`;
+      this.el.style.top = `${(up ? at.top - 14 - m.height : at.bottom + 14) - m.y}px`;
+      this.el.style.setProperty("--tail", `${Math.max(14, Math.min(at.left - left - 6, m.width - 28))}px`);
+      this.el.classList.toggle("up", up);
+    }
+    if (row) this.dot.style.top = `${(row.top + row.bottom) / 2 - 12 - m.y}px`;
+    this.el.classList.toggle("on", open);
+    this.dot.classList.toggle("on", w.folded && !!row);
+  }
+  clear() { this.el?.remove(); this.dot?.remove(); this.el = this.dot = null; this.data = undefined; }
+  destroy() { this.clear(); }
 });
 function announce(text) { const l = $("#live"); l.textContent = ""; setTimeout(() => (l.textContent = text), 50); }
 
@@ -613,8 +656,9 @@ function currentParagraph(state) {
   return { from: doc.line(a).from, to: doc.line(z).to, text: doc.sliceString(doc.line(a).from, doc.line(z).to) };
 }
 
+// The keys belong to the bubble only while it is open; folded, Ctrl+Y and Ctrl+E do what they do in the text.
 function keepQuestion(view) {
-  const w = view.state.field(whisperField);
+  const w = openWhisper(view);
   if (!w) return false;
   const card = cardOf(view);
   if (w.data.kind === "question") {
@@ -629,7 +673,7 @@ function keepQuestion(view) {
   return true;
 }
 function dismiss(view) {
-  const w = view.state.field(whisperField);
+  const w = openWhisper(view);
   if (!w) return false;
   const card = cardOf(view);
   if (card && w.data.question) card.asked.push(w.data.question);
@@ -692,15 +736,13 @@ function starter(kind) {
 const starterFits = (data) => settings.ai && data && data.kind === "none" && !data.off && !data.style
   && (newWriter() || data.asleep || data.error);
 function showQuestion(v, data) {
-  const pos = v.state.doc.lineAt(v.state.selection.main.head).to;
-  v.dispatch({ effects: setWhisper.of({ pos, data }) });
-  requestAnimationFrame(() => v.dom.querySelector(".whisper")?.scrollIntoView({ block: "nearest",
-    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
-  setPref(HINTS_SHOWN, String((+localStorage.getItem(HINTS_SHOWN) || 0) + 1));
+  const head = v.state.selection.main.head;
+  for (const o of allViews()) if (o !== v && o.state.field(whisperField)) o.dispatch({ effects: setWhisper.of(null) });   // one at a time
+  v.dispatch({ effects: setWhisper.of({ data, at: head, pos: head, head, folded: false }) });
   announce(data.kind === "care" ? "Where to find help is shown below your line." : `Question: ${data.question}`);
 }
 // An empty today, opened by someone new (or while the model can't answer): about 1.5 s later, if nothing has been
-// typed, a starter fades in under the first line. The today card is tall enough to hold it, so nothing below moves.
+// typed, a starter fades in under the first line. It floats over the page, so nothing moves.
 // Someone who starts typing first gets it once their first line has ended, at the next short pause.
 const EMPTY_STARTER_MS = 1500;
 const modelUnready = () => !!ai && !ai.external && !(ai.engine?.running && ai.engine?.warm);
@@ -730,8 +772,7 @@ async function maybeAsk(date) {
   if (!card || !settings.ai) return;
   const v = card.entries.find((e) => e.view.hasFocus)?.view;   // the question goes under the card being written in
   if (!v) return;
-  const shown = v.state.field(whisperField);
-  if (shown && !shown.faded) return;
+  if (openWhisper(v)) return;
   const text = dayText(card);
   if (text === card.lastAsked) return;
   card.lastAsked = text;
@@ -746,11 +787,10 @@ async function maybeAsk(date) {
     // A small model on a laptop takes several seconds to answer, and people keep writing meanwhile: the question
     // still comes (under the line they are on now). Dropping it whenever a word was added meant it almost never came.
     if (data.kind === "none" || !v.dom.isConnected || !v.hasFocus) return;
-    // a question that lands near the bottom would sit in the footer's fade: showQuestion brings it fully into view
     showQuestion(v, data);
   } catch {
     status("AI unavailable");
-    if (v.dom.isConnected && v.hasFocus && starterAllowed(card, text) && !v.state.field(whisperField)) showQuestion(v, starter("more"));
+    if (v.dom.isConnected && v.hasFocus && starterAllowed(card, text) && !openWhisper(v)) showQuestion(v, starter("more"));
   }
 }
 // never on a private day, and no more questions in a day than the AI itself would ask
@@ -1090,7 +1130,7 @@ Vim.mapCommand("<C-b>", "motion", "pageMove", { forward: false, full: true });
 const BLOCK_END = /^(>\s*\[!|\s*\||!\[|-{3,}\s*$)/;
 function roomBelow(view) {
   const doc = view.state.doc, last = doc.line(doc.lines);
-  if (!BLOCK_END.test(last.text)) return false;
+  if (!BLOCK_END.test(last.text) && !feelCard(doc, doc.lines)) return false;
   view.dispatch({ changes: { from: doc.length, insert: "\n" }, selection: { anchor: doc.length + 1 }, scrollIntoView: true, userEvent: "input" });
   return true;
 }
@@ -1115,6 +1155,16 @@ function snapY(edges, y) {
   for (const e of edges) { const dd = Math.abs(e.y - y); if (dd < d && dd < e.half) { d = dd; best = e.y; } }
   return best;
 }
+// (placed here so it is set once, before any card opens) vim's o and O inside a feeling keep the new line in its card;
+// O on the line under a card opens a plain line, since that line was never part of it.
+const plainNewline = CodeMirror.commands.newlineAndIndent;
+CodeMirror.commands.newlineAndIndent = (cm) => {
+  const view = cm.cm6, head = view.state.selection.main.head, line = view.state.doc.lineAt(head);
+  const card = feelCard(view.state.doc, line.number), above = cm.state.vim?.lastEditActionCommand?.actionArgs?.after === false;
+  if (!card || head !== line.to || (above && line.number === card.z)) return plainNewline(cm);
+  view.dispatch({ changes: { from: head, insert: "\n> " }, selection: { anchor: head + 3 }, scrollIntoView: true, userEvent: "input" });
+};
+
 const fullSelection = layer({
   above: false,
   class: "cw-sel",
@@ -1325,7 +1375,7 @@ function addEntry(day, text, time, labels) {
           "&.cm-focused": { outline: "none" },
           ".cm-cursor, .cm-dropCursor": { borderLeft: "2.5px solid var(--accent)", marginLeft: "-1px" },
         }),
-        whisperField,
+        whisperField, whisperBubble,
         tables,
         listCursor,
         preview,

@@ -156,7 +156,8 @@ html[data-theme="dark"][data-cursor="soft"] .cm-fat-cursor { background: color-m
 /* the selection is drawn line-tall by the page's own layer (cw-sel, see fullSelection in app.js); CodeMirror's
    glyph-tall one would show through as stripes */
 .cm-editor .cm-selectionLayer { display: none; }
-.cm-editor .cw-sel { z-index: -1; contain: size style; }
+/* (!important: CodeMirror numbers its layers in the element's own style, which would put the selection under a callout's band) */
+.cm-editor .cw-sel { z-index: -1 !important; contain: size style; }
 /* room under the last day so vim's zz / zt and Ctrl-d can bring the page's last lines to the middle (app.js grows it
    only when asked and lets it go once it is out of view) */
 #page-room { height: 0; }
@@ -170,11 +171,23 @@ html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i 
 /* The band is painted under CodeMirror's selection layer (z-index -1 in the editor's own stacking context), not on the
    line itself: a line background would cover the selection, and text selected inside a callout wouldn't show. */
 .cm-editor .cm-content .cm-c-feel, .cm-editor .cm-content .cm-c-memory, .cm-editor .cm-content .cm-c-private {
-  position: relative; padding: 8px 16px; margin: 4px -16px; }
+  position: relative; padding: 12px 16px; margin: 0 -16px; }
+/* (the 4px of air above and below a band is padding: CodeMirror doesn't count a line's vertical margins, and every line
+   further down would sit lower than it thinks) */
+.cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private) + :is(.cm-c-feel, .cm-c-memory, .cm-c-private) { padding-top: 8px; }
 .cm-editor .cm-content .cm-c-feel::before, .cm-editor .cm-content .cm-c-memory::before, .cm-editor .cm-content .cm-c-private::before {
-  content: ""; position: absolute; inset: 0; z-index: -2; background: var(--tint); border-radius: 12px; pointer-events: none; }
+  content: ""; position: absolute; inset: 4px 0; z-index: -2; background: var(--tint); border-radius: 12px; pointer-events: none; }
+.cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private) + :is(.cm-c-feel, .cm-c-memory, .cm-c-private)::before { top: 0; }
 .cm-c-q { color: var(--voice); font-style: italic; font-size: calc(var(--size) * 0.9); }
 .cm-pause { text-align: center; }
+/* a feeling that goes on: its further lines carry the same band on, as one card */
+.cm-editor .cm-content .cm-c-feel.cm-c-open { padding-bottom: 4px; }
+.cm-editor .cm-content .cm-c-feel.cm-c-open::before { bottom: 0; border-radius: 12px 12px 0 0; }
+.cm-editor .cm-content .cm-c-more { position: relative; padding: 2px 16px; margin: 0 -16px; }
+.cm-editor .cm-content .cm-c-more::before { content: ""; position: absolute; inset: -1px 0 0; z-index: -2; background: var(--tint);
+  pointer-events: none; }
+.cm-editor .cm-content .cm-c-more.cm-c-end { padding-bottom: 14px; }
+.cm-editor .cm-content .cm-c-more.cm-c-end::before { bottom: 4px; border-radius: 0 0 12px 12px; }
 .pause-dots { color: var(--tick); letter-spacing: .3em; font-family: var(--sans); font-size: 15px; }
 /* Paragraph gap (Settings): the same space whether a paragraph starts on the next line or after one blank line,
    and the same as the Settings sample (para × text size) */
@@ -238,26 +251,35 @@ html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i 
 .qmark { color: var(--voice); margin-right: 8px; }
 
 /* ---------------- the quiet AI ---------------- */
-.whisper { display: flex; gap: 12px; align-items: flex-start; margin: 10px 0 6px; animation: whisper 900ms ease-out;
-  transition: opacity 600ms var(--ease); }
-/* keeps its space until the line ends: no jump. A faded one never plays the arrival animation again. */
-.whisper.faded { opacity: 0; pointer-events: none; animation: none; }
-.whisper svg { flex: none; margin-top: 5px; }
+:root { --bubble: light-dark(#F6EFF3, color-mix(in srgb, var(--voice) 11%, var(--card))); --bubble-line: light-dark(#DDCFD9, color-mix(in srgb, var(--voice) 32%, var(--card-today))); }
+/* the question: a bubble that points at the cursor, over the text and never in it; folded it is a small "?" */
+.whisper { position: absolute; z-index: 3; box-sizing: border-box; padding: 12px 16px 11px; border-radius: 14px;
+  background: var(--bubble); border: 1px solid var(--bubble-line); box-shadow: 0 10px 28px -14px var(--shadow);
+  visibility: hidden; opacity: 0; transform: translateY(5px); transition: opacity .22s var(--ease), transform .22s var(--ease), visibility 0s .22s; }
+.whisper.up { transform: translateY(-5px); }
+.whisper.on { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+.whisper::before { content: ""; position: absolute; left: var(--tail, 22px); top: -6.5px; width: 11px; height: 11px; transform: rotate(45deg);
+  background: inherit; border: solid var(--bubble-line); border-width: 1px 0 0 1px; }
+.whisper.up::before { top: auto; bottom: -6.5px; border-width: 0 1px 1px 0; }
 .whisper p { margin: 0; }
-.whisper .quote { font: 16px/1.55 var(--text); font-size: calc(var(--size) * 0.84); font-weight: var(--w); color: var(--past-ink); border-left: 2px solid var(--line-strong);
-  padding-left: 10px; margin-bottom: 6px; }
-.whisper .q { font: italic 17px/1.55 var(--text); font-size: calc(var(--size) * 0.9); font-weight: var(--w); color: var(--voice); }
-.whisper .hint { font: 14px/1.5 var(--sans); color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px;
-  transition: opacity .3s ease; }
-.whisper.quiet .hint { opacity: 0; }
-.whisper.quiet:hover .hint, .whisper.quiet:focus-within .hint { opacity: 1; }
+.whisper .quote { font: 16px/1.5 var(--text); font-size: calc(var(--size) * 0.84); font-weight: var(--w); color: var(--past-ink); border-left: 2px solid var(--line-strong);
+  padding-left: 10px; margin-bottom: 8px; }
+.whisper .q { font: 17px/1.5 var(--text); font-size: calc(var(--size) * 0.9); font-weight: var(--w); color: var(--voice); }
+.whisper .hint { font: 14px/1.5 var(--sans); color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 8px; }
+.whisper .act { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
+  transition: color var(--t-fast) var(--ease); }
+.whisper .act:hover { color: var(--ink); }
+.whisper-dot { position: absolute; z-index: 2; right: 7px; width: 24px; height: 24px; padding: 0; display: grid; place-content: center;
+  border: 1px solid var(--bubble-line); border-radius: 50%; background: var(--bubble); color: var(--voice); font: 500 14px/1 var(--sans); cursor: pointer;
+  visibility: hidden; opacity: 0; transition: opacity .22s var(--ease), border-color var(--t-fast) var(--ease), visibility 0s .22s; }
+.whisper-dot.on { visibility: visible; opacity: 1; transition-delay: 0s; }
+.whisper-dot:hover { border-color: var(--voice); }
+.whisper-dot svg { width: 13px; height: 13px; }
+@media (prefers-reduced-motion: reduce) { .whisper, .whisper.on, .whisper-dot, .whisper-dot.on { transition: none; transform: none; } }
 kbd { font: 500 12px/1 var(--sans); padding: 2px 5px; border: 1px solid var(--line-strong); border-bottom-width: 2px;
   border-radius: 4px; background: var(--card); color: var(--ink); }
-.whisper.care { background: var(--tint); border-radius: 12px; padding: 10px 14px; margin-inline: -14px; }
 .whisper.care .q { color: var(--ink); font-style: normal; }
 .whisper.care a { color: var(--accent); text-underline-offset: 3px; }
-@keyframes whisper { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .whisper { animation: none; transition: none; } }
 /* a hand-written starter question says what it is in one quiet word on its key line, after a small dot */
 .whisper .hint .src { color: var(--muted); }
 .whisper .hint .src::before { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--tick);
