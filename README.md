@@ -109,10 +109,10 @@ today, and turn the wheel over them to move a day at a time. In narrow windows t
 weekday, beside the card.
 
 Scrolling is ordinary scrolling; cards fade in and rise a few pixels as they come up into view (in browsers that
-have scroll-driven animations). A jump to a day (the dates, `[d` / `]d` / `]D`, memory links) or a card (vim's
-`{` / `}`) is one breath of about 0.4 s, however far it goes: the page fades with a small drift, and the day comes in,
-its date first, then its words, then the days around it. A step of less than a quarter of the window only slides, and a
-held `{` or `}` glides on past the cards. A wheel, touch or click takes over at once, and any key but another `{` or
+have scroll-driven animations). Going to the next or previous card (vim's `{` / `}`), or to a day up to three days away,
+slides the page there; it never fades, and a held `{` or `}` slides on past the cards. A jump to a day further off (the
+dates, `]D`, memory links) is one breath of about 0.4 s, however far it goes: the page fades with a small drift, and the
+day comes in, its date first, then its words, then the days around it. A wheel, touch or click takes over at once, and any key but another `{` or
 `}` finishes the jump, so the page is never moving while you type. With reduced motion set in the system, jumps are
 instant with a short fade and cards don't fade in.
 

@@ -975,11 +975,10 @@ addEventListener("pagehide", flushAll);
 document.addEventListener("visibilitychange", () => { if (document.hidden) flushAll(); });
 
 // ---------------- jumps between days ----------------
-// A jump to a day (the dates beside the page, [d ]d ]D, memory links) or a card ({ }) is one breath, the same for
-// tomorrow and for a day months back: the page as it was fades with a small drift, and the day comes in with its date
-// first, then its words, then its neighbours, then the cursor. The page itself moves at once, unseen, so nothing
-// rushes past. A short hop only slides, and a held key glides on past the cards. With reduced motion the page moves at
-// once with a short fade. A wheel, touch or click takes over at once, and so does any key but another { or }: the page
+// The next or previous card ({ }) and a day nearby are slid to, always in sight. A jump to a day further off (the dates
+// beside the page, ]D, memory links) is one breath, however far it goes: the page as it was fades with a small drift,
+// and the day comes in with its date first, then its words, then its neighbours, then the cursor. The page itself moves
+// at once, unseen, so nothing rushes past. With reduced motion the page moves at once with a short fade. A wheel, touch or click takes over at once, and so does any key but another { or }: the page
 // is then where it was going, so nothing is still moving while the writer types.
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function cubicBezier(x1, y1, x2, y2) {
@@ -1035,12 +1034,18 @@ function glideGoesOn(e) {
   if (["Shift", "AltGraph", "Control", "Alt", "Meta"].includes(e.key)) return true;
   return /^[{}\d]$/.test(e.key) && document.documentElement.dataset.mode === "normal" && e.target.tagName !== "INPUT";
 }
-// A held { or } (or presses as fast as one) goes on past the cards instead of taking a breath for each.
+// { and }, the wheel over the dates (slide) and any jump to a day nearby always slide there: the page is never out of
+// sight on the way to the next card, however tall the cards are. Only a jump to a day further off is a breath.
+const NEARBY = 3;                                     // days, the same as for the dates rolling beside the page
+function nearby(el) {
+  const date = el.closest("section.entries")?.dataset.date, ds = sortedDates();
+  return !date || !shownPos || Math.abs(ds.indexOf(date) - ds.indexOf(shownPos.date)) <= NEARBY;
+}
 let keyHeld = false, jumpedAt = -1e9;
 addEventListener("keydown", (e) => { keyHeld = e.repeat; }, true);
 addEventListener("keyup", () => { keyHeld = false; }, true);
-function jumpTo(el, where, follow = false) {
-  const now = performance.now(), held = follow && (keyHeld || now - jumpedAt < 70);
+function jumpTo(el, where, slide = false) {
+  const now = performance.now(), held = slide && (keyHeld || now - jumpedAt < 70), close = slide || nearby(el);
   jumpedAt = now;
   pinDate(el, held);
   if (reducedMotion()) {
@@ -1049,7 +1054,7 @@ function jumpTo(el, where, follow = false) {
     if (Math.abs(to - scrollY) >= 2) { scrollTo(0, to); daysEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 }); }
     return;
   }
-  if (held) { glideTo(el, where); return; }
+  if (close) { glideTo(el, where); return; }
   if (glide?.waiting) { glide.turn(el, where); return; }
   breatheTo(el, where);
 }
@@ -1199,7 +1204,7 @@ function hopCards(view, dir, n = 1) {
   if (to < 0 && older) { hopWhenLoaded(view, n); return null; }
   const t = all[Math.min(Math.max(to, 0), all.length - 1)];
   if (t.view === view) return null;
-  jumpTo(t.el, "start", !!glide);
+  jumpTo(t.el, "start", true);
   toNormal(t.view);
   // (the caret is there before the focus: a table that opens the card is then entered from above, by its first cell)
   t.view.dispatch({ selection: { anchor: 0 } });
@@ -2449,7 +2454,7 @@ let pin = null;                                  // { date, top (where its card 
 let roll = null;
 function rollDates(date) {
   const ds = sortedDates(), a = ds.indexOf(shownPos.date) + shownPos.off, b = ds.indexOf(date);
-  if (Math.abs(b - a) <= 3) { roll = { date, from: { date: shownPos.date, off: shownPos.off }, t0: performance.now(), ms: 360 }; return; }
+  if (Math.abs(b - a) <= NEARBY) { roll = { date, from: { date: shownPos.date, off: shownPos.off }, t0: performance.now(), ms: 360 }; return; }
   const r = roll = { date, from: { date: shownPos.date, off: shownPos.off }, t0: null, ms: 270 };
   rail.animate([{ opacity: getComputedStyle(rail).opacity }, { opacity: 0 }], { duration: 90, easing: "cubic-bezier(.4, 0, 1, 1)" }).onfinish = () => {
     if (roll !== r) return;
