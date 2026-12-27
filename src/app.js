@@ -84,7 +84,7 @@ function loadText() {
   if (!t.own) { delete t.own; delete t.ownw; }
   if (t.font === "own" ? !t.own : typeof t.font !== "string" || !Object.hasOwn(FONTS, t.font)) t.font = TEXT_DEFAULTS.font;
   // (a font of the writer's own can be lighter than any of the diary's)
-  for (const [k, , min, max] of SLIDERS) t[k] = Math.min(Math.max(+t[k] || TEXT_DEFAULTS[k], k === "weight" && t.font === "own" ? 100 : min), max);
+  for (const [k, , min, max] of SLIDERS) t[k] = Math.min(Math.max(t[k] === 0 ? 0 : +t[k] || TEXT_DEFAULTS[k], k === "weight" && t.font === "own" ? 100 : min), max);
   t.weight = fitWeight(readingFont(t), t.weight);
   if (!["soft", "block", "line"].includes(t.cursor)) t.cursor = TEXT_DEFAULTS.cursor;
   if (!["instant", "smooth"].includes(t.caret)) t.caret = TEXT_DEFAULTS.caret;

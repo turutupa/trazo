@@ -26,6 +26,9 @@ class Steady(unittest.TestCase):
         self.assertIn(".sample p + p { margin-top: var(--blank); }", page)       # Settings shows the same gap
         self.assertRegex(page, r"--blank: max\(var\(--gap\), ")                  # never too low for the cursor
 
+    def test_a_paragraph_gap_of_nothing_is_kept(self):
+        self.assertIn("t[k] === 0 ? 0 :", read("src/app.js"))
+
 
 if __name__ == "__main__":
     unittest.main()
