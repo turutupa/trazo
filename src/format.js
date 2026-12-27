@@ -148,7 +148,7 @@ export const formatKeys = Prec.highest(EditorView.domEventHandlers({
     if (vim && !vim.insertMode) {
       if (!vim.visualMode) return kind === "strike";        // normal mode: Ctrl+B and Ctrl+I are vim's (page back, jump on)
       Vim.multiSelectHandleKey(cm, VIM_KEY[kind], "user");
-    } else format(view, kind);
+    } else if (view.state.selection.ranges.length === 1) format(view, kind);      // (not while vim writes on several lines at once)
     return (held = true);
   },
 }));

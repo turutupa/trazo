@@ -211,6 +211,7 @@ With vim on, also:
 | Key | Does |
 |---|---|
 | `{` / `}` | start of the previous / next card, from anywhere in a card (a table too); `3}` goes three cards on. After an operator (`d}`) and in visual mode they stay paragraph motions inside the card |
+| `Ctrl+V` | select a block: the same columns on several lines. `d` `x` `c` `s` `y` `r` `~` `u` `U` `>` `<`, `I` and `A` to write on every line at once, `p` to put a copied block in; `$` takes every line to its end. Tables, photos and pauses inside it are left alone |
 | `[d` / `]d` | previous / next day |
 | `]D` | jump to today |
 | `:settings`, `:ai` | open Settings |

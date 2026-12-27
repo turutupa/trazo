@@ -855,7 +855,7 @@ const enterOnArrive = EditorView.updateListener.of((u) => {
   if (!(u.selectionSet || u.focusChanged) || !u.view.hasFocus) return;
   if (u.transactions.some((tr) => tr.annotation(tableEdit))) return;
   const sel = u.state.selection.main, f = u.state.field(tableField, false);
-  if (!f || !sel.empty) return;
+  if (!f || !sel.empty || u.state.selection.ranges.length > 1) return;       // (several: a vim block passing over the table)
   const t = at(f.tables, sel.head);
   if (!t || f.md === t.from) return;
   const fromBelow = u.startState.selection.main.head > t.to && !u.docChanged;
