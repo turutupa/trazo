@@ -458,6 +458,9 @@ const headMark = Decoration.mark({ class: "cm-h-mark" });      // a heading's #,
 // the text starts at the page's margin, with nothing before it)
 function inlineMarks(b, text, base, heads, margin) {
   const ps = markPieces(text, linkSpans(text), heads.length ? heads[0] : -1);
+  // Each piece costs the browser time at every key: a line with 200 styled words, never seen in a diary, stays as it was
+  // typed, so that writing on it is as quick as anywhere.
+  if (ps.length > 600) return;
   for (let i = 0; i < ps.length;) {
     const { a, z, cls, open } = ps[i];
     if (cls) { b.add(base + a, base + z, markOf[cls] || (markOf[cls] = Decoration.mark({ class: cls, inclusive: true }))); i++; continue; }

@@ -56,6 +56,7 @@ class Marks(unittest.TestCase):
             ("[**one** two]", "b"): "**one two**",
             ("**one [two] three**", "i"): "**one *two* three**",
             ("un[believ]able", "i"): "un*believ*able",
+            ("a[bc d]e f", "i"): "*abc de* f",                    # (a*bc d*e would not be read as italics)
         }
         got = self.run_js(cases)["out"]
         for (case, want), is_ in zip(cases.items(), got):
@@ -64,6 +65,7 @@ class Marks(unittest.TestCase):
     def test_what_is_drawn(self):
         drawn = {
             "***x***": (["em strong: x"], "x"),
+            "*a**b*": (["em: a**b"], "a**b"),
             "**a *b* c**": (["strong: a ", "em strong: b", "strong:  c"], "a b c"),
             "*a* `*b*` ~~c~~": (["em: a", "code: *b*", "strike: c"], "a *b* c"),
             "2*3*4 snake_case_name f*ck this sh*t ** x **": ([], "2*3*4 snake_case_name f*ck this sh*t ** x **"),
@@ -78,6 +80,19 @@ class Marks(unittest.TestCase):
         const t = {json.dumps(text)}, at = performance.now(); parseMarks(t); console.log(performance.now() - at);"""
         done = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True)
         self.assertLess(float(done.stdout), 250)
+
+    def test_a_line_with_very_many_marks_is_left_as_typed(self):
+        """Drawing them all would slow every key down: past 200 styled words the line keeps its plain look."""
+        src = read("src/app.js")
+        marks = src[src.index("function inlineMarks("):src.index("// Where a line's own words start")]
+        js = f"""import {{ markPieces }} from "{(ROOT / "src/marks.js").as_uri()}";
+        const linkSpans = () => [], markOf = {{}}, Decoration = {{ mark: (o) => o }}, mdMark = () => ({{}});
+        {marks}
+        const drawn = (n) => {{ let k = 0; inlineMarks({{ add: () => k++ }}, "**b** ".repeat(n), 0, [], true); return k; }};
+        const at = performance.now(); drawn(20000);
+        console.log(JSON.stringify([drawn(150), drawn(250), performance.now() - at < 700]));"""
+        done = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(json.loads(done.stdout or "null"), [450, 0, True], done.stderr)
 
 
 class Keys(unittest.TestCase):

@@ -3,7 +3,7 @@
 export const MARK = { strong: "**", em: "*", strike: "~~" };
 const BIT = { strong: 1, em: 2, strike: 4 }, KINDS = ["strike", "strong", "em"];
 
-const LETTER = /\p{L}/u, WORD = /[\p{L}\p{N}]/u;
+const LETTER = /\p{L}/u, WORD = /[\p{L}\p{N}]/u, ACCENT = /\p{M}/u;
 const blank = (c) => c === undefined || /\s/.test(c);
 
 // The marks of a line, nested as in markdown: spans { a, z, n: how long each mark is, kind } and code { a, z }.
@@ -65,12 +65,16 @@ export function markPieces(text, links, at) {
     marks.push([a, { open: true, of: [a, z] }], [z - n, { open: false, of: [a, z] }]);
   }
   const ps = [...cuts].sort((x, y) => x - y), out = [], isMark = new Map(marks);
+  const turns = new Map(), on = { code: 0, em: 0, strike: 0, strong: 0 };       // where each style starts and stops
+  const turn = (p, kind, by) => (turns.get(p) || turns.set(p, []).get(p)).push([kind, by]);
+  for (const { a, z, n, kind } of spans) { turn(a + n, kind, 1); turn(z - n, kind, -1); }
+  for (const { a, z } of code) { turn(a + 1, "code", 1); turn(z - 1, "code", -1); }
   for (let i = 0; i + 1 < ps.length; i++) {
     const a = ps[i], z = ps[i + 1];
+    for (const [kind, by] of turns.get(a) || []) on[kind] += by;
     if (isMark.has(a)) { out.push({ a, z, cls: null, ...isMark.get(a) }); continue; }
-    const cls = [...new Set(spans.filter((s) => s.a < a && s.z > a).map((s) => `cm-${s.kind}`))];
-    if (code.some((c) => c.a < a && c.z > a)) cls.push("cm-code");
-    if (cls.length) out.push({ a, z, cls: cls.sort().join(" ") });
+    const cls = Object.keys(on).filter((k) => on[k]).map((k) => `cm-${k}`).join(" ");
+    if (cls) out.push({ a, z, cls });
   }
   return out;
 }
@@ -95,7 +99,9 @@ function charsOf(text, links, at) {
   const cs = [];
   for (let i = 0; i < text.length;) {
     if (skip[i]) { i++; continue; }
-    const s = solid.get(i), z = s ? s.z : i + String.fromCodePoint(text.codePointAt(i)).length;
+    const s = solid.get(i);
+    let z = s ? s.z : i + String.fromCodePoint(text.codePointAt(i)).length;
+    if (!s && !blank(text[i])) while (text.charCodeAt(z) >= 0x300 && !skip[z] && ACCENT.test(text[z])) z++;    // an accent typed as its own character
     cs.push({ a: i, z, bits: bits[i], ws: !s && blank(text[i]), solid: s?.solid });
     i = z;
   }
@@ -175,13 +181,47 @@ export function restyle(line, ranges, kind, on, at) {
 }
 // The word around character i, as [first, last]; an apostrophe inside it belongs to it.
 function wordAt(cs, text, i) {
-  const letter = (k) => !!cs[k] && !cs[k].solid && /[\p{L}\p{M}\p{N}]/u.test(text.slice(cs[k].a, cs[k].z));
+  const letter = (k) => !!cs[k] && !cs[k].solid && /^[\p{L}\p{M}\p{N}]/u.test(text.slice(cs[k].a, cs[k].z));
   const inside = (k) => letter(k) || (!!cs[k] && !cs[k].solid && /['’_]/.test(text[cs[k].a]) && letter(k - 1) && letter(k + 1));
   if (!inside(i)) return null;
   let a = i, z = i;
   while (inside(a - 1)) a--;
   while (inside(z + 1)) z++;
   return [a, z];
+}
+
+// How long the marks are on each side of p when there is nothing between them (**|**), else 0.
+export function emptyPair(text, p, spans) {
+  let m = 0;
+  const same = () => /[*~]/.test(text[p + m] || "") && text[p + m] === text[p - 1 - m];
+  if (!same()) return 0;
+  spans ||= parseMarks(text).spans;
+  const used = (i) => spans.some((s) => (i >= s.a && i < s.a + s.n) || (i < s.z && i >= s.z - s.n));
+  while (same() && !used(p + m) && !used(p - 1 - m)) m++;
+  return m;
+}
+// The styled words p is in, those of the inside first (its marks not included).
+export function wordsAt(text, links, p) {
+  return parseMarks(text, links, p).spans.filter((s) => p >= s.a + s.n && p <= s.z - s.n).sort((x, y) => y.a - x.a);
+}
+// A new line at p inside styled words: { left, right: the two lines, each with its own marks and none around nothing,
+// open: how long the marks are that the second one starts with }, or null where p is not in such words.
+export function splitMarks(text, links, p) {
+  const at = p;
+  for (const s of parseMarks(text, links, p).spans) {        // (in the middle of a mark: before or after all of it)
+    if (p > s.a && p < s.a + s.n) p = s.a;
+    if (p > s.z - s.n && p < s.z) p = s.z;
+  }
+  const inside = wordsAt(text, links, p);
+  let left = text.slice(0, p), right = text.slice(p), open = 0;
+  for (const { a, z, n } of inside) {
+    const words = left.slice(a + n), rest = right.slice(0, right.length - (text.length - z + n)), after = text.slice(z);
+    const w = left.trimEnd().length, b = rest.length - rest.trimStart().length;
+    left = words.trim() ? left.slice(0, w) + text.slice(z - n, z) + left.slice(w) : left.slice(0, a) + words;
+    right = rest.trim() ? rest.slice(0, b) + text.slice(a, a + n) + rest.slice(b) + text.slice(z - n, z) + after : rest + after;
+    open = rest.trim() ? open + n : 0;
+  }
+  return inside.length || p !== at ? { left, right, open } : null;
 }
 
 // What a key does with the cursor at p and nothing selected: { changes, caret (in the new text) }, or null for nothing.
@@ -206,9 +246,7 @@ export function atCaret(line, p, kind) {
   }
 
   // an empty pair around the cursor, one style or several: takes this one out, or puts it in too
-  const used = (i) => spans.some((s) => (i >= s.a && i < s.a + s.n) || (i < s.z && i >= s.z - s.n));
-  let m = 0;
-  while (/[*~]/.test(text[p + m] || "") && text[p + m] === text[p - 1 - m] && !used(p + m) && !used(p - 1 - m)) m++;
+  const m = emptyPair(text, p, spans);
   for (let i = 0; i < m;) {
     let j = i; while (j < m && text[p + j] === text[p + i]) j++;
     const has = text[p + i] === "~" ? (j - i >= 2 ? ["strike"] : []) : [[], ["em"], ["strong"], ["strong", "em"]][Math.min(j - i, 3)];

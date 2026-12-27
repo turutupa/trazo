@@ -6,7 +6,7 @@
 // differ from vim's on short lines, and . after them does something else, so in a block most of them are done here
 // (~, u and U are the package's).
 import { EditorView, ViewPlugin, keymap } from "@codemirror/view";
-import { EditorSelection, EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
+import { EditorSelection, EditorState, Prec, StateEffect, StateField, Transaction } from "@codemirror/state";
 import { deleteCharBackward, deleteCharForward, deleteGroupBackward, insertNewline, isolateHistory, undo } from "@codemirror/commands";
 import { CodeMirror, Vim, getCM } from "@replit/codemirror-vim";
 
@@ -40,19 +40,36 @@ const oneStep = EditorState.transactionFilter.of((tr) => {
   if (!tr.docChanged || !(v?.typed || v?.filled) || v.over || !(tr.isUserEvent("input") || tr.isUserEvent("delete"))) return tr;
   return { changes: tr.changes, selection: tr.selection, effects: tr.effects, scrollIntoView: tr.scrollIntoView, userEvent: "input.type.compose" };
 });
+// A block passes over the lines that are not words, and no cursor or selection ends inside an emoji.
 const passOver = EditorState.transactionFilter.of((tr) => {
-  if (!tr.selection || tr.docChanged || tr.newSelection.ranges.length < 2) return tr;
-  const { doc } = tr.startState;
+  if (!tr.selection || tr.docChanged) return tr;
+  const { doc } = tr.startState, block = tr.newSelection.ranges.length > 1;
   let same = true;
   const ranges = tr.newSelection.ranges.map((r) => {
-    if (r.empty) return r;
-    const line = doc.lineAt(r.from), from = whole(doc, r.from, -1), to = whole(doc, r.to, 1);
-    if (!host.ownWords(tr.startState, line)) { same = false; return EditorSelection.cursor(line.from); }
+    const from = whole(doc, r.from, -1);
+    if (r.empty) { if (from === r.from) return r; same = false; return EditorSelection.cursor(from); }
+    const line = doc.lineAt(r.from), to = whole(doc, r.to, 1);
+    if (block && !host.ownWords(tr.startState, line)) { same = false; return EditorSelection.cursor(line.from); }
     if (from === r.from && to === r.to) return r;
     same = false;
     return r.anchor <= r.head ? EditorSelection.range(from, to) : EditorSelection.range(to, from);
   });
   return same ? tr : [tr, { selection: EditorSelection.create(ranges, tr.newSelection.mainIndex), sequential: true }];
+});
+// Vim counts an emoji as two characters: a change that would leave half of one takes, or passes, the whole of it.
+const HIGH = /[\uD800-\uDBFF]/;
+const noHalves = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged) return tr;
+  const { doc } = tr.startState, now = tr.newDoc, changes = [];
+  let broken = false;
+  tr.changes.iterChanges((from, to, a, z, insert) => {
+    broken ||= [a, z].some((p) => HIGH.test(p ? now.sliceString(p - 1, p) : "") !== LOW.test(now.sliceString(p, p + 1)));
+    changes.push({ from: whole(doc, from, from === to ? 1 : -1), to: whole(doc, to, 1), insert });
+  });
+  if (!broken) return tr;
+  const next = tr.startState.changes(changes), back = tr.changes.invertedDesc, at = (p) => next.mapPos(back.mapPos(p, 1), 1);
+  return { changes: next, selection: tr.selection && EditorSelection.create(tr.newSelection.ranges.map((r) => EditorSelection.range(at(r.anchor), at(r.head))), tr.newSelection.mainIndex),
+    effects: tr.effects, scrollIntoView: tr.scrollIntoView, userEvent: tr.annotation(Transaction.userEvent) };
 });
 const oneCursor = EditorView.updateListener.of((u) => {
   if (!several(u.state)) return;
@@ -79,7 +96,7 @@ const leave = ViewPlugin.fromClass(class {
 export const blockSelection = [
   EditorState.allowMultipleSelections.of(true),
   EditorView.clickAddsSelectionRange.of(() => false),
-  writing, oneStep, passOver, oneCursor, leave,
+  writing, oneStep, passOver, noHalves, oneCursor, leave,
 ];
 // While writing on several lines these keys do the plain thing on each: no list, table or menu takes them for one line.
 const onEach = (run) => (view) => {
@@ -115,6 +132,12 @@ function rowsOf({ state }, { top, bottom, left, right }) {
   return rows;
 }
 const textOf = (view, rows) => rows.map((r) => view.state.sliceDoc(r.from, r.to)).join("\n");
+// (the package forgets that it was a block when it goes to a register with a name, and p would split the line)
+function keep(name, act, text) {
+  const registers = Vim.getRegisterController();
+  registers.pushText(name, act, text, false, true);
+  if (name && name !== "_") registers.unnamedRegister.setText(registers.getRegister(name).toString(), false, true);
+}
 const step = (view, changes) => view.dispatch({ changes, userEvent: "input", annotations: isolateHistory.of("before") });
 const spaces = (n) => " ".repeat(Math.max(n, 0));
 
@@ -143,13 +166,13 @@ Vim.defineOperator("cwBlock", (cm, args) => {
     return writeAt(cm, rows.map((r) => changes.mapPos(r.to, 1)), { act, box, filled: !changes.empty });
   }
   if (act === "change" || act === "delete") {
-    Vim.getRegisterController().pushText(args.registerName, act, textOf(view, rows), false, true);
+    keep(args.registerName, act, textOf(view, rows));
     const changes = view.state.changes(rows.map(({ from, to }) => ({ from, to })));
     step(view, changes);
     return act === "delete" ? corner() : writeAt(cm, reached.map((r) => changes.mapPos(r.from)), { act, box, filled: true });
   }
   if (act === "yank") {
-    Vim.getRegisterController().pushText(args.registerName, act, textOf(view, rows), false, true);
+    keep(args.registerName, act, textOf(view, rows));
     const say = document.createElement("div");         // vim's own note, which counts only the cursor's line
     say.className = "cm-vim-message"; say.style.cssText = "color: red; white-space: pre;";
     say.textContent = `${rows.length} lines yanked${args.registerName ? ` into "${args.registerName}` : ""}`;
@@ -244,6 +267,8 @@ export function vimBlockKeys() {
   Vim.handleKey = (cm, key, origin) => {
     const was = asking, wasVisual = cm.state.vim?.visualMode;
     asking = cm;
+    // (v or Ctrl+V on an emoji put the end on its second half, and the next key then took one character more)
+    if (wasVisual) for (const p of [cm.state.vim.sel.anchor, cm.state.vim.sel.head]) if (p.ch > 0 && LOW.test(cm.getLine(p.line)?.[p.ch] || "")) p.ch--;
     try {
       // (Escape runs as one command like the rest: vim heard of its own cursor halfway, and gv forgot the block)
       const done = key === "<Esc>" && wasVisual ? cm.operation(() => { cm.curOp.isVimOp = true; return handleKey(cm, key, origin); }) : handleKey(cm, key, origin);

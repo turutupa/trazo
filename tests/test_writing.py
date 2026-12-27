@@ -1,0 +1,141 @@
+"""Vim's block mode and the bold/italic keys in the page itself: a headless browser presses the keys (tests/page.mjs), in a
+throwaway copy of the app with an empty diary. Skipped where node, its packages or a browser are missing; CANDLEWICK_BROWSER
+names one that is not found by itself."""
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ESBUILD = ROOT / "node_modules/esbuild/lib/main.js"
+
+
+def browser():
+    named = os.environ.get("CANDLEWICK_BROWSER")
+    if named:
+        return named
+    for name in ("google-chrome", "chromium", "chromium-browser", "chrome", "msedge"):
+        if shutil.which(name):
+            return shutil.which(name)
+    places = [*sorted((Path.home() / ".cache/ms-playwright").glob("chromium-*/chrome-linux*/chrome"), reverse=True),
+              *(Path(os.environ.get(v, "/none")) / p for v in ("PROGRAMFILES", "PROGRAMFILES(X86)")
+                for p in ("Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe")),
+              Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")]
+    return next((str(p) for p in places if p.exists()), None)
+
+
+TABLE = "| a | b |\n| --- | --- |\n| c **d** | e |"
+PHOTO = "![Dusk](2026-01-02/dot.png)"
+LINES = "|one aa\ntwo bb\nsix cc"
+SMILE = "\U0001F600"
+# what is there (| is the cursor), the keys, what it becomes
+BLOCK = {
+    "d": (LINES, "<C-v>jjld", "|e aa\no bb\nx cc"),
+    "c": (LINES, "<C-v>jjlcQ<Esc>", "|Qe aa\nQo bb\nQx cc"),
+    "I, then one cursor": (LINES, "<C-v>jjIab<Esc>iz<Esc>", "|zabone aa\nabtwo bb\nabsix cc"),
+    "A fills a short line": ("|one aa\ntw\nsix cc", "<C-v>jjlllA!<Esc>", "|one !aa\ntw  !\nsix !cc"),
+    "Backspace joins no lines": (LINES, "<C-v>jjIa<BS><BS><Esc>", "|one aa\ntwo bb\nsix cc"),
+    "p puts a column": (LINES, "<C-v>jjly$p", "one aa|on\ntwo bbtw\nsix ccsi"),
+    "p from a register with a name": ("|start\nother\nlast", 'l<C-v>lj"aygg0p', "s|tatart\nothther\nlast"),
+    "photos and tables are left alone": (f"|one aa\n{PHOTO}\n{TABLE}\n---\nsix cc", "<C-v>6jld", f"|e aa\n{PHOTO}\n{TABLE}\n---\nx cc"),
+    "all of it is one step for undo": (LINES, "<C-v>jjlcQQ<Esc>u", "|one aa\ntwo bb\nsix cc"),
+    "Esc at once in A, then x, takes a whole emoji": (f"|{SMILE}ab {SMILE} cd\n{SMILE}ab {SMILE} cd", "<C-v>lllljA<Esc>x", f"{SMILE}ab | cd\n{SMILE}ab {SMILE} cd"),
+    "one cursor after undo": (LINES, "<C-v>jjIx<Esc><C-z>", "|one aa\ntwo bb\nsix cc"),
+    "no menu for a / on every line": ("|one\ntwo", "<C-v>jI/<CR>x<Esc>", "|/\nxone\n/\nxtwo"),
+    "r over half an emoji": (f"|a{SMILE}b", "2rx", "x|xb"),
+    "x on an emoji at the end": (f"|a {SMILE}", "A<Esc>x", "a| "),
+    "vd on an emoji": (f"ab |{SMILE} cd", "vd", "ab | cd"),
+    "a block of emoji": (f"|{SMILE} tired\n{SMILE} happy", "<C-v>jd", "| tired\n happy"),
+    "a block of one emoji": (f"ab |{SMILE} cd", "<C-v>d", "ab | cd"),
+}
+FORMAT = {
+    "bold, off and on": ("|one two", "viw<C-b>viw<C-b>viw<C-b>", "**|one** two"),
+    "table lines are never marked": (f"|one\n{TABLE}\n\n{PHOTO}\n---\ntwo", "VG<C-b>", f"**|one**\n{TABLE}\n\n{PHOTO}\n---\n**two**"),
+    "a key held down acts once": ("|one two", "a<Held-C-b><Esc>", "**|one** two"),
+    "a step of its own for undo": ("|one", "A<C-b>x<Esc>u", "**one|**"),
+    "headings among other lines stay": ("|# Head\ntext", "Vj<C-b>", "# Head\n**|text**"),
+    ". writes the marks again": ("|\nx", "ia <C-b>big<C-b> ok<Esc>+.", "a **big** ok\na **big** o|kx"),
+    "a macro keeps what came before the key": ("o|ne\ntwo", "qaizz<C-b>yy<Esc>q+l@a", "**ozzyyne**\ntzzy|ywo"),
+    "an accent stays on its letter": ("|cafe\u0301 au lait", "viw<C-b>", "**|cafe\u0301** au lait"),
+    "Enter after the last styled word": ("|", "i<C-b>really good<CR>next<Esc>", "**really good**\nnex|t"),
+    "Enter between styled words": ("**a *|bc* d**", "a<CR>x<Esc>", "**a *b***\n***|xc* d**"),
+    "Enter before them": ("*|*good**", "a<CR>x<Esc>", "\n**|xgood**"),
+    "Enter in the middle of a mark": ("one |**good**", "a<CR>x<Esc>", "one \n|x**good**"),
+    "Enter in a list": ("- [x] **on|e**", "a<CR>x<Esc>", "- [x] **one**\n- [ ] |x"),
+    "Enter in a quote": ("> ~~o|ne~~", "a<CR>x<Esc>", "> ~~on~~\n> ~~|xe~~"),
+    "Enter is one step for undo": ("**on|e**", "i<CR><Esc>u", "**on|e**"),
+    ". of an Enter in styled words": ("**ol|d**\n**old**", "a<CR>new<Esc>+llll.", "**old**\nnew\n**old**\nne|w"),
+    "a macro with one": ("|\nz", "qai<C-b>ab<CR>cd<Esc>q+@a", "**ab**\ncd\n**ab**\nc|dz"),
+    "Esc in an empty pair": ("|hello ", "A<C-b><Esc>", "hello| "),
+    "moving away from one": ("|one \ntwo", "A<C-b><Down>x<Esc>", "one \ntwo|x"),
+    "Backspace in one": ("|one ", "A<C-b><BS>x<Esc>", "one |x"),
+    ". after one": ("|a\nb", "A <C-b><Esc>+.", "a \nb| "),
+    "marks typed by hand stay": ("a *|**", "i*<Esc>", "a *|***"),
+}
+PLAIN = {
+    "Enter after the last styled word": ("**good|** x", "<CR>a", "**good**\na|x"),
+    "Enter between styled words": ("- *go|od*", "<CR>a", "- *go*\n- *a|od*"),
+    "Enter in an empty pair": ("a |", "<C-b><CR>x", "a \nx|"),
+    "Backspace in one": ("a |", "<C-b>b<BS><BS>c", "a c|"),
+    "moving away from one": ("a |\nb", "<C-b><Down>x", "a \nbx|"),
+}
+
+
+@unittest.skipUnless(shutil.which("node") and ESBUILD.exists() and browser(), "needs node, npm's packages and a browser")
+class Writing(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.addClassCleanup(cls.tmp.cleanup)
+        app = Path(cls.tmp.name) / "app"
+        shutil.copytree(ROOT / "static", app / "static", ignore=shutil.ignore_patterns("app.js"))
+        for name in ("server.py", "ai_engine.py", "catalog.json"):
+            shutil.copy(ROOT / name, app)
+        build = {"entryPoints": [str(ROOT / "src/app.js")], "outfile": str(app / "static/app.js"), "bundle": True, "format": "esm", "target": "es2022"}
+        subprocess.run(["node", "--input-type=module", "-"], input=f'import esbuild from "{ESBUILD.as_uri()}"; await esbuild.build({json.dumps(build)});',
+                       text=True, check=True, timeout=60)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        env = {**os.environ, "DIARY_DIR": f"{cls.tmp.name}/diary", "CANDLEWICK_HOME": f"{cls.tmp.name}/home", "PORT": str(port), "HOST": "127.0.0.1",
+               "LLM_URL": "http://127.0.0.1:9/v1/chat/completions"}
+        server = subprocess.Popen([sys.executable, "-B", "server.py"], cwd=app, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.addClassCleanup(lambda: (server.kill(), server.wait()))
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2).close()
+                break
+            except OSError:
+                time.sleep(.1)
+        cases = {"vim": [c[:2] for c in (*BLOCK.values(), *FORMAT.values())], "plain": [c[:2] for c in PLAIN.values()]}
+        done = subprocess.run(["node", str(ROOT / "tests/page.mjs"), browser(), f"http://127.0.0.1:{port}"], input=json.dumps(cases),
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
+        if done.returncode:
+            raise AssertionError(done.stderr)
+        cls.got = json.loads(done.stdout)
+
+    def check(self, cases, got):
+        self.assertEqual(len(cases), len(got))
+        for (name, (text, keys, want)), is_ in zip(cases.items(), got):
+            with self.subTest(name, text=text, keys=keys):
+                self.assertEqual(is_, [want, 1])          # (1: a single cursor is left)
+
+    def test_vims_block(self):
+        self.check(BLOCK, self.got["vim"][:len(BLOCK)])
+
+    def test_the_format_keys_in_vim(self):
+        self.check(FORMAT, self.got["vim"][len(BLOCK):])
+
+    def test_the_format_keys_without_vim(self):
+        self.check(PLAIN, self.got["plain"])
+
+
+if __name__ == "__main__":
+    unittest.main()

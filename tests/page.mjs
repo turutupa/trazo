@@ -1,0 +1,59 @@
+// node page.mjs <browser> <address> < {mode: [[text with |, keys], …]}: presses real keys in the real page, headless, and
+// prints what each case became: [text with |, how many cursors]. Keys are written as vim does: <C-b>, <Esc>; <Held-C-b>
+// is a key held down. Nothing but node and the browser is needed (test_writing.py starts this).
+import { spawn } from "child_process";
+import fs from "fs";
+import os from "os";
+import path from "path";
+const [exe, address] = process.argv.slice(2), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const cases = JSON.parse(fs.readFileSync(0, "utf8")), profile = fs.mkdtempSync(path.join(os.tmpdir(), "candlewick-page-"));
+const browser = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore" });
+let out = {}, failed = null;
+try {
+  let port;
+  for (let i = 0; i < 150 && !port; i++) { await wait(100); try { port = fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch { /* not up yet */ } }
+  const tab = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === "page");
+  const ws = new WebSocket(tab.webSocketDebuggerUrl), asked = new Map(), errors = [];
+  await new Promise((r, no) => { ws.onopen = r; ws.onerror = no; });
+  ws.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) asked.get(m.id)(m); else if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); };
+  let id = 0;
+  const send = (method, params = {}) => new Promise((r, no) => { asked.set(++id, (m) => (m.error ? no(new Error(m.error.message)) : r(m.result))); ws.send(JSON.stringify({ id, method, params })); });
+  const run = async (f, ...args) => { const r = await send("Runtime.evaluate", { expression: `(${f})(...${JSON.stringify(args)})`, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
+  const VK = { Esc: ["Escape", 27], CR: ["Enter", 13, "\r"], BS: ["Backspace", 8], Down: ["ArrowDown", 40] };
+  const press = async (keys) => {
+    for (const k of keys.match(/<[\w-]+>|[^]/gu)) {
+      const [, held, ctrl, shift, name] = /^<(Held-)?(C-)?(S-)?(\w+)>$/.exec(k) || [, , , , k], [key, code, text] = VK[name] || [name, /[a-z0-9]/i.test(name) ? name.toUpperCase().charCodeAt(0) : 0, ctrl ? undefined : name];
+      const e = { key, windowsVirtualKeyCode: code, modifiers: (ctrl ? 2 : 0) + (shift ? 8 : 0), text };
+      for (let i = 0; i < (held ? 2 : 1); i++) await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", autoRepeat: i > 0, ...e });
+      await send("Input.dispatchKeyEvent", { type: "keyUp", ...e, text: undefined });
+    }
+  };
+  await send("Runtime.enable"); await send("Page.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  for (const [mode, list] of Object.entries(cases)) {
+    await fetch(`${address}/api/prefs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ "diary.keys": mode }) });
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("diary.keys", ${JSON.stringify(mode)}); window.__cwStart = Date.now() - 6000;` });     // (and no opening scene)
+    await send("Page.navigate", { url: `${address}/?${mode}` });
+    for (let i = 0; i < 100; i++) { await wait(100); if (await run((m) => location.search === `?${m}` && !document.querySelector("#opening") && !!document.querySelector(".day.today .cm-content"), mode).catch(() => false)) break; }
+    await wait(300);
+    out[mode] = [];
+    for (const [from, keys] of list) {
+      await press("<Esc><Esc>");
+      await run((s) => {
+        window.card ||= () => { const c = document.querySelector(".day.today .cm-content"); return c.cmTile?.view || c.cmView?.view || c.cmTile?.root?.view; };
+        const v = card(), at = s.indexOf("|"); v.focus();
+        v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: s.replace("|", "") } }); v.dispatch({ selection: { anchor: at } });
+      }, from);
+      if (/u$/.test(keys)) await wait(510);          // (what is typed now is not the same step for undo)
+      await press(keys); await wait(20);
+      out[mode].push(await run(() => { const { doc, selection } = card().state, h = selection.main.head, s = doc.toString(); return [`${s.slice(0, h)}|${s.slice(h)}`, selection.ranges.length]; }));
+      if (errors.length) throw new Error(`${from} ${keys}: ${errors[0]}`);
+    }
+  }
+  await send("Browser.close").catch(() => {});
+} catch (e) { failed = e; }
+browser.kill();
+await wait(300);
+try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* the browser still has it */ }
+if (failed) { console.error(failed); process.exit(1); }
+console.log(JSON.stringify(out));
+process.exit(0);
