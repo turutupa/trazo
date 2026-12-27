@@ -67,7 +67,8 @@ html[data-style="terminal"] {
   .day > .cm-editor { margin: 0 var(--pad-r) 0 var(--pad-l); }
   .day.cw-drop { outline: 0; }
   .day h2 { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin-bottom: calc(var(--L) * .45);
-    font-weight: min(calc(var(--w) + 200), 900); line-height: var(--L); white-space: nowrap; }
+    font-size: var(--size); font-weight: min(calc(var(--w) + 200), 900); line-height: var(--L); letter-spacing: var(--track); white-space: nowrap; }
+  .day:not(.today) h2 { color: var(--past-ink); }
   .day h2::before, .day h2::after { content: ""; box-sizing: border-box; align-self: flex-start; height: 10px; margin-top: var(--edge); border: solid var(--fr); }
   .day h2::before { flex: none; width: 12px; margin-right: calc(var(--pad-l) - 24px); border-width: 1.5px 0 0 1.5px; }
   .day h2::after { order: 1; flex: 1 0 12px; margin-left: -2px; border-width: 1.5px 1.5px 0 0; }
@@ -222,7 +223,7 @@ html[data-style="terminal"] {
 
   /* ---------------- the status bar ---------------- */
   #bar { bottom: 46px; left: var(--bar-in); right: var(--bar-in); height: 26px; padding: 0 12px; background: var(--muted); color: var(--on-accent); font-weight: 500; }
-  #bar::before { left: calc(-1 * var(--bar-in)); right: calc(-1 * var(--bar-in)); height: 26px; }
+  #bar::before { left: calc(-1 * var(--bar-in)); right: calc(-1 * var(--bar-in)); height: 26px; background: linear-gradient(to bottom, transparent, var(--paper)); }
   #bar::after { content: ""; position: absolute; z-index: -1; inset: 26px calc(-1 * var(--bar-in)) -46px; background: var(--desk); }
   #bar #mode { flex: none; color: inherit; white-space: nowrap; }
   #bar #mode::before { background: var(--on-accent); }

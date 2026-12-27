@@ -2527,7 +2527,7 @@ $("#text-reset").onclick = () => { setText({ ...TEXT_DEFAULTS }); renderText(); 
 const tabs = [...document.querySelectorAll("#topics [role=tab]")];
 const PANES = tabs.map((t) => t.dataset.pane);
 function showPane(name, focusTab = false) {
-  if (!PANES.includes(name)) name = "text";
+  if (!PANES.includes(name)) name = "look";
   localStorage.setItem("diary.pane", name);
   for (const t of tabs) {
     const on = t.dataset.pane === name;
@@ -2557,7 +2557,7 @@ function openSettings(pane) {
   if (dlg.open) return;
   returnTo = focusedEntry();
   looking = null;
-  showPane(pane || localStorage.getItem("diary.pane") || "text");
+  showPane(pane || localStorage.getItem("diary.pane") || "look");
   dlg.showModal(); renderText(); renderSettings(); loadSettings(); checkOwnFont();
   dlg.querySelector('#topics [aria-selected="true"]').focus();
   clearInterval(pollTimer); pollTimer = setInterval(loadSettings, 1000);
