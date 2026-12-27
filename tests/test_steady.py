@@ -60,6 +60,20 @@ class Steady(unittest.TestCase):
     def test_a_paragraph_gap_of_nothing_is_kept(self):
         self.assertIn("t[k] === 0 ? 0 :", read("src/app.js"))
 
+    def test_a_selection_over_a_link_leaves_it_short(self):
+        src = read("src/blocks.js")
+        ends = src[src.index("function openAt("):src.index("function buildBlocks(")]
+        self.assertIn("vim.visualLine ? [at(vim.sel.anchor)]", ends)       # V: only where it began
+        self.assertIn("const inside = open.some((p) => p > a && p < z);", src)
+
+    def test_vims_line_floats_over_the_page(self):
+        self.assertRegex(read("static/style.css"), r"\.cm-panels-bottom \{ position: fixed;")
+
+    def test_the_lit_date_is_the_cursors_day_until_the_wheel(self):
+        src = read("src/app.js")
+        self.assertIn("terminal() && !byHand && focusedEntry()", src)
+        self.assertIn("pin = null; byHand = true;", src)
+
 
 if __name__ == "__main__":
     unittest.main()

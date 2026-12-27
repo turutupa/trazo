@@ -541,10 +541,20 @@ const tagMarks = new Map();
 const tagMark = (name) => tagMarks.get(name) || (tagMarks.set(name, Decoration.mark({ class: "cw-tag", attributes: { "data-tag": name } })), tagMarks.get(name));
 const tagHash = Decoration.mark({ class: "cw-tag-hash" });
 
+// The places in the text where a link shows its address: the cursor, and while something is selected its two ends, so a
+// selection that goes over a link leaves it as it is. Vim's V takes whole lines and has no end inside one: only a link
+// that was already open where the selection began stays open.
+function openAt(view) {
+  const { doc, selection } = view.state, vim = host.usesVim() && getCM(view)?.state.vim;
+  if (!vim || !vim.visualMode) return selection.ranges.flatMap((r) => [r.anchor, r.head]);
+  const at = (p) => { const l = doc.line(Math.min(Math.max(p.line + 1, 1), doc.lines)); return Math.min(l.from + Math.max(p.ch, 0), l.to); };
+  return vim.visualLine ? [at(vim.sel.anchor)] : [at(vim.sel.anchor), at(vim.sel.head)];
+}
+
 // ---------------- the line decorations for quotes, links and tags ----------------
 function buildBlocks(view) {
   const decos = [], doc = view.state.doc;
-  const focus = view.hasFocus, sel = view.state.selection;
+  const focus = view.hasFocus, sel = view.state.selection, open = focus ? openAt(view) : [];
   const head = sel.main.head, headLine = doc.lineAt(head).number;
   const quoted = (n) => n >= 1 && n <= doc.lines && QUOTE.test(doc.line(n).text) && !feelCard(doc, n);
   for (const { from, to } of view.visibleRanges) {
@@ -571,7 +581,7 @@ function buildBlocks(view) {
       const links = linkSpans(t);
       for (const l of links) {
         const a = line.from + l.from, z = line.from + l.to;
-        const inside = focus && sel.ranges.some((r) => (r.empty ? r.head > a && r.head < z : r.from < z && r.to > a));
+        const inside = open.some((p) => p > a && p < z);
         if (inside) {
           decos.push(linkRaw.range(a, z));
           if (l.named) {

@@ -146,7 +146,7 @@ html[data-style="terminal"] {
   .cm-editor .cm-cursor { width: .6em; margin: 0; border-left: 0 !important; border-bottom: 3px solid var(--accent) !important; }
 
   /* vim's ":" and "/" lines stay on the glass, above the status bar */
-  .cm-editor.cm-editor .cm-panels.cm-panels-bottom { bottom: 84px; z-index: 5; }
+  .cm-editor.cm-editor .cm-panels.cm-panels-bottom { bottom: 84px; }
   .cm-editor .cm-content .cm-searchMatch { background: var(--sel); }
 
   /* ---------------- the quiet AI's question ---------------- */

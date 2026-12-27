@@ -1630,17 +1630,23 @@ const fullSelection = layer({
     const px = (y) => Math.round(y * devicePixelRatio) / devicePixelRatio;
     const mark = (left, top, width, bottom) =>
       new RectangleMarker("cm-selectionBackground", left, px(top) - base, width, Math.max(1, px(bottom) - px(top)));
+    // The page's own margins are those of a plain line. (CodeMirror takes the first line drawn, which may be a feeling or a
+    // list with margins of its own, and would start and end every row there.)
+    const c = view.contentDOM.getBoundingClientRect(), rows = [...view.contentDOM.querySelectorAll(".cm-line")].map(getComputedStyle);
+    const side = (name) => (rows.length ? Math.min(...rows.map((cs) => parseFloat(cs[name]) || 0)) : 0), pl = side("paddingLeft"), pr = side("paddingRight");
+    const x0 = c.left - box.left + view.scrollDOM.scrollLeft, left = x0 + pl, right = x0 + c.width - pr;
     if (whole) {                                // V takes whole lines: one block, edge to edge, blank lines too
-      const c = view.contentDOM.getBoundingClientRect(), l = view.contentDOM.querySelector(".cm-line");
-      const cs = l && getComputedStyle(l), pl = cs ? parseFloat(cs.paddingLeft) || 0 : 0, pr = cs ? parseFloat(cs.paddingRight) || 0 : 0;
-      const doc = view.state.doc, left = c.left + pl - box.left + view.scrollDOM.scrollLeft;
-      return ranges.map((r) => mark(left, lineBand(view, doc.lineAt(r.from).number).top, c.width - pl - pr,
+      const doc = view.state.doc;
+      return ranges.map((r) => mark(left, lineBand(view, doc.lineAt(r.from).number).top, right - left,
         lineBand(view, doc.lineAt(r.to).number).bottom));
     }
+    const theirs = rows[0] ? [x0 + (parseFloat(rows[0].paddingLeft) || 0) + Math.min(0, parseFloat(rows[0].textIndent) || 0), x0 + c.width - (parseFloat(rows[0].paddingRight) || 0)] : [left, right];
     const edges = rowEdges(view), out = [];
     for (const range of ranges) {
-      for (const m of RectangleMarker.forRange(view, "cm-selectionBackground", range))
-        out.push(mark(m.left, snapY(edges, m.top + base), m.width, snapY(edges, m.top + m.height + base)));
+      for (const m of RectangleMarker.forRange(view, "cm-selectionBackground", range)) {
+        const a = Math.abs(m.left - theirs[0]) < .6 ? left : m.left, z = Math.abs(m.left + m.width - theirs[1]) < .6 ? right : m.left + m.width;
+        out.push(mark(a, snapY(edges, m.top + base), Math.max(m.width && z - a, 0), snapY(edges, m.top + m.height + base)));
+      }
     }
     return out;
   },
@@ -2649,12 +2655,30 @@ function pinned() {
   else if (Math.abs(top - pin.top) > 40) pin = null;
   return pin?.date || null;
 }
-addEventListener("wheel", (e) => { if (!rail.contains(e.target)) pin = null; }, { passive: true, capture: true });
-addEventListener("touchmove", () => { pin = null; }, { passive: true, capture: true });
+// In the Terminal, where the page follows the cursor, the day the cursor is in is the day being read while the cursor is
+// on screen. The wheel (or a finger) lets the dates follow the page instead, until a key or a click brings them back.
+let byHand = false;                             // the page was last moved by hand, not by the cursor
+function cursorDay(ds) {
+  const view = terminal() && !byHand && focusedEntry()?.view;
+  if (!view) return -1;
+  const at = view.coordsAtPos(view.state.selection.main.head);
+  return at && at.bottom > edges().top && at.top < innerHeight - edges().bar ? ds.indexOf(cardOf(view).date) : -1;
+}
+const follow = () => { if (byHand) { byHand = false; placeSoon(); } };
+addEventListener("wheel", (e) => { if (!rail.contains(e.target) && !e.ctrlKey) { pin = null; byHand = true; } }, { passive: true, capture: true });
+addEventListener("touchmove", () => { pin = null; byHand = true; }, { passive: true, capture: true });
+addEventListener("keydown", (e) => { if (!["Control", "Shift", "Alt", "Meta"].includes(e.key)) follow(); }, true);
+daysEl.addEventListener("mousedown", follow);
 daysEl.addEventListener("focusin", (e) => {
   const date = e.target.closest?.("section.entries")?.dataset.date;
-  if (pin && date && date !== pin.date && !glide) { pin = null; placeSoon(); }
+  if (date && date !== pin?.date && !glide) pin = null;
+  wordsWidth(); placeSoon();
 });
+// How wide the words are: vim's ":" line, which floats over the page, is as wide (style.css).
+function wordsWidth() {
+  const w = daysEl.querySelector(".cm-editor")?.offsetWidth;
+  if (w) document.documentElement.style.setProperty("--words", `${w}px`);
+}
 
 const dateEls = new Map();                       // date → its button, for the few days around the one being read
 let dateShown = "", shownPos = null, shownAt = 0, dateRaf = 0;
@@ -2675,7 +2699,7 @@ function placeDates() {
   if (rail.hidden) return;
   const ds = sortedDates();
   if (!ds.length) return;
-  const now = performance.now(), to = pinned(), aim = to ? ds.indexOf(to) : readingPos(ds);
+  const now = performance.now(), to = pinned(), on = to ? ds.indexOf(to) : cursorDay(ds), aim = on < 0 ? readingPos(ds) : on;
   // Scrolling moves the dates directly. A sudden change (a jump, a day let go of) is caught up with over a moment;
   // the place shown is remembered by date, because older days loading above change every day's number.
   let pos = aim;
@@ -2723,7 +2747,7 @@ function buildRail() {
   const main = daysEl.getBoundingClientRect(), room = document.documentElement.clientWidth - main.right + parseFloat(getComputedStyle(daysEl).paddingRight);
   rail.classList.toggle("compact", terminal() || room < WIDE_ROOM);
   for (const [d, b] of dateEls) if ((d === today) !== (b.querySelector(".wd").textContent === "Today")) { b.remove(); dateEls.delete(d); }   // past midnight
-  placeDates();
+  wordsWidth(); placeDates();
 }
 function rebuildRailSoon() { clearTimeout(railTimer); railTimer = setTimeout(buildRail, 150); }
 addEventListener("scroll", placeSoon, { passive: true });

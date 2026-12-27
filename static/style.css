@@ -803,8 +803,11 @@ html[data-align="justify"] .adapt-pv p { text-align: justify; hyphens: auto; }
 /* .cm-editor twice: CodeMirror's own light theme (.ͼ2 .cm-panels, a grey band) is injected after this sheet */
 .cm-editor.cm-editor .cm-panels { background: transparent; color: var(--ink); border: 0; }
 .cm-editor.cm-editor .cm-panels.cm-panels-bottom { border-top: 0; }
-.cm-panel.cm-vim-panel { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; padding: 8px 14px; border-radius: 10px;
-  background: var(--tint); box-shadow: inset 0 0 0 1px var(--line); font: 15px/1.5 var(--sans); color: var(--ink); }
+/* vim's ":" and "/" lines float over the status bar, as wide as the words (--words, app.js), and push nothing */
+.cm-editor.cm-editor .cm-panels.cm-panels-bottom { position: fixed; bottom: 52px; left: auto; right: auto; width: var(--words); z-index: 5; }
+.cm-panels.cm-panels-bottom::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 12px; background: var(--paper); }   /* no strip of words under it */
+.cm-panel.cm-vim-panel { display: flex; align-items: center; gap: 6px; box-sizing: border-box; height: 40px; padding: 0 14px; border-radius: 10px;
+  background: var(--pop); box-shadow: inset 0 0 0 1px var(--line), 0 6px 20px -8px var(--shadow); font: 15px/1.5 var(--sans); color: var(--ink); }
 .cm-vim-panel input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink);
   font: 15px/1.5 var(--sans); caret-color: var(--accent); }
 .cm-vim-panel span, .cm-vim-panel label { color: var(--muted); }
