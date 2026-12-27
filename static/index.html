@@ -8,10 +8,17 @@
 <title>Candlewick</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <script>
-  // the look from Settings, before anything is drawn (app.js sets it again once it knows the saved one)
-  try { document.documentElement.dataset.theme = localStorage.getItem("diary.theme") || "auto"; } catch { document.documentElement.dataset.theme = "auto"; }
+  // the look from Settings, before anything is drawn (src/look.js sets it again once the saved one is known)
+  (() => {
+    const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } }, d = document.documentElement.dataset;
+    d.theme = get("diary.theme") || "auto";
+    d.style = get("diary.style") === "terminal" ? "terminal" : "modern";
+    d.tone = d.theme === "dark" || (d.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+    try { d.glow = JSON.parse(get("diary.terminal")).glow || "amber"; } catch { d.glow = "amber"; }
+  })();
 </script>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/terminal.css">
 </head>
 <body>
 <!-- opening: the same block is in static/index.html, so the window looks the same from its first moment until the
@@ -39,6 +46,42 @@
   @keyframes o-light { from { transform: scale(0); opacity: 0; } 25% { opacity: 1; } 65% { transform: scale(1.06, 1.1); } }
   @keyframes o-sway { 30% { transform: scale(.97, 1.04) skewX(1.2deg); } 65% { transform: scale(1.02, .97) skewX(-1.4deg); } }
   @keyframes o-halo { from { transform: scale(.2); opacity: 0; } }
+  /* The Terminal style (Settings → Look): the set, its glass and its scan lines, on screen from the first moment. The
+     candle is lit in the dark glass, in the colour of the glow; then a line of light opens the picture. */
+  #tube, #bezel, #opening .beam { display: none; }
+  :is(html, .set-pv)[data-style="terminal"] { --bz1: #EADFCE; --bz2: #D6C5AC; --bz3: #AE957A; --bzink: #51432E; --bzlamp: #9A5B34;
+    --scan: rgba(70, 48, 22, .05); --vig: rgba(92, 66, 32, .20); --o-ph: #F1BC82; }
+  :is(html, .set-pv)[data-style="terminal"][data-tone="dark"] { --bz1: #40382E; --bz2: #2D2720; --bz3: #171410; --bzink: #A99C87; --bzlamp: #E9A262;
+    --scan: rgba(0, 0, 0, .20); --vig: rgba(0, 0, 0, .55); }
+  html[data-style="terminal"][data-glow="copper"] { --o-ph: #E09F70; }
+  html[data-style="terminal"][data-glow="cream"] { --o-ph: #EADFCB; }
+  html[data-style="terminal"][data-glow="green"] { --o-ph: #A5D68F; }
+  html[data-style="terminal"] :is(#tube, #bezel) { display: block; position: fixed; inset: 0; pointer-events: none; will-change: transform; }
+  html[data-style="terminal"] #tube { z-index: 61; background: repeating-linear-gradient(var(--scan) 0 1px, transparent 1px 3px),
+    radial-gradient(75% 72% at 50% 47%, transparent 62%, var(--vig)); }
+  html[data-style="terminal"] #tube::after { content: ""; position: absolute; inset: 0;
+    background: linear-gradient(152deg, rgba(255, 226, 186, .07), rgba(255, 226, 186, .018) 24%, transparent 34%); }
+  html[data-style="terminal"] #bezel { z-index: 62; }
+  #bezel svg { display: block; width: 100%; height: 100%; }
+  html[data-style="terminal"] #opening { --o-paper: #2A211A; --o-ink: color-mix(in srgb, var(--o-ph) 75%, var(--o-paper));
+    --o-wick: color-mix(in srgb, var(--o-ph) 50%, var(--o-paper)); --o-glow: .42; background: none; color-scheme: dark; }
+  html[data-style="terminal"][data-tone="dark"] #opening { --o-paper: #060403; }
+  html[data-style="terminal"] #opening::before, html[data-style="terminal"] #opening::after { content: ""; position: absolute; z-index: -1;
+    left: 0; right: 0; background: var(--o-paper); }
+  html[data-style="terminal"] #opening::before { top: 0; height: 46.1%; transform-origin: top; }
+  html[data-style="terminal"] #opening::after { bottom: 0; height: 54%; transform-origin: bottom; }
+  html[data-style="terminal"] #o-grad stop { stop-color: var(--o-ph); }
+  html[data-style="terminal"] #opening .sway path { fill: var(--o-ph); }
+  html[data-style="terminal"] #opening .sway path + path { fill: color-mix(in srgb, var(--o-ph), #FFF 55%); }
+  @media (prefers-reduced-motion: no-preference) {
+    html[data-style="terminal"] #opening.gone { opacity: 1; transition: none; }
+    html[data-style="terminal"] #opening.gone > :is(svg, p) { opacity: 0; transition: opacity .12s; }
+    html[data-style="terminal"] #opening.gone::before, html[data-style="terminal"] #opening.gone::after { animation: o-open .62s both; }
+    html[data-style="terminal"] #opening.gone .beam { display: block; position: absolute; top: 46%; left: 0; right: 0; height: 3px;
+      background: var(--o-ph); box-shadow: 0 0 18px 5px color-mix(in srgb, var(--o-ph) 30%, transparent); animation: o-beam .62s both; }
+  }
+  @keyframes o-open { 40% { transform: none; animation-timing-function: ease-in; } to { transform: scaleY(0); } }
+  @keyframes o-beam { from { transform: scaleX(0); opacity: .8; } 40% { transform: none; opacity: .8; } to { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { #opening * { animation: none !important; transition: none !important; } #opening { transition: none; } }
 </style>
 <div id="opening" role="status">
@@ -53,7 +96,32 @@
     </g></g>
   </svg>
   <p id="opening-msg">Opening your diary…</p>
+  <i class="beam"></i>
 </div>
+<div id="tube" aria-hidden="true"></div>
+<div id="bezel" aria-hidden="true"></div>
+<script>
+  // Terminal's bezel is drawn over the window's edges, its opening bowed outwards by 8 px; the page under it stays flat.
+  // src/look.js draws it again when the style changes.
+  window.__cwBezel = () => {
+    const box = document.getElementById("bezel"), w = innerWidth, h = innerHeight;
+    if (document.documentElement.dataset.style !== "terminal") { box.textContent = ""; return; }
+    const c = 30, o = 8, l = 23, r = w - 23, u = 21, d = h - 40;
+    const hole = `M${l + c} ${u}Q${w / 2} ${u - o} ${r - c} ${u}Q${r} ${u} ${r} ${u + c}Q${r + o} ${h / 2} ${r} ${d - c}Q${r} ${d} ${r - c} ${d}` +
+      `Q${w / 2} ${d + o} ${l + c} ${d}Q${l} ${d} ${l} ${d - c}Q${l - o} ${h / 2} ${l} ${u + c}Q${l} ${u} ${l + c} ${u}Z`;
+    box.innerHTML = `<svg viewBox="0 0 ${w} ${h}"><defs>
+      <linearGradient id="bz-face" x2="0" y2="1"><stop stop-color="var(--bz1)"/><stop offset=".93" stop-color="var(--bz2)"/><stop offset="1" stop-color="var(--bz3)"/></linearGradient>
+      <linearGradient id="bz-rim" x2="0" y2="1"><stop stop-color="var(--bz3)"/><stop offset=".5" stop-color="var(--bz2)"/><stop offset="1" stop-color="var(--bz1)"/></linearGradient>
+      <filter id="bz-soft" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="7"/></filter><clipPath id="bz-hole"><path d="${hole}"/></clipPath></defs>
+      <g fill="none"><g clip-path="url(#bz-hole)"><path d="${hole}" stroke="#000" stroke-opacity=".6" stroke-width="16" filter="url(#bz-soft)"/></g>
+      <path fill-rule="evenodd" fill="url(#bz-face)" d="M0 0H${w}V${h}H0Z${hole}"/><path d="${hole}" stroke="url(#bz-rim)" stroke-width="7"/>
+      <path d="${hole}" stroke="#0A0906" stroke-opacity=".75" stroke-width="1.6"/></g>
+      <text x="${l + 14}" y="${h - 13}" style="font:600 14px Inter,'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;letter-spacing:.5px" fill="var(--bzink)">Candlewick</text>
+      <g fill="var(--bzlamp)"><circle cx="${r - 18}" cy="${h - 18}" r="3.6"/><circle cx="${r - 18}" cy="${h - 18}" r="8" opacity=".18"/></g></svg>`;
+  };
+  addEventListener("resize", window.__cwBezel);
+  window.__cwBezel();
+</script>
 <script>
   // In the app this block is shown twice, by the app's page and then by the diary's. The second carries on where the
   // first was, so the candle is lit once. __cwStart: when the app made its window, .4 s before its page is on screen.
@@ -134,8 +202,15 @@
       </section>
       <section class="pane" id="pane-look" role="tabpanel" aria-labelledby="theme-title" hidden>
         <div class="shead"><div><h3 id="theme-title">Look</h3><p>Paper by day, a warm evening page by night.</p></div></div>
-        <div class="tiles looks" id="theme" role="radiogroup" aria-labelledby="theme-title"></div>
+        <div class="tiles looks" id="style" role="radiogroup" aria-label="Style"></div>
+        <div class="tiles looks" id="theme" role="radiogroup" aria-label="Light or dark"></div>
         <p class="note">Auto follows your system's light or dark setting.</p>
+        <div class="rows" id="tube-box" role="group" aria-label="Terminal">
+          <span class="lbl" id="glow-title">Glow</span><div class="seg" id="glow" role="radiogroup" aria-labelledby="glow-title"></div>
+          <span class="lbl">Sound</span><div class="snd"><button type="button" class="sw" id="sound-on" role="switch" aria-label="Sound"></button><input type="range" id="volume" min="0" max="100" aria-label="Volume"><button type="button" class="link" id="hear">Hear it</button>
+            <span class="fan"><span class="lbl" id="fan-title" title="The quiet fan of the set">Room tone</span><button type="button" class="sw" id="fan-on" role="switch" aria-labelledby="fan-title"></button></span></div>
+          <span class="lbl" id="kit-title">Key sound</span><div class="seg" id="kit" role="radiogroup" aria-labelledby="kit-title"></div>
+        </div>
       </section>
     </div>
   </div>

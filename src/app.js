@@ -8,6 +8,8 @@ import { blockExtensions, linkSpans, feelCard, QUOTE, host as blocksHost } from 
 import { createSlash } from "./slash.js";
 import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, inkHeight, weightsOf, findFont, openFontPicker } from "./fonts.js";
 import { smoothCaret } from "./caret.js";
+import { terminal, edges, applyLook, themeChoice, styleChoice, loadTerminal, GLOWS } from "./look.js";
+import { setSound, play, TERMINAL_KITS } from "./sound.js";
 
 // ---------------- settings ----------------
 const PAUSE_MS = 15000;         // stillness after a finished thought before a question may come
@@ -110,7 +112,7 @@ function applyText() {
 }
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
-const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys"];
+const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal"];
 // Vim or Emacs keys are a choice, off unless picked in Settings → Keys. A compartment swaps them in and out of every
 // open day. The question keys (Ctrl-y, Ctrl-e) only act while a question shows, so Emacs keeps yank and end-of-line.
 const vimKeys = new Compartment();
@@ -171,7 +173,7 @@ async function syncPrefs() {
   }
   let changed = false;
   for (const [k, v] of Object.entries(disk)) if (local[k] !== v) { localStorage.setItem(k, v); changed = true; }
-  if (changed) { text = loadText(); applyText(); applyTheme(); applyKeys(); }
+  if (changed) { text = loadText(); applyText(); applyLook(); applyKeys(); }
 }
 function saveText() { setPref("diary.text", JSON.stringify(text)); }
 let fontTurn = 0;        // goes up with every choice of a font, so one still being looked up can tell that a newer one came
@@ -440,6 +442,7 @@ const INLINE = [
 ];
 const markOf = {};
 const mdMark = Decoration.mark({ class: "cm-mdmark" });
+const headMark = Decoration.mark({ class: "cm-h-mark" });      // a heading's #, on the line being written (Terminal)
 function inlineMarks(b, text, base, editing) {
   const found = linkSpans(text).map((l) => ({ a: l.from, z: l.to, skip: true }));   // an address's _ and * are not marks
   for (const [re, cls, n] of INLINE) {
@@ -475,8 +478,8 @@ function buildPreview(view) {
       const editing = line.number === focusLine || (picked.length > 0 && inPick(line));
       let m, after = line.from;     // where the line's own text starts (inline bold/italic… are styled from there)
       if ((m = /^#{1,3}\s+/.exec(t))) {
-        b.add(line.from, line.from, lineDeco(`cm-h cm-h${m[0].trim().length}`));   // # large, ## medium, ### small capitals
-        if (!editing) b.add(line.from, line.from + m[0].length, hide);
+        b.add(line.from, line.from, lineDeco(`cm-h cm-h${m[0].trim().length}${editing ? " cm-h-raw" : ""}`));   // # large, ## medium, ### small capitals
+        if (!editing || terminal()) b.add(line.from, line.from + m[0].length, editing ? headMark : hide);
         after = line.from + m[0].length;
       } else if ((m = CALLOUT.exec(t))) {
         const kind = m[1].toLowerCase();
@@ -640,7 +643,10 @@ function bubble(view, w) {
   return el;
 }
 const whisperBubble = ViewPlugin.fromClass(class {
-  constructor(view) { this.view = view; this.key = { read: () => this.read(), write: (m) => this.write(m) }; }
+  constructor(view) { this.view = view; this.key = { read: () => this.read(), write: (m) => this.write(m) };
+    this.onScroll = () => { if (this.el && terminal()) this.view.requestMeasure(this.key); };
+    addEventListener("scroll", this.onScroll, { passive: true });
+  }
   update(u) {
     const w = u.state.field(whisperField);
     if (w?.data !== this.data) {
@@ -678,19 +684,27 @@ const whisperBubble = ViewPlugin.fromClass(class {
     const { w, at, row } = m, open = !w.folded && !!at;
     if (open) {
       const left = Math.max(m.text.left - 8, Math.min(at.left - 28, m.text.right + 8 - m.width));
-      const up = at.bottom + 14 + m.height > innerHeight - FOOTER_ROOM + 40 && at.top - 14 - m.height > 20;
+      const up = at.bottom + 14 + m.height > innerHeight - edges().pop.menu && at.top - 14 - m.height > edges().pop.ask;
       this.el.style.left = `${left - m.x}px`;
       this.el.style.top = `${(up ? at.top - 14 - m.height : at.bottom + 14) - m.y}px`;
       this.el.style.setProperty("--tail", `${Math.max(14, Math.min(at.left - left - 6, m.width - 28))}px`);
       this.el.classList.toggle("up", up);
     }
-    if (row) this.dot.style.top = `${(row.top + row.bottom) / 2 - 12 - m.y}px`;
+    let seen = !!row;
+    if (terminal()) {
+      // on the card's own first row (the date line, or the entry's time) while that is on screen, else beside its words
+      const line = this.card.firstElementChild.getBoundingClientRect(), beside = line.bottom < edges().top && !!row;
+      this.dot.classList.toggle("beside", beside);
+      seen ||= line.bottom >= edges().top;
+      const on = beside ? row : line, half = beside ? 0 : (line.height - Math.min(line.height, text.size * text.lh)) / 2;
+      this.dot.style.top = `${(on.top + on.bottom) / 2 - half - 13 - m.y}px`;
+    } else if (row) this.dot.style.top = `${(row.top + row.bottom) / 2 - 12 - m.y}px`;
     this.el.classList.toggle("on", open);
-    this.dot.classList.toggle("on", w.folded && !!row);
+    this.dot.classList.toggle("on", w.folded && seen);
     this.dot.classList.toggle("unread", !w.data.read);
   }
   clear() { this.el?.remove(); this.dot?.remove(); this.el = this.dot = null; this.data = undefined; }
-  destroy() { this.clear(); }
+  destroy() { this.clear(); removeEventListener("scroll", this.onScroll); }
 });
 function announce(text) { const l = $("#live"); l.textContent = ""; setTimeout(() => (l.textContent = text), 50); }
 
@@ -980,6 +994,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) flush
 // and the day comes in with its date first, then its words, then its neighbours, then the cursor. The page itself moves
 // at once, unseen, so nothing rushes past. With reduced motion the page moves at once with a short fade. A wheel, touch or click takes over at once, and so does any key but another { or }: the page
 // is then where it was going, so nothing is still moving while the writer types.
+// In the Terminal style every jump is slid to, the far ones too, as text runs up a screen: nothing fades or flashes.
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function cubicBezier(x1, y1, x2, y2) {
   const at = (a, b, t) => (((1 - 3 * b + 3 * a) * t + (3 * b - 6 * a)) * t + 3 * a) * t;
@@ -990,7 +1005,6 @@ function cubicBezier(x1, y1, x2, y2) {
   };
 }
 const EASE_CSS = "cubic-bezier(.22, .61, .36, 1)", EASE = cubicBezier(0.22, 0.61, 0.36, 1);   // --ease in style.css
-const FOOTER_ROOM = 96;                               // the footer and its fade (html's scroll-padding-bottom)
 let glide = null;                                     // the jump under way: { stop(finish), waiting, turn(el, where) }
 const moveY = (y) => `translateY(${y}px)`;
 // how far the page is drawn from its place while a day comes in
@@ -998,12 +1012,12 @@ function drift() { const t = glide ? getComputedStyle(daysEl).transform : "none"
 // Where the page rests for a card: centred above the footer; a card taller than that shows its start or its end
 // (where the cursor lands), so the first keystroke never has to scroll.
 function landing(el, where) {
-  const r = el.getBoundingClientRect(), room = innerHeight - FOOTER_ROOM, off = drift();
-  const y = r.height <= room - 40 ? r.top - (room - r.height) / 2 : where === "start" ? r.top - 40 : r.bottom - room;
+  const r = el.getBoundingClientRect(), { top, foot, slack } = edges(), room = innerHeight - foot, off = drift();
+  const y = r.height <= room - slack ? r.top - (room - r.height) / 2 : where === "start" ? r.top - top : r.bottom - room;
   return Math.min(scrollRange() - Math.max(0, off), Math.max(0, scrollY + y - off));
 }
 function settle(el) {
-  if (reducedMotion()) return;
+  if (reducedMotion() || terminal()) return;
   if (!el.matches(".day")) { for (const c of el.querySelectorAll(".day")) settle(c); return; }   // a day of several cards
   clearTimeout(el.settleTimer);
   el.classList.add("settle", "warm");
@@ -1045,13 +1059,15 @@ let keyHeld = false, jumpedAt = -1e9;
 addEventListener("keydown", (e) => { keyHeld = e.repeat; }, true);
 addEventListener("keyup", () => { keyHeld = false; }, true);
 function jumpTo(el, where, slide = false) {
-  const now = performance.now(), held = slide && (keyHeld || now - jumpedAt < 70), close = slide || nearby(el);
+  const now = performance.now(), held = slide && (keyHeld || now - jumpedAt < 70), close = slide || terminal() || nearby(el);
   jumpedAt = now;
-  pinDate(el, held);
+  const day = el.closest("section.entries")?.dataset.date;
+  if (day && day !== (pin?.date || dateShown)) turnSound(held);
+  pinDate(el, held, terminal() ? glideMs(Math.abs(landing(el, where) - scrollY)) : 0);
   if (reducedMotion()) {
     stopGlide(false);
     const to = landing(el, where);
-    if (Math.abs(to - scrollY) >= 2) { scrollTo(0, to); daysEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 }); }
+    if (Math.abs(to - scrollY) >= 2) { scrollTo(0, to); if (!terminal()) daysEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 }); }
     return;
   }
   if (close) { glideTo(el, where); return; }
@@ -1148,12 +1164,14 @@ function echo(dir) {
     { duration: BREATH.out, easing: "cubic-bezier(.3, 0, .8, .7)", fill: "forwards" }).finished.finally(() => box.remove());
 }
 let glideFrame = 0;        // when a glide last moved the page
+// how long a glide takes: a little longer the further it goes (in Terminal, where every jump glides, up to 0.9 s)
+const glideMs = (dist) => 320 + Math.min(terminal() ? 580 : 130, (dist / innerHeight) * 50);
 function glideTo(el, where) {
   stopGlide(false);
   const from = scrollY, dist = Math.abs(landing(el, where) - from);
   if (dist < 2) return;
   const t0 = performance.now(), off = watchTakeover(t0);
-  const ms = 320 + Math.min(130, (dist / innerHeight) * 50);
+  const ms = glideMs(dist);
   const top0 = el.getBoundingClientRect().top + from;
   let raf = 0;
   const g = glide = { stop(finish) { cancelAnimationFrame(raf); off(); if (finish) scrollTo(0, landing(el, where)); } };
@@ -1425,8 +1443,7 @@ Vim.mapCommand("G", "motion", "cardEnd", { linewise: true, toJumplist: true, exp
 // ---------------- scrolling the page from vim ----------------
 // The page scrolls, not the card: vim's own zz / zt / zb and Ctrl-d / Ctrl-u scroll inside the editor, which here
 // never scrolls. These move the window instead. The visible band is the window between the top fade and the footer.
-const FOOT_H = 44, TOP_EDGE = 40;
-const visibleMid = () => (TOP_EDGE + innerHeight - FOOT_H) / 2;
+const visibleMid = () => (edges().top + innerHeight - edges().bar) / 2;
 // Scrolls so the screen line at height y (window coordinates) sits at the centre, top or bottom of the visible band.
 // The page ends at the last line, so it can't scroll that line up to the middle (vim scrolls into empty space past
 // the end). An empty block under the days grows when a scroll needs room there, and shrinks back to nothing once it is
@@ -1443,7 +1460,7 @@ function pageRoom() {
   return el;
 }
 function scrollLineTo(y, where = "center") {
-  const want = where === "top" ? TOP_EDGE + 24 : where === "bottom" ? innerHeight - FOOT_H - 52 : visibleMid();
+  const want = where === "top" ? edges().top + 24 : where === "bottom" ? innerHeight - edges().bar - 52 : visibleMid();
   if (Math.abs(y - want) < 1) return;
   stopGlide(false);
   const top = scrollY + y - want, max = document.documentElement.scrollHeight - innerHeight;
@@ -1482,7 +1499,7 @@ const pageMove = (cm, head, args, vim) => {
   const x = vim.qdGoalX != null && vim.lastMotion === pageMove ? vim.qdGoalX : at.left;
   vim.qdGoalX = x;
   const dir = args.forward ? 1 : -1;
-  const amount = (innerHeight - FOOT_H - TOP_EDGE) * (args.full ? 0.9 : 0.5);
+  const amount = (innerHeight - edges().bar - edges().top) * (args.full ? 0.9 : 0.5);
   const y = (at.top + at.bottom) / 2 + dir * amount;
   const stay = vim.visualMode || (vim.inputState && vim.inputState.operator);
   const target = stay ? view : viewAtY(y, dir);
@@ -1651,6 +1668,13 @@ function header(date, labels, time) {
   return h;
 }
 
+// In Terminal the days have no cards: a click on the empty glass under today's words starts writing at their end.
+document.addEventListener("mousedown", (e) => {
+  const last = terminal() && [daysEl, document.body, document.documentElement].includes(e.target) && cards.get(today)?.entries.at(-1);
+  if (!last || e.button !== 0 || daysEl.hidden || e.clientY < last.el.getBoundingClientRect().bottom) return;
+  e.preventDefault(); putCursor(last.view, "end");
+});
+
 // A day: its cards in a stack under one date. Most days are one card; the writer adds more when they want.
 function makeCard(date, text, labels) {
   const el = document.createElement("section");
@@ -1767,7 +1791,7 @@ function addEntry(day, text, time, labels) {
         baseKeys.of(baseKeymap()),
         EditorView.lineWrapping,
         // moving the cursor keeps its line clear of the top fade and of the footer
-        EditorView.scrollMargins.of(() => ({ top: 40, bottom: 96 })),
+        EditorView.scrollMargins.of(() => edges().margins),
         EditorView.theme({
           "&": { backgroundColor: "transparent", fontSize: "var(--size)" },
           // the page scrolls, never the card: callout bands reach past the text column on purpose, and an editor that
@@ -1803,6 +1827,7 @@ function addEntry(day, text, time, labels) {
             }, 0);
           }
           if (!u.docChanged) return;
+          keySound();
           showNewEntryLink(day);
           clearTimeout(day.saveTimer);
           day.saveTimer = setTimeout(() => save(date), SAVE_MS);
@@ -1886,6 +1911,7 @@ async function openDayAt(date, lineText) {
     const doc = e.view.state.doc;
     for (let n = 1; n <= doc.lines; n++) {
       if (doc.line(n).text !== lineText) continue;
+      if (date !== dateShown) turnSound();
       stopGlide(false);
       e.view.focus();
       e.view.dispatch({ selection: { anchor: doc.line(n).from }, effects: EditorView.scrollIntoView(doc.line(n).from, { y: "center" }) });
@@ -1942,8 +1968,8 @@ function status(msg) {
 }
 let modeTimerActive = false;
 function toast(msg) {
-  const t = $("#toast"); t.textContent = msg; clearTimeout(modeTimer); modeTimerActive = true;
-  modeTimer = setTimeout(() => { modeTimerActive = false; t.textContent = whereText; }, 2500);
+  const t = $("#toast"); t.textContent = msg; t.classList.add("now"); clearTimeout(modeTimer); modeTimerActive = true;
+  modeTimer = setTimeout(() => { modeTimerActive = false; t.classList.remove("now"); t.textContent = whereText; }, 2500);
 }
 
 // ---------------- a new day while the window stays open ----------------
@@ -2154,7 +2180,7 @@ function rovingRadios(group) {
   };
 }
 function renderSettings() {
-  renderTheme();
+  renderLook();
   renderChip();
   const st = aiState();
   fillAwake($("#awake"), st);
@@ -2206,39 +2232,103 @@ chip.onclick = () => {
 document.addEventListener("mousedown", (e) => { if (!chipCard.hidden && !e.target.closest("#ai-card, #ai-chip")) closeChip(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !chipCard.hidden) closeChip(); });
 setInterval(() => { if (!dlg.open && !document.hidden) loadSettings(); }, 15000);   // keep the ember honest
-// ---------------- theme (auto follows the system) ----------------
+// ---------------- Settings → Look: the style, and light or dark (src/look.js keeps and applies them) ----------------
 const THEMES = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
-function applyTheme() {
-  const t = localStorage.getItem("diary.theme") || "auto";
-  document.documentElement.dataset.theme = t;
-  const dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
-  document.querySelector('meta[name="theme-color"]').content = dark ? "#1C1A17" : "#F2EEE6";
-}
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
-applyTheme();
-// a theme change cross-fades the whole window instead of snapping
-function switchTheme(v) {
-  const go = () => { setPref("diary.theme", v); applyTheme(); renderTheme(); };
+applyLook();
+// a change of look cross-fades the whole window instead of snapping
+function switchLook(key, v) {
+  const at = lastView?.dom.isConnected ? entryOf(lastView) : null;
+  const go = () => {
+    setPref(key, v); applyLook(); renderLook();
+    if (key !== "diary.style") return;
+    if (terminal()) play("open");
+    // the page is laid out anew: the card being written in stays the one in view
+    renderKeys(); stopGlide(false); pin = null; buildRail();
+    for (const view of allViews()) view.requestMeasure();
+    if (at) { scrollTo(0, landing(at.el, "end")); requestAnimationFrame(() => { scrollTo(0, landing(at.el, "end")); buildRail(); }); }
+  };
   if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(go);
   else go();
 }
 const LINES = "<i style=width:70%></i><i style=width:90%></i><i style=width:55%></i>";
 const PREVIEW = { auto: `<span class=lp>${LINES}</span><span class=dp>${LINES}</span>`, light: `<span class=lp>${LINES}</span>`, dark: `<span class=dp>${LINES}</span>` };
-function renderTheme() {
-  const box = $("#theme");
-  const cur = localStorage.getItem("diary.theme") || "auto";
-  if (box.children.length) {        // patch in place: the tiles never rebuild under the pointer
-    for (const b of box.children) b.setAttribute("aria-checked", String(b.dataset.key === `t-${cur}`));
-    return;
+// The styles' small pictures: a page of cards, and the set in the colours of its glow (.set-pv, static/terminal.css)
+const ruled = (rows, y, gap) => rows.map((w, i) => `<rect x="20" y="${y + i * gap}" width="${w}" height="2.4" rx="1.2"/>`).join("");
+const STYLES = [
+  ["modern", "Modern", `<svg class="mod-pv" viewBox="0 0 120 80" preserveAspectRatio="xMidYMid slice"><rect class="a" width="120" height="80"/><g class="b"><rect x="12" y="-14" width="86" height="30" rx="7"/><rect x="12" y="24" width="86" height="70" rx="7"/></g>
+    <g class="c">${ruled([48], 7, 0)}${ruled([24], 33, 0)}${ruled([58, 52, 60, 34], 44, 8.5)}</g><circle class="d" cx="109" cy="41" r="2"/></svg>`],
+  ["terminal", "Terminal", `<svg class="set-pv" data-style="terminal" viewBox="0 0 120 80" preserveAspectRatio="xMidYMid slice"><rect width="120" height="80" fill="var(--bz1)"/>
+    <path d="M16 9Q60 6 104 9Q110 9.500 110.500 15Q113 38 110.500 60Q110 66 104 66.500Q60 69 16 66.500Q10 66 9.500 60Q7 38 9.500 15Q10 9.500 16 9Z" fill="var(--desk)" stroke="#0A0906" stroke-width="1.200"/>
+    <g fill="var(--ink0)">${ruled([30], 17, 0)}${ruled([62, 52, 58, 40], 26, 8)}<rect x="64" y="47.500" width="5" height="7"/></g><path d="M54 18.200H100" stroke="var(--ink0)" stroke-width="1" opacity=".5"/><circle cx="104" cy="74" r="1.600" fill="var(--bzlamp)"/></svg>`],
+];
+function lookTiles(box, items, cur, pick) {
+  if (!box.children.length) {        // built once, then patched in place: the tiles never rebuild under the pointer
+    for (const [v, label, pic] of items) {
+      const b = document.createElement("button"); b.type = "button"; b.dataset.key = `t-${v}`;
+      b.innerHTML = `<span class="pv" aria-hidden="true">${pic}</span><b>${label}</b>${CK}`;
+      b.setAttribute("role", "radio");
+      b.onclick = () => pick(v);
+      box.append(b);
+    }
   }
-  for (const [v, label] of THEMES) {
-    const b = document.createElement("button"); b.type = "button"; b.dataset.key = `t-${v}`;
-    b.innerHTML = `<span class="pv" aria-hidden="true">${PREVIEW[v]}</span><b>${label}</b>${CK}`;
-    b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(cur === v));
-    b.onclick = () => switchTheme(v);
-    box.append(b);
-  }
+  for (const b of box.children) b.setAttribute("aria-checked", String(b.dataset.key === `t-${cur}`));
   rovingRadios(box);
+}
+function renderLook() {
+  lookTiles($("#style"), STYLES, styleChoice(), (v) => {
+    if (v === styleChoice()) return;
+    stopHearing(); switchLook("diary.style", v);
+  });
+  lookTiles($("#theme"), THEMES.map(([v, label]) => [v, label, PREVIEW[v]]), themeChoice(), (v) => switchLook("diary.theme", v));
+  const t = loadTerminal(), box = $("#tube-box");
+  Object.assign($(".set-pv").dataset, { glow: t.glow, tone: document.documentElement.dataset.tone });
+  // the Terminal's own rows keep their place while Modern is on, so choosing a style never moves the pane
+  box.classList.toggle("away", !terminal()); box.inert = !terminal();
+  segRadios($("#glow"), GLOWS, t.glow, "g", (v) => switchLook("diary.terminal", JSON.stringify({ ...loadTerminal(), glow: v })));
+  segRadios($("#kit"), TERMINAL_KITS, t.kit, "s", (v) => { setTerminal({ kit: v, on: true }); hear(); });
+  $("#sound-on").setAttribute("aria-checked", String(t.on));
+  $("#fan-on").setAttribute("aria-checked", String(t.room));
+  const vol = $("#volume");
+  vol.value = Math.round(t.vol * 100); vol.style.setProperty("--f", String(t.vol)); vol.setAttribute("aria-valuetext", `${vol.value} %`);
+  box.classList.toggle("quiet", !t.on);
+}
+function setTerminal(patch) { setPref("diary.terminal", JSON.stringify({ ...loadTerminal(), ...patch })); applyLook(); renderLook(); }
+$("#sound-on").onclick = () => { const on = !loadTerminal().on; if (!on) stopHearing(); setTerminal({ on }); };
+$("#fan-on").onclick = () => setTerminal({ room: !loadTerminal().room });
+$("#volume").oninput = (e) => setTerminal({ vol: e.target.value / 100 });
+$("#hear").onclick = () => { setTerminal({ on: true }); hear(); };
+// A few words typed, Enter, and a jump to another day. A new run takes the place of one still playing.
+let hearing = [], hearTurn = 0;
+function stopHearing() { hearTurn++; hearing.forEach(clearTimeout); hearing = []; }
+async function hear() {
+  stopHearing();
+  const turn = hearTurn;
+  await setSound({});
+  if (turn !== hearTurn) return;
+  let t = 0;
+  for (const k of ["key", "key", "key", "space", "key", "key", "key", "key", "enter"]) { hearing.push(setTimeout(play, t, k)); t += 95 + Math.random() * 60; }
+  hearing.push(setTimeout(play, t + 420, "turn"));
+}
+
+// ---------------- the Terminal's key sounds (src/sound.js) ----------------
+// Only written text is heard: a key counts once it has changed a day, a table's cell or a caption, and never in vim's
+// normal or visual mode or on its command line. (src/sound.js stays silent in Modern and with sound off.)
+let struck = null;
+document.addEventListener("keydown", (e) => {
+  struck = null;
+  const command = (e.ctrlKey || e.altKey || e.metaKey) && !e.getModifierState("AltGraph");
+  if (!terminal() || command || !["insert", "plain", "replace"].includes(document.documentElement.dataset.mode)) return;
+  if (e.target.closest?.("#settings, .cm-panels")) return;
+  const name = { Enter: "enter", Backspace: "back", Delete: "back", " ": "space" }[e.key] || (e.key.length === 1 || e.key === "Dead" || e.key === "Process" ? "key" : null);
+  if (name) struck = { name, soft: e.repeat };
+}, true);
+function keySound() { if (struck) play(struck.name, struck); struck = null; }
+document.addEventListener("input", keySound, true);
+let turnedAt = -1e9;
+function turnSound(held) {
+  const now = performance.now();
+  if (now - turnedAt < 90) return;       // a held { or }
+  turnedAt = now; play("turn", { gain: held ? 0.5 : 1 });
 }
 // ---------------- Settings → Text ----------------
 // The sample shows your own latest words (or a stand-in on an empty day), in the text settings as they change.
@@ -2341,7 +2431,9 @@ function renderKeys() {
     ["vim", "Vim", "", "Normal, insert and visual modes. Esc to stop writing, i to start again."],
     ["emacs", "Emacs", "", "Ctrl+F, B, N, P to move, Ctrl+A and E for line ends, Ctrl+K to cut."],
   ], mode, "v", (v) => { setPref("diary.keys", v); applyKeys(); });
-  segRadios($("#cursor"), [["soft", "Soft"], ["block", "Block"], ["line", "Line"]], text.cursor, "c", (v) => setText({ cursor: v }));
+  // (Terminal has one block, always solid: Soft and Block are the same there)
+  segRadios($("#cursor"), terminal() ? [["block", "Block"], ["line", "Line"]] : [["soft", "Soft"], ["block", "Block"], ["line", "Line"]],
+    terminal() && text.cursor === "soft" ? "block" : text.cursor, "c", (v) => setText({ cursor: v }));
   $("#cursor").hidden = $("#cursor-title").hidden = mode !== "vim";
   segRadios($("#caret"), [["smooth", "Smooth"], ["instant", "Instant"]], text.caret, "w", (v) => setText({ caret: v }));
   renderAdaptive(mode);
@@ -2428,12 +2520,12 @@ const ping = (opened = false) => fetch("/api/ping", { method: "POST", headers: {
 const rail = $("#rail");
 const NEAR = 2;                                  // how many days either side of the middle one are kept drawn
 const ROLL_FROM = 60, ROLL_TO = 10;              // px around the reading line in which the next card rolls the dates on
-const WIDE_ROOM = 164, WIDE_GAP = 36, COMPACT_GAP = 54;
+const WIDE_ROOM = 164, WIDE_GAP = 36, COMPACT_GAP = 54, TUBE_GAP = 56;
 function scrollRange() { return Math.max(0, document.documentElement.scrollHeight - innerHeight); }
 // The reading line is the height a jump centres a card on. Towards either end of the page it moves to that edge, so
 // the first and last days get their turn even though they can never reach the middle.
 function readingLine() {
-  const h = innerHeight, mid = (h - FOOTER_ROOM) / 2, range = scrollRange(), y = Math.max(0, Math.min(range, scrollY));
+  const h = innerHeight, mid = (h - edges().foot) / 2, range = scrollRange(), y = Math.max(0, Math.min(range, scrollY));
   if (range < h) return range ? h * (y / range) : h;
   return Math.min(mid, y) + Math.max(0, h - mid - (range - y));
 }
@@ -2452,9 +2544,9 @@ let pin = null;                                  // { date, top (where its card 
 // The dates roll with the jump: one even turn to a day nearby; for one further away they fade, and come back rolling the
 // last bit of the way. (roll: { date, from: { date, off }, t0, ms }; t0 is null while they are fading.)
 let roll = null;
-function rollDates(date) {
+function rollDates(date, ms) {
   const ds = sortedDates(), a = ds.indexOf(shownPos.date) + shownPos.off, b = ds.indexOf(date);
-  if (Math.abs(b - a) <= NEARBY) { roll = { date, from: { date: shownPos.date, off: shownPos.off }, t0: performance.now(), ms: 360 }; return; }
+  if (terminal() || Math.abs(b - a) <= NEARBY) { roll = { date, from: { date: shownPos.date, off: shownPos.off }, t0: performance.now(), ms: terminal() ? ms : 360 }; return; }
   const r = roll = { date, from: { date: shownPos.date, off: shownPos.off }, t0: null, ms: 270 };
   rail.animate([{ opacity: getComputedStyle(rail).opacity }, { opacity: 0 }], { duration: 90, easing: "cubic-bezier(.4, 0, 1, 1)" }).onfinish = () => {
     if (roll !== r) return;
@@ -2463,9 +2555,9 @@ function rollDates(date) {
     placeDates();
   };
 }
-function pinDate(el, held = false) {
+function pinDate(el, held = false, ms = 0) {
   const date = el.closest("section.entries")?.dataset.date;
-  if (date && shownPos && !held && !reducedMotion() && !rail.hidden) rollDates(date); else roll = null;
+  if (date && shownPos && !held && !reducedMotion() && !rail.hidden) rollDates(date, ms); else roll = null;
   pin = date ? { date, top: 0, until: performance.now() + 450 } : null;
   placeDates();
 }
@@ -2530,11 +2622,11 @@ function placeDates() {
     const i = ds.indexOf(d);
     if (i < 0 || Math.abs(i - pos) > NEAR) { b.remove(); dateEls.delete(d); }
   }
-  const step = rail.classList.contains("compact") ? COMPACT_GAP : WIDE_GAP;
+  const tube = terminal(), step = tube ? TUBE_GAP : rail.classList.contains("compact") ? COMPACT_GAP : WIDE_GAP;
   for (let i = Math.max(0, Math.ceil(pos - NEAR)); i <= Math.min(ds.length - 1, Math.floor(pos + NEAR)); i++) {
     const b = dateEls.get(ds[i]) || dateButton(ds[i]), off = i - pos, a = Math.abs(off), out = a > 1.4;
-    b.style.transform = `translateY(calc(-50% + ${(off * step).toFixed(2)}px)) scale(${(1 - 0.06 * Math.min(1, a)).toFixed(4)})`;
-    b.style.opacity = (a < 1 ? 1 - 0.4 * a : Math.max(0, 0.6 * (1.8 - a) / 0.8)).toFixed(3);
+    b.style.transform = `translateY(calc(-50% + ${(off * step).toFixed(2)}px)) scale(${tube ? 1 : (1 - 0.06 * Math.min(1, a)).toFixed(4)})`;
+    b.style.opacity = (tube ? Math.min(1, Math.max(0, 1 - (a - 1.15) * 2.4)) : a < 1 ? 1 - 0.4 * a : Math.max(0, 0.6 * (1.8 - a) / 0.8)).toFixed(3);
     b.style.setProperty("--mark", Math.max(0, 1 - a * 2.2).toFixed(3));
     b.classList.toggle("on", i === mid);
     if (b.classList.contains("out") !== out) { b.classList.toggle("out", out); b.tabIndex = out ? -1 : 0; }
@@ -2550,7 +2642,7 @@ let railTimer = 0;
 function buildRail() {
   rail.hidden = scrollRange() < 40;              // nothing much to scroll: no dates
   const main = daysEl.getBoundingClientRect(), room = document.documentElement.clientWidth - main.right + parseFloat(getComputedStyle(daysEl).paddingRight);
-  rail.classList.toggle("compact", room < WIDE_ROOM);
+  rail.classList.toggle("compact", terminal() || room < WIDE_ROOM);
   for (const [d, b] of dateEls) if ((d === today) !== (b.querySelector(".wd").textContent === "Today")) { b.remove(); dateEls.delete(d); }   // past midnight
   placeDates();
 }
@@ -2898,7 +2990,7 @@ function setMono(view, on) {
     // it and the smallest move of the hand would select from the old place to the new one: it waits for the release.
     if (on && pressing && !matchesReading()) { onRelease = () => { if (st.want) setMono(view, true); }; return; }
     await swapNow(view, on);
-    if (st.mono === on && !reducedMotion()) view.contentDOM.animate([{ opacity: 0.82 }, { opacity: 1 }], { duration: ADAPT_FADE, easing: "ease-out" });
+    if (st.mono === on && !reducedMotion() && !terminal()) view.contentDOM.animate([{ opacity: 0.82 }, { opacity: 1 }], { duration: ADAPT_FADE, easing: "ease-out" });
   }, 0);
 }
 // Resting on a card switches it. Every caret move starts the wait again, so a held j or k passes through quietly.
@@ -3127,7 +3219,8 @@ async function opened() {
   el.classList.add("awake");
   await wait(220);
   el.classList.add("gone");
-  await wait(320);
+  if (terminal()) play("open");
+  await wait(terminal() ? 620 : 320);
   el.remove();
 }
 start().catch((e) => {

@@ -1,0 +1,218 @@
+/* Settings → Look → Terminal: the diary on a lit tube. Loaded after style.css, and every rule asks for
+   data-style="terminal", so Modern never sees any of it. The set itself (bezel, glass, scan lines) is in the opening
+   block of index.html, because it is on screen before the diary is. Settings keeps the Modern look in both styles.
+   data-tone (light or dark, "auto" already worked out) and data-glow are set on <html> by index.html and src/look.js. */
+
+/* ---------------- colours: a glow for each kind of phosphor, on a light and a dark tube ----------------
+   Text pairs are checked to at least 4.5:1. The small picture in Settings → Look (.set-pv) takes the same colours. */
+:is(html, .set-pv)[data-style="terminal"] {
+  --desk: #F3E8D4; --desk2: #E9DCC3; --ink0: #2E2720; --past0: #40372D; --muted: #665B4B; --accent: #7F4826; --on-accent: #F8EFDE;
+  --line: #D0BF9F; --line-strong: #A8946F; --tint: #E8D9BC; --sel: #E0C29C; --tick: #85755C; --voice: #2E2720; --photo: #EBDCC0; --halo: transparent; }
+:is(html, .set-pv)[data-style="terminal"][data-tone="light"][data-glow="copper"] {
+  --desk: #F5E1D2; --desk2: #EBD0BC; --ink0: #47230F; --past0: #57301B; --muted: #7A4A31; --accent: #97431C; --on-accent: #FCEEE3;
+  --line: #DAB59B; --line-strong: #B98465; --tint: #EFD2BE; --sel: #E6B596; --tick: #996850; --voice: #47230F; --photo: #EFCFB8; }
+:is(html, .set-pv)[data-style="terminal"][data-tone="light"][data-glow="cream"] {
+  --desk: #F6F1E7; --desk2: #ECE5D7; --ink0: #292621; --past0: #3C3831; --muted: #625B4F; --accent: #4B4438; --on-accent: #F9F5EC;
+  --line: #D6CDBC; --line-strong: #A79E8C; --tint: #EAE3D4; --sel: #D8CDB7; --tick: #7F786A; --voice: #292621; --photo: #EEE6D6; }
+:is(html, .set-pv)[data-style="terminal"][data-tone="light"][data-glow="green"] {
+  --desk: #E9ECD7; --desk2: #DADFC3; --ink0: #22321C; --past0: #33442B; --muted: #4F6146; --accent: #3A5F2B; --on-accent: #F1F4E3;
+  --line: #BDC7A3; --line-strong: #8A9B72; --tint: #D9E0C2; --sel: #BACC9C; --tick: #6C7D5A; --voice: #22321C; --photo: #DCE3C2; }
+:is(html, .set-pv)[data-style="terminal"][data-tone="dark"] {
+  --desk: #17120D; --desk2: #201810; --ink0: #F1BC82; --past0: #E3AE75; --muted: #B58658; --accent: #F8CB97; --on-accent: #17120D;
+  --line: #4D3926; --line-strong: #7D5C3C; --tint: #2A1F15; --sel: #5F432A; --tick: #977049; --voice: #F1BC82; --halo: rgba(235, 150, 80, .30); }
+:is(html, .set-pv)[data-style="terminal"][data-tone="dark"][data-glow="copper"] {
+  --desk: #17110E; --desk2: #20170F; --ink0: #E09F70; --past0: #D39465; --muted: #AF7C56; --accent: #EFB489; --on-accent: #17110E;
+  --line: #4A3324; --line-strong: #774F35; --tint: #281C14; --sel: #4D3120; --tick: #8E6446; --voice: #E09F70; --halo: rgba(215, 120, 65, .30); }
+:is(html, .set-pv)[data-style="terminal"][data-tone="dark"][data-glow="cream"] {
+  --desk: #161412; --desk2: #1E1B17; --ink0: #EADFCB; --past0: #D9CDB8; --muted: #A2957F; --accent: #F7EEDC; --on-accent: #161412;
+  --line: #3E372E; --line-strong: #655A4B; --tint: #26221C; --sel: #51452F; --tick: #867A67; --voice: #EADFCB; --halo: rgba(235, 210, 165, .22); }
+:is(html, .set-pv)[data-style="terminal"][data-tone="dark"][data-glow="green"] {
+  --desk: #0F1510; --desk2: #161E15; --ink0: #A5D68F; --past0: #95C67F; --muted: #719C60; --accent: #C6EDB2; --on-accent: #0F1510;
+  --line: #2A3E27; --line-strong: #48683F; --tint: #1A2618; --sel: #31502B; --tick: #5E8551; --voice: #A5D68F; --halo: rgba(120, 210, 95, .28); }
+
+html[data-style="terminal"] {
+  /* the rest of the page's colours follow from those */
+  --paper: var(--desk); --card: var(--desk); --card-today: var(--desk); --pop: var(--desk); --bubble: var(--desk); --bubble-line: var(--line-strong);
+  --pop-edge: var(--line-strong); --soft: var(--tint); --chosen: var(--tint); --seg-bg: var(--tint); --pop-ic: transparent; --well: var(--tint);
+  --well-edge: var(--line); --seg-on: var(--desk); --tag: var(--ink); --shadow: transparent; --pole: #000;
+  /* one line of the text, and the gap between paragraphs: one line at the default setting */
+  --L: calc(var(--size) * var(--lh)); --gap: calc(var(--para) / .7 * var(--L));
+  /* the text's distance from the column's edges: clear of the bezel on the left, of the dates on the right */
+  --in-l: 52px; --in-r: max(44px, calc(94px - var(--side))); --side: max(0px, (100vw - var(--col)) / 2); --bar-in: 40px;
+  scroll-padding: 60px 0 116px; background: var(--desk); }
+html[data-style="terminal"][data-tone="light"] { color-scheme: light; }
+html[data-style="terminal"][data-tone="dark"] { color-scheme: dark; --pole: var(--accent); }
+@media (max-width: 560px) { html[data-style="terminal"] { --in-l: 44px; --in-r: 88px; --bar-in: 30px; } }
+
+html[data-style="terminal"] {
+  /* nothing on the glass has a round corner */
+  body > :not(#settings, #opening, #tube, #bezel), body > :not(#settings, #opening, #tube, #bezel) *,
+  body > :not(#settings, #opening, #tube, #bezel) *::before, body > :not(#settings, #opening, #tube, #bezel) *::after { border-radius: 0 !important; }
+
+  /* ---------------- the page ---------------- */
+  body { background: none; }
+  body::before { inset: 0; height: auto; z-index: -1; will-change: transform; background: radial-gradient(90% 85% at 50% 46%, var(--desk2), var(--desk) 78%); }
+  main { padding: 52px var(--in-r) 112px var(--in-l); }
+  .entries { gap: 0; }
+  .entries + .entries { margin-top: calc(var(--L) * 1.5); }
+  .day { background: none; border: 0; padding: 0; gap: 0; animation: none; transition: none; }
+  .day.today, .entries.several .day.today, .entries.several .day.today:last-of-type { background: none; min-height: 0; padding-top: 0; box-shadow: none; }
+  .day.later, .entries.several .day.today.later { padding-top: var(--L); }
+  .new-entry { margin: 6px 0 0; padding: 2px 0; }
+
+  .day h2 { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin-bottom: calc(var(--L) * .5);
+    font-weight: min(calc(var(--w) + 200), 900); line-height: var(--L); }
+  .day h2::after { content: ""; flex: 1 1 40px; height: 5px; border: solid var(--line-strong); border-width: 1.5px 0; }
+  .day h2 .label { font-size: 15px; }
+  .day h2 .label.at::before { content: "@ "; }
+  .day h2 .now { padding: 0 .5em; background: var(--accent); color: var(--on-accent); text-shadow: none; font: inherit; line-height: 1.35; text-transform: capitalize; }
+  .day h2 .now::before { display: none; }
+  .day:has(> .whisper-dot.on:not(.beside)) h2::after { margin-right: 44px; }
+  .entry-time { display: block; font: 500 15px var(--sans); line-height: var(--L); }
+  .entry-time::before { content: "@ "; }
+  .gap { margin: var(--L) 0 0; text-align: left; font-size: 15px; line-height: var(--L); }
+
+  /* ---------------- the words ---------------- */
+  .cm-editor .cm-content .cm-line.cm-para { padding-top: var(--gap); }
+  .cm-blank { line-height: var(--gap); }
+  .cm-editor .cm-content .cm-placeholder { font-style: normal; color: var(--muted); }
+  /* the solid block would hide the first letter of "Start anywhere.": it carries the letter, as it does in text */
+  .cm-editor:has(.cm-placeholder:not(:empty)) .cm-fat-cursor::before { content: "S"; position: absolute; left: 0; font-family: var(--text); font-weight: var(--w); }
+  .cm-editor .cm-content .cm-line.cm-h { font: inherit; font-weight: min(calc(var(--mw, var(--w)) + 300), 900); line-height: var(--mline, var(--L)); letter-spacing: inherit;
+    text-transform: none; color: var(--ink); padding-top: 0 !important; }
+  .cm-editor .cm-content .cm-line.cm-h.cm-h1 { text-transform: uppercase; }
+  /* the # shows here too; on the line being written it is the real one, in the same place */
+  .cm-line.cm-h:not(.cm-h-raw)::before { content: "# "; color: var(--tick); }
+  .cm-line.cm-h2:not(.cm-h-raw)::before { content: "## "; }
+  .cm-line.cm-h3:not(.cm-h-raw)::before { content: "### "; }
+  .cm-h-mark { color: var(--tick); }
+  .cm-editor .cm-content .cm-line.cm-meta { font: inherit; line-height: var(--mline, var(--L)); }
+  .cm-code { background: var(--tint); }
+  .cm-c-q { font-style: normal; font-size: 1em; line-height: inherit !important; color: var(--accent); }
+
+  /* a feeling, a memory, a private day: a fine frame instead of a wash */
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more) { padding: 0 16px; margin: 0 -16px; }
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more)::before { inset: 2px 0; background: none; border: 1.5px solid var(--line-strong); }
+  .cm-editor .cm-content .cm-c-feel.cm-c-open::before { bottom: 0; border-bottom: 0; }
+  .cm-editor .cm-content .cm-c-more::before { inset: 0; border-block: 0; }
+  .cm-editor .cm-content .cm-c-more.cm-c-end::before { inset: 0 0 2px; border-bottom: 1.5px solid var(--line-strong); }
+  .cm-editor .cm-content .cm-c-more.cm-c-end, .cm-editor .cm-content .cm-c-feel.cm-c-open { padding-bottom: 0; }
+  .tag:not(:has(.mem)) { display: inline; padding: 2px 7px; background: var(--muted); color: var(--on-accent); font: 500 .84em var(--sans); text-shadow: none; }
+  .tag:not(:has(.mem)) svg { display: none; }
+  .tag .mem { font: inherit; }
+  .tag:has(.mem) { font: inherit; }
+
+  .li-mark.dot::before { background: var(--ink); }
+  .li-mark.num { font-size: .92em; }
+  .task-box { width: calc(var(--size) * .92) !important; height: calc(var(--size) * .92) !important; margin-right: calc(var(--size) * .58) !important; vertical-align: -.16em;
+    border-color: var(--ink); transition: none; }
+  .task-box[aria-checked="true"] { border-color: var(--ink); background: linear-gradient(var(--ink), var(--ink)) center / 56% 56% no-repeat; }
+  .task-box[aria-checked="true"]::after { display: none; }
+
+  .cw-link { text-decoration-color: var(--line-strong); }
+  .cw-link:hover { text-decoration-color: currentColor; }
+  .cw-tag, .cw-tg { font-size: .84em; background: var(--tint); }
+  .cm-editor .cm-content .cm-line.cw-quote { font-style: normal; }
+  .cm-editor .cm-content .cm-line.cw-q-src { font: 400 15px var(--sans); line-height: var(--mline, var(--L)); }
+
+  /* ---------------- photos: printed on the tube in one colour, in full colour while selected ---------------- */
+  .cw-photos { padding: calc(var(--L) * .25) 0 0; }
+  .cw-photo .frame { border: 1.5px solid var(--line-strong); isolation: isolate; box-shadow: none; }
+  .cw-photo .frame:not(.missing) img { filter: grayscale(1) contrast(1.15); }
+  .cw-photo .frame:not(.missing)::after { content: ""; position: absolute; inset: 0; background: var(--ink); mix-blend-mode: multiply; pointer-events: none; }
+  &[data-tone="light"] .cw-photo .frame:not(.missing)::after { background: var(--photo); }
+  :is(.cm-editor.cm-focused .cw-photo.sel, .cw-photo.menu-open, .cw-photo.editing) .frame { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent) !important; }
+  :is(.cm-editor.cm-focused .cw-photo.sel, .cw-photo.menu-open, .cw-photo.editing) .frame:not(.missing) img { filter: none; }
+  :is(.cm-editor.cm-focused .cw-photo.sel, .cw-photo.menu-open, .cw-photo.editing) .frame:not(.missing)::after { display: none; }
+  .cw-photo figcaption, .cw-cap-input { font-style: normal; }
+  .block-more.chip, .block-more.chip:hover, .block-more.chip.open { background: var(--desk); color: var(--ink); box-shadow: 0 0 0 1.5px var(--line-strong);
+    -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .block-more.chip.open { background: var(--accent); color: var(--on-accent); }
+  .cw-dropline { left: 0; right: 0; }
+
+  /* ---------------- tables: a rule under the header, the rows on the text's own lines ---------------- */
+  .cm-tbl { padding: calc(var(--L) * .25) 0 0; }
+  .cm-tbl th { padding: 0 14px 0 0; font: 600 1em var(--sans); line-height: var(--L); letter-spacing: 0; text-transform: none; color: var(--ink); border-bottom: 1.5px solid var(--line-strong); }
+  .cm-tbl td { padding: 0 14px 0 0; line-height: var(--L); border-bottom: 0; }
+  .cm-tbl tbody tr:hover td::before { inset: 0; }
+  .cm-tbl :is(td, th).focus::after { inset: 1px 4px 1px -8px; }
+  .cm-tbl :is(td, th).focus:last-child::after { right: -8px; }
+  /* its ⋯ is in the left margin: the dates have the right one */
+  .cm-tbl .block-more { top: calc((var(--L) - 26px) / 2); right: auto; left: -40px; width: 26px; height: 26px; }
+  .tbl-addcol { top: calc(var(--L) + 4px); bottom: 32px; right: -18px; width: 14px; }
+
+  /* ---------------- cursors: a solid block, an underline while writing ---------------- */
+  .cm-editor .cm-fat-cursor { min-width: .5em; background: var(--accent) !important; box-shadow: 0 0 10px var(--halo); text-shadow: none; }
+  .cm-editor .cm-fat-cursor:not(.cw-gliding) { color: var(--on-accent) !important; }
+  &[data-cursor="line"] .cm-editor .cm-fat-cursor { background: transparent !important; color: transparent !important; box-shadow: inset 0 -3px 0 var(--accent); }
+  .cm-editor .cm-cursor { width: .6em; margin: 0; border-left: 0 !important; border-bottom: 3px solid var(--accent) !important; }
+
+  /* vim's ":" and "/" lines stay on the glass, above the status bar */
+  .cm-editor.cm-editor .cm-panels.cm-panels-bottom { bottom: 84px; z-index: 5; }
+  .cm-editor .cm-content .cm-searchMatch { background: var(--sel); }
+
+  /* ---------------- the quiet AI's question ---------------- */
+  .whisper { border-width: 1.5px; text-shadow: none; box-shadow: none; }
+  .whisper::before { width: 12px; height: 12px; top: -7.5px; border-width: 1.5px 0 0 1.5px; }
+  .whisper.up::before { top: auto; bottom: -7.5px; border-width: 0 1.5px 1.5px 0; }
+  .whisper .q { font-style: normal; }
+  .whisper-dot { right: 8px; width: 26px; height: 26px; border-color: var(--line-strong); font-weight: 600; text-shadow: none; }
+  /* once its day's date line has left the screen it waits in the left margin, level with the words it is about */
+  .whisper-dot.beside { right: auto; left: -38px; }
+
+  /* ---------------- what opens over the page ---------------- */
+  .pop, .undo-note, .ai-card { border: 1.5px solid var(--line-strong); box-shadow: none; }
+  .block-menu, .cw-tip { box-shadow: 0 0 0 1.5px var(--line-strong); }
+  .list-pop::before { width: 13px; height: 13px; border-width: 1.5px 0 0 1.5px; }
+  .list-pop.up::before { border-width: 0 1.5px 1.5px 0; }
+  .slash-row:hover, .list-opt:hover { background: var(--tint); }
+  /* the row the keys are on, in reverse */
+  .slash-row.on, .block-menu .it.on { background: var(--accent); }
+  .slash-row.on, .slash-row.on > :not(.slash-lv), .slash-row.on mark, .slash-row.on .slash-new, .block-menu .it.on, .block-menu .it.on :is(svg, .k) { color: var(--on-accent); }
+  .undo-note { bottom: 108px; }
+  .pop, .cw-tip { max-width: calc(100vw - 64px); }
+  kbd:not(#settings kbd) { background: none; border: 1px solid var(--line-strong); }
+
+  /* the page of one tag */
+  .cw-tagpage { padding: 56px var(--in-r) 140px var(--in-l); }
+  .cw-tagpage .fhead { margin-inline: 0; }
+  .cw-tagpage .hit { border: 1.5px solid var(--line-strong); padding: 10px 16px 12px; }
+  .cw-tagpage .hit.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+  /* ---------------- the dates ---------------- */
+  .rail { right: calc(var(--side) + var(--in-r) - 60px); }
+  .rail .date { right: 0; width: 60px; height: 46px; gap: 4px; font-weight: 400; font-size: 14px; }
+  .rail .date .num { font-weight: 500; }
+  .rail .date.on, .rail .date.on :is(.num, .wd) { background: var(--accent); color: var(--on-accent); }
+
+  /* ---------------- the status bar ---------------- */
+  #bar { bottom: 46px; left: var(--bar-in); right: var(--bar-in); height: 26px; padding: 0 12px; background: var(--muted); color: var(--on-accent); font-weight: 500; }
+  #bar::before { left: calc(-1 * var(--bar-in)); right: calc(-1 * var(--bar-in)); height: 26px; }
+  #bar::after { content: ""; position: absolute; z-index: -1; inset: 26px calc(-1 * var(--bar-in)) -46px; background: var(--desk); }
+  #bar #mode { flex: none; color: inherit; white-space: nowrap; }
+  #bar #mode::before { background: var(--on-accent); }
+  #bar #toast { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bar:has(#toast.now) #status { display: none; }        /* a passing message has the bar to itself */
+  #bar .right { min-width: 0; }
+  #bar #status { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bar .right > button { flex: none; }
+  #bar :is(.gear, .ember), #bar :is(.gear, .ember):hover { padding: 0 6px; border: 0; background: none; color: inherit; font-weight: 500; }
+  #bar :is(.gear, .ember):hover { text-decoration: underline; text-underline-offset: 3px; }
+  #bar button:focus-visible { outline-color: var(--on-accent); outline-offset: -2px; }
+  .ember .dot { width: 8px; height: 8px; background: var(--on-accent); box-shadow: none; animation: none; }
+  .ember.sleep .dot { background: transparent; border-color: var(--on-accent); }
+  .ember.off .dot { background: var(--on-accent); opacity: .5; }
+  .ai-card { bottom: calc(100% + 14px); right: -12px; max-width: calc(100vw - 2 * var(--bar-in)); }
+}
+/* a small window: little room on either side of the text */
+@media (max-width: 560px) { html[data-style="terminal"] {
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more) { padding-inline: 11px; margin-inline: -11px; }
+  .cm-tbl .block-more { left: -19px; width: 18px; }
+  .cm-tbl .block-more svg { width: 14px; height: 14px; }
+  .whisper-dot.beside { left: -19px; width: 18px; height: 22px; }
+  .tbl-hint { right: 0; flex-wrap: wrap; height: 24px; overflow: hidden; }
+  .cm-vim-panel * + span:last-child:not(:has(input)) { display: none; }        /* the note about regular expressions */
+  #bar:has(#toast.now) #mode { display: none; }
+} }
+/* the glow around the letters */
+html[data-style="terminal"][data-tone="dark"] :is(.entries, .cw-tagpage) { text-shadow: 0 0 7px var(--halo); }

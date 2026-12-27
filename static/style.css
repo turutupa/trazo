@@ -48,8 +48,9 @@
 @font-face { font-family: 'Inter'; src: url(/fonts/inter-latin-wght-normal.woff2) format('woff2');
   font-weight: 100 900; font-style: normal; font-display: swap; }
 
-/* Light (paper) and dark (evening) colours. Text pairs are checked to at least 4.5:1. */
-:root, html[data-theme="light"] {
+/* Light (paper) and dark (evening) colours. Text pairs are checked to at least 4.5:1. (#settings: in the Terminal style
+   the page has colours of its own, static/terminal.css, and Settings keeps these.) */
+:root, html[data-theme="light"], html[data-style="terminal"][data-tone="light"] #settings {
   color-scheme: light;
   --paper: #F2EEE6; --card: #FCFBF8; --card-today: #FFFFFF;
   --ink0: #23211E; --past0: #4F4B45; --muted: #6F6A62; --pole: #000;
@@ -63,7 +64,7 @@
 /* The writing text: Settings → Text sets these on <html> (font, weight, size, line height, letter spacing,
    paragraph spacing, page width). These are the defaults. */
 :root { --text: 'Literata', Georgia, serif; --w: 400; --size: 19px; --lh: 1.65; --track: 0em; --para: 0.7; --col: 720px; }
-html[data-theme="dark"] {
+html[data-theme="dark"], html[data-style="terminal"][data-tone="dark"] #settings {
   color-scheme: dark;
   --paper: #1C1A17; --card: #221F1B; --card-today: #282420;
   --ink0: #E7E1D5; --past0: #CFC7B9; --muted: #A39A8C; --pole: #FFF;
@@ -85,9 +86,9 @@ html[data-theme="dark"] {
 }
 /* Ink strength (Settings → Text): strong pushes the text toward pure black (or white) and makes past days as dark
    as today; soft eases it toward the paper. Both stay above 4.5:1. */
-html { --ink: var(--ink0); --past-ink: var(--past0); }
-html[data-ink="strong"] { --ink: color-mix(in srgb, var(--ink0), var(--pole) 65%); --past-ink: var(--ink); }
-html[data-ink="soft"] { --ink: color-mix(in srgb, var(--ink0), var(--paper) 20%); --past-ink: color-mix(in srgb, var(--past0), var(--paper) 15%); }
+html, html[data-style="terminal"] #settings { --ink: var(--ink0); --past-ink: var(--past0); }
+html[data-ink="strong"], html[data-style="terminal"][data-ink="strong"] #settings { --ink: color-mix(in srgb, var(--ink0), var(--pole) 65%); --past-ink: var(--ink); }
+html[data-ink="soft"], html[data-style="terminal"][data-ink="soft"] #settings { --ink: color-mix(in srgb, var(--ink0), var(--paper) 20%); --past-ink: color-mix(in srgb, var(--past0), var(--paper) 15%); }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--paper); color: var(--ink); }
 html { scroll-padding-bottom: 96px; scroll-padding-top: 40px; }   /* things scrolled into view clear the footer and the fades */
@@ -602,7 +603,32 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .pv .lp { background: #F2EEE6; } .pv .dp { background: #1C1A17; }
 .pv i { display: block; height: 5px; border-radius: 3px; margin-bottom: 7px; }
 .pv .lp i { background: #C4B7A4; } .pv .dp i { background: #4A433A; }
-@media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tiles.tall, .tiles.looks { grid-template-columns: 1fr; } }
+/* the styles: the same tiles, with a taller picture of each */
+.tiles.looks + .tiles.looks { margin-top: 14px; }
+#style .pv { height: auto; aspect-ratio: 5 / 3; }
+.pv svg { width: 100%; height: 100%; display: block; }
+.mod-pv .a { fill: var(--paper); } .mod-pv .b { fill: var(--card-today); stroke: var(--line-strong); } .mod-pv .c { fill: var(--tick); } .mod-pv .d { fill: var(--accent); }
+@media (max-width: 480px) { .tiles.looks { gap: 8px; } .tiles.looks button { padding: 8px 8px 12px; } .tiles.looks b { padding-left: 2px; font-size: 15px; } .tiles.looks .ck { display: none; }
+  .tiles.looks button[aria-checked="true"] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); } }
+/* what goes with the Terminal style: its glow and its sound. The room is kept while Modern is on (visibility, not
+   display), so nothing above moves when a style is chosen. */
+.rows { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px 20px; margin-top: 22px; }
+.rows.away { visibility: hidden; }
+.rows .lbl { font-size: 15px; color: var(--ink); }
+.rows .seg button { height: 32px; min-width: 92px; padding: 0 12px; }
+.snd { display: flex; align-items: center; gap: 16px; min-height: 40px; }
+.snd input[type="range"] { flex: 0 1 170px; min-width: 60px; }
+.snd .fan { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.snd input, #kit { transition: opacity var(--t-base) var(--ease); }
+.quiet :is(.snd input, #kit) { opacity: .5; }
+.sw { position: relative; flex: none; width: 42px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: var(--line-strong); cursor: pointer;
+  transition: background var(--t-base) var(--ease); }
+.sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--card-today);
+  box-shadow: 0 1px 3px var(--shadow); transition: transform var(--t-base) var(--ease); }
+.sw[aria-checked="true"] { background: var(--accent); }
+.sw[aria-checked="true"]::after { transform: translateX(18px); }
+@media (max-width: 560px) { .rows { grid-template-columns: 1fr; gap: 6px; } .rows .seg { justify-self: stretch; margin-bottom: 8px; } .rows .seg button { min-width: 0; padding: 0 4px; } }
+@media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tiles.tall { grid-template-columns: 1fr; } }
 
 /* Settings → Text: a live sample of your own words, then exact controls */
 /* your words, sunk into the paper: the well is recessed so it never reads as another card */
@@ -634,22 +660,22 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .sliders output { font: 15px var(--sans); white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--past-ink); text-align: right; }
 #pane-keys .sliders { margin-top: 32px; }
 /* the sliders are drawn in the diary's own colours: a thin track filled up to a paper-coloured knob */
-.sliders input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; width: 100%; height: 28px;
+:is(.sliders, .snd) input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; width: 100%; height: 28px;
   margin: 0; cursor: pointer; --f: .5; --k: 16px; }
-.sliders input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+:is(.sliders, .snd) input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
   background: linear-gradient(to right, var(--accent) 0 calc(var(--k) / 2 + (100% - var(--k)) * var(--f)),
     color-mix(in srgb, var(--line-strong), var(--card-today) 10%) 0); }
-.sliders input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: var(--k); height: var(--k); margin-top: -6px;
+:is(.sliders, .snd) input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: var(--k); height: var(--k); margin-top: -6px;
   border-radius: 50%; background: var(--card-today); border: 1.5px solid var(--accent); box-shadow: 0 1px 3px var(--shadow);
   transition: transform .15s ease, box-shadow .15s ease; }
-.sliders input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.1); }
-.sliders input[type="range"]:active::-webkit-slider-thumb { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 18%, transparent); }
-.sliders input[type="range"]:focus-visible { outline: none; }
-.sliders input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--card-today), 0 0 0 5px var(--accent); }
-.sliders input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line-strong); }
-.sliders input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
-.sliders input[type="range"]::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: var(--card-today); border: 1.5px solid var(--accent); }
-@media (prefers-reduced-motion: reduce) { .sliders input[type="range"]::-webkit-slider-thumb { transition: none; } }
+:is(.sliders, .snd) input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.1); }
+:is(.sliders, .snd) input[type="range"]:active::-webkit-slider-thumb { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 18%, transparent); }
+:is(.sliders, .snd) input[type="range"]:focus-visible { outline: none; }
+:is(.sliders, .snd) input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--card-today), 0 0 0 5px var(--accent); }
+:is(.sliders, .snd) input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line-strong); }
+:is(.sliders, .snd) input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+:is(.sliders, .snd) input[type="range"]::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: var(--card-today); border: 1.5px solid var(--accent); }
+@media (prefers-reduced-motion: reduce) { :is(.sliders, .snd) input[type="range"]::-webkit-slider-thumb { transition: none; } }
 .reset { font: 14px var(--sans); color: var(--muted); background: none; border: 0; padding: 4px 0; white-space: nowrap;
   text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; cursor: pointer; }
 .reset:hover { color: var(--ink); }
@@ -774,9 +800,9 @@ html[data-align="justify"] .adapt-pv p { text-align: justify; hyphens: auto; }
 
 /* ---------------- blocks: the ⋯ button and its menu (shared by every block) ---------------- */
 /* the colours of every popover: the ⋯ menus, the slash menu and its pickers, the link tip */
-:root, html[data-theme="light"] { --soft: color-mix(in srgb, var(--accent) 8%, #FFFFFF); --pop: #FFFFFF; --pop-edge: rgba(60, 45, 25, .14);
+:root, html[data-theme="light"], html[data-style="terminal"][data-tone="light"] #settings { --soft: color-mix(in srgb, var(--accent) 8%, #FFFFFF); --pop: #FFFFFF; --pop-edge: rgba(60, 45, 25, .14);
   --seg-bg: #F1ECE3; }
-html[data-theme="dark"] { --soft: color-mix(in srgb, var(--accent) 11%, #282420); --pop: #2A2622; --pop-edge: rgba(0, 0, 0, .5);
+html[data-theme="dark"], html[data-style="terminal"][data-tone="dark"] #settings { --soft: color-mix(in srgb, var(--accent) 11%, #282420); --pop: #2A2622; --pop-edge: rgba(0, 0, 0, .5);
   --seg-bg: #1F1C19; }
 @media (prefers-color-scheme: dark) {
   html[data-theme="auto"] { --soft: color-mix(in srgb, var(--accent) 11%, #282420); --pop: #2A2622; --pop-edge: rgba(0, 0, 0, .5);
@@ -932,8 +958,8 @@ html[data-theme="dark"] .ai-card { border-color: var(--line-strong); }
 /* ---------------- popovers: the slash menu, the list-type switcher, the Memory's date picker ----------------
    Fixed on the page (opening one never moves anything), in the diary's colours, with one look for titles and key hints. */
 /* --pop (the popover's own colour) is set with the ⋯ menu's colours above */
-html { --pop-ic: var(--tint); }
-html[data-theme="dark"] { --pop-ic: #36302A; }
+html, html[data-style="terminal"] #settings { --pop-ic: var(--tint); }
+html[data-theme="dark"], html[data-style="terminal"][data-tone="dark"] #settings { --pop-ic: #36302A; }
 @media (prefers-color-scheme: dark) { html[data-theme="auto"] { --pop-ic: #36302A; } }
 .pop { position: fixed; z-index: 8; left: 0; top: 0; background: var(--pop); border: 1px solid var(--line-strong); border-radius: 16px;
   padding: 6px; box-shadow: 0 24px 54px -20px var(--shadow), 0 2px 6px -2px var(--shadow); font: 15px/1.35 var(--sans); color: var(--ink);

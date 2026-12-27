@@ -12,6 +12,8 @@
 //                                                       it, Enter steps to the next value; the menu stays open
 //   "sep"                                               a thin rule between groups
 
+import { edges } from "./look.js";
+
 let current = null;     // the open menu: { el, close }
 
 export const menuOpen = () => !!current;
@@ -145,11 +147,11 @@ export function openMenu(anchor, items, { label = "Menu", onClose } = {}) {
   function place() {
     const an = typeof anchor === "function" ? anchor() : anchor;
     if (!an?.isConnected) { close(false); return; }
-    const a = an.getBoundingClientRect(), h = el.offsetHeight, w = el.offsetWidth;
+    const a = an.getBoundingClientRect(), h = el.offsetHeight, w = el.offsetWidth, edge = edges().pop;
     let top = a.bottom + 6;
-    if (top + h > innerHeight - 56 && a.top - 6 - h > 8) top = a.top - 6 - h;
+    if (top + h > innerHeight - edge.menu && a.top - 6 - h > edge.top) top = a.top - 6 - h;
     el.style.top = `${Math.round(top)}px`;
-    el.style.left = `${Math.round(Math.max(8, Math.min(a.right - w, innerWidth - w - 8)))}px`;
+    el.style.left = `${Math.round(Math.max(edge.side, Math.min(a.right - w, innerWidth - w - edge.side)))}px`;
   }
   function outside(e) { if (!el.contains(e.target)) close(!e.target.closest?.("[contenteditable], .cm-content")); }
   document.body.append(el);

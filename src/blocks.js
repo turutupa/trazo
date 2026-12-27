@@ -8,6 +8,7 @@ import { EditorView, Decoration, ViewPlugin, WidgetType, keymap } from "@codemir
 import { StateField, Prec, EditorState } from "@codemirror/state";
 import { Vim, getCM } from "@replit/codemirror-vim";
 import { openMenu, moreButton, addBlockMenu } from "./popover.js";
+import { edges } from "./look.js";
 
 // The app fills this in at start: dateOf(view), toast(msg), openDayAt(date, lineText), shownText(line),
 // longDate(d), today(), usesVim(), keysMode(), remeasure(), daysEl.
@@ -480,9 +481,9 @@ function showTip(el, url) {
     kb.textContent = host.usesVim() ? "gx" : "Ctrl+Enter"; b.append(kb, " from the keys");
     k.append(a, b); tip.append(u, k);
     tip.style.visibility = "hidden"; document.body.append(tip);
-    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
-    tip.style.left = `${Math.max(8, Math.min(r.left - 12, innerWidth - w - 8))}px`;
-    tip.style.top = `${r.bottom + 8 + h > innerHeight - 8 ? r.top - h - 8 : r.bottom + 8}px`;
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, edge = edges().pop;
+    tip.style.left = `${Math.max(edge.side, Math.min(r.left - 12, innerWidth - w - edge.side))}px`;
+    tip.style.top = `${r.bottom + 8 + h > innerHeight - edge.tip ? r.top - h - 8 : r.bottom + 8}px`;
     tip.style.visibility = "";
   }, 280);
 }

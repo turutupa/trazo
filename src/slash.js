@@ -5,12 +5,11 @@
 import { ViewPlugin, EditorView } from "@codemirror/view";
 import { undo, isolateHistory } from "@codemirror/commands";
 import { insertTable } from "./tables.js";
+import { edges } from "./look.js";
 
 const SLASH_AT = /^(\s*)\/([\w ]*)$/;
 const LAST_USED = "diary.slashLast";       // the piece picked last: the menu opens with it highlighted
 const SEEN = "diary.slashSeen";            // pieces the writer has used at least once: their "new" mark goes away
-const BAR = 44;                            // the footer bar at the bottom of the window
-const EDGE = 8;                            // the least room kept between a popover and the window's edges
 
 // Optimal string alignment distance: insertions, deletions, substitutions and swapped neighbours each cost one.
 function dist(a, b) {
@@ -166,8 +165,8 @@ export function createSlash(ctx) {
   function placeAt(pop, rect, { gap = 6, left = rect.left, shrink = null } = {}) {
     if (shrink) shrink.style.maxHeight = "";
     let h = pop.offsetHeight;
-    const w = pop.offsetWidth;
-    const below = innerHeight - BAR - EDGE - (rect.bottom + gap), above = rect.top - gap - EDGE;
+    const w = pop.offsetWidth, edge = edges().pop;
+    const below = innerHeight - edge.bottom - (rect.bottom + gap), above = rect.top - gap - edge.top;
     let up = false;
     if (h > below) {
       if (h <= above) up = true;
@@ -177,9 +176,9 @@ export function createSlash(ctx) {
         if (shrink) { shrink.style.maxHeight = `${Math.max(96, shrink.offsetHeight - (h - room))}px`; h = pop.offsetHeight; }
       }
     }
-    const x = Math.round(Math.min(Math.max(left, EDGE), innerWidth - w - EDGE));
+    const x = Math.round(Math.max(Math.min(left, innerWidth - w - edge.side), Math.min(edge.side, (innerWidth - w) / 2)));
     // still too tall for either side (a popover with nothing to shorten): it stays inside the window, over the line
-    const y = Math.max(EDGE, Math.min(up ? rect.top - gap - h : rect.bottom + gap, innerHeight - BAR - EDGE - h));
+    const y = Math.max(edge.top, Math.min(up ? rect.top - gap - h : rect.bottom + gap, innerHeight - edge.bottom - h));
     pop.style.left = `${x}px`;
     pop.style.top = `${Math.round(y)}px`;
     pop.classList.toggle("up", up);
