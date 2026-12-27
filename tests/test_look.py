@@ -43,6 +43,21 @@ class Look(unittest.TestCase):
             self.assertIn(key, server.PREF_KEYS)
             self.assertIn(f'"{key}"', read("src/app.js"))
 
+    def test_the_colours_of_modern(self):
+        css = read("static/style.css")
+        light, dark, auto = {}, {}, {}
+        for sel, body in re.findall(r"^ *([^{}\n]*)\{([^{}]*)\}", css, re.M):
+            for want, out in ((":root, html[data-theme=\"light\"]", light), ('html[data-theme="dark"], ', dark), ('html[data-theme="auto"]', auto)):
+                if sel.strip().startswith(want):
+                    out.update(re.findall(r"--([\w-]+): ([^;]+);", body))
+        self.assertEqual(dark, auto)              # the same evening, chosen or followed
+        self.assertEqual(set(light) - {"serif", "sans"}, set(dark))
+        for name, c in (("light", light), ("dark", dark)):
+            for ink, grounds in {"ink0": "card-today card tint sel pop", "past0": "card tint sel pop", "muted": "paper card card-today tint pop well",
+                                 "accent": "paper card card-today pop", "tag": "tint", "on-accent": "accent"}.items():
+                for g in grounds.split():
+                    self.assertGreaterEqual(contrast(c[ink], c[g]), 4.5, f"{name}: --{ink} on --{g}")
+
     def test_the_block_cursor_is_as_wide_as_its_letter(self):
         rules = re.findall(r"([^{}]*\.cm-fat-cursor[^{}]*)\{([^}]*)\}", read("static/terminal.css"))
         self.assertTrue(rules)
