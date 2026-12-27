@@ -1,5 +1,7 @@
 """Moving the cursor moves nothing else: what decides a line's height, and where j and k go, never asks where the cursor is."""
 import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -10,13 +12,36 @@ read = lambda path: (ROOT / path).read_text(encoding="utf-8")
 class Steady(unittest.TestCase):
     def test_a_blank_line_is_as_tall_with_the_cursor_on_it(self):
         src = read("src/app.js")
-        build = src[src.index("function buildPreview("):src.index("const preview = ")]
-        at = build.index('"cm-blank')
-        branch = build[build.rindex("} else if (", 0, at):at]
-        code = re.sub(r"//.*", "", branch)
-        self.assertIn("!t.trim()", code)
-        for word in ("editing", "focus", "picked", "inPick", "selection"):
-            self.assertNotIn(word, code)
+        rule = src[src.index("function blankLines("):src.index("function buildPreview(")]
+        self.assertIn("blankLines(doc)", rule)                   # it is given the words and nothing else
+        for word in ("editing", "focus", "picked", "inPick", "selection", "view"):
+            self.assertNotIn(word, re.sub(r"//.*", "", rule))
+        self.assertIn("if (cls) b.add(line.from, line.from, lineDeco(cls));", src)
+
+    def test_the_first_letter_on_a_new_line_moves_nothing(self):
+        """The rule itself, run on runs of blank lines: the line written next is as tall before its first letter as after."""
+        src = read("src/app.js")
+        rule = src[src.index("function blankLines("):src.index("function buildPreview(")]
+        script = """
+          const plainLine = (t) => !!t.trim() && !/^[#>]/.test(t), QUOTE = /^> /, feelCard = () => null;
+          const docOf = (ls) => ({ lines: ls.length, line: (n) => ({ text: ls[n - 1] }) });
+          const L = 31, G = 72;
+          const tops = (ls) => { const f = blankLines(docOf(ls)); let y = 0; return ls.map((t, i) => {
+            const c = t ? (i && (plainLine(ls[i - 1]) || QUOTE.test(ls[i - 1])) ? "cm-para" : "") : f(i + 1), at = y + (c === "cm-para" ? G : 0);
+            y += c === "cm-para" ? G + L : c ? G : L; return at; }).concat(y); };
+          const bad = [];
+          for (const above of ["Words.", "## Heading", "> quote"]) for (let n = 1; n <= 7; n++) for (const below of [[], ["More."]]) {
+            if (below.length && n === 1) continue;             // one blank line between two texts is only their gap
+            const ls = [above, ...Array(n).fill(""), ...below], at = below.length ? n - 1 : n, was = tops(ls);
+            ls[at] = "x"; const now = tops(ls);
+            if (was[at] !== now[at] || was.at(-1) !== now.at(-1)) bad.push([above, n, below.length]);
+          }
+          console.log(JSON.stringify(bad));
+        """
+        with tempfile.NamedTemporaryFile("w", suffix=".mjs") as f:
+            f.write(rule + script); f.flush()
+            out = subprocess.run(["node", f.name], capture_output=True, text=True, timeout=20)
+        self.assertEqual(out.stdout.strip(), "[]", out.stderr)
 
     def test_both_styles_share_one_rule_for_the_gap(self):
         page, tube = read("static/style.css"), read("static/terminal.css")

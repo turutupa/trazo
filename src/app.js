@@ -463,6 +463,26 @@ function inlineMarks(b, text, base, editing) {
   }
 }
 
+// How a blank line is drawn, by the words around it alone, never by the cursor or a selection: moving about changes no
+// line's height. The line the next words will go on is drawn as it will be with words on it, so the first letter moves
+// nothing: what moves has moved with the Enter. That line is the last one at the end of an entry, and the last but one
+// between two texts (the last there is the gap over the text below). Upwards from it gaps (Settings → Paragraph gap) and
+// full lines take turns, since a blank line right over words is always the gap over them. So one Enter or two begin the
+// next paragraph at the same place, as they always have on this page, and three or four leave out one paragraph.
+function blankLines(doc) {
+  let a = 0, z = -1;                                  // the run of blank lines read last
+  const blank = (n) => !doc.line(n).text.trim();
+  return (n) => {
+    if (n < a || n > z) {
+      for (a = n; a > 1 && blank(a - 1);) a--;
+      for (z = n; z < doc.lines && blank(z + 1);) z++;
+    }
+    if (a === 1) return "";                           // nothing above them
+    const above = doc.line(a - 1).text, gap = (z - n) % 2 === (z === doc.lines ? 1 : 0);
+    const spaced = n === a && (plainLine(above) || (QUOTE.test(above) && !feelCard(doc, a - 1)));    // words here get a gap over them
+    return gap ? (spaced ? "cm-blank cm-blank-foot" : "cm-blank") : spaced ? "cm-para" : "";
+  };
+}
 function buildPreview(view) {
   const b = new RangeSetBuilder();
   const focusLine = view.hasFocus ? view.state.doc.lineAt(view.state.selection.main.head).number : -1;
@@ -470,6 +490,7 @@ function buildPreview(view) {
   // or memory tag), so V j over those lines would show a stray strip instead of the selected line
   const picked = view.hasFocus ? view.state.selection.ranges.filter((r) => !r.empty) : [];
   const inPick = (l) => picked.some((r) => r.from <= l.to && r.to >= l.from);
+  const blankClass = blankLines(view.state.doc);
   for (const { from, to } of view.visibleRanges) {
     for (let pos = from; pos <= to;) {
       const line = view.state.doc.lineAt(pos);
@@ -519,15 +540,9 @@ function buildPreview(view) {
         // a line of text right under another line of text is a new paragraph too (one Enter, as people write a
         // diary): it gets the same Settings → Paragraph gap as text separated by a blank line
         b.add(line.from, line.from, lineDeco("cm-para"));
-      } else if (!t.trim() && line.number > 1 && view.state.doc.line(line.number - 1).text.trim()) {
-        // Blank lines, the rule: the one right after a paragraph is the paragraph gap (Settings → Paragraph gap), and
-        // any more after it are room the writer asked for and stay full lines. Only the words decide which is which,
-        // never the cursor or a selection, so moving about changes no line's height. (Text comes as far under a
-        // paragraph after one Enter as after two, so of the two either the second Enter or the first letter after one
-        // Enter has to move the cursor's line: the Enter does, and the letter's move is kept small, see .cm-blank.)
-        const doc = view.state.doc, n = line.number - 1, above = doc.line(n).text;
-        const spaced = plainLine(above) || (QUOTE.test(above) && !feelCard(doc, n));      // words here would be a cm-para
-        b.add(line.from, line.from, lineDeco(spaced ? "cm-blank cm-blank-foot" : "cm-blank"));
+      } else if (!t.trim()) {
+        const cls = blankClass(line.number);
+        if (cls) b.add(line.from, line.from, lineDeco(cls));
       }
       if (after >= 0 && line.to - after < 4000) inlineMarks(b, view.state.sliceDoc(after, line.to), after, editing);
       pos = line.to + 1;
