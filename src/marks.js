@@ -205,7 +205,8 @@ export function wordsAt(text, links, p) {
   return parseMarks(text, links, p).spans.filter((s) => p >= s.a + s.n && p <= s.z - s.n).sort((x, y) => y.a - x.a);
 }
 // A new line at p inside styled words: { left, right: the two lines, each with its own marks and none around nothing,
-// open: how long the marks are that the second one starts with }, or null where p is not in such words.
+// open: how long the marks are that the second one starts with, from: where the first of the styles began }, or null where
+// p is not in such words.
 export function splitMarks(text, links, p) {
   const at = p;
   for (const s of parseMarks(text, links, p).spans) {        // (in the middle of a mark: before or after all of it)
@@ -221,7 +222,32 @@ export function splitMarks(text, links, p) {
     right = rest.trim() ? rest.slice(0, b) + text.slice(a, a + n) + rest.slice(b) + text.slice(z - n, z) + after : rest + after;
     open = rest.trim() ? open + n : 0;
   }
-  return inside.length || p !== at ? { left, right, open } : null;
+  return inside.length || p !== at ? { left, right, open, from: inside.length ? inside.at(-1).a : p } : null;
+}
+
+// The marks a text starts and ends with: the spans, those around the most words first.
+function outer(text, links) {
+  const { spans } = parseMarks(text, links), first = [], last = [];
+  for (let p = 0, s; (s = spans.find((x) => x.a === p)); p += s.n) first.push(s);
+  for (let p = text.length, s; (s = spans.find((x) => x.z === p)); p -= s.n) last.push(s);
+  return { first, last };
+}
+const length = (spans) => spans.reduce((n, s) => n + s.n, 0);
+export const openLength = (text, links) => length(outer(text, links).first);
+// The reverse of splitMarks: two lines made one, where a style the first ends with goes on in the second. Returns { n: how
+// long the marks are that go, at the end of the first and at the start of the second, gap: the spaces after the former },
+// or null when no style does, or the words would not keep theirs.
+export function joinMarks(above, below, linksOf) {
+  const up = above.trimEnd(), gap = above.length - up.length, { last } = outer(up, linksOf(up)), { first } = outer(below, linksOf(below));
+  const looks = (text) => charsOf(text, linksOf(text)).cs.filter((c) => !c.ws).map((c) => c.bits).join(), was = [looks(above), looks(below)].join();
+  const kinds = (spans) => spans.map((s) => s.kind).sort().join();
+  for (let k = Math.min(first.length, last.length); k > 0; k--) {
+    if (kinds(first.slice(0, k)) !== kinds(last.slice(0, k))) continue;
+    const n = length(first.slice(0, k)), text = up.slice(0, -n) + above.slice(up.length) + below.slice(n);
+    const two = splitMarks(text, linksOf(text), above.length - n);         // (a link cut in two is one again)
+    if (looks(text) === was || (two?.left === above && two.right === below)) return { n, gap };
+  }
+  return null;
 }
 
 // What a key does with the cursor at p and nothing selected: { changes, caret (in the new text) }, or null for nothing.

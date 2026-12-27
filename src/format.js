@@ -1,11 +1,12 @@
 // The keys for bold, italic and struck text: Ctrl+B, Ctrl+I and Ctrl+Shift+X (Emacs: M-o b, M-o i), each on and off.
 // What they write is worked out line by line in marks.js; here is what they act on in each key mode, and vim's side of it.
-import { EditorView, ViewPlugin, runScopeHandlers } from "@codemirror/view";
+import { EditorView, ViewPlugin, keymap, runScopeHandlers } from "@codemirror/view";
 import { EditorState, Prec, Transaction } from "@codemirror/state";
 import { isolateHistory } from "@codemirror/commands";
 import { Vim, getCM } from "@replit/codemirror-vim";
 import { EmacsHandler } from "@replit/codemirror-emacs";
-import { atCaret, emptyPair, look, restyle, splitMarks, wordsAt } from "./marks.js";
+import { atCaret, emptyPair, joinMarks, look, openLength, restyle, splitMarks, wordsAt } from "./marks.js";
+import { vimAsked } from "./block.js";
 import { linkSpans, tagSpans } from "./blocks.js";
 
 // keysMode(); textStart(state, line): where a line's own words start, after a bullet, a # or a "> " (-1: a line with
@@ -47,6 +48,8 @@ function planRanges(state, ranges, kind) {
 }
 
 const step = { annotations: isolateHistory.of("full"), userEvent: "input.format", scrollIntoView: true };     // one step for undo
+const SAME = "input.type.compose";                  // (the one name with which a change always joins the last step)
+const UNSEEN = { annotations: Transaction.addToHistory.of(false), userEvent: "delete" };
 function format(view, kind) {
   const { state } = view, sel = state.selection.main;
   if (!sel.empty) {
@@ -61,31 +64,46 @@ function format(view, kind) {
   const plan = start < 0 || sel.head < at ? null : atCaret(lineOf(line, start), sel.head - at, kind);
   if (!plan) return;
   const changes = state.changes(shifted(plan.changes, at)), selection = { anchor: at + plan.caret };
-  forDot(view, () => { view.dispatch(changes.empty ? { selection, scrollIntoView: true, userEvent: "select" } : { ...step, changes, selection }); return { changes }; });
+  const mine = view.plugin(pairs), how = changes.empty ? { userEvent: "select" } : mine.at === null ? step
+    : !mine.made || pairAt(state.update({ changes }).state, selection.anchor) ? { userEvent: SAME } : UNSEEN;
+  forDot(view, () => { view.dispatch({ ...how, changes, selection, scrollIntoView: true }); return { changes }; });
 }
 
 // ---------------- a pair of marks with nothing in it ----------------
 // The pair a key puts in to write in (**|**), or one whose words were all deleted again, is only there for the cursor: it
 // goes when the cursor leaves it with nothing written, and with Backspace. Marks typed by hand are left alone.
+// For undo, a pair and the first words written in it are one step, and so are the last words deleted and their marks: no
+// undo or redo ends inside an empty pair. Only one that never had a word in it goes without a trace.
 const inserting = (view) => host.keysMode() !== "vim" || !!getCM(view)?.state.vim?.insertMode;
 const pairAt = (state, p) => { const line = state.doc.lineAt(p); return emptyPair(line.text, p - line.from); };
 const pairs = ViewPlugin.fromClass(class {
   at = null;             // where the cursor is in such a pair
+  made = false;          // a key put it in, and nothing was written in it yet
   update(u) {
-    if (!u.docChanged) return;
+    if (u.docChanged) this.look(u);
+    if (this.at !== null) inPair.add(u.state);
+  }
+  look(u) {
     const { main } = u.state.selection, by = (name) => u.transactions.some((tr) => tr.isUserEvent(name));
     const was = u.startState.selection.main.head, line = u.startState.doc.lineAt(was);
-    const ours = this.at !== null || by("input.format") || ((by("delete") || by("undo")) && inserting(u.view) && wordsAt(line.text, [], was - line.from).length > 0);
+    const ours = this.at !== null || by("input.format") || (by("delete") && inserting(u.view) && wordsAt(line.text, [], was - line.from).length > 0);
     this.at = ours && main.empty && u.state.selection.ranges.length === 1 && pairAt(u.state, main.head) ? main.head : null;
+    this.made = this.at !== null && (this.made || (by("input.format") && !pairAt(u.startState, was)));
   }
+});
+const inPair = new WeakSet();          // the states with the cursor in such a pair
+const writeInPair = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || !inPair.has(tr.startState) || !["input.type", "input.paste", "delete"].some((name) => tr.isUserEvent(name))) return tr;
+  if (tr.annotation(Transaction.userEvent) === SAME || tr.annotation(Transaction.addToHistory) === false) return tr;
+  return { changes: tr.changes, selection: tr.selection, effects: tr.effects, scrollIntoView: tr.scrollIntoView, userEvent: SAME };
 });
 function dropPair(view, moved) {
   const mine = view.plugin(pairs), p = mine.at, n = pairAt(view.state, p), changes = view.state.changes({ from: p - n, to: p + n });
   mine.at = null;
-  // (not a step of its own for undo: the pair was never there)
-  forDot(view, () => { view.dispatch({ changes, annotations: Transaction.addToHistory.of(false), userEvent: "delete" }); return { changes }; }, { p, moved });
+  forDot(view, () => { view.dispatch({ changes, ...(mine.made ? UNSEEN : { userEvent: SAME }) }); return { changes }; }, { p, moved });
 }
 const leavePair = EditorView.updateListener.of((u) => {
+  if (joining && u.docChanged) joining.changes = joining.changes ? joining.changes.compose(u.changes) : u.changes;
   const p = u.view.plugin(pairs)?.at ?? null, { main } = u.state.selection;
   if (p === null) return;
   const left = u.focusChanged && !u.view.hasFocus && document.hasFocus(), writing = inserting(u.view);      // (for another card)
@@ -100,8 +118,9 @@ const leavePair = EditorView.updateListener.of((u) => {
 // Marks work within one line, so the words of each line get their own: after the last word the style ends there and the
 // new line is plain; between two words both lines keep it. The new line itself is made by whatever Enter does there (the
 // next item of a list, a quote's "> "…); its change is completed here, so it is one step.
-let split = null;        // {} while such an Enter is on its way, then { changes, wrote }
-const playing = () => host.keysMode() === "vim" && Vim.getVimGlobalState_().macroModeState.isPlaying;     // (vim's . and macros write whole lines at once)
+let split = null;        // {} while such an Enter is on its way, then { changes, wrote, from: where the styled words began }
+// (vim's . and macros write again, whole lines at once, what was written: not what p or :s put in)
+const playing = () => host.keysMode() === "vim" && Vim.getVimGlobalState_().macroModeState.isPlaying && !!vimAsked()?.state.vim?.insertMode;
 const splitLine = EditorState.transactionFilter.of((tr) => {
   if (!tr.docChanged || !(split || playing())) return tr;
   const { startState: state } = tr, found = [];
@@ -120,7 +139,7 @@ const splitLine = EditorState.transactionFilter.of((tr) => {
   while (a < old.length && next[a] === old[a]) a++;
   while (z < old.length - a && next.at(-1 - z) === old.at(-1 - z)) z++;
   const changes = state.changes({ from: base + a, to: line.to - z, insert: next.slice(a, next.length - z) });
-  if (split) split = { changes, wrote: ins };
+  if (split) split = { changes, wrote: ins, from: base + two.from };
   return { changes, selection: { anchor: base + next.length - right.length + open }, effects: tr.effects, scrollIntoView: true, userEvent: "input" };
 });
 function enter(view, e) {
@@ -136,12 +155,40 @@ function enter(view, e) {
   return done;
 }
 
+// Backspace at the start of a line that begins with marks: Enter undone. A style that ends the line above goes on through
+// both; other lines are joined as anywhere, from before the marks, so that none of them loses a star.
+let joining = null;      // { changes } while it is at it
+const markerOf = (t) => /^\s*/.exec(t)[0] + (t.includes(">") ? ">" : /^\s*#/.test(t) ? "#" : /^\s*~/.test(t) ? "~" : t.trim() && "-");
+function joinLines(view, e) {
+  const { state } = view, sel = state.selection.main, line = state.doc.lineAt(sel.head), start = host.textStart(state, line), base = line.from + start;
+  if (joining || !inserting(view) || state.selection.ranges.length > 1 || !sel.empty || getCM(view)?.state.overwrite || start < 0 || sel.head < base) return false;
+  const { text, links } = lineOf(line, start), open = openLength(text, links);
+  if (!open || sel.head > base + open) return false;
+  const marker = line.text.slice(0, start), above = line.number > 1 ? state.doc.line(line.number - 1) : null, from = above ? host.textStart(state, above) : -1;
+  if (!above && !marker) return { noted: host.keysMode() === "vim" };           // the very first words
+  const same = from >= 0 && (!marker || markerOf(marker) === markerOf(above.text.slice(0, from))) && joinMarks(above.text.slice(from), text, linkSpans);
+  const did = joining = { changes: null };
+  try {
+    forDot(view, () => {
+      if (same) {
+        const { n, gap } = same, p = above.to - gap;
+        view.dispatch({ ...step, changes: [{ from: p - n, to: p }, { from: above.to, to: base + n }], selection: { anchor: above.to - n }, userEvent: "delete" });
+      } else {
+        if (sel.head > base) view.dispatch({ selection: { anchor: base } });
+        runScopeHandlers(view, e, "editor");
+      }
+      return did;
+    });
+  } finally { joining = null; }
+  return did;
+}
+
 // ---------------- vim ----------------
 // Vim's . (and a macro) types again what insert mode wrote. The marks a key put in, or stepped over, would come back in
 // the wrong places, so when they are all part of that writing the record becomes the text as it now stands, around the
 // cursor: [text, how much of it is after the cursor]. Otherwise it stays what was typed, without the marks: those were for
-// words that were there before. `run` returns { changes, wrote: what it typed itself }; `pair` is a pair of marks
-// that goes away: { p: where, moved: the cursor has left it already }.
+// words that were there before. `run` returns { changes, wrote: what it typed itself }, and finds there whether the
+// record has all of it (noted); `pair` is a pair of marks that goes away: { p: where, moved: the cursor has left it already }.
 function forDot(view, run, pair) {
   const cm = getCM(view), global = Vim.getVimGlobalState_().macroModeState, vim = cm?.state.vim;
   if (host.keysMode() !== "vim" || !(vim?.insertMode || pair) || global.isPlaying) return run();
@@ -152,15 +199,17 @@ function forDot(view, run, pair) {
     a = p - typed.left.length; z = p + typed.right.length;
     if (a < 0 || doc.sliceString(a, p) !== typed.left || doc.sliceString(p, z) !== typed.right) z = -1;
   }
-  const { changes, wrote } = run();
+  const did = run(), { changes, wrote } = did;
   if (!changes) return;
+  if (did.from < a) z = -1;            // (Enter in words that were there before: . splits those it comes to)
   changes.iterChangedRanges((from, to) => { if (from < a || to > z) z = -1; });
   const now = view.state, c = pair ? changes.mapPos(p) : now.selection.main.head, from = z < 0 ? 0 : changes.mapPos(a, -1), to = z < 0 ? -1 : changes.mapPos(z, 1);
+  did.noted = true;
   if (c >= from && c <= to) {
     const left = now.sliceDoc(from, c), right = now.sliceDoc(c, to), nl = right ? left.lastIndexOf("\n") + 1 : left.length;
     last.changes = nl ? [left.slice(0, nl)] : [];
     if (right) last.changes.push(Object.assign([left.slice(nl) + right, right.length], { toString() { return this[0]; } }));
-  } else last.changes = wrote ? [...was, wrote] : was;
+  } else { last.changes = wrote ? [...was, wrote] : was; did.noted = false; }
   last.maybeReset = !!pair?.moved;
   last.expectCursorActivityForChange = false; last.ignoreCount = 0;
 }
@@ -213,7 +262,8 @@ function styleKey(e) {
   return e.shiftKey ? (k === "x" ? "strike" : null) : k === "b" ? "strong" : k === "i" ? "em" : null;
 }
 let held = false;       // a key held down acts once: its repeats must not undo it, nor page back once vim is in normal mode
-export const formatKeys = [pairs, leavePair, splitLine, Prec.highest(EditorView.domEventHandlers({
+const replayed = keymap.of([{ key: "Backspace", run: (view) => playing() && !!joinLines(view, { key: "Backspace" }) }]);
+export const formatKeys = [pairs, leavePair, splitLine, writeInPair, Prec.highest(replayed), Prec.highest(EditorView.domEventHandlers({
   keydown(e, view) {
     if (!e.repeat) held = false;
     if (!e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -221,6 +271,11 @@ export const formatKeys = [pairs, leavePair, splitLine, Prec.highest(EditorView.
       if (e.key === "Backspace" && view.plugin(pairs)?.at != null) {
         dropPair(view);
         e.preventDefault(); e.stopImmediatePropagation();       // (vim would note a Backspace for its . too)
+        return true;
+      }
+      const joined = e.key === "Backspace" && !e.shiftKey && joinLines(view, e);
+      if (joined) {
+        if (joined.noted) { e.preventDefault(); e.stopImmediatePropagation(); }       // (else vim notes the key, which . presses again)
         return true;
       }
     }

@@ -77,6 +77,11 @@ FORMAT = {
     "moving away from one": ("|one \ntwo", "A<C-b><Down>x<Esc>", "one \ntwo|x"),
     "Backspace in one": ("|one ", "A<C-b><BS>x<Esc>", "one |x"),
     ". after one": ("|a\nb", "A <C-b><Esc>+.", "a \nb| "),
+    "Backspace after Enter, then .": ("**a|b** c\n**ab** c", "i<CR><BS>x<Esc>+lll.", "**axb** c\n**a|xb** c"),
+    "undo after ct* and Esc": ("a **|bold words** c", "ct*<Esc>u", "a **|bold words** c"),
+    "~ passes an emoji": (f"|a{SMILE}bc", "~~~", f"A{SMILE}B|c"),
+    "Enter with a count": ("**a|b**", "2i<CR><Esc>", "**a**\n\n*|*b**"),
+    ". after p of two lines": ("**a|b**\nQ1\nQ2\n**ab** c", "+vjyggllpG0ll.", "**aQ1\nQb**\nQ1\nQ2\n**a|Q1\nQb** c"),
     "marks typed by hand stay": ("a *|**", "i*<Esc>", "a *|***"),
 }
 PLAIN = {
@@ -85,6 +90,12 @@ PLAIN = {
     "Enter in an empty pair": ("a |", "<C-b><CR>x", "a \nx|"),
     "Backspace in one": ("a |", "<C-b>b<BS><BS>c", "a c|"),
     "moving away from one": ("a |\nb", "<C-b><Down>x", "a \nbx|"),
+    "Backspace after Enter": ("so **really| good** day", "<CR><BS>", "so **really|good** day"),
+    "Backspace after Enter in a list": ("- ***on|e* two**", "<CR><BS>", "- ***on|e* two**"),
+    "Backspace after Enter, one step for undo": ("> **on|e**", "<CR><BS><C-z>", "> **on**\n> **|e**"),
+    "Backspace before other words takes no single star": ("one\n**|two**", "<BS>x", "onex|**two**"),
+    "undo after the last bold letter goes": ("a **b|** c\nd", "<BS><Down><C-z>", "a **b|** c\nd"),
+    "redo of new bold words": ("a |\nb", "<C-b>big<C-z><Down><C-y>", "a **big**|\nb"),
 }
 
 
@@ -116,7 +127,7 @@ class Writing(unittest.TestCase):
                 time.sleep(.1)
         cases = {"vim": [c[:2] for c in (*BLOCK.values(), *FORMAT.values())], "plain": [c[:2] for c in PLAIN.values()]}
         done = subprocess.run(["node", str(ROOT / "tests/page.mjs"), browser(), f"http://127.0.0.1:{port}"], input=json.dumps(cases),
-                              capture_output=True, text=True, encoding="utf-8", timeout=120)
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)        # (page.mjs gives up before that, and takes its browser along)
         if done.returncode:
             raise AssertionError(done.stderr)
         cls.got = json.loads(done.stdout)

@@ -7,7 +7,19 @@ import os from "os";
 import path from "path";
 const [exe, address] = process.argv.slice(2), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const cases = JSON.parse(fs.readFileSync(0, "utf8")), profile = fs.mkdtempSync(path.join(os.tmpdir(), "candlewick-page-"));
-const browser = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore" });
+const browser = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run",
+  "--password-store=basic", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore", detached: process.platform !== "win32" });
+// (without --password-store the browser can wait for ever for the desktop's keyring)
+// Whatever happens, the browser goes when this does: after a failure, when stopped, and when nothing answers.
+async function stop(failed) {
+  try { if (process.platform === "win32") browser.kill(); else process.kill(-browser.pid, "SIGKILL"); } catch { /* gone already */ }
+  await wait(300);
+  try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* the browser still has it */ }
+  if (failed) { console.error(failed); process.exit(1); }
+}
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop(signal));
+browser.on("error", stop);
+setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.CANDLEWICK_PAGE_SECONDS || 100));
 let out = {}, failed = null;
 try {
   let port;
@@ -51,9 +63,6 @@ try {
   }
   await send("Browser.close").catch(() => {});
 } catch (e) { failed = e; }
-browser.kill();
-await wait(300);
-try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* the browser still has it */ }
-if (failed) { console.error(failed); process.exit(1); }
+await stop(failed);
 console.log(JSON.stringify(out));
 process.exit(0);

@@ -251,6 +251,7 @@ Vim.defineAction("cwPut", (cm, args, vim) => {
 // They answer only in a block (p and P: with a block selected or copied); everywhere else vim's own do. Vim looks a key
 // up among its commands by their context, so each command here gives one that fits only then.
 let asking = null;            // the editor a key was sent to
+export const vimAsked = () => asking;
 const NEVER = "-";
 const inBlock = () => (asking?.state.vim?.visualBlock ? "visual" : NEVER);
 const BLOCK_KEYS = { I: { act: "insert" }, A: { act: "append" }, c: { act: "change" }, s: { act: "change" }, C: { act: "change", toEnd: true },
@@ -265,7 +266,8 @@ function putContext() {
 export function vimBlockKeys() {
   const handleKey = Vim.handleKey.bind(Vim);
   Vim.handleKey = (cm, key, origin) => {
-    const was = asking, wasVisual = cm.state.vim?.visualMode;
+    const was = asking, wasVisual = cm.state.vim?.visualMode, typed = cm.state.vim?.inputState;
+    const toggles = key === "~" && !wasVisual && !cm.state.vim?.insertMode && !typed?.operator && !typed?.keyBuffer?.length && cm.getCursor();
     asking = cm;
     // (v or Ctrl+V on an emoji put the end on its second half, and the next key then took one character more)
     if (wasVisual) for (const p of [cm.state.vim.sel.anchor, cm.state.vim.sel.head]) if (p.ch > 0 && LOW.test(cm.getLine(p.line)?.[p.ch] || "")) p.ch--;
@@ -275,6 +277,9 @@ export function vimBlockKeys() {
       const vim = cm.state.vim;
       // gv on a block that ran to the end of every line ($) does so again
       if (key === "v" && !wasVisual && vim?.visualBlock && vim.lastSelection?.head.ch === Infinity) handleKey(cm, "$", "mapping");
+      // ~ on an emoji goes on to the next letter (vim's step of one ended on its second half)
+      const { line, ch } = cm.getCursor(), text = toggles ? cm.getLine(line) : "";
+      if (toggles.line === line && toggles.ch === ch && HIGH.test(text[ch] || "") && ch + 2 < text.length) cm.setCursor(line, ch + 2);
       return done;
     } finally { asking = was; }
   };
