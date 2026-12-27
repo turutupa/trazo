@@ -65,6 +65,20 @@ class Look(unittest.TestCase):
         switch = src[src.index("function switchLook("):src.index("function showLook()")]
         self.assertLess(switch.index("setPref(key, v)"), switch.index("startViewTransition"))
 
+    def test_a_terminal_heading_moves_nothing_when_its_marks_show(self):
+        css = read("static/terminal.css")
+        body = lambda sel: re.search(re.escape(sel) + r" \{([^}]*)\}", css).group(1)
+        # the room of the # marks is kept free with and without them, so the words break at the same places
+        self.assertIn("padding: 0 var(--hm) 0 0 !important", body(".cm-line.cm-h"))
+        raw = body(".cm-line.cm-h.cm-h-raw")
+        self.assertIn("padding: 0 0 0 var(--hm) !important", raw)
+        self.assertIn("text-indent: calc(-1 * var(--hm))", raw)
+        self.assertRegex(body(".cm-h-mark"), r"[; ]width: var\(--hm\)")
+
+    def test_a_date_without_room_in_its_frame_is_shortened(self):
+        self.assertIn("attr(data-short)", read("static/terminal.css"))
+        self.assertIn("dataset.short = compactDate(date)", read("src/app.js"))
+
     def test_every_rule_of_the_terminal_asks_for_it(self):
         css = re.sub(r"/\*.*?\*/", "", read("static/terminal.css"), flags=re.S)
         tops, depth, at = [], 0, 0

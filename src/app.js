@@ -102,6 +102,7 @@ function applyText() {
   r.style.setProperty("--para", String(text.para));
   r.style.setProperty("--col", `${text.col}px`);
   r.dataset.ink = text.ink; r.dataset.align = text.align; r.dataset.cursor = text.cursor;
+  r.toggleAttribute("data-mono", f.mono ?? f.css.endsWith("monospace"));      // (the room of a heading's marks, terminal.css)
   for (const v of allViews()) v.requestMeasure();   // CodeMirror re-measures lines for the new metrics
   adaptiveRefresh();
   // bigger or smaller text moves everything: the cursor's card stays in view (also behind Settings, live)
@@ -1009,11 +1010,14 @@ let glide = null;                                     // the jump under way: { s
 const moveY = (y) => `translateY(${y}px)`;
 // how far the page is drawn from its place while a day comes in
 function drift() { const t = glide ? getComputedStyle(daysEl).transform : "none"; return t === "none" ? 0 : new DOMMatrix(t).m42; }
+const FRAME_TOP = 36, FRAME_LOW = 8;      // the least a Terminal day's frame keeps from the top of the window and from the status bar
 // Where the page rests for a card: centred above the footer; a card taller than that shows its start or its end
 // (where the cursor lands), so the first keystroke never has to scroll.
 function landing(el, where) {
-  const r = el.getBoundingClientRect(), { top, foot, slack } = edges(), room = innerHeight - foot, off = drift();
-  const y = r.height <= room - slack ? r.top - (room - r.height) / 2 : where === "start" ? r.top - top : r.bottom - room;
+  const r = el.getBoundingClientRect(), { top, bar, foot, slack } = edges(), room = innerHeight - foot, off = drift();
+  // (Terminal: a frame that just fits between the bezel and the status bar is shown whole)
+  const fit = terminal() ? innerHeight - bar - FRAME_LOW - r.height : 0, start = fit >= FRAME_TOP ? Math.min(top, fit) : top;
+  const y = r.height <= room - slack ? r.top - (room - r.height) / 2 : where === "start" || fit >= FRAME_TOP ? r.top - start : r.bottom - room;
   return Math.min(scrollRange() - Math.max(0, off), Math.max(0, scrollY + y - off));
 }
 function settle(el) {
@@ -1256,7 +1260,7 @@ function hopCards(view, dir, n = 1) {
   if (to < 0 && older) { hopWhenLoaded(view, n); return null; }
   const t = all[Math.min(Math.max(to, 0), all.length - 1)];
   if (t.view === view) return null;
-  jumpTo(t.el, "start", true);
+  jumpTo(terminal() && t.day.entries.length === 1 ? t.day.el : t.el, "start", true);       // (the whole of its frame)
   toNormal(t.view);
   // (the caret is there before the focus: a table that opens the card is then entered from above, by its first cell)
   t.view.dispatch({ selection: { anchor: 0 } });
@@ -1493,8 +1497,8 @@ function pageRoom() {
   }
   return el;
 }
-function scrollLineTo(y, where = "center") {
-  const want = where === "top" ? edges().top + 24 : where === "bottom" ? innerHeight - edges().bar - 52 : visibleMid();
+function scrollLineTo(y, where = "center", least = 0) {
+  const want = Math.max(least, where === "top" ? edges().top + 24 : where === "bottom" ? innerHeight - edges().bar - 52 : visibleMid());
   if (Math.abs(y - want) < 1) return;
   stopGlide(false);
   const top = scrollY + y - want, max = document.documentElement.scrollHeight - innerHeight;
@@ -1519,7 +1523,8 @@ function viewAtY(y, dir) {
 }
 Vim.defineAction("qdScroll", (cm, args) => {
   const y = caretMid(cm.cm6);
-  if (y != null) scrollLineTo(y, args.where);
+  // (in the Terminal a day's first line keeps its date in sight, also for zt and in a low window)
+  if (y != null) scrollLineTo(y, args.where, terminal() ? cursorRoom(cm.cm6).top + cm.cm6.defaultLineHeight / 2 : 0);
 });
 Vim.mapCommand("zz", "action", "qdScroll", { where: "center" });
 Vim.mapCommand("zt", "action", "qdScroll", { where: "top" });
@@ -1695,6 +1700,7 @@ function header(date, labels, time) {
   const h = document.createElement("h2");
   h.id = `d-${date}`;
   const t = document.createElement("time"); t.dateTime = date; t.textContent = longDate(date);
+  t.dataset.short = compactDate(date);      // (shown in the Terminal where there is no room for the whole of it)
   h.append(t);
   if (time) { const s = document.createElement("span"); s.className = "label at"; s.textContent = time; h.append(s); }
   for (const l of labels || []) { const s = document.createElement("span"); s.className = "label"; s.textContent = l; h.append(s); }
@@ -1702,9 +1708,11 @@ function header(date, labels, time) {
   return h;
 }
 
-// In Terminal the days have no cards: a click on the empty glass under today's words starts writing at their end.
+// In Terminal a click in the room at the foot of a day's frame, or on the empty glass under today, starts writing at the
+// end of that day.
 document.addEventListener("mousedown", (e) => {
-  const last = terminal() && [daysEl, document.body, document.documentElement].includes(e.target) && cards.get(today)?.entries.at(-1);
+  const day = terminal() && (e.target.classList?.contains("entries") ? cards.get(e.target.dataset.date) : [daysEl, document.body, document.documentElement].includes(e.target) && cards.get(today));
+  const last = day && day.entries.at(-1);
   if (!last || e.button !== 0 || daysEl.hidden || e.clientY < last.el.getBoundingClientRect().bottom) return;
   e.preventDefault(); putCursor(last.view, "end");
 });
@@ -2564,14 +2572,17 @@ const rail = $("#rail");
 const NEAR = 2;                                  // how many days either side of the middle one are kept drawn
 const ROLL_FROM = 60, ROLL_TO = 10;              // px around the reading line in which the next card rolls the dates on
 const WIDE_ROOM = 164, WIDE_GAP = 36, COMPACT_GAP = 54, TUBE_GAP = 56;
-// The room the cursor's line keeps from the window's edges. In the Terminal a card's first line brings its date along,
-// clear of the bezel.
+// The room the cursor's line keeps from the window's edges. In the Terminal a card's first line brings the top of the
+// day's frame along, with its date, and the day's last line the foot of it.
 function cursorRoom(view) {
-  const m = edges().margins, { doc, selection } = view.state;
-  const h = terminal() && selection.main.head <= doc.line(1).to && view.dom.closest(".day")?.querySelector("h2");
-  if (!h) return m;
-  const date = view.contentDOM.getBoundingClientRect().top - h.getBoundingClientRect().top;
-  return { ...m, top: Math.max(m.top, Math.min(date + edges().top + 4, (innerHeight - m.bottom) / 2)) };
+  const m = edges().margins, { doc, selection: { main: { head } } } = view.state, frame = terminal() && view.dom.closest(".entries");
+  const h = frame && head <= doc.line(1).to && view.dom.closest(".day").querySelector("h2");
+  const end = frame && head >= doc.line(doc.lines).from && entryOf(view) === cardOf(view)?.entries.at(-1);
+  if (!h && !end) return m;
+  const box = view.contentDOM.getBoundingClientRect(), most = (innerHeight - m.bottom) / 2;
+  const over = h ? Math.min(box.top - h.getBoundingClientRect().top + FRAME_TOP, most) : 0;
+  const under = end ? Math.min(frame.getBoundingClientRect().bottom - box.bottom + edges().bar + FRAME_LOW, most) : 0;
+  return { ...m, top: Math.max(m.top, over), bottom: Math.max(m.bottom, under) };
 }
 // Is vim's block cursor on no letter: an empty line or a line's end? (With a selection it is drawn on the last letter
 // of it.) The Terminal gives it a width there (.cw-no-letter).
