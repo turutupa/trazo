@@ -7,6 +7,7 @@ import { tables, tableHost, inTable } from "./tables.js";
 import { blockExtensions, linkSpans, feelCard, QUOTE, isPhoto, host as blocksHost } from "./blocks.js";
 import { markPieces, unmarked } from "./marks.js";
 import { formatHost, formatKeys, vimFormatKeys } from "./format.js";
+import { blockHost, blockKeys, blockSelection, vimBlockKeys } from "./block.js";
 import { createSlash } from "./slash.js";
 import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, inkHeight, weightsOf, findFont, openFontPicker } from "./fonts.js";
 import { smoothCaret } from "./caret.js";
@@ -121,7 +122,7 @@ const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "di
 const vimKeys = new Compartment();
 const keysMode = () => { const k = localStorage.getItem("diary.keys"); return k === "vim" || k === "emacs" ? k : "plain"; };
 const usesVim = () => keysMode() === "vim";
-const keyExt = () => ({ vim: vim(), emacs: emacs() })[keysMode()] || [];
+const keyExt = () => ({ vim: [vim(), blockSelection], emacs: emacs() })[keysMode()] || [];
 // The standard shortcuts run before the Emacs keys, so in Emacs mode the ones that clash step aside:
 // Ctrl+A (select all, not line start), Ctrl+Y (redo, not yank) and Ctrl+/ (comment, not undo).
 const baseKeys = new Compartment();
@@ -129,13 +130,15 @@ const EMACS_OWNS = new Set(["Mod-a", "Mod-y", "Mod-/"]);
 // CodeMirror's own keys run before vim sees a key, so in vim mode the ones vim uses itself are left out: Ctrl-u
 // (half a page up; CodeMirror's "undo selection" made it jump back to the last cursor spot), Ctrl-[ (Escape),
 // Ctrl-i / Ctrl-] (jumps), Ctrl-a (add to a number). Bold and italic (Ctrl-b, Ctrl-i) are not CodeMirror's: src/format.js
-// has them, for insert and visual mode only.
-const VIM_OWNS = new Set(["Mod-u", "Mod-Shift-u", "Mod-[", "Mod-]", "Mod-i", "Mod-a", "Shift-Mod-k"]);
+// has them, for insert and visual mode only. Escape: CodeMirror's only goes back to one cursor, and vim never saw it.
+const VIM_OWNS = new Set(["Escape", "Mod-u", "Mod-Shift-u", "Mod-[", "Mod-]", "Mod-i", "Mod-a", "Shift-Mod-k"]);
 const baseKeymap = () => keymap.of([...defaultKeymap, ...historyKeymap].filter((b) =>
   !(keysMode() === "emacs" && EMACS_OWNS.has(b.key)) && !(keysMode() === "vim" && VIM_OWNS.has(b.key))));
 function applyKeys() {
   const on = usesVim();
   for (const v of allViews()) {
+    // (one cursor: a block selected in vim is not for the other keys)
+    if (v.state.selection.ranges.length > 1) v.dispatch({ selection: v.state.selection.asSingle() });
     v.dispatch({ effects: [vimKeys.reconfigure(keyExt()), baseKeys.reconfigure(baseKeymap())] });
     if (on) watchVim(v);
   }
@@ -456,6 +459,7 @@ function textStart(state, line) {
   return (m || QUOTE.exec(t) || TASK.exec(t) || LIST.exec(t) || /^#{1,3}\s+/.exec(t) || NOTE.exec(t) || [""])[0].length;
 }
 formatHost({ keysMode, textStart });
+blockHost({ ownWords: (state, line) => textStart(state, line) >= 0 });
 
 // How a blank line is drawn, by the words around it alone, never by the cursor or a selection: moving about changes no
 // line's height. The line the next words will go on is drawn as it will be with words on it, so the first letter moves
@@ -1458,6 +1462,12 @@ const screenLine = (cm, head, args, vim) => {
   const view = cm.cm6, P = head.constructor;
   const logical = (n) => new P(Math.min(Math.max(head.line + n, cm.firstLine()), cm.lastLine()), head.ch);
   if (vim.inputState && vim.inputState.operator) return logical(args.forward ? args.repeat : -args.repeat);
+  if (vim.visualBlock) {               // a block is a column over whole lines, not over the rows a paragraph wraps to
+    if (vim.sel.head.ch === Infinity) vim.qdGoalCh = Infinity;                 // after $: to the end of every line
+    else if (vim.lastMotion !== screenLine || vim.qdGoalCh == null) vim.qdGoalCh = head.ch;
+    vim.qdGoalX = null;
+    return new P(logical(args.forward ? args.repeat : -args.repeat).line, vim.qdGoalCh);
+  }
   let off = cm.indexFromPos(head);
   const here = view.coordsAtPos(off);
   if (!here) return logical(args.forward ? args.repeat : -args.repeat);
@@ -1575,6 +1585,7 @@ Vim.mapCommand("<C-d>", "motion", "pageMove", { forward: true });
 Vim.mapCommand("<C-u>", "motion", "pageMove", { forward: false });
 Vim.mapCommand("<C-f>", "motion", "pageMove", { forward: true, full: true });
 Vim.mapCommand("<C-b>", "motion", "pageMove", { forward: false, full: true });
+vimBlockKeys();
 vimFormatKeys();         // in visual mode Ctrl-b and Ctrl-i are bold and italic
 
 // A kept question, a feeling or memory band, a table, a photo or a pause can't be typed after on its own line: when
@@ -1820,6 +1831,7 @@ function addEntry(day, text, time, labels) {
     state: EditorState.create({
       doc: text,
       extensions: [
+        blockKeys,
         slashKeys,
         formatKeys,
         blockExtensions(),

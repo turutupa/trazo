@@ -360,7 +360,7 @@ export function createSlash(ctx) {
   });
   function matchAt(state) {
     const sel = state.selection.main;
-    if (!sel.empty) return null;
+    if (!sel.empty || state.selection.ranges.length > 1) return null;      // (several: vim writing on a block of lines)
     const line = state.doc.lineAt(sel.head);
     const m = SLASH_AT.exec(state.sliceDoc(line.from, sel.head));
     // the piece replaces the whole start of the line, indentation included: the diary's pieces start at column 0
