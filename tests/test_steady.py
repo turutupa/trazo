@@ -66,6 +66,15 @@ class Steady(unittest.TestCase):
         self.assertIn("vim.visualLine ? [at(vim.sel.anchor)]", ends)       # V: only where it began
         self.assertIn("const inside = open.some((p) => p > a && p < z);", src)
 
+    def test_marks_take_no_room(self):
+        src, css = read("src/app.js"), read("static/style.css")
+        marks = src[src.index("function inlineMarks("):src.index("// Where a line's own words start")]
+        self.assertIn("mdMark(z - a, open, editing)", marks)      # there on every line, seen on the one being written
+        self.assertNotIn("hide", marks)
+        self.assertIn("--hang: calc(var(--n) * var(--adv) * 1ch)", css)
+        self.assertIn("letter-spacing: calc((var(--adv) - 1) * 1ch)", css)
+        self.assertIn("margin-left: calc(-1 * var(--hang))", css)
+
     def test_vims_line_floats_over_the_page(self):
         self.assertRegex(read("static/style.css"), r"\.cm-panels-bottom \{ position: fixed;")
 

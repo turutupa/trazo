@@ -441,13 +441,19 @@ const listCursor = EditorState.transactionFilter.of((tr) => {
 // ---------------- inline styles: **bold**, *italic*, ~~struck~~, `code` (read in src/marks.js) ----------------
 // The marks show (faint) on the line being written and hide elsewhere, like the other markdown in the diary. `at` is
 // the cursor's place in the text (-1: not there): bold being written stays bold after a space.
-const markOf = {};
-const mdMark = Decoration.mark({ class: "cm-mdmark" });
+// A mark that shows takes no room (style.css, .cm-mdmark): it hangs over the space beside the words, so the line breaks at
+// the same places with and without its marks and nothing moves when the cursor comes or goes.
+// On the other lines it stands at the same place unseen, so a line is laid out the same either way.
+const markOf = {}, mdMarks = {};
+function mdMark(n, open, shown) {
+  const key = `${n} ${open ? "" : " cm-md-after"}${shown ? "" : " cm-md-off"}`;
+  return mdMarks[key] || (mdMarks[key] = Decoration.mark({ class: "cm-mdmark" + key.slice(key.indexOf(" ")).trimEnd(), attributes: { style: `--n:${n}` } }));
+}
 const headMark = Decoration.mark({ class: "cm-h-mark" });      // a heading's #, on the line being written (Terminal)
 // (inclusive: around a link too, when the bold starts or ends with one)
 function inlineMarks(b, text, base, editing, at) {
-  for (const { a, z, cls } of markPieces(text, linkSpans(text), at))
-    b.add(base + a, base + z, cls ? markOf[cls] || (markOf[cls] = Decoration.mark({ class: cls, inclusive: true })) : editing ? mdMark : hide);
+  for (const { a, z, cls, open } of markPieces(text, linkSpans(text), at))
+    b.add(base + a, base + z, cls ? markOf[cls] || (markOf[cls] = Decoration.mark({ class: cls, inclusive: true })) : mdMark(z - a, open, editing));
 }
 // Where a line's own words start, after its bullet, #, ~ or "> "; -1 for a line with no words of its own to mark: a
 // table's, a photo's, a pause, a memory's link, an entry's time.
@@ -483,7 +489,8 @@ function blankLines(doc) {
 }
 function buildPreview(view) {
   const b = new RangeSetBuilder();
-  const focusLine = view.hasFocus ? view.state.doc.lineAt(view.state.selection.main.head).number : -1;
+  // the lines with a cursor, and its place: one, or one on every line of a block being written (vim's Ctrl+V, I)
+  const cursors = new Map(view.hasFocus ? view.state.selection.ranges.map((r) => [view.state.doc.lineAt(r.head).number, r.head]) : []);
   // lines inside a selection show their plain text too: a selection can't be painted over a widget (the private
   // or memory tag), so V j over those lines would show a stray strip instead of the selected line
   const picked = view.hasFocus ? view.state.selection.ranges.filter((r) => !r.empty) : [];
@@ -494,11 +501,11 @@ function buildPreview(view) {
       const line = view.state.doc.lineAt(pos);
       const t = line.text;
       if (inTable(view.state, line.from)) { pos = line.to + 1; continue; }   // tables draw themselves (tables.js)
-      const editing = line.number === focusLine || (picked.length > 0 && inPick(line));
+      const editing = cursors.has(line.number) || (picked.length > 0 && inPick(line));
       let m, after = line.from;     // where the line's own text starts (inline bold/italic… are styled from there)
       if ((m = /^#{1,3}\s+/.exec(t))) {
         b.add(line.from, line.from, lineDeco(`cm-h cm-h${m[0].trim().length}${editing ? " cm-h-raw" : ""}`));   // # large, ## medium, ### small capitals
-        if (!editing || terminal()) b.add(line.from, line.from + m[0].length, editing ? headMark : hide);
+        b.add(line.from, line.from + m[0].length, !terminal() ? mdMark(m[0].length, true, editing) : editing ? headMark : hide);
         after = line.from + m[0].length;
       } else if ((m = CALLOUT.exec(t))) {
         const kind = m[1].toLowerCase();
@@ -517,7 +524,7 @@ function buildPreview(view) {
         after = line.from + m[0].length;
       } else if ((m = NOTE.exec(t)) && t.length > m[0].length) {
         b.add(line.from, line.from, lineDeco("cm-meta"));
-        if (!editing) b.add(line.from, line.from + m[0].length, hide);
+        b.add(line.from, line.from + m[0].length, mdMark(m[0].length, true, editing));
         after = line.from + m[0].length;
       } else if ((m = TASK.exec(t))) {
         const done = m[2] !== " ", lvl = indentLevel(m[1]);
@@ -542,7 +549,7 @@ function buildPreview(view) {
         const cls = blankClass(line.number);
         if (cls) b.add(line.from, line.from, lineDeco(cls));
       }
-      if (after >= 0 && line.to - after < 20000) inlineMarks(b, view.state.sliceDoc(after, line.to), after, editing, line.number === focusLine ? view.state.selection.main.head - after : -1);
+      if (after >= 0 && line.to - after < 20000) inlineMarks(b, view.state.sliceDoc(after, line.to), after, editing, cursors.has(line.number) ? cursors.get(line.number) - after : -1);
       pos = line.to + 1;
     }
   }

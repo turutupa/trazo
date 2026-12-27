@@ -266,7 +266,17 @@ html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i 
 .cm-strike { text-decoration: line-through; text-decoration-thickness: 1px; color: var(--muted); }
 .cm-code { font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-size: .86em; background: var(--tint);
   border-radius: 6px; padding: .08em .35em; }
-.cm-mdmark { color: var(--tick); }
+/* The marks on the line being written: small, raised, and with no width of their own, or the words would wrap elsewhere.
+   They are always in a fixed-width font, so how far to hang them is known (--n characters of --adv): those before the words
+   into the space or the margin on their left, those after them into the space on their right. On the other lines they are
+   there unseen and all but without width. The font is one of the diary's with a taller box, as tall as the words around
+   it: where a click lands is worked out from those boxes. */
+@font-face { font-family: 'Candlewick Marks'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2');
+  font-weight: 200 800; ascent-override: 135%; descent-override: 90%; line-gap-override: 0%; }
+.cm-editor .cm-mdmark { --adv: .9; --hang: calc(var(--n) * var(--adv) * 1ch); color: var(--tick); font: 400 .6em/0 "Candlewick Marks", ui-monospace, monospace;
+  letter-spacing: calc((var(--adv) - 1) * 1ch); text-decoration: none; text-transform: none; vertical-align: .4em; margin-left: calc(-1 * var(--hang)); }
+.cm-editor .cm-mdmark.cm-md-after { position: relative; left: var(--hang); }
+.cm-editor .cm-mdmark.cm-md-off { --adv: .04; color: transparent; text-shadow: none; }
 
 .tag { font: 500 14px/1 var(--sans); color: var(--tag); margin-right: 12px; display: inline-flex; gap: 6px; align-items: center; }
 .tag svg { width: 14px; height: 14px; }
