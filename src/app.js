@@ -519,10 +519,15 @@ function buildPreview(view) {
         // a line of text right under another line of text is a new paragraph too (one Enter, as people write a
         // diary): it gets the same Settings → Paragraph gap as text separated by a blank line
         b.add(line.from, line.from, lineDeco("cm-para"));
-      } else if (!t.trim() && !editing && line.number > 1 && view.state.doc.line(line.number - 1).text.trim()) {
-        // only the one blank line right after a paragraph is the paragraph gap (Settings → paragraph spacing); more
-        // empty lines after it are room the writer asked for and stay full lines, so each Enter moves a whole line
-        b.add(line.from, line.from, lineDeco("cm-blank"));
+      } else if (!t.trim() && line.number > 1 && view.state.doc.line(line.number - 1).text.trim()) {
+        // Blank lines, the rule: the one right after a paragraph is the paragraph gap (Settings → Paragraph gap), and
+        // any more after it are room the writer asked for and stay full lines. Only the words decide which is which,
+        // never the cursor or a selection, so moving about changes no line's height. (Text comes as far under a
+        // paragraph after one Enter as after two, so of the two either the second Enter or the first letter after one
+        // Enter has to move the cursor's line: the Enter does, and the letter's move is kept small, see .cm-blank.)
+        const doc = view.state.doc, n = line.number - 1, above = doc.line(n).text;
+        const spaced = plainLine(above) || (QUOTE.test(above) && !feelCard(doc, n));      // words here would be a cm-para
+        b.add(line.from, line.from, lineDeco(spaced ? "cm-blank cm-blank-foot" : "cm-blank"));
       }
       if (after >= 0 && line.to - after < 4000) inlineMarks(b, view.state.sliceDoc(after, line.to), after, editing);
       pos = line.to + 1;

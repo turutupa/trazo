@@ -63,7 +63,9 @@
 }
 /* The writing text: Settings → Text sets these on <html> (font, weight, size, line height, letter spacing,
    paragraph spacing, page width). These are the defaults. */
-:root { --text: 'Literata', Georgia, serif; --w: 400; --size: 19px; --lh: 1.65; --track: 0em; --para: 0.7; --col: 720px; }
+:root { --text: 'Literata', Georgia, serif; --w: 400; --size: 19px; --lh: 1.65; --track: 0em; --para: 0.7; --col: 720px;
+  /* a line of the text, and the paragraph gap (the Terminal has its own) */
+  --L: calc(var(--size) * var(--lh)); --gap: calc(var(--para) * var(--size)); }
 html[data-theme="dark"], html[data-style="terminal"][data-tone="dark"] #settings {
   color-scheme: dark;
   --paper: #1C1A17; --card: #221F1B; --card-today: #282420;
@@ -192,9 +194,15 @@ html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i 
 .cm-editor .cm-content .cm-c-more.cm-c-end::before { bottom: 4px; border-radius: 0 0 12px 12px; }
 .pause-dots { color: var(--tick); letter-spacing: .3em; font-family: var(--sans); font-size: 15px; }
 /* Paragraph gap (Settings): the same space whether a paragraph starts on the next line or after one blank line,
-   and the same as the Settings sample (para × text size) */
-.cm-editor .cm-content .cm-line.cm-para { padding-top: calc(var(--para) * var(--size)); }
-.cm-blank { line-height: calc(var(--para) * var(--size)); }
+   and the same as the Settings sample. A blank line is as tall with the cursor on it as without (see buildPreview in
+   app.js), so it never gets too low to hold one: in a low gap the cursor is a little shorter, clear of the words above
+   and below, and in a gap taller than a line it is where the first word would go: at the foot under a paragraph or
+   a quote, at the top under a heading, a list and the rest, which words follow without a gap. */
+.cm-editor .cm-content .cm-line.cm-para { padding-top: var(--gap); }
+:root { --blank: max(var(--gap), calc(var(--size) * .5)); }
+.cm-editor .cm-content .cm-line.cm-blank { padding-bottom: max(0px, var(--gap) - var(--mline, var(--L)));
+  line-height: min(var(--blank), var(--mline, var(--L))); font-size: min(1em, var(--blank) * .77 + var(--size) * .23); }
+.cm-editor .cm-content .cm-line.cm-blank-foot { padding-top: max(0px, var(--gap) - var(--mline, var(--L))); padding-bottom: 0; }
 /* A day of several entries: a stack of cards under one date, close together. The first card carries the date; the
    later ones only their time. On today, the card being written in has the lift. */
 .entries { display: flex; flex-direction: column; gap: 10px; }
@@ -336,7 +344,7 @@ kbd { font: 500 12px/1 var(--sans); padding: 2px 5px; border: 1px solid var(--li
 .cm-editor .cm-content .cm-line.cw-quote::before { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px;
   background: var(--line-strong); transition: opacity var(--t-base) var(--ease); }
 .cm-editor .cm-content .cm-line.cw-quote.cw-q-first::before { top: 6px; }
-.cm-editor .cm-content .cm-line.cw-quote.cw-q-first.cm-para::before { top: calc(var(--para) * var(--size) + 6px); }
+.cm-editor .cm-content .cm-line.cw-quote.cw-q-first.cm-para::before { top: calc(var(--gap) + 6px); }
 .cm-editor .cm-content .cm-line.cw-quote.cw-q-last::before { bottom: 6px; }
 .cm-editor .cm-content .cm-line.cw-quote.cw-q-edit::before { opacity: 0; }
 .cm-editor .cm-content .cm-line.cw-quote.cw-q-cur { color: var(--ink); }
@@ -646,7 +654,7 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .sample .cap { position: absolute; top: 10px; right: 16px; font: 13px var(--sans); letter-spacing: .02em; color: var(--muted); }
 .sample .d { margin: 0 0 6px; font-weight: min(calc(var(--w) + 100), 900); }
 .sample p { margin: 0; }
-.sample p + p { margin-top: calc(var(--para) * var(--size)); }
+.sample p + p { margin-top: var(--blank); }
 /* a long font name ("Atkinson Mono") wraps onto a second line instead of being cut off under the check */
 .tiles button.font { font-size: 15px; font-size-adjust: ex-height 0.5; padding: 0 28px 0 14px; white-space: normal; line-height: 1.15; }
 .tiles button.font .ck { right: 9px; width: 16px; height: 16px; margin-top: -8px; }

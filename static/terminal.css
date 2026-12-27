@@ -73,8 +73,6 @@ html[data-style="terminal"] {
   .gap { margin: var(--L) 0 0; text-align: left; font-size: 15px; line-height: var(--L); }
 
   /* ---------------- the words ---------------- */
-  .cm-editor .cm-content .cm-line.cm-para { padding-top: var(--gap); }
-  .cm-blank { line-height: var(--gap); }
   .cm-editor .cm-content .cm-placeholder { font-style: normal; color: var(--muted); }
   /* the solid block would hide the first letter of "Start anywhere.": it carries the letter, as it does in text */
   .cm-editor:has(.cm-placeholder:not(:empty)) .cm-fat-cursor::before { content: "S"; position: absolute; left: 0; font-family: var(--text); font-weight: var(--w); }
