@@ -1058,7 +1058,41 @@ function nearby(el) {
 let keyHeld = false, jumpedAt = -1e9;
 addEventListener("keydown", (e) => { keyHeld = e.repeat; }, true);
 addEventListener("keyup", () => { keyHeld = false; }, true);
+// Keeps the page where place() says while its cards still change height (photos arriving, a new style), each time before
+// it is painted, until the writer moves or types.
+const LONE = ["Shift", "AltGraph", "Control", "Alt", "Meta"];
+let letGo = () => {};
+function keepPlace(place, ms) {
+  letGo();
+  const go = () => { const y = place(); if (y != null && Math.abs(y - scrollY) >= 1) scrollTo(0, y); };
+  const seen = new ResizeObserver(go), timer = setTimeout(() => letGo(), ms);
+  const off = watchTakeoverFn(performance.now(), (key, e) => { if (!LONE.includes(e.key)) letGo(); });
+  letGo = () => { letGo = () => {}; seen.disconnect(); clearTimeout(timer); off(); };
+  go(); seen.observe(daysEl);
+}
+// The spot being looked at: the cursor's if it is in sight, else what is in the middle of the window. Returns where the
+// page has to be for that spot to stay at its height, however the cards are laid out by then.
+function spotInView() {
+  const { margins } = edges(), top = margins.top, low = innerHeight - margins.bottom, mid = (top + low) / 2;
+  const views = [...allViews()], last = lastView && views.includes(lastView) ? lastView : null;
+  let view = last, pos = last?.state.selection.main.head, at = last?.coordsAtPos(pos);
+  if (!at || at.top < 0 || at.bottom > innerHeight) {
+    const far = (v) => { const r = v.dom.getBoundingClientRect(); return Math.max(r.top - mid, mid - r.bottom, 0); };
+    view = views.reduce((a, b) => (far(b) < far(a) ? b : a), views[0]);
+    if (!view) return () => null;
+    const r = view.dom.getBoundingClientRect();
+    pos = view.posAtCoords({ x: r.left + 4, y: Math.max(r.top + 2, Math.min(mid, r.bottom - 2)) }, false);
+    at = view.coordsAtPos(pos);
+  }
+  const y = at ? at.top : mid;
+  return () => {
+    if (!view.dom.isConnected) return null;
+    const now = view.coordsAtPos(pos)?.top ?? view.documentTop + view.lineBlockAt(pos).top, { margins: m } = edges();
+    return Math.max(0, Math.min(scrollRange(), scrollY + now - Math.max(m.top, Math.min(y, innerHeight - m.bottom - 30))));
+  };
+}
 function jumpTo(el, where, slide = false) {
+  letGo();
   const now = performance.now(), held = slide && (keyHeld || now - jumpedAt < 70), close = slide || terminal() || nearby(el);
   jumpedAt = now;
   const day = el.closest("section.entries")?.dataset.date;
@@ -1791,7 +1825,8 @@ function addEntry(day, text, time, labels) {
         baseKeys.of(baseKeymap()),
         EditorView.lineWrapping,
         // moving the cursor keeps its line clear of the top fade and of the footer
-        EditorView.scrollMargins.of(() => edges().margins),
+        EditorView.scrollMargins.of(cursorRoom),
+        EditorView.editorAttributes.of(({ state }) => (noLetter(state) ? { class: "cw-no-letter" } : null)),
         EditorView.theme({
           "&": { backgroundColor: "transparent", fontSize: "var(--size)" },
           // the page scrolls, never the card: callout bands reach past the text column on purpose, and an editor that
@@ -2237,19 +2272,26 @@ const THEMES = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
 applyLook();
 // a change of look cross-fades the whole window instead of snapping
 function switchLook(key, v) {
-  const at = lastView?.dom.isConnected ? entryOf(lastView) : null;
-  const go = () => {
-    setPref(key, v); applyLook(); renderLook();
-    if (key !== "diary.style") return;
-    if (terminal()) play("open");
-    // the page is laid out anew: the card being written in stays the one in view
-    renderKeys(); stopGlide(false); pin = null; buildRail();
-    for (const view of allViews()) view.requestMeasure();
-    if (at) { scrollTo(0, landing(at.el, "end")); requestAnimationFrame(() => { scrollTo(0, landing(at.el, "end")); buildRail(); }); }
-  };
-  if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(go);
+  setPref(key, v);
+  const go = () => { if (showLook() && terminal()) play("open"); };
+  // (one asked for while the last one is starting takes its place: that is no error)
+  if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(go).ready.catch(() => {});
   else go();
 }
+// Shows the look that is stored, whoever chose it. True when the style changed: the page is laid out anew then, and what
+// was in view stays in view.
+function showLook() {
+  const was = terminal(), spot = spotInView();
+  applyLook(); renderLook();
+  if (terminal() === was) return false;
+  renderKeys(); stopGlide(false); pin = null;
+  for (const view of allViews()) view.requestMeasure();
+  keepPlace(spot, 1200);
+  buildRail(); requestAnimationFrame(buildRail);
+  return true;
+}
+// chosen in another window of the diary: it changes here too
+addEventListener("storage", (e) => { if (["diary.style", "diary.theme", "diary.terminal"].includes(e.key)) showLook(); });
 const LINES = "<i style=width:70%></i><i style=width:90%></i><i style=width:55%></i>";
 const PREVIEW = { auto: `<span class=lp>${LINES}</span><span class=dp>${LINES}</span>`, light: `<span class=lp>${LINES}</span>`, dark: `<span class=dp>${LINES}</span>` };
 // The styles' small pictures: a page of cards, and the set in the colours of its glow (.set-pv, static/terminal.css)
@@ -2311,13 +2353,14 @@ async function hear() {
 }
 
 // ---------------- the Terminal's key sounds (src/sound.js) ----------------
-// Only written text is heard: a key counts once it has changed a day, a table's cell or a caption, and never in vim's
-// normal or visual mode or on its command line. (src/sound.js stays silent in Modern and with sound off.)
+// Only written text is heard: a key counts once it has changed a day, a table's cell or a caption (whose field
+// has no modes), and never in vim's normal or visual mode or on its command line. (src/sound.js stays silent in Modern and with sound off.)
 let struck = null;
 document.addEventListener("keydown", (e) => {
   struck = null;
   const command = (e.ctrlKey || e.altKey || e.metaKey) && !e.getModifierState("AltGraph");
-  if (!terminal() || command || !["insert", "plain", "replace"].includes(document.documentElement.dataset.mode)) return;
+  const writes = e.target.closest?.(".cw-cap-input") || ["insert", "plain", "replace"].includes(document.documentElement.dataset.mode);
+  if (!terminal() || command || !writes) return;
   if (e.target.closest?.("#settings, .cm-panels")) return;
   const name = { Enter: "enter", Backspace: "back", Delete: "back", " ": "space" }[e.key] || (e.key.length === 1 || e.key === "Dead" || e.key === "Process" ? "key" : null);
   if (name) struck = { name, soft: e.repeat };
@@ -2521,6 +2564,22 @@ const rail = $("#rail");
 const NEAR = 2;                                  // how many days either side of the middle one are kept drawn
 const ROLL_FROM = 60, ROLL_TO = 10;              // px around the reading line in which the next card rolls the dates on
 const WIDE_ROOM = 164, WIDE_GAP = 36, COMPACT_GAP = 54, TUBE_GAP = 56;
+// The room the cursor's line keeps from the window's edges. In the Terminal a card's first line brings its date along,
+// clear of the bezel.
+function cursorRoom(view) {
+  const m = edges().margins, { doc, selection } = view.state;
+  const h = terminal() && selection.main.head <= doc.line(1).to && view.dom.closest(".day")?.querySelector("h2");
+  if (!h) return m;
+  const date = view.contentDOM.getBoundingClientRect().top - h.getBoundingClientRect().top;
+  return { ...m, top: Math.max(m.top, Math.min(date + edges().top + 4, (innerHeight - m.bottom) / 2)) };
+}
+// Is vim's block cursor on no letter: an empty line or a line's end? (With a selection it is drawn on the last letter
+// of it.) The Terminal gives it a width there (.cw-no-letter).
+function noLetter({ doc, selection: { main } }) {
+  let at = main.head;
+  if (main.anchor < at && (at === doc.length || doc.sliceString(at, at + 1) !== "\n")) at--;
+  return at === doc.length || doc.sliceString(at, at + 1) === "\n";
+}
 function scrollRange() { return Math.max(0, document.documentElement.scrollHeight - innerHeight); }
 // The reading line is the height a jump centres a card on. Towards either end of the page it moves to that edge, so
 // the first and last days get their turn even though they can never reach the middle.

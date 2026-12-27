@@ -12,7 +12,7 @@
 //                                                       it, Enter steps to the next value; the menu stays open
 //   "sep"                                               a thin rule between groups
 
-import { edges } from "./look.js";
+import { edges, terminal } from "./look.js";
 
 let current = null;     // the open menu: { el, close }
 
@@ -97,6 +97,11 @@ export function openMenu(anchor, items, { label = "Menu", onClose } = {}) {
     const at = usable.indexOf(on);
     mark(usable[(at + d + usable.length) % usable.length]);
   }
+  // in a menu that scrolls (a short window), the marked row in sight
+  function show() {
+    const r = rows[on]?.r;
+    if (r) el.scrollTop = Math.max(r.offsetTop + r.offsetHeight + 6 - el.clientHeight, Math.min(el.scrollTop, r.offsetTop - 6));
+  }
   let closed = false;
   function close(refocus = true) {
     if (closed) return;
@@ -140,6 +145,7 @@ export function openMenu(anchor, items, { label = "Menu", onClose } = {}) {
       if (!hit) return;
       pick(hit.it);
     } else return;
+    show();
     e.preventDefault(); e.stopPropagation();
   });
   // the menu hangs under its anchor, right edges together; when the footer is in the way it opens upward instead.
@@ -150,6 +156,7 @@ export function openMenu(anchor, items, { label = "Menu", onClose } = {}) {
     const a = an.getBoundingClientRect(), h = el.offsetHeight, w = el.offsetWidth, edge = edges().pop;
     let top = a.bottom + 6;
     if (top + h > innerHeight - edge.menu && a.top - 6 - h > edge.top) top = a.top - 6 - h;
+    if (terminal()) top = Math.max(edge.top, Math.min(top, innerHeight - edge.menu - h));     // never under the bezel or the bar
     el.style.top = `${Math.round(top)}px`;
     el.style.left = `${Math.round(Math.max(edge.side, Math.min(a.right - w, innerWidth - w - edge.side)))}px`;
   }

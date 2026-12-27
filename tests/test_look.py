@@ -43,6 +43,28 @@ class Look(unittest.TestCase):
             self.assertIn(key, server.PREF_KEYS)
             self.assertIn(f'"{key}"', read("src/app.js"))
 
+    def test_the_block_cursor_is_as_wide_as_its_letter(self):
+        rules = re.findall(r"([^{}]*\.cm-fat-cursor[^{}]*)\{([^}]*)\}", read("static/terminal.css"))
+        self.assertTrue(rules)
+        for sel, body in rules:
+            if "width" in body:      # wider than an i or an l, it would hide the next letter
+                self.assertIn(".cw-no-letter", sel)
+
+    def test_a_change_of_look_reaches_every_window_and_keeps_the_place(self):
+        src = read("src/app.js")
+        heard = re.search(r'addEventListener\("storage",.*', src).group(0)
+        for key in ("diary.style", "diary.theme", "diary.terminal"):
+            self.assertIn(f'"{key}"', heard)
+        self.assertIn("showLook()", heard)
+        show = src[src.index("function showLook()"):src.index('addEventListener("storage"')]
+        # what is in view is noted before the page is laid out anew, and never the card last written in
+        self.assertLess(show.index("spotInView()"), show.index("applyLook()"))
+        self.assertIn("keepPlace(spot", show)
+        self.assertNotIn("landing(", show)
+        # stored at once: of two choices in the same moment the last one wins
+        switch = src[src.index("function switchLook("):src.index("function showLook()")]
+        self.assertLess(switch.index("setPref(key, v)"), switch.index("startViewTransition"))
+
     def test_every_rule_of_the_terminal_asks_for_it(self):
         css = re.sub(r"/\*.*?\*/", "", read("static/terminal.css"), flags=re.S)
         tops, depth, at = [], 0, 0
