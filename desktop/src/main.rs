@@ -140,12 +140,32 @@ fn show_error(win: &WebviewWindow, msg: &str) {
     let _ = win.eval(&js);
 }
 
-/// The page's look (Settings → Look) as the server keeps it: light, dark or auto.
+/// One of the choices made in Settings, as the server keeps it.
+fn pref(key: &str) -> Option<String> {
+    let s = std::fs::read_to_string(qd_home().join("prefs.json")).ok()?;
+    let v = serde_json::from_str::<serde_json::Value>(&s).ok()?;
+    v.get(key)?.as_str().map(str::to_string)
+}
+
+/// The page's look (Settings → Look): light, dark or auto.
 fn page_theme() -> String {
-    std::fs::read_to_string(qd_home().join("prefs.json")).ok()
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .and_then(|v| v.get("diary.theme").and_then(|t| t.as_str()).map(str::to_string))
-        .unwrap_or_else(|| "auto".into())
+    pref("diary.theme").unwrap_or_else(|| "auto".into())
+}
+
+/// Settings → Look → Terminal: the diary in a set with a bezel, which the title bar belongs to.
+fn terminal() -> bool {
+    pref("diary.style").as_deref() == Some("terminal")
+}
+
+/// The look for the opening page, only ever as one of the names it knows.
+fn look_script() -> String {
+    let theme = page_theme();
+    let theme = ["light", "dark"].into_iter().find(|t| *t == theme).unwrap_or("auto");
+    let style = if terminal() { "terminal" } else { "modern" };
+    let glow = pref("diary.terminal").and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.get("glow").and_then(|g| g.as_str()).map(str::to_string)).unwrap_or_default();
+    let glow = ["copper", "cream", "green"].into_iter().find(|g| *g == glow).unwrap_or("amber");
+    format!("window.__cwTheme = '{theme}'; window.__cwStyle = '{style}'; window.__cwGlow = '{glow}';")
 }
 
 fn wants_dark(win: &WebviewWindow) -> bool {
@@ -156,7 +176,7 @@ fn wants_dark(win: &WebviewWindow) -> bool {
     }
 }
 
-/// Keep the title bar in the page's paper colour, following Settings → Look and the system theme.
+/// Keep the title bar in the page's paper colour (the bezel's in Terminal), following Settings → Look and the system theme.
 fn follow_theme(win: WebviewWindow) {
     #[cfg(windows)]
     std::thread::spawn(move || {
@@ -167,7 +187,7 @@ fn follow_theme(win: WebviewWindow) {
             let dark = wants_dark(&win);
             if last != Some((dark, stamp)) {
                 if let Ok(h) = win.hwnd() {
-                    win::paint_frame(h.0 as _, dark);
+                    win::paint_frame(h.0 as _, dark, terminal());
                 }
                 last = Some((dark, stamp));
             }
@@ -212,11 +232,7 @@ fn main() {
                 .initialization_script(LINKS_OUTSIDE)
                 .initialization_script(format!("window.__cwStart = {began};"))
                 // the opening page follows Settings → Look too, not only the system's light or dark
-                .initialization_script(match page_theme().as_str() {
-                    "dark" => "window.__cwTheme = 'dark';",
-                    "light" => "window.__cwTheme = 'light';",
-                    _ => "",
-                })
+                .initialization_script(look_script())
                 .on_navigation(|url| {
                     if allowed(url) {
                         return true;
@@ -230,7 +246,12 @@ fn main() {
                 .build()?;
             note("window created");
             // the colour under the pages: no white flash between the opening page and the diary
-            let (r, g, b) = if wants_dark(&win) { (0x1C, 0x1A, 0x17) } else { (0xF2, 0xEE, 0xE6) };
+            let (r, g, b) = match (terminal(), wants_dark(&win)) {
+                (false, true) => (0x1C, 0x1A, 0x17),
+                (false, false) => (0xF2, 0xEE, 0xE6),
+                (true, true) => (0x06, 0x04, 0x03),
+                (true, false) => (0x2A, 0x21, 0x1A),
+            };
             let _ = win.set_background_color(Some(tauri::window::Color(r, g, b, 255)));
             follow_theme(win.clone());
             std::thread::spawn(move || match rx.recv().unwrap_or_else(|_| Err("The diary server did not start.".into())) {
@@ -300,8 +321,13 @@ mod win {
     }
 
     /// Title bar, its text and the window border in the diary's colours (Windows 11).
-    pub fn paint_frame(hwnd: HWND, dark: bool) {
-        let (paper, ink) = if dark { (0x1C1A17, 0xE7E1D5) } else { (0xF2EEE6, 0x23211E) };
+    pub fn paint_frame(hwnd: HWND, dark: bool, terminal: bool) {
+        let (paper, ink) = match (terminal, dark) {
+            (false, true) => (0x1C1A17, 0xE7E1D5),
+            (false, false) => (0xF2EEE6, 0x23211E),
+            (true, true) => (0x40382E, 0xA99C87),
+            (true, false) => (0xEADFCE, 0x51432E),
+        };
         let (caption, text, border, dark_mode) = (colorref(paper), colorref(ink), colorref(paper), dark as i32);
         unsafe {
             DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE as _, &dark_mode as *const i32 as *const c_void, 4);
