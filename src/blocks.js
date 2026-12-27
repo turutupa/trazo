@@ -31,6 +31,7 @@ function toInsert(view) {
 
 // ---------------- photos ----------------
 const PHOTO = /^!\[((?:\\.|[^\\\]])*)\]\((\d{4}-\d{2}-\d{2}\/[a-z0-9][a-z0-9-]*\.(?:jpg|png|gif|webp|avif))(\s+"small")?\)\s*$/;
+export const isPhoto = (text) => PHOTO.test(text);
 const unescapeAlt = (s) => s.replace(/\\([\\[\]])/g, "$1");
 const escapeAlt = (s) => s.replace(/\s+/g, " ").trim().replace(/[\\[\]]/g, "\\$&");
 const photoMd = (alt, path, small) => `![${escapeAlt(alt)}](${path}${small ? ' "small"' : ""})`;
@@ -453,8 +454,8 @@ export function linkSpans(text) {
   BARE.lastIndex = 0;
   for (let m; (m = BARE.exec(text));) {
     let url = m[0];
-    // trailing punctuation belongs to the sentence; a closing bracket only when the address has no opening one
-    while (/[.,;:!?'")\]]$/.test(url) && !(url.endsWith(")") && (url.match(/\(/g) || []).length >= (url.match(/\)/g) || []).length)) url = url.slice(0, -1);
+    // trailing punctuation (and a closing ** or ~~) belongs to the sentence; a closing bracket only when the address has no opening one
+    while (/[.,;:!?'")\]*~]$/.test(url) && !(url.endsWith(")") && (url.match(/\(/g) || []).length >= (url.match(/\)/g) || []).length)) url = url.slice(0, -1);
     const from = m.index, to = from + url.length;
     if (to - from > 8 && !out.some((s) => from < s.to && to > s.from)) out.push({ from, to, url, label: siteName(url), named: false });
   }
@@ -523,7 +524,7 @@ function intoLink(dir) {
 
 // ---------------- tags ----------------
 export const TAG = /(?<![\p{L}\p{N}_#&/\\])#(\p{L}(?:[\p{L}\p{N}_-]*[\p{L}\p{N}])?)/gu;
-function tagSpans(text, links) {
+export function tagSpans(text, links) {
   const out = [];
   TAG.lastIndex = 0;
   for (let m; (m = TAG.exec(text));) {

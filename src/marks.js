@@ -1,0 +1,273 @@
+// Bold, italic, struck and code in one line of text: where the marks are, and how to put them on or take them off.
+// Only text in and out (no editor), so what the page draws (app.js) and what the keys write (format.js) always agree.
+export const MARK = { strong: "**", em: "*", strike: "~~" };
+const BIT = { strong: 1, em: 2, strike: 4 }, KINDS = ["strike", "strong", "em"];
+
+const LETTER = /\p{L}/u, WORD = /[\p{L}\p{N}]/u;
+const blank = (c) => c === undefined || /\s/.test(c);
+
+// The marks of a line, nested as in markdown: spans { a, z, n: how long each mark is, kind } and code { a, z }.
+// `links` are the line's links (linkSpans); their addresses are never marks. While someone writes at `at`, a mark closes
+// there after a space too, or the bold would go off between any two words.
+export function parseMarks(text, links = [], at = -1) {
+  const code = [], spans = [], runs = [];
+  for (const m of text.matchAll(/`[^`\n]+`/g)) {
+    const a = m.index, z = a + m[0].length;
+    if (!links.some((l) => a < l.to && z > l.from)) code.push({ a, z });
+  }
+  const solid = [...code, ...links.map((l) => ({ a: l.from, z: l.to }))].sort((x, y) => x.a - y.a);
+  for (let i = 0, s = 0; i < text.length;) {
+    while (solid[s] && solid[s].z <= i) s++;
+    if (solid[s] && solid[s].a <= i) { i = solid[s].z; continue; }
+    const c = text[i];
+    if (c !== "*" && c !== "_" && c !== "~") { i++; continue; }
+    let j = i + 1;
+    while (text[j] === c && !(solid[s]?.a <= j)) j++;
+    const opens = !blank(text[j]), closes = !blank(text[i - 1]) || (i === at && i > 0 && !(opens && WORD.test(text[j])));
+    runs.push({ c, a: i, z: j, len: j - i, lo: i, hi: j, opens, closes });
+    i = j;
+  }
+  let open = [];
+  for (const r of runs) {
+    while (r.closes && r.hi > r.lo) {
+      let k = open.length - 1;
+      while (k >= 0 && !pairs(text, open[k], r)) k--;
+      if (k < 0) break;
+      const o = open[k], n = size(o, r);
+      spans.push({ a: o.hi - n, z: r.lo + n, n, kind: r.c === "~" ? "strike" : n === 2 ? "strong" : "em" });
+      o.hi -= n; r.lo += n;
+      open.length = o.hi > o.lo ? k + 1 : k;       // whatever opened in between was never closed: plain characters
+    }
+    if (r.opens && r.hi > r.lo) open.push(r);
+  }
+  return { spans, code };
+}
+const size = (o, r) => Math.min(2, o.hi - o.lo, r.hi - r.lo);
+function pairs(text, o, r) {
+  if (o.c !== r.c) return false;
+  const n = size(o, r);
+  if (o.c === "~") return n === 2;
+  if ((o.closes || r.opens) && (o.len + r.len) % 3 === 0 && (o.len % 3 || r.len % 3)) return false;     // (markdown's own rule)
+  if (n === 2) return true;
+  // one * or _ next to a letter or a number is most often not a mark: 2*3*4, snake_case, f*** this s*** …
+  const before = text[o.a - 1] ?? " ", after = text[r.z] ?? " ";
+  if (!WORD.test(before) && !WORD.test(after)) return true;
+  // … but part of one word can be in italics
+  return o.c === "*" && [before, after].every((c) => LETTER.test(c) || !WORD.test(c)) && !/\s/.test(text.slice(o.z, r.a));
+}
+// The line cut into pieces, each one mark or text of one look: [{ a, z, cls }], cls null for the marks themselves.
+export function markPieces(text, links, at) {
+  const { spans, code } = parseMarks(text, links, at);
+  const cuts = new Set(), marks = [];
+  for (const { a, z, n } of [...spans, ...code.map((c) => ({ ...c, n: 1 }))]) {
+    for (const p of [a, a + n, z - n, z]) cuts.add(p);
+    marks.push([a, a + n], [z - n, z]);
+  }
+  const ps = [...cuts].sort((x, y) => x - y), out = [], isMark = new Set(marks.map(([a]) => a));
+  for (let i = 0; i + 1 < ps.length; i++) {
+    const a = ps[i], z = ps[i + 1];
+    if (isMark.has(a)) { out.push({ a, z, cls: null }); continue; }
+    const cls = [...new Set(spans.filter((s) => s.a < a && s.z > a).map((s) => `cm-${s.kind}`))];
+    if (code.some((c) => c.a < a && c.z > a)) cls.push("cm-code");
+    if (cls.length) out.push({ a, z, cls: cls.sort().join(" ") });
+  }
+  return out;
+}
+// The text without its marks.
+export function unmarked(text, links) {
+  let out = "", at = 0;
+  for (const p of markPieces(text, links)) if (p.cls === null) { out += text.slice(at, p.a); at = p.z; }
+  return out + text.slice(at);
+}
+
+// ---------------- putting marks on and taking them off ----------------
+// The line as its characters, each with the styles it has (bits). The marks are the gaps between them. A piece of code
+// and a link are one character: they are marked whole or not at all.
+function charsOf(text, links, at) {
+  const { spans, code } = parseMarks(text, links, at);
+  const skip = new Uint8Array(text.length + 1), bits = new Uint8Array(text.length + 1);
+  for (const { a, z, n, kind } of spans) {
+    for (let i = 0; i < n; i++) skip[a + i] = skip[z - 1 - i] = 1;
+    for (let i = a + n; i < z - n; i++) bits[i] |= BIT[kind];
+  }
+  const solid = new Map([...code.map((c) => [c.a, { z: c.z, solid: "code" }]), ...links.map((l) => [l.from, { z: l.to, solid: l.named ? "link" : "address" }])]);
+  const cs = [];
+  for (let i = 0; i < text.length;) {
+    if (skip[i]) { i++; continue; }
+    const s = solid.get(i), z = s ? s.z : i + String.fromCodePoint(text.codePointAt(i)).length;
+    cs.push({ a: i, z, bits: bits[i], ws: !s && blank(text[i]), solid: s?.solid });
+    i = z;
+  }
+  return { cs, spans };
+}
+// The characters in from…to that a mark can go on, as [first, last]; null when there are none. Spaces at the ends stay
+// out; a tag or a link is taken whole. A place inside code or an address is no place for marks.
+function reach(cs, tags, from, to) {
+  for (const t of tags) if (t.from < to && t.to > from) { from = Math.min(from, t.from); to = Math.max(to, t.to); }
+  let i = cs.findIndex((c) => c.z > from && c.a < to), j = cs.findLastIndex((c) => c.z > from && c.a < to);
+  while (i >= 0 && i <= j && cs[i].ws) i++;
+  while (j >= i && i >= 0 && cs[j].ws) j--;
+  if (i < 0 || i > j) return null;
+  if (i === j && (cs[i].solid === "address" || (cs[i].solid === "code" && (from > cs[i].a || to < cs[i].z)))) return null;
+  return [i, j];
+}
+// Which part of a line a key acts on: { targets, on: every word of it has the style already } or null.
+export function look(line, ranges, kind) {
+  const { cs } = charsOf(line.text, line.links), targets = ranges.map(([f, t]) => reach(cs, line.tags, f, t)).filter(Boolean);
+  if (!targets.length) return null;
+  return { on: targets.every(([i, j]) => cs.slice(i, j + 1).every((c) => c.ws || c.bits & BIT[kind])) };
+}
+// Puts a style on (or takes it off) the text in `ranges` of a line { text, links, tags }. Returns { changes, spots:
+// where each range's words are, in the old text }, or null when nothing there can take it.
+export function restyle(line, ranges, kind, on, at) {
+  const { text, links, tags } = line, was = charsOf(text, links, at), bit = BIT[kind];
+  const targets = ranges.map(([f, t]) => reach(was.cs, tags, f, t)).filter(Boolean);
+  if (!targets.length) return null;
+  // Written as markdown and read again, the words must have exactly these styles. Where they would not (part of a word
+  // to part of another in italics), whole words are taken, then all up to the nearest spaces.
+  const words = targets.map(([i, j]) => [wordAt(was.cs, text, i)?.[0] ?? i, wordAt(was.cs, text, j)?.[1] ?? j]);
+  const chunks = targets.map(([i, j]) => { while (i && !was.cs[i - 1].ws) i--; while (was.cs[j + 1]?.ws === false) j++; return [i, j]; });
+  for (const ts of [targets, words, chunks]) {
+    for (const [order, apart] of [[KINDS], [["strike", "em", "strong"]], [["em", "strong", "strike"]], [KINDS, true]]) {
+      const changes = write(text, was, ts, bit, on, order, apart);
+      if (changes) return { changes, spots: ts.map(([i, j]) => [was.cs[i].a, was.cs[j].z]) };
+    }
+  }
+  return null;
+
+  function write(text, { cs, spans }, ts, bit, on, order, apart) {
+    const bits = cs.map((c) => c.bits);
+    for (const [i, j] of ts) for (let k = i; k <= j; k++) bits[k] = on ? bits[k] | bit : bits[k] & ~bit;
+    // a space has a style only between two words that have it (`apart`: that have all the same ones)
+    for (let k = 0; k < cs.length; k++) {
+      if (!cs[k].ws) continue;
+      let l = k; while (l < cs.length && cs[l].ws) l++;
+      const b = k ? bits[k - 1] : 0, n = l < cs.length ? bits[l] : 0, both = apart && b !== n ? 0 : b & n;
+      for (; k < l; k++) bits[k] &= both;
+    }
+    // only the marks at and around the targets are written anew
+    const parts = ts.map(([i, j]) => ({ a: cs[i].a, z: cs[j].z }));
+    for (const p of parts) for (let more = true; more;) {
+      more = false;
+      for (const s of spans) if (s.a <= p.z && s.z >= p.a && (s.a < p.a || s.z > p.z)) { p.a = Math.min(p.a, s.a); p.z = Math.max(p.z, s.z); more = true; }
+    }
+    const inPart = (c) => !!c && parts.some((p) => c.a >= p.a && c.z <= p.z);
+    const lasts = (k, b) => { let n = k; while (n < cs.length && inPart(cs[n]) && bits[n] & b) n++; return n; };
+    const changes = [], stack = [];
+    let next = "", done = 0;
+    for (let k = 0; k <= cs.length; k++) {
+      const here = inPart(cs[k]), gap = [k ? cs[k - 1].z : 0, cs[k]?.a ?? text.length];
+      if (here || inPart(cs[k - 1])) {
+        const need = here ? bits[k] : 0;
+        let ins = "";
+        while (stack.some((s) => !(need & BIT[s]))) ins += MARK[stack.pop()];
+        const news = order.filter((s) => need & BIT[s] && !stack.includes(s)).sort((x, y) => lasts(k, BIT[y]) - lasts(k, BIT[x]));
+        for (const s of news) { ins += MARK[s]; stack.push(s); }
+        if (ins !== text.slice(...gap)) { changes.push({ from: gap[0], to: gap[1], insert: ins }); next += text.slice(done, gap[0]) + ins; done = gap[1]; }
+      }
+    }
+    next += text.slice(done);
+    const shift = (p) => changes.reduce((n, c) => (c.to <= p ? n + c.insert.length - (c.to - c.from) : n), p);
+    const now = charsOf(next, links.map((l) => ({ ...l, from: shift(l.from), to: shift(l.from) + l.to - l.from }))).cs;
+    return now.length === cs.length && now.every((c, k) => c.ws || c.bits === bits[k]) ? changes : null;
+  }
+}
+// The word around character i, as [first, last]; an apostrophe inside it belongs to it.
+function wordAt(cs, text, i) {
+  const letter = (k) => !!cs[k] && !cs[k].solid && /[\p{L}\p{M}\p{N}]/u.test(text.slice(cs[k].a, cs[k].z));
+  const inside = (k) => letter(k) || (!!cs[k] && !cs[k].solid && /['’_]/.test(text[cs[k].a]) && letter(k - 1) && letter(k + 1));
+  if (!inside(i)) return null;
+  let a = i, z = i;
+  while (inside(a - 1)) a--;
+  while (inside(z + 1)) z++;
+  return [a, z];
+}
+
+// What a key does with the cursor at p and nothing selected: { changes, caret (in the new text) }, or null for nothing.
+export function atCaret(line, p, kind) {
+  const { text, links, tags } = line, mark = MARK[kind], bit = BIT[kind];
+  const { cs, spans } = charsOf(text, links, p);
+  const style = (from, to, on) => {
+    const r = restyle(line, [[from, to]], kind, on, p);
+    if (!r) return null;
+    const [a, z] = r.spots[0];
+    // the cursor stays at its letter: at the end of the words before the marks that close, else after those that open
+    const stick = p >= z ? map(r.changes, z, -1) + (p > z ? past(r.changes, z, p) : 0) : map(r.changes, Math.max(p, a), 1);
+    return { changes: r.changes, caret: stick };
+  };
+  for (const c of cs) {
+    if (c.solid === "code" && p > c.a && p < c.z) return null;
+    if (c.solid === "address" && p >= c.a && p <= c.z) return null;
+    if (c.solid === "link" && p >= c.a && p < c.z) {
+      if (p > c.a + 1 + links.find((l) => l.from === c.a).label.length) return null;
+      return style(c.a, c.z, !(c.bits & bit));
+    }
+  }
+
+  // an empty pair around the cursor, one style or several: takes this one out, or puts it in too
+  const used = (i) => spans.some((s) => (i >= s.a && i < s.a + s.n) || (i < s.z && i >= s.z - s.n));
+  let m = 0;
+  while (/[*~]/.test(text[p + m] || "") && text[p + m] === text[p - 1 - m] && !used(p + m) && !used(p - 1 - m)) m++;
+  for (let i = 0; i < m;) {
+    let j = i; while (j < m && text[p + j] === text[p + i]) j++;
+    const has = text[p + i] === "~" ? (j - i >= 2 ? ["strike"] : []) : [[], ["em"], ["strong"], ["strong", "em"]][Math.min(j - i, 3)];
+    if (has.includes(kind)) {
+      const n = mark.length;
+      return { changes: [{ from: p - i - n, to: p - i, insert: "" }, { from: p + i, to: p + i + n, insert: "" }], caret: p - n };
+    }
+    i = j;
+  }
+
+  // at the end of marked words: out past the marks, or back in
+  const right = cs.findIndex((c) => c.a >= p), r = right < 0 ? cs.length : right, left = cs[r - 1];
+  const start = left ? left.z : 0;
+  const ends = spans.filter((s) => s.z - s.n >= start && s.z <= (cs[r]?.a ?? text.length) && s.a < start).sort((x, y) => x.z - y.z);
+  if (m === 0 && ends.some((s) => s.kind === kind) && p <= ends.at(-1).z) {
+    const stops = [{ pos: start, in: ends.map((s) => s.kind) }];
+    ends.forEach((s, i) => {
+      const o = ends[i + 1];
+      // ***both***: either style can be the one that ends first
+      if (o && s.n + o.n === 3 && o.a + o.n === s.a && text[s.a] === text[o.a]) stops.push({ pos: s.z - s.n + o.n, in: ends.slice(i).filter((e) => e !== o).map((e) => e.kind) });
+      stops.push({ pos: s.z, in: ends.slice(i + 1).map((e) => e.kind) });
+    });
+    stops.sort((x, y) => x.pos - y.pos);
+    const now = stops.findLast((s) => s.pos <= p), inside = now.in.includes(kind);
+    const others = (s) => s.in.filter((k) => k !== kind).join();
+    const to = stops.filter((s) => s.in.includes(kind) !== inside && (inside ? s.pos > now.pos : s.pos < now.pos));
+    const stop = to.find((s) => others(s) === others(now)) || (inside ? to[0] : to.at(-1));
+    // spaces written last go out with the cursor
+    let w = start; while (w > 0 && blank(text[w - 1])) w--;
+    const spaces = inside ? text.slice(w, start) : "";
+    return { changes: spaces ? [{ from: w, to: start, insert: "" }, { from: stop.pos, to: stop.pos, insert: spaces }] : [], caret: stop.pos };
+  }
+
+  // inside marked words: all of them lose the style
+  const hasIt = (k) => !!cs[k] && !!(cs[k].bits & bit);
+  const k = hasIt(r - 1) && (hasIt(r) || p <= start) ? r - 1 : hasIt(r) && (p > start || !left || !WORD.test(text.slice(left.a, left.z))) ? r : -1;
+  if (k >= 0) {
+    let a = k, z = k;
+    while (hasIt(a - 1)) a--;
+    while (hasIt(z + 1)) z++;
+    return style(cs[a].a, cs[z].z, false);
+  }
+  // on a tag or a word, its ends included
+  const tag = tags.find((t) => p >= t.from && p <= t.to), word = wordAt(cs, text, r) || wordAt(cs, text, r - 1);
+  if (tag) return style(tag.from, tag.to, true);
+  if (word) return style(cs[word[0]].a, cs[word[1]].z, true);
+  // nowhere in particular: a pair to write in
+  return { changes: [{ from: p, to: p, insert: mark + mark }], caret: p + mark.length };
+}
+// Where a place in the old text is after the changes; at an insertion, before it (side -1) or after it (side 1).
+function map(changes, pos, side) {
+  let n = pos;
+  for (const c of changes) {
+    if (c.to < pos || (c.to === pos && side > 0)) n += c.insert.length - (c.to - c.from);
+    else if (c.from < pos) n += (side > 0 ? c.insert.length : 0) - (pos - c.from);
+  }
+  return n;
+}
+// A cursor that was already past the closing marks stays past them: how many characters that is.
+function past(changes, z, p) {
+  const c = changes.find((x) => x.from === z);
+  return c ? c.insert.length : p - z;
+}
