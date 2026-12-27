@@ -37,12 +37,14 @@ html[data-style="terminal"] {
   --well-edge: var(--line); --seg-on: var(--desk); --tag: var(--ink); --shadow: transparent; --pole: #000;
   /* one line of the text, and the gap between paragraphs: one line at the default setting */
   --L: calc(var(--size) * var(--lh)); --gap: calc(var(--para) / .7 * var(--L));
-  /* the text's distance from the column's edges: clear of the bezel on the left, of the dates on the right */
-  --in-l: 52px; --in-r: max(44px, calc(104px - var(--side))); --side: max(0px, (100vw - var(--col)) / 2); --bar-in: 40px;
+  /* the days' frames stand in the column clear of the bezel (never further left than the status bar) and of the dates;
+     --in-l is where the text starts, --pad-l and --pad-r its distance from the frame's edges */
+  --side: max(0px, (100vw - var(--col)) / 2); --bar-in: 40px; --pad-l: 18px; --pad-r: 14px;
+  --in-l: max(38px, calc(58px - var(--side))); --in-r: max(44px, calc(104px - var(--side))); --page-l: calc(var(--in-l) - var(--pad-l));
   scroll-padding: 60px 0 116px; background: var(--desk); }
 html[data-style="terminal"][data-tone="light"] { color-scheme: light; }
 html[data-style="terminal"][data-tone="dark"] { color-scheme: dark; --pole: var(--accent); }
-@media (max-width: 560px) { html[data-style="terminal"] { --in-l: 44px; --in-r: 98px; --bar-in: 30px; } }
+@media (max-width: 560px) { html[data-style="terminal"] { --in-l: 44px; --in-r: 98px; --bar-in: 30px; --pad-l: 14px; --pad-r: 10px; } }
 
 html[data-style="terminal"] {
   /* nothing on the glass has a round corner */
@@ -52,38 +54,70 @@ html[data-style="terminal"] {
   /* ---------------- the page ---------------- */
   body { background: none; }
   body::before { inset: 0; height: auto; z-index: -1; will-change: transform; background: radial-gradient(90% 85% at 50% 46%, var(--desk2), var(--desk) 78%); }
-  main { padding: 52px var(--in-r) 112px var(--in-l); }
-  .entries { gap: 0; }
-  .entries + .entries { margin-top: calc(var(--L) * 1.5); }
+  main { padding: 52px var(--in-r) 112px var(--page-l); }
   .day { background: none; border: 0; padding: 0; gap: 0; animation: none; transition: none; }
   .day.today, .entries.several .day.today, .entries.several .day.today:last-of-type { background: none; min-height: 0; padding-top: 0; box-shadow: none; }
-  .day.later, .entries.several .day.today.later { padding-top: var(--L); }
-  .new-entry { margin: 6px 0 0; padding: 2px 0; }
 
-  .day h2 { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin-bottom: calc(var(--L) * .5);
-    font-weight: min(calc(var(--w) + 200), 900); line-height: var(--L); }
-  .day h2::after { content: ""; flex: 1 1 40px; height: 5px; border: solid var(--line-strong); border-width: 1.5px 0; }
-  .day h2 .label { font-size: 15px; }
+  /* a day is a frame with its date set into the top edge. The sides and the foot are the section's; the date line draws
+     the top edge around its words, and both corners with it, each in one piece, so they meet at any scale of the screen */
+  .entries { --fr: var(--line-strong); --edge: calc(var(--L) / 2 - 1px); position: relative; gap: 0; padding-bottom: calc(var(--L) * .7); }
+  .entries:is(:has(> .today), :has(> .cw-drop)) { --fr: var(--accent); }
+  .entries::before { content: ""; position: absolute; inset: calc(var(--edge) + 5px) 0 0; border: solid var(--fr); border-width: 0 1.5px 1.5px; pointer-events: none; }
+  .entries + .entries { margin-top: calc(var(--L) * .75); }
+  .day > .cm-editor { margin: 0 var(--pad-r) 0 var(--pad-l); }
+  .day.cw-drop { outline: 0; }
+  .day h2 { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin-bottom: calc(var(--L) * .45);
+    font-weight: min(calc(var(--w) + 200), 900); line-height: var(--L); white-space: nowrap; }
+  .day h2::before, .day h2::after { content: ""; box-sizing: border-box; align-self: flex-start; height: 10px; margin-top: var(--edge); border: solid var(--fr); }
+  .day h2::before { flex: none; width: 12px; margin-right: calc(var(--pad-l) - 24px); border-width: 1.5px 0 0 1.5px; }
+  .day h2::after { order: 1; flex: 1 0 12px; margin-left: -2px; border-width: 1.5px 1.5px 0 0; }
+  .day h2 .label { font-size: 15px; line-height: min(1.4em, var(--L)); }
   .day h2 .label.at::before { content: "@ "; }
-  .day h2 .now { padding: 0 .5em; background: var(--accent); color: var(--on-accent); text-shadow: none; font: inherit; line-height: 1.35; text-transform: capitalize; }
+  .day h2 .now { padding: 0 .5em; background: var(--accent); color: var(--on-accent); text-shadow: none; font: inherit; line-height: min(1.35em, var(--L)); text-transform: capitalize; }
   .day h2 .now::before { display: none; }
-  .day:has(> .whisper-dot.on:not(.beside)) h2::after { margin-right: 44px; }
-  .entry-time { display: block; font: 500 15px var(--sans); line-height: var(--L); }
-  .entry-time::before { content: "@ "; }
-  .gap { margin: var(--L) 0 0; text-align: left; font-size: 15px; line-height: var(--L); }
+  /* what a day is marked with has a line of its own under the date: it can be as long as it likes */
+  .day h2 .label:not(.at, .now) { order: 2; flex: 0 0 100%; box-sizing: border-box; padding: 0 var(--pad-r) 0 var(--pad-l); line-height: 1.5; white-space: normal; }
+  .day h2 .label:not(.at, .now)::before { display: none; }
+  /* no room for the whole date beside "Today": "Sat 26 Dec" */
+  @container (max-width: 24.5em) {
+    .day h2 time { display: flex; font-size: 0; }
+    .day h2 time::before { content: attr(data-short); font-size: var(--size); }
+  }
+  @container (max-width: 19em) {
+    .day h2 .label.at:has(~ .now) { order: 2; flex: 0 0 100%; padding-left: var(--pad-l); }
+  }
+  @container (max-width: 14em) {
+    .day h2 .label.at { order: 2; flex: 0 0 100%; padding-left: var(--pad-l); }
+    .day h2 time::before, .day h2 .now { font-size: calc(var(--size) * .82); }
+  }
+  /* a further entry of the day, under a thin line that carries its time */
+  .day.later, .entries.several .day.today.later { padding-top: calc(var(--L) * .5); }
+  .entry-time { display: flex; align-items: center; column-gap: 12px; font: 500 15px var(--sans); line-height: var(--L); }
+  .entry-time::before, .entry-time::after { content: ""; border-top: 1.5px solid var(--line-strong); }
+  .entry-time::before { width: 12px; margin-right: calc(var(--pad-l) - 24px); }
+  .entry-time::after { flex: 1; margin-left: -2px; }
+  .new-entry { margin: 6px 0 0 var(--pad-l); padding: 2px 0; }
+  .new-entry[hidden] { display: block; visibility: hidden; }        /* its room is there before the first word */
+  .gap { margin: calc(var(--L) * .6) 0 calc(var(--L) * .1); font-size: 15px; line-height: 1.2; }
+  .gap + .entries { margin-top: 0; }
 
   /* ---------------- the words ---------------- */
   .cm-editor .cm-content .cm-placeholder { font-style: normal; color: var(--muted); }
   /* the solid block would hide the first letter of "Start anywhere.": it carries the letter, as it does in text */
   .cm-editor:has(.cm-placeholder:not(:empty)) .cm-fat-cursor::before { content: "S"; position: absolute; left: 0; font-family: var(--text); font-weight: var(--w); }
-  .cm-editor .cm-content .cm-line.cm-h { font: inherit; font-weight: min(calc(var(--mw, var(--w)) + 300), 900); line-height: var(--mline, var(--L)); letter-spacing: inherit;
-    text-transform: none; color: var(--ink); padding-top: 0 !important; }
-  .cm-editor .cm-content .cm-line.cm-h.cm-h1 { text-transform: uppercase; }
-  /* the # shows here too; on the line being written it is the real one, in the same place */
-  .cm-line.cm-h:not(.cm-h-raw)::before { content: "# "; color: var(--tick); }
-  .cm-line.cm-h2:not(.cm-h-raw)::before { content: "## "; }
-  .cm-line.cm-h3:not(.cm-h-raw)::before { content: "### "; }
-  .cm-h-mark { color: var(--tick); }
+  /* headings: larger and brighter. The real # marks stand in front of the words on the line being written and are hidden
+     elsewhere. Their room (--hm) is kept free on every line of the heading either way, so its words break at the same
+     places with and without them, and going into or out of a heading moves nothing under it. */
+  .cm-editor .cm-content .cm-line.cm-h { --hm: .95em; font: inherit; font-size: calc(var(--msize, var(--size)) * 1.5); font-weight: min(calc(var(--mw, var(--w)) + 300), 900);
+    line-height: calc(var(--mh1, var(--size) * 1.856) * 1.091); letter-spacing: var(--ltrack, inherit); text-transform: none; color: var(--accent); padding: 0 var(--hm) 0 0 !important; }
+  .cm-editor .cm-content .cm-line.cm-h.cm-h2 { --hm: 1.55em; font-size: calc(var(--msize, var(--size)) * 1.28); line-height: calc(var(--mh, var(--size) * 1.638) * 1.094); }
+  .cm-editor .cm-content .cm-line.cm-h.cm-h3 { --hm: 2.15em; font-size: calc(var(--msize, var(--size)) * 1.08); line-height: var(--mline, var(--L)); }
+  :is(&[data-mono] .cm-editor, .cm-editor.cw-mono) .cm-content .cm-line.cm-h { --hm: 1.2em; }
+  :is(&[data-mono] .cm-editor, .cm-editor.cw-mono) .cm-content .cm-line.cm-h.cm-h2 { --hm: 1.8em; }
+  :is(&[data-mono] .cm-editor, .cm-editor.cw-mono) .cm-content .cm-line.cm-h.cm-h3 { --hm: 2.4em; }
+  .cm-editor .cm-content .cm-line.cm-h.cm-h-raw { padding: 0 0 0 var(--hm) !important; text-indent: calc(-1 * var(--hm)); }
+  .cm-h-mark { display: inline-block; vertical-align: top; width: var(--hm); text-indent: 0; white-space: pre; font-weight: var(--mw, var(--w)); color: var(--tick); }
+  .cm-line.cm-h .cm-widgetBuffer { height: .5em; vertical-align: baseline; }        /* what stands for the hidden marks adds nothing to the line */
   .cm-editor .cm-content .cm-line.cm-meta { font: inherit; line-height: var(--mline, var(--L)); }
   .cm-code { background: var(--tint); }
   .cm-c-q { font-style: normal; font-size: 1em; line-height: inherit !important; color: var(--accent); }
@@ -126,7 +160,7 @@ html[data-style="terminal"] {
   .block-more.chip, .block-more.chip:hover, .block-more.chip.open { background: var(--desk); color: var(--ink); box-shadow: 0 0 0 1.5px var(--line-strong);
     -webkit-backdrop-filter: none; backdrop-filter: none; }
   .block-more.chip.open { background: var(--accent); color: var(--on-accent); }
-  .cw-dropline { left: 0; right: 0; }
+  .cw-dropline { left: var(--pad-l); right: var(--pad-r); }
 
   /* ---------------- tables: a rule under the header, the rows on the text's own lines ---------------- */
   .cm-tbl { padding: calc(var(--L) * .25) 0 0; }
@@ -135,9 +169,10 @@ html[data-style="terminal"] {
   .cm-tbl tbody tr:hover td::before { inset: 0; }
   .cm-tbl :is(td, th).focus::after { inset: 1px 4px 1px -8px; }
   .cm-tbl :is(td, th).focus:last-child::after { right: -8px; }
-  /* its ⋯ is in the left margin: the dates have the right one */
-  .cm-tbl .block-more { top: calc((var(--L) - 26px) / 2); right: auto; left: -40px; width: 26px; height: 26px; }
-  .tbl-addcol { top: calc(var(--L) + 4px); bottom: 32px; right: -18px; width: 14px; }
+  /* its ⋯ is set into the frame's left edge: the dates are beside the right one */
+  .cm-tbl .block-more { top: calc((var(--L) - 26px) / 2); right: auto; left: calc(-13px - var(--pad-l)); width: 26px; height: 26px; }
+  .tbl-addcol { top: calc(var(--L) + 4px); bottom: 32px; right: calc(3px - var(--pad-r)); width: calc(var(--pad-r) - 4px); }
+  .tbl-addcol svg { width: calc(var(--pad-r) - 4px); }
 
   /* ---------------- cursors: a solid block, an underline while writing ---------------- */
   .cm-editor .cm-fat-cursor { background: var(--accent) !important; box-shadow: 0 0 10px var(--halo); text-shadow: none; }
@@ -154,9 +189,9 @@ html[data-style="terminal"] {
   .whisper::before { width: 12px; height: 12px; top: -7.5px; border-width: 1.5px 0 0 1.5px; }
   .whisper.up::before { top: auto; bottom: -7.5px; border-width: 0 1.5px 1.5px 0; }
   .whisper .q { font-style: normal; }
-  .whisper-dot { right: 8px; width: 26px; height: 26px; border-color: var(--line-strong); font-weight: 600; text-shadow: none; }
-  /* once its day's date line has left the screen it waits in the left margin, level with the words it is about */
-  .whisper-dot.beside { right: auto; left: -38px; }
+  .whisper-dot { right: 14px; width: 26px; height: 26px; border-color: var(--line-strong); font-weight: 600; text-shadow: none; }
+  /* once its day's date line has left the screen it waits in the frame's left edge, level with the words it is about */
+  .whisper-dot.beside { right: auto; left: -13px; }
 
   /* ---------------- what opens over the page ---------------- */
   .pop, .undo-note, .ai-card { border: 1.5px solid var(--line-strong); box-shadow: none; }
@@ -174,13 +209,13 @@ html[data-style="terminal"] {
   kbd:not(#settings kbd) { background: none; border: 1px solid var(--line-strong); }
 
   /* the page of one tag */
-  .cw-tagpage { padding: 56px var(--in-r) 140px var(--in-l); }
-  .cw-tagpage .fhead { margin-inline: 0; }
-  .cw-tagpage .hit { border: 1.5px solid var(--line-strong); padding: 10px 16px 12px; }
+  .cw-tagpage { padding: 56px var(--in-r) 140px var(--page-l); }
+  .cw-tagpage .fhead { margin-inline: var(--pad-l) 0; }
+  .cw-tagpage .hit { border: 1.5px solid var(--line-strong); padding: 10px var(--pad-r) 12px calc(var(--pad-l) - 1.5px); }
   .cw-tagpage .hit.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
 
   /* ---------------- the dates ---------------- */
-  .rail { right: calc(var(--side) + var(--in-r) - 70px); }        /* 10 px clear of the text column */
+  .rail { right: calc(var(--side) + var(--in-r) - 70px); }        /* 10 px clear of the frames */
   .rail .date { right: 0; width: 60px; height: 46px; gap: 4px; font-weight: 400; font-size: 14px; }
   .rail .date .num { font-weight: 500; }
   .rail .date.on, .rail .date.on :is(.num, .wd) { background: var(--accent); color: var(--on-accent); }
@@ -207,9 +242,9 @@ html[data-style="terminal"] {
 /* a small window: little room on either side of the text */
 @media (max-width: 560px) { html[data-style="terminal"] {
   .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more) { padding-inline: 11px; }
-  .cm-tbl .block-more { left: -19px; width: 18px; }
+  .cm-tbl .block-more { left: calc(-5px - var(--pad-l)); width: 18px; }
   .cm-tbl .block-more svg { width: 14px; height: 14px; }
-  .whisper-dot.beside { left: -19px; width: 18px; height: 22px; }
+  .whisper-dot.beside { left: -5px; width: 18px; height: 22px; }
   .tbl-hint { right: 0; flex-wrap: wrap; height: 24px; overflow: hidden; }
   .cm-vim-panel * + span:last-child:not(:has(input)) { display: none; }        /* the note about regular expressions */
   #bar:has(#toast.now) #mode { display: none; }
