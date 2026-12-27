@@ -69,12 +69,15 @@ function fitWeight(f, w) {
 }
 // [key, label, min, max, step, how the value reads]
 const WEIGHT_NAMES = { 100: "Thin", 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black" };
+// How many of the text's lines the gap is as tall as: it goes by the text's size in Modern, by its line in Terminal
+// (style.css and terminal.css, --gap).
+const gapLines = (v) => (terminal() ? v / 0.7 : v / text.lh);
 const SLIDERS = [
   ["weight", "Weight", 200, 900, 1, (v) => (WEIGHT_NAMES[v] ? `${v} ${WEIGHT_NAMES[v]}` : String(v))],
   ["size", "Size", 14, 30, 0.5, (v) => `${v} px`],
   ["lh", "Line height", 1.2, 2.4, 0.05, (v) => v.toFixed(2)],
   ["track", "Letter spacing", -0.03, 0.12, 0.005, (v) => `${v > 0 ? "+" : ""}${v.toFixed(3)} em`],
-  ["para", "Paragraph gap", 0, 2, 0.05, (v) => `${v.toFixed(2)} lines`],
+  ["para", "Paragraph gap", 0, 2, 0.05, (v) => `${gapLines(v).toFixed(1)} lines`],
   ["col", "Page width", 480, 1100, 10, (v) => `${v} px`],
 ];
 function loadText() {
@@ -1527,8 +1530,9 @@ function pageRoom() {
   }
   return el;
 }
+const lineRest = (where, least) => Math.max(least, where === "top" ? edges().top + 24 : where === "bottom" ? innerHeight - edges().bar - 52 : visibleMid());
 function scrollLineTo(y, where = "center", least = 0) {
-  const want = Math.max(least, where === "top" ? edges().top + 24 : where === "bottom" ? innerHeight - edges().bar - 52 : visibleMid());
+  const want = lineRest(where, least);
   if (Math.abs(y - want) < 1) return;
   stopGlide(false);
   const top = scrollY + y - want, max = document.documentElement.scrollHeight - innerHeight;
@@ -1552,9 +1556,13 @@ function viewAtY(y, dir) {
   return best || (dir > 0 ? vs.at(-1) : vs[0]);
 }
 Vim.defineAction("qdScroll", (cm, args) => {
-  const y = caretMid(cm.cm6);
+  const view = cm.cm6, y = caretMid(view);
+  if (y == null) return;
   // (in the Terminal a day's first line keeps its date in sight, also for zt and in a low window)
-  if (y != null) scrollLineTo(y, args.where, terminal() ? cursorRoom(cm.cm6).top + cm.cm6.defaultLineHeight / 2 : 0);
+  const least = terminal() ? cursorRoom(view).top + view.defaultLineHeight / 2 : 0;
+  scrollLineTo(y, args.where, least);
+  // the days coming into view above are drawn, and measured, only now: the line stays at its place through that
+  keepPlace(() => { const at = caretMid(view); return at == null ? null : Math.max(0, Math.min(scrollRange(), scrollY + at - lineRest(args.where, least))); }, 250);
 });
 Vim.mapCommand("zz", "action", "qdScroll", { where: "center" });
 Vim.mapCommand("zt", "action", "qdScroll", { where: "top" });
@@ -2332,7 +2340,7 @@ function showLook() {
   const was = terminal(), spot = spotInView();
   applyLook(); renderLook();
   if (terminal() === was) return false;
-  renderKeys(); stopGlide(false); pin = null;
+  renderKeys(); gapLabel(); stopGlide(false); pin = null;
   for (const view of allViews()) view.requestMeasure();
   keepPlace(spot, 1200);
   buildRail(); requestAnimationFrame(buildRail);
@@ -2482,7 +2490,7 @@ function renderText() {
       r.dataset.key = id;
       const o = document.createElement("output"); o.htmlFor = id;
       r.oninput = () => { const stops = k === "weight" && readingFont().stops; setText({ [k]: stops ? stops[+r.value] : +r.value }); o.textContent = fmt(text[k]); r.setAttribute("aria-valuetext", o.textContent);
-        fillTo(r); $("#text-reset").disabled = isDefaultText(); };
+        if (k === "lh") gapLabel(); fillTo(r); $("#text-reset").disabled = isDefaultText(); };
       for (const x of [l, r, o]) box.insertBefore(x, before);
     }
   }
@@ -2500,6 +2508,11 @@ function renderText() {
   $("#text-reset").disabled = isDefaultText();
   renderSample();
   renderKeys();
+}
+// (the same gap is another number of lines with another line height, or in the other style)
+function gapLabel() {
+  const r = $("#ts-para"), o = r?.nextElementSibling;
+  if (o) { o.textContent = SLIDERS.find(([k]) => k === "para")[5](text.para); r.setAttribute("aria-valuetext", o.textContent); }
 }
 function pickTextFont() {
   if (text.own) setText({ font: "own" });      // the one picked before is back at once; the list can change it
