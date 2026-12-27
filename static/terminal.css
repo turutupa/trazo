@@ -38,11 +38,11 @@ html[data-style="terminal"] {
   /* one line of the text, and the gap between paragraphs: one line at the default setting */
   --L: calc(var(--size) * var(--lh)); --gap: calc(var(--para) / .7 * var(--L));
   /* the text's distance from the column's edges: clear of the bezel on the left, of the dates on the right */
-  --in-l: 52px; --in-r: max(44px, calc(94px - var(--side))); --side: max(0px, (100vw - var(--col)) / 2); --bar-in: 40px;
+  --in-l: 52px; --in-r: max(44px, calc(104px - var(--side))); --side: max(0px, (100vw - var(--col)) / 2); --bar-in: 40px;
   scroll-padding: 60px 0 116px; background: var(--desk); }
 html[data-style="terminal"][data-tone="light"] { color-scheme: light; }
 html[data-style="terminal"][data-tone="dark"] { color-scheme: dark; --pole: var(--accent); }
-@media (max-width: 560px) { html[data-style="terminal"] { --in-l: 44px; --in-r: 88px; --bar-in: 30px; } }
+@media (max-width: 560px) { html[data-style="terminal"] { --in-l: 44px; --in-r: 98px; --bar-in: 30px; } }
 
 html[data-style="terminal"] {
   /* nothing on the glass has a round corner */
@@ -91,7 +91,7 @@ html[data-style="terminal"] {
   .cm-c-q { font-style: normal; font-size: 1em; line-height: inherit !important; color: var(--accent); }
 
   /* a feeling, a memory, a private day: a fine frame instead of a wash */
-  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more) { padding: 0 16px; margin: 0 -16px; }
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more) { padding: 0 16px; margin: 0; }
   .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more)::before { inset: 2px 0; background: none; border: 1.5px solid var(--line-strong); }
   .cm-editor .cm-content .cm-c-feel.cm-c-open::before { bottom: 0; border-bottom: 0; }
   .cm-editor .cm-content .cm-c-more::before { inset: 0; border-block: 0; }
@@ -180,7 +180,7 @@ html[data-style="terminal"] {
   .cw-tagpage .hit.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
 
   /* ---------------- the dates ---------------- */
-  .rail { right: calc(var(--side) + var(--in-r) - 60px); }
+  .rail { right: calc(var(--side) + var(--in-r) - 70px); }        /* 10 px clear of the text column */
   .rail .date { right: 0; width: 60px; height: 46px; gap: 4px; font-weight: 400; font-size: 14px; }
   .rail .date .num { font-weight: 500; }
   .rail .date.on, .rail .date.on :is(.num, .wd) { background: var(--accent); color: var(--on-accent); }
@@ -206,7 +206,7 @@ html[data-style="terminal"] {
 }
 /* a small window: little room on either side of the text */
 @media (max-width: 560px) { html[data-style="terminal"] {
-  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more) { padding-inline: 11px; margin-inline: -11px; }
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more) { padding-inline: 11px; }
   .cm-tbl .block-more { left: -19px; width: 18px; }
   .cm-tbl .block-more svg { width: 14px; height: 14px; }
   .whisper-dot.beside { left: -19px; width: 18px; height: 22px; }
