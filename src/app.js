@@ -4,7 +4,9 @@ import { history, defaultKeymap, historyKeymap } from "@codemirror/commands";
 import { vim, Vim, getCM, CodeMirror } from "@replit/codemirror-vim";
 import { emacs } from "@replit/codemirror-emacs";
 import { tables, tableHost, inTable } from "./tables.js";
-import { blockExtensions, linkSpans, feelCard, QUOTE, host as blocksHost } from "./blocks.js";
+import { blockExtensions, linkSpans, feelCard, QUOTE, isPhoto, host as blocksHost } from "./blocks.js";
+import { markPieces, unmarked } from "./marks.js";
+import { formatHost, formatKeys, vimFormatKeys } from "./format.js";
 import { createSlash } from "./slash.js";
 import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, inkHeight, weightsOf, findFont, openFontPicker } from "./fonts.js";
 import { smoothCaret } from "./caret.js";
@@ -125,7 +127,8 @@ const baseKeys = new Compartment();
 const EMACS_OWNS = new Set(["Mod-a", "Mod-y", "Mod-/"]);
 // CodeMirror's own keys run before vim sees a key, so in vim mode the ones vim uses itself are left out: Ctrl-u
 // (half a page up; CodeMirror's "undo selection" made it jump back to the last cursor spot), Ctrl-[ (Escape),
-// Ctrl-i / Ctrl-] (jumps), Ctrl-a (add to a number).
+// Ctrl-i / Ctrl-] (jumps), Ctrl-a (add to a number). Bold and italic (Ctrl-b, Ctrl-i) are not CodeMirror's: src/format.js
+// has them, for insert and visual mode only.
 const VIM_OWNS = new Set(["Mod-u", "Mod-Shift-u", "Mod-[", "Mod-]", "Mod-i", "Mod-a", "Shift-Mod-k"]);
 const baseKeymap = () => keymap.of([...defaultKeymap, ...historyKeymap].filter((b) =>
   !(keysMode() === "emacs" && EMACS_OWNS.has(b.key)) && !(keysMode() === "vim" && VIM_OWNS.has(b.key))));
@@ -343,12 +346,13 @@ class Check extends WidgetType {
 const TASK = /^(\s*)- \[( |x|X)\]\s?/;
 const hide = Decoration.replace({});
 const lineDeco = (cls) => Decoration.line({ class: cls });
+const NOTE = /^~(?!~)\s*/;             // a note under the date (not ~~struck~~ words)
 const CALLOUT = /^>\s*\[!(feel|memory|q|private)\]\s?/i;
 
 // ---------------- lists: "- ", "* ", "1. ", "a. " at a line start; two spaces more per level ----------------
 const LIST = /^(\s*)([-*+]|\d{1,3}[.)]|[a-z][.)])(\s+)/;
 // plain running text: not a heading, callout, ~ note, task, pause or list line
-const plainLine = (t) => !!t.trim() && !/^(#{1,3}\s|~|>|-{3,}\s*$|\s*\|)/.test(t) && !TASK.test(t) && !LIST.test(t);
+const plainLine = (t) => !!t.trim() && !/^(#{1,3}\s|~(?!~)|>|-{3,}\s*$|\s*\|)/.test(t) && !TASK.test(t) && !LIST.test(t);
 const indentLevel = (ws) => Math.floor(ws.replace(/\t/g, "    ").length / 2);
 // A list line's parts: its indentation, what the next item starts with, and where its text begins.
 function listItem(text) {
@@ -430,38 +434,27 @@ const listCursor = EditorState.transactionFilter.of((tr) => {
   return [tr, { selection: { anchor: line.from + it.len }, sequential: true }];
 });
 
-// ---------------- inline styles: **bold**, *italic*, ~~struck~~, `code` ----------------
-// The marks show (faint) on the line being written and hide elsewhere, like the other markdown in the diary.
-const INLINE = [
-  [/`([^`\n]+)`/g, "cm-code", 1],
-  [/\*\*(?=\S)([^*\n]+?)(?<!\s)\*\*/g, "cm-strong", 2],
-  [/__(?=\S)([^_\n]+?)(?<!\s)__/g, "cm-strong", 2],
-  [/~~(?=\S)([^~\n]+?)(?<!\s)~~/g, "cm-strike", 2],
-  [/(?<![*\w])\*(?=[^\s*])([^*\n]+?)(?<!\s)\*(?![*\w])/g, "cm-em", 1],
-  [/(?<![_\w])_(?=[^\s_])([^_\n]+?)(?<!\s)_(?![_\w])/g, "cm-em", 1],
-];
+// ---------------- inline styles: **bold**, *italic*, ~~struck~~, `code` (read in src/marks.js) ----------------
+// The marks show (faint) on the line being written and hide elsewhere, like the other markdown in the diary. `at` is
+// the cursor's place in the text (-1: not there): bold being written stays bold after a space.
 const markOf = {};
 const mdMark = Decoration.mark({ class: "cm-mdmark" });
 const headMark = Decoration.mark({ class: "cm-h-mark" });      // a heading's #, on the line being written (Terminal)
-function inlineMarks(b, text, base, editing) {
-  const found = linkSpans(text).map((l) => ({ a: l.from, z: l.to, skip: true }));   // an address's _ and * are not marks
-  for (const [re, cls, n] of INLINE) {
-    re.lastIndex = 0;
-    for (let m; (m = re.exec(text));) {
-      const a = m.index, z = a + m[0].length;
-      if (!found.some((f) => a < f.z && z > f.a)) found.push({ a, z, n, cls });
-    }
-  }
-  found.sort((x, y) => x.a - y.a);
-  for (const { a, z, n, cls, skip } of found) {
-    if (skip) continue;
-    const mark = markOf[cls] || (markOf[cls] = Decoration.mark({ class: cls }));
-    const open = editing ? mdMark : hide;
-    b.add(base + a, base + a + n, open);
-    b.add(base + a + n, base + z - n, mark);
-    b.add(base + z - n, base + z, open);
-  }
+// (inclusive: around a link too, when the bold starts or ends with one)
+function inlineMarks(b, text, base, editing, at) {
+  for (const { a, z, cls } of markPieces(text, linkSpans(text), at))
+    b.add(base + a, base + z, cls ? markOf[cls] || (markOf[cls] = Decoration.mark({ class: cls, inclusive: true })) : editing ? mdMark : hide);
 }
+// Where a line's own words start, after its bullet, #, ~ or "> "; -1 for a line with no words of its own to mark: a
+// table's, a photo's, a pause, a memory's link, an entry's time.
+function textStart(state, line) {
+  const t = line.text;
+  if (inTable(state, line.from) || isPhoto(t) || ENTRY.test(t) || /^-{3,}\s*$/.test(t)) return -1;
+  const m = CALLOUT.exec(t);
+  if (m?.[1].toLowerCase() === "memory") return -1;
+  return (m || QUOTE.exec(t) || TASK.exec(t) || LIST.exec(t) || /^#{1,3}\s+/.exec(t) || NOTE.exec(t) || [""])[0].length;
+}
+formatHost({ keysMode, textStart });
 
 function buildPreview(view) {
   const b = new RangeSetBuilder();
@@ -496,7 +489,7 @@ function buildPreview(view) {
         b.add(line.from, line.from, lineDeco(feelCard(view.state.doc, line.number).z === line.number ? "cm-c-more cm-c-end" : "cm-c-more"));
         b.add(line.from, line.from + m[0].length, hide);
         after = line.from + m[0].length;
-      } else if ((m = /^~\s*/.exec(t)) && t.length > m[0].length) {
+      } else if ((m = NOTE.exec(t)) && t.length > m[0].length) {
         b.add(line.from, line.from, lineDeco("cm-meta"));
         if (!editing) b.add(line.from, line.from + m[0].length, hide);
         after = line.from + m[0].length;
@@ -524,7 +517,7 @@ function buildPreview(view) {
         // empty lines after it are room the writer asked for and stay full lines, so each Enter moves a whole line
         b.add(line.from, line.from, lineDeco("cm-blank"));
       }
-      if (after >= 0 && line.to - after < 4000) inlineMarks(b, view.state.sliceDoc(after, line.to), after, editing);
+      if (after >= 0 && line.to - after < 20000) inlineMarks(b, view.state.sliceDoc(after, line.to), after, editing, line.number === focusLine ? view.state.selection.main.head - after : -1);
       pos = line.to + 1;
     }
   }
@@ -1557,6 +1550,7 @@ Vim.mapCommand("<C-d>", "motion", "pageMove", { forward: true });
 Vim.mapCommand("<C-u>", "motion", "pageMove", { forward: false });
 Vim.mapCommand("<C-f>", "motion", "pageMove", { forward: true, full: true });
 Vim.mapCommand("<C-b>", "motion", "pageMove", { forward: false, full: true });
+vimFormatKeys();         // in visual mode Ctrl-b and Ctrl-i are bold and italic
 
 // A kept question, a feeling or memory band, a table, a photo or a pause can't be typed after on its own line: when
 // one ends the last card on the page, moving down from it opens an empty line under it to write on.
@@ -1793,6 +1787,7 @@ function addEntry(day, text, time, labels) {
       doc: text,
       extensions: [
         slashKeys,
+        formatKeys,
         blockExtensions(),
         Prec.highest(keymap.of([
           { key: "Ctrl-y", run: keepQuestion },
@@ -1994,8 +1989,8 @@ function shownText(line) {
   const m = CALLOUT.exec(t);
   if (m) { t = t.slice(m[0].length); if (m[1].toLowerCase() === "memory") t = t.replace(/\d{4}-\d{2}-\d{2}/, ""); }
   if (/^-{3,}\s*$/.test(t) || ENTRY.test(t)) return "";
-  t = t.replace(TASK, "").replace(LIST, "").replace(/^#{1,3}\s+/, "").replace(/^~\s*/, "");
-  return t.replace(/\*\*|__|~~|`/g, "").replace(/(^|[^\w*])[*_](?=\S)|(?<=\S)[*_](?![\w*])/g, "$1");
+  t = t.replace(TASK, "").replace(LIST, "").replace(/^#{1,3}\s+/, "").replace(NOTE, "");
+  return unmarked(t, linkSpans(t)).replace(/\*\*|__|~~|`/g, "").replace(/(^|[^\w*])[*_](?=\S)|(?<=\S)[*_](?![\w*])/g, "$1");
 }
 // the AI's state has its own ember in the footer; the status names it only when there is no ember to show
 function status(msg) {
@@ -2481,10 +2476,10 @@ function renderKeys() {
   segRadios($("#caret"), [["smooth", "Smooth"], ["instant", "Instant"]], text.caret, "w", (v) => setText({ caret: v }));
   renderAdaptive(mode);
   $("#keys-note").textContent = mode === "vim"
-    ? "{ and } go to the previous and next card. :font, :size and :weight also work from the command line. g? opens a question or asks for one; Ctrl+Y keeps it, Ctrl+E lets it go."
+    ? "{ and } go to the previous and next card. :font, :size and :weight also work from the command line. While you write or select, Ctrl+B is bold and Ctrl+I italic. g? opens a question or asks for one; Ctrl+Y keeps it, Ctrl+E lets it go."
     : mode === "emacs"
-      ? "Ctrl+? opens a question or asks for one. While it shows, Ctrl+Y keeps it and Ctrl+E lets it go; otherwise they yank and go to the line end."
-      : "Ctrl+? opens a question or asks for one; Ctrl+Y keeps it, Ctrl+E lets it go. Type / at the start of a line for headings, tasks and more.";
+      ? "Ctrl+? opens a question or asks for one. While it shows, Ctrl+Y keeps it and Ctrl+E lets it go; otherwise they yank and go to the line end. M-o b is bold and M-o i italic."
+      : "Ctrl+? opens a question or asks for one; Ctrl+Y keeps it, Ctrl+E lets it go. Type / at the start of a line for headings, tasks and more. Ctrl+B is bold, Ctrl+I italic.";
 }
 const isDefaultText = () => Object.keys(TEXT_DEFAULTS).every((k) => text[k] === TEXT_DEFAULTS[k]);
 $("#text-reset").onclick = () => { setText({ ...TEXT_DEFAULTS }); renderText(); dlg.querySelector('[data-key="f-literata"]')?.focus(); };
