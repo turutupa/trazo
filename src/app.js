@@ -3265,7 +3265,12 @@ async function start() {
   today = r.today; older = r.older;
   renderBatch(r.days, r.spanLabels, r.todayLabels, false);
   status();
-  requestAnimationFrame(() => { focusCard(today, "end", true); buildRail(); editingLabel(); opened(); });
+  requestAnimationFrame(() => {
+    focusCard(today, "end", true); buildRail(); editingLabel(); opened();
+    // Photos of today and the days before arrive after this, and make the page longer: the end of today stays in view.
+    const c = cards.get(today);
+    if (c) keepPlace(() => landing(c.el, "end"), 15000);
+  });
   new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) loadOlder(); }, { rootMargin: "400px 0px 0px 0px" }).observe($("#top"));
 }
 // The opening page stays until the days are drawn in their own font, and long enough for the candle to be

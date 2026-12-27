@@ -25,6 +25,14 @@ class Opening(unittest.TestCase):
         start = src[src.index("async function start()"):src.index("async function opened()")]
         self.assertNotRegex(start, r"await[^;]*loadSettings")
 
+    def test_the_end_of_today_stays_in_view_while_photos_load(self):
+        src = (ROOT / "src/app.js").read_text(encoding="utf-8")
+        start = src[src.index("async function start()"):src.index("async function opened()")]
+        self.assertRegex(start, r'focusCard\(today, "end", true\)[\s\S]*keepPlace\(\(\) => landing\([\w.]+, "end"\)')
+        keep = src[src.index("function keepPlace("):src.index("function spotInView()")]
+        self.assertIn("ResizeObserver", keep)
+        self.assertIn("watchTakeoverFn", keep)        # and never pulls a page the writer has moved
+
 
 if __name__ == "__main__":
     unittest.main()
