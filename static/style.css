@@ -144,6 +144,9 @@ html[data-cursor="soft"] .cm-fat-cursor { background: color-mix(in srgb, var(--a
   color: inherit !important; box-shadow: inset 0 -2.5px 0 var(--accent); border-radius: 2px; }
 html[data-cursor="line"] .cm-fat-cursor { background: transparent !important; color: transparent !important;
   box-shadow: inset 2.5px 0 0 var(--accent), inset 0 -1px 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+/* where there is no letter (an empty line, past the last word) it is a block all the same, not a sliver that reads as the
+   writing cursor */
+.cm-editor.cw-no-letter .cm-fat-cursor.cm-cursor-primary { min-width: .5em; }
 .cm-editor:not(.cm-focused) .cm-fat-cursor, .cm-editor:not(.cm-focused) .cm-cursor { display: none !important; }
 /* the resting (normal-mode) cursor stays put: no blinking, so it is always where the eye left it */
 .cm-cursorLayer:has(.cm-fat-cursor) { animation: none !important; }
