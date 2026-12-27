@@ -105,7 +105,7 @@ function applyText() {
   r.style.setProperty("--size", `${text.size}px`);
   r.style.setProperty("--lh", String(text.lh));
   r.style.setProperty("--track", `${text.track}em`);
-  r.style.setProperty("--para", String(text.para));
+  r.style.setProperty("--para", String(text.para)); r.toggleAttribute("data-no-gap", !text.para);
   r.style.setProperty("--col", `${text.col}px`);
   r.dataset.ink = text.ink; r.dataset.align = text.align; r.dataset.cursor = text.cursor;
   r.toggleAttribute("data-mono", f.mono ?? f.css.endsWith("monospace"));      // (the room of a heading's marks, terminal.css)
@@ -442,21 +442,37 @@ const listCursor = EditorState.transactionFilter.of((tr) => {
 });
 
 // ---------------- inline styles: **bold**, *italic*, ~~struck~~, `code` (read in src/marks.js) ----------------
-// The marks show (faint) on the line being written and hide elsewhere, like the other markdown in the diary. `at` is
-// the cursor's place in the text (-1: not there): bold being written stays bold after a space.
-// A mark that shows takes no room (style.css, .cm-mdmark): it hangs over the space beside the words, so the line breaks at
-// the same places with and without its marks and nothing moves when the cursor comes or goes.
-// On the other lines it stands at the same place unseen, so a line is laid out the same either way.
+// The marks show (faint) around the piece the cursor is in or touches, and hide elsewhere. `at` is the cursor's place in
+// the text (-1: not there): bold being written stays bold after a space.
+// A mark takes no room (style.css, .cm-mdmark): shown, it hangs in the space beside the words; unseen, it stands at the
+// same place all but without width. So the line breaks at the same places and nothing moves when the cursor comes or goes.
 const markOf = {}, mdMarks = {};
-function mdMark(n, open, shown) {
-  const key = `${n} ${open ? "" : " cm-md-after"}${shown ? "" : " cm-md-off"}`;
-  return mdMarks[key] || (mdMarks[key] = Decoration.mark({ class: "cm-mdmark" + key.slice(key.indexOf(" ")).trimEnd(), attributes: { style: `--n:${n}` } }));
+function mdMark(cls, vars) {
+  const style = Object.entries(vars).map(([k, v]) => `--${k}:${v}`).join(";"), key = `${cls} ${style}`;
+  return mdMarks[key] || (mdMarks[key] = Decoration.mark({ class: `cm-mdmark ${cls}`, attributes: { style } }));
 }
+// a heading's # (Modern) and a note's ~ hang in the margin
+const lineMark = (n, shown) => mdMark(shown ? "cm-md-line" : "cm-md-off", { n });
 const headMark = Decoration.mark({ class: "cm-h-mark" });      // a heading's #, on the line being written (Terminal)
-// (inclusive: around a link too, when the bold starts or ends with one)
-function inlineMarks(b, text, base, editing, at) {
-  for (const { a, z, cls, open } of markPieces(text, linkSpans(text), at))
-    b.add(base + a, base + z, cls ? markOf[cls] || (markOf[cls] = Decoration.mark({ class: cls, inclusive: true })) : mdMark(z - a, open, editing));
+// (inclusive: around a link too, when the bold starts or ends with one. `heads`: where the line's cursors are; `margin`:
+// the text starts at the page's margin, with nothing before it)
+function inlineMarks(b, text, base, heads, margin) {
+  const ps = markPieces(text, linkSpans(text), heads.length ? heads[0] : -1);
+  for (let i = 0; i < ps.length;) {
+    const { a, z, cls, open } = ps[i];
+    if (cls) { b.add(base + a, base + z, markOf[cls] || (markOf[cls] = Decoration.mark({ class: cls, inclusive: true }))); i++; continue; }
+    // the marks standing together on one side of the words (***both***) share the room there
+    let j = i + 1;
+    while (j < ps.length && !ps[j].cls && ps[j].open === open && ps[j].a === ps[j - 1].z) j++;
+    const run = ps.slice(i, j).map((p) => ({ ...p, shown: heads.some((h) => h >= p.of[0] && h <= p.of[1]) }));
+    const by = open ? text[a - 1] : text[run.at(-1).z], all = run.reduce((n, p) => n + (p.shown ? p.z - p.a : 0), 0);
+    const room = by === undefined ? (open && !margin ? "space" : "free") : /\s/.test(by) ? "space" : /[\p{L}\p{N}*_~`]/u.test(by) ? "none" : "sign";
+    run.forEach((p, k) => {
+      const n = p.z - p.a, off = (open ? run.slice(k + 1) : run.slice(0, k)).reduce((m, q) => m + (q.shown ? q.z - q.a : 0), 0);
+      b.add(base + p.a, base + p.z, p.shown ? mdMark(`cm-md-${room} cm-md-of${Math.min(all, 4)}${open ? "" : " cm-md-after"}`, { n, off, all }) : mdMark(`cm-md-off${open ? "" : " cm-md-after"}`, { n }));
+    });
+    i = j;
+  }
 }
 // Where a line's own words start, after its bullet, #, ~ or "> "; -1 for a line with no words of its own to mark: a
 // table's, a photo's, a pause, a memory's link, an entry's time.
@@ -471,29 +487,24 @@ formatHost({ keysMode, textStart });
 blockHost({ ownWords: (state, line) => textStart(state, line) >= 0 });
 
 // How a blank line is drawn, by the words around it alone, never by the cursor or a selection: moving about changes no
-// line's height. The line the next words will go on is drawn as it will be with words on it, so the first letter moves
-// nothing: what moves has moved with the Enter. That line is the last one at the end of an entry, and the last but one
-// between two texts (the last there is the gap over the text below). Upwards from it gaps (Settings → Paragraph gap) and
-// full lines take turns, since a blank line right over words is always the gap over them. So one Enter or two begin the
-// next paragraph at the same place, as they always have on this page, and three or four leave out one paragraph.
+// line's height. The first of a run of blank lines is the paragraph gap (Settings → Paragraph gap; with a gap of nothing
+// it is a full line, see --blank in style.css) and the others are full lines. A single one at the very end of an entry is
+// a full line too, right under the words. So every Enter moves the cursor down, and after two of them the first letter
+// moves nothing. After one, it does: words right under words are a paragraph of their own and take their gap (.cm-para).
 function blankLines(doc) {
-  let a = 0, z = -1;                                  // the run of blank lines read last
   const blank = (n) => !doc.line(n).text.trim();
   return (n) => {
-    if (n < a || n > z) {
-      for (a = n; a > 1 && blank(a - 1);) a--;
-      for (z = n; z < doc.lines && blank(z + 1);) z++;
-    }
-    if (a === 1) return "";                           // nothing above them
-    const above = doc.line(a - 1).text, gap = (z - n) % 2 === (z === doc.lines ? 1 : 0);
-    const spaced = n === a && (plainLine(above) || (QUOTE.test(above) && !feelCard(doc, a - 1)));    // words here get a gap over them
-    return gap ? (spaced ? "cm-blank cm-blank-foot" : "cm-blank") : spaced ? "cm-para" : "";
+    if (n === 1 || blank(n - 1) || n === doc.lines) return "";      // no words over it, or the only one at the end
+    const above = doc.line(n - 1).text;
+    const spaced = plainLine(above) || (QUOTE.test(above) && !feelCard(doc, n - 1));     // words here would be a .cm-para
+    return spaced ? "cm-blank cm-blank-foot" : "cm-blank";
   };
 }
 function buildPreview(view) {
   const b = new RangeSetBuilder();
-  // the lines with a cursor, and its place: one, or one on every line of a block being written (vim's Ctrl+V, I)
-  const cursors = new Map(view.hasFocus ? view.state.selection.ranges.map((r) => [view.state.doc.lineAt(r.head).number, r.head]) : []);
+  // the lines with a cursor, and its places: one, or one on every line of a block (vim's Ctrl+V, I)
+  const cursors = new Map();
+  if (view.hasFocus) for (const { head } of view.state.selection.ranges) { const n = view.state.doc.lineAt(head).number; cursors.set(n, [...(cursors.get(n) || []), head]); }
   // lines inside a selection show their plain text too: a selection can't be painted over a widget (the private
   // or memory tag), so V j over those lines would show a stray strip instead of the selected line
   const picked = view.hasFocus ? view.state.selection.ranges.filter((r) => !r.empty) : [];
@@ -508,7 +519,7 @@ function buildPreview(view) {
       let m, after = line.from;     // where the line's own text starts (inline bold/italic… are styled from there)
       if ((m = /^#{1,3}\s+/.exec(t))) {
         b.add(line.from, line.from, lineDeco(`cm-h cm-h${m[0].trim().length}${editing ? " cm-h-raw" : ""}`));   // # large, ## medium, ### small capitals
-        b.add(line.from, line.from + m[0].length, !terminal() ? mdMark(m[0].length, true, editing) : editing ? headMark : hide);
+        b.add(line.from, line.from + m[0].length, !terminal() ? lineMark(m[0].length, editing) : editing ? headMark : hide);
         after = line.from + m[0].length;
       } else if ((m = CALLOUT.exec(t))) {
         const kind = m[1].toLowerCase();
@@ -527,7 +538,7 @@ function buildPreview(view) {
         after = line.from + m[0].length;
       } else if ((m = NOTE.exec(t)) && t.length > m[0].length) {
         b.add(line.from, line.from, lineDeco("cm-meta"));
-        b.add(line.from, line.from + m[0].length, mdMark(m[0].length, true, editing));
+        b.add(line.from, line.from + m[0].length, lineMark(m[0].length, editing));
         after = line.from + m[0].length;
       } else if ((m = TASK.exec(t))) {
         const done = m[2] !== " ", lvl = indentLevel(m[1]);
@@ -552,7 +563,7 @@ function buildPreview(view) {
         const cls = blankClass(line.number);
         if (cls) b.add(line.from, line.from, lineDeco(cls));
       }
-      if (after >= 0 && line.to - after < 20000) inlineMarks(b, view.state.sliceDoc(after, line.to), after, editing, cursors.has(line.number) ? cursors.get(line.number) - after : -1);
+      if (after >= 0 && line.to - after < 20000) inlineMarks(b, view.state.sliceDoc(after, line.to), after, (cursors.get(line.number) || []).map((h) => h - after), after === line.from);
       pos = line.to + 1;
     }
   }

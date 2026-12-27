@@ -41,7 +41,7 @@ Each day is a markdown file, `DIARY_DIR/YYYY/YYYY-MM-DD.md`. The pieces:
 | `> The river is everywhere…` / `> — Hesse, Siddhartha` | a quote: someone else's words behind a fine rule, the source under it |
 | `https://…` or `[the tide tables](https://…)` | a link, shown as its site (`theguardian.com ↗`) or your own words |
 | `#walks` | a tag |
-| `**bold**`, `*italic*`, `~~struck~~`, `` `code` `` | **bold**, *italic*, ~~struck~~ and `code`; the marks show only on the line you are writing (`Ctrl+B`, `Ctrl+I`: see Keys) |
+| `**bold**`, `*italic*`, `~~struck~~`, `` `code` `` | **bold**, *italic*, ~~struck~~ and `code`; the marks show only around the words your cursor is in (`Ctrl+B`, `Ctrl+I`: see Keys) |
 
 **Photos.** Paste a picture (Ctrl+V) or drag one onto a day: a line shows where it will land, and it goes in on its
 own line with the caret in its caption. The file is copied next to the day's file, in a folder named after the day

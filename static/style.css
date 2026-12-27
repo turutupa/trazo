@@ -214,6 +214,7 @@ html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i 
    a quote, at the top under a heading, a list and the rest, which words follow without a gap. */
 .cm-editor .cm-content .cm-line.cm-para { padding-top: var(--gap); }
 :root { --blank: max(var(--gap), calc(var(--size) * .5)); }
+:root[data-no-gap] { --blank: var(--L); }        /* no gap: a blank line is a line like any other */
 .cm-editor .cm-content .cm-line.cm-blank { padding-bottom: max(0px, var(--gap) - var(--mline, var(--L)));
   line-height: min(var(--blank), var(--mline, var(--L))); font-size: min(1em, var(--blank) * .77 + var(--size) * .23); }
 .cm-editor .cm-content .cm-line.cm-blank-foot { padding-top: max(0px, var(--gap) - var(--mline, var(--L))); padding-bottom: 0; }
@@ -260,23 +261,42 @@ html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i 
 .li-mark.num { font: 500 .82em/1 var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* inline: bold a step heavier than the text's own weight, italics, struck words, and a soft code chip.
-   The ** _ ~~ ` marks show faintly only on the line being written. */
+   The ** _ ~~ ` marks show faintly only around the piece the cursor is in. */
 .cm-strong { font-weight: min(calc(var(--w) + 250), 900); }
 .cm-em { font-style: italic; }
 .cm-strike { text-decoration: line-through; text-decoration-thickness: 1px; color: var(--muted); }
 .cm-code { font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-size: .86em; background: var(--tint);
   border-radius: 6px; padding: .08em .35em; }
-/* The marks on the line being written: small, raised, and with no width of their own, or the words would wrap elsewhere.
-   They are always in a fixed-width font, so how far to hang them is known (--n characters of --adv): those before the words
-   into the space or the margin on their left, those after them into the space on their right. On the other lines they are
-   there unseen and all but without width. The font is one of the diary's with a taller box, as tall as the words around
-   it: where a click lands is worked out from those boxes. */
+/* The marks around the piece the cursor is in: small, raised, and with no width of their own, or the words would wrap
+   elsewhere. They hang in the space beside the words, before or after them, and are as small as it takes to stay in it:
+   --all marks share --room (the width of a space), --off of them stand nearer the words. Where no space is beside the words
+   they stand over the letters' tops, over a sign (a bracket, a comma) or, inside a word, over the place itself. Unseen
+   marks are there too, all but without width. They are always in one fixed-width font, so their widths are known (--a, in the
+   text's em), with a taller box for each size, as tall as the words: where a click lands is worked out from those boxes. */
 @font-face { font-family: 'Candlewick Marks'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2');
   font-weight: 200 800; ascent-override: 135%; descent-override: 90%; line-gap-override: 0%; }
-.cm-editor .cm-mdmark { --adv: .9; --hang: calc(var(--n) * var(--adv) * 1ch); color: var(--tick); font: 400 .6em/0 "Candlewick Marks", ui-monospace, monospace;
-  letter-spacing: calc((var(--adv) - 1) * 1ch); text-decoration: none; text-transform: none; vertical-align: .4em; margin-left: calc(-1 * var(--hang)); }
-.cm-editor .cm-mdmark.cm-md-after { position: relative; left: var(--hang); }
-.cm-editor .cm-mdmark.cm-md-off { --adv: .04; color: transparent; text-shadow: none; }
+@font-face { font-family: 'Candlewick Marks M'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2');
+  font-weight: 200 800; ascent-override: 180%; descent-override: 120%; line-gap-override: 0%; }
+@font-face { font-family: 'Candlewick Marks S'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2');
+  font-weight: 200 800; ascent-override: 210%; descent-override: 240%; line-gap-override: 0%; }
+@font-face { font-family: 'Candlewick Marks High'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2');
+  font-weight: 200 800; ascent-override: 67%; descent-override: 350%; line-gap-override: 0%; }
+.cm-editor .cm-mdmark { --room: .22; --fs: .6; --up: .24; --off: 0; --all: 1; --shift: 0; --face: "Candlewick Marks"; --w: 400; --c: var(--tick);
+  --a: min(.36, var(--room) / var(--all)); --adv: calc(var(--a) / var(--fs) * 1em); --thin: calc((var(--adv) - 1ch) / 2);
+  font: var(--w) calc(var(--fs) * 1em)/0 var(--face), ui-monospace, monospace; letter-spacing: calc(var(--adv) - 1ch); vertical-align: calc(var(--up) / var(--fs) * 1em);
+  color: var(--c); text-decoration: none; text-transform: none; position: relative; left: calc(var(--thin) + var(--shift) * var(--adv));
+  margin-left: calc(-1 * (var(--n) + var(--off)) * var(--adv)); margin-right: calc(var(--off) * var(--adv)); }
+.cm-editor .cm-mdmark.cm-md-after { left: calc(var(--thin) + (var(--n) + var(--off) - var(--shift)) * var(--adv)); margin-left: calc(-1 * var(--n) * var(--adv)); margin-right: 0; }
+.cm-editor .cm-mdmark.cm-md-of1 { --fs: .45; --face: "Candlewick Marks M"; --w: 600; --c: var(--muted); }     /* the smaller, the stronger */
+.cm-editor .cm-mdmark:is(.cm-md-of2, .cm-md-of3, .cm-md-of4) { --fs: .3; --up: .42; --face: "Candlewick Marks S"; --w: 700; --c: var(--muted); }
+/* a space in a fixed-width font is as wide as a letter, and so is the margin at either end of a line */
+:is(html[data-mono] .cm-editor, .cm-editor.cw-mono) .cm-mdmark, .cm-editor .cm-mdmark.cm-md-free { --room: .6; }
+:is(html[data-mono] .cm-editor, .cm-editor.cw-mono) .cm-mdmark:is(.cm-md-of1, .cm-md-of2), .cm-editor .cm-mdmark.cm-md-free:is(.cm-md-of1, .cm-md-of2) { --fs: .6; --up: .24; --face: "Candlewick Marks"; --w: 400; --c: var(--tick); }
+:is(html[data-mono] .cm-editor, .cm-editor.cw-mono) .cm-mdmark.cm-md-of3, .cm-editor .cm-mdmark.cm-md-free.cm-md-of3 { --fs: .45; --up: .24; --face: "Candlewick Marks M"; --w: 400; }
+.cm-editor.cm-editor .cm-content .cm-mdmark:is(.cm-md-sign, .cm-md-none) { --fs: .3; --up: .8; --a: .11; --face: "Candlewick Marks High"; --w: 700; --c: var(--muted); }
+.cm-editor.cm-editor .cm-content .cm-mdmark.cm-md-none { --a: .08; --shift: calc(var(--all) / 2); }
+.cm-editor .cm-mdmark.cm-md-line { --a: .324; }
+.cm-editor.cm-editor .cm-content .cm-mdmark.cm-md-off { --fs: .6; --a: .015; --face: "Candlewick Marks"; color: transparent; text-shadow: none; }
 
 .tag { font: 500 14px/1 var(--sans); color: var(--tag); margin-right: 12px; display: inline-flex; gap: 6px; align-items: center; }
 .tag svg { width: 14px; height: 14px; }
@@ -681,6 +701,7 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .sample .d { margin: 0 0 6px; font-weight: min(calc(var(--w) + 100), 900); }
 .sample p { margin: 0; }
 .sample p + p { margin-top: var(--blank); }
+:root[data-no-gap] .sample p + p { margin-top: 0; }
 /* a long font name ("Atkinson Mono") wraps onto a second line instead of being cut off under the check */
 .tiles button.font { font-size: 15px; font-size-adjust: ex-height 0.5; padding: 0 28px 0 14px; white-space: normal; line-height: 1.15; }
 .tiles button.font .ck { right: 9px; width: 16px; height: 16px; margin-top: -8px; }

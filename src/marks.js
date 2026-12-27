@@ -56,18 +56,18 @@ function pairs(text, o, r) {
   return o.c === "*" && [before, after].every((c) => LETTER.test(c) || !WORD.test(c)) && !/\s/.test(text.slice(o.z, r.a));
 }
 // The line cut into pieces, each one mark or text of one look: [{ a, z, cls }], cls null for the marks themselves
-// (`open`: the mark before the words, not the one after them).
+// (`open`: the mark before the words, not the one after them; `of`: the piece with its marks, [a, z]).
 export function markPieces(text, links, at) {
   const { spans, code } = parseMarks(text, links, at);
   const cuts = new Set(), marks = [];
   for (const { a, z, n } of [...spans, ...code.map((c) => ({ ...c, n: 1 }))]) {
     for (const p of [a, a + n, z - n, z]) cuts.add(p);
-    marks.push([a, true], [z - n, false]);
+    marks.push([a, { open: true, of: [a, z] }], [z - n, { open: false, of: [a, z] }]);
   }
   const ps = [...cuts].sort((x, y) => x - y), out = [], isMark = new Map(marks);
   for (let i = 0; i + 1 < ps.length; i++) {
     const a = ps[i], z = ps[i + 1];
-    if (isMark.has(a)) { out.push({ a, z, cls: null, open: isMark.get(a) }); continue; }
+    if (isMark.has(a)) { out.push({ a, z, cls: null, ...isMark.get(a) }); continue; }
     const cls = [...new Set(spans.filter((s) => s.a < a && s.z > a).map((s) => `cm-${s.kind}`))];
     if (code.some((c) => c.a < a && c.z > a)) cls.push("cm-code");
     if (cls.length) out.push({ a, z, cls: cls.sort().join(" ") });
