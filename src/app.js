@@ -1408,18 +1408,18 @@ function nextScreenPos(view, off, forward, x) {
   const row = Math.min(b.rows - 1, Math.max(0, Math.floor(((at.top + at.bottom) / 2 - b.top) / b.pitch)));
   // the lines just outside this one's block (two Small photos side by side are one block over two lines)
   const blk = view.lineBlockAt(off), below = doc.lineAt(blk.to).number + 1, above = doc.lineAt(blk.from).number - 1;
-  let y;
-  if (forward) {
-    if (row < b.rows - 1) y = b.top + (row + 1.5) * b.pitch;                 // a wrapped line further down this paragraph
-    else if (below <= doc.lines) { const n = lineBand(view, below); y = n.top + n.pitch / 2; }
-    else return null;
-  } else {
-    if (row > 0) y = b.top + (row - 0.5) * b.pitch;
-    else if (above >= 1) { const p = lineBand(view, above); y = p.bottom - p.pitch / 2; }
-    else return null;
+  // A place that is no further on is passed over, never taken for the card's edge: where a paragraph wraps right before a
+  // link the end of one row and the start of the next are the same place, and with the cursor scrolled far out of view
+  // no row of its paragraph can be told apart.
+  const dir = forward ? 1 : -1, on = (y) => { const to = view.posAtCoords({ x, y }, false); return to != null && (to - off) * dir > 0 ? to : null; };
+  for (let r = row + dir; r >= 0 && r < b.rows; r += dir) {                  // a wrapped line further on in this paragraph
+    const to = on(b.top + (r + 0.5) * b.pitch);
+    if (to != null) return to;
   }
-  const to = view.posAtCoords({ x, y }, false);
-  return to == null || to === off ? null : to;
+  const next = forward ? below : above;
+  if (next < 1 || next > doc.lines) return null;
+  const n = lineBand(view, next);
+  return on(forward ? n.top + n.pitch / 2 : n.bottom - n.pitch / 2) ?? doc.line(next).from;
 }
 // The arrow keys (and Emacs C-n / C-p) use it outside vim's normal and visual modes; the column is kept while moving.
 const goalX = new WeakMap();
