@@ -115,102 +115,109 @@ const grass = (w, at, [lo, hi], thick, seed, grow = () => 0) => {
   for (let x = -4; x < w + 6; x += thick * (.4 + R() * 1.2)) {
     const k = g(x) * .6 + .4 + grow(x);
     if (k < .1) continue;
-    const s = lo + (hi - lo) * Math.min(1, k) * (.3 + R() * .7), y = at(x) + 1, b = s * (.12 + R() * .5), q = Math.max(.35, s * .028);
-    d += `M${f1(x - q)} ${f1(y)}Q${f1(x + b * .15)} ${f1(y - s * .7)} ${f1(x + b)} ${f1(y - s)}Q${f1(x + b * .3 + q)} ${f1(y - s * .55)} ${f1(x + q)} ${f1(y)}Z`;
+    const s = lo + (hi - lo) * Math.min(1, k) * (.3 + R() * .7), y = at(x) + 1, b = s * (R() < .16 ? -.22 * R() : .08 + R() * .5), q = Math.max(.35, s * .024);
+    d += `M${f1(x - q)} ${f1(y)}Q${f1(x + b * .12 - q * .4)} ${f1(y - s * .66)} ${f1(x + b)} ${f1(y - s)}Q${f1(x + b * .16 + q * 1.5)} ${f1(y - s * .6)} ${f1(x + q)} ${f1(y)}Z`;
   }
   return d;
 };
-const thorn = (x, y, s, seed, leaf) => {
-  const R = dice(seed), D = ["", "", "", "", "", "", ""];
+// (its leaves are always there; static/upland.css shows them in the light half of the year)
+const thorn = (x, y, s, seed) => {
+  const R = dice(seed), L = dice(seed + 1), D = ["", "", "", "", "", "", ""];
   let tips = "";
   const go = (x, y, l, a, n) => {
     const X = x + Math.cos(a) * l, V = y - Math.sin(a) * l, m = (R() - .5) * l * .25;
     D[n] += `M${f1(x)} ${f1(y)}Q${f1((x + X) / 2 + m)} ${f1((y + V) / 2 + m)} ${f1(X)} ${f1(V)}`;
-    if (n === 6 || l < s * .035) {
-      if (leaf) for (let j = 0; j < 5; j++) {
-        const r = s * (.012 + R() * .016), p = X + (R() - .5) * s * .085, q = V + (R() - .6) * s * .07;
-        tips += `M${f1(p - r)} ${f1(q)}Q${f1(p)} ${f1(q - r * 1.3)} ${f1(p + r)} ${f1(q)}Q${f1(p)} ${f1(q + r)} ${f1(p - r)} ${f1(q)}Z`;
-      }
-      return;
+    if (n > 4) for (let j = 0; j < 6; j++) {
+      const r = s * (.012 + L() * .018), p = X + (L() - .5) * s * .11, q = V + (L() - .6) * s * .1;
+      tips += `M${f1(p - r)} ${f1(q)}Q${f1(p)} ${f1(q - r * 1.3)} ${f1(p + r)} ${f1(q)}Q${f1(p)} ${f1(q + r)} ${f1(p - r)} ${f1(q)}Z`;
     }
+    if (n === 6 || l < s * .035) return;
     const k = n < 5 && R() < .6 ? 3 : 2;
     for (let i = 0; i < k; i++) go(X, V, l * (.62 + R() * .22), a * .93 + (i - (k - 1) / 2) * (.62 + R() * .3) + (R() - .5) * .3 - .02, n + 1);
   };
   go(x, y + 2, s * .27, 1.42, 0);
-  return `<g fill="none" stroke-linecap="round" class="twigs">${D.map((d, i) => `<path d="${d}" stroke-width="${(s * .05 * .66 ** i + .2).toFixed(2)}"/>`).join("")}</g>${leaf ? `<path class="uleaf" d="${tips}"/>` : ""}`;
+  return `<g fill="none" stroke-linecap="round" class="twigs">${D.map((d, i) => `<path d="${d}" stroke-width="${(s * .05 * .66 ** i + .2).toFixed(2)}"/>`).join("")}</g><path class="uleaf" d="${tips}"/>`;
 };
 const cove = (at, sea) => (x) => Math.min(sea, at(x));   // hills that stand in water
-// light on water: thick under the sun, thin everywhere else
-const glints = (w, y0, y1, seed, sx) => {
+// light on water: a road of it under the sun, fine far out and broader towards the shore, and hardly any elsewhere
+const glints = (w, y0, y1, seed, sx, hx) => {
   const R = dice(seed);
   let d = "";
-  for (let y = y0; y < y1; y += 2 + (y - y0) * .07) for (let x = R() * 40; x < w; x += 12 + R() * 60) {
-    const k = Math.exp(-(((x - sx) / (34 + (y - y0) * 1.1)) ** 2)), l = (4 + R() * 16) * (1 + k * .5);
-    if (R() < .82 - k * .7) continue;
-    d += `M${f1(x)} ${f1(y + R())}h${f1(l)}`;
+  for (let y = y0; y < y1; y += 1.5 + (y - y0) * .06) for (let x = R() * 26; x < w; x += 7 + R() * 26) {
+    const far = y - y0, k = Math.exp(-(((x - sx) / (30 + far * 1.5)) ** 2)), l = (3 + R() * 9 + far * .16) * (1 + k * .6), h = (.22 + far * .014) * (.7 + R() * .6), Y = y + R() * 1.4;
+    if (R() < .965 - k * .72 || Math.abs(x - hx) < 34) continue;
+    d += `M${f1(x - l)} ${Y.toFixed(2)}q${f1(l)} ${(-h * 2).toFixed(2)} ${f1(l * 2)} 0q${f1(-l)} ${(h * 2).toFixed(2)} ${f1(-l * 2)} 0Z`;
   }
   return `<path d="${d}" class="uglint"/>`;
 };
 // the hills nearest the sun are washed out by its light
 const wash = (id, x, y, r, o) => `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${f1(x)}" cy="${f1(y)}" r="${r}"><stop stop-color="var(--glow)" stop-opacity="${o}"/><stop offset=".5" stop-color="var(--glow)" stop-opacity="${(o * .36).toFixed(2)}"/><stop offset="1" stop-color="var(--glow)" stop-opacity="0"/></radialGradient>`;
 // the nearest hill has a hut on it, and somebody has put a light in the window
-const hut = (x, y) => `<g transform="translate(${f1(x)} ${f1(y)})"><path class="smoke" d="M-6.4 -16.5C-8.5 -21 -3 -24 -5.5 -29S-1 -37 -3.5 -44"/><path class="hut" d="M-12 6V-6.5L-13.2 -6.2 -9.4 -12.6H-8V-15.5H-5V-12.6H9.6L13.2 -6.2 12 -6.5V6Z"/><rect class="pane" x="1.5" y="-5" width="4.2" height="4.4" rx=".3"/><path class="mull" d="M3.6 -5v4.4"/></g>`;
+// (it stands on whole pixels, so that the two panes are the same)
+const hut = (x, y, n) => `<g transform="translate(${x} ${Math.round(y)})"><path class="smoke" fill="url(#${n}k)" d="M-7.6 -18C-9.400 -24 -5.400 -28 -5.600 -33C-5.800 -39 -1 -42 5 -50C3.200 -42 -.6 -39 -1.200 -33.500C-1.700 -28 -6.600 -24 -5.600 -18Z"/><path class="hut" d="M-12 6V-8.200L-13.600 -7.800 -9.600 -15H-8.400V-18.200H-5V-15H9.600L13.600 -7.800 12 -8.200V6Z"/><path class="pane" d="M1 -7.500h2.500v5h-2.500zM4.500 -7.500h2.500v5h-2.500z"/></g>`;
 const H = 230;                                   // how high the landscape is, trees and all
-// w: how wide; sx: where the sun went down; n: a name for its gradients; warm: the tree on the moor has its leaves
-export function foot(w, view, sx, n, warm) {
+// w: how wide; sx: where the sun went down; n: a name for its gradients
+export function foot(w, view, sx, n) {
   const wide = w > 1080, side = (x, r) => Math.max(0, 1 - x / r) + Math.max(0, 1 - (w - x) / r), sea = view === "coast";
-  const grad = (i) => `<linearGradient id="${n}${i}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${[0, 92, 118, 150][i]}" y2="${[0, 160, 190, 230][i]}"><stop stop-color="var(--f${i})"/><stop offset="1" stop-color="var(--f${i}b)"/></linearGradient>`;
+  const grad = (i) => `<linearGradient id="${n}${i}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${[0, 92, 118, 150][i]}" y2="${[0, 160, 190, 230][i]}"><stop stop-color="var(--f${i}${sea && i === 2 ? "b" : ""})"/><stop offset="1" stop-color="var(--f${i}${sea && i === 2 ? "" : "b"})"/></linearGradient>`;        // (water is lightest far out)
   const a = land(31, 8, 520), b = land(57, 9, 640), c = land(83, 5, 900), hx = Math.round(wide ? w * .30 : w * .27);
   const A = (x) => H - 118 + a(x), B = (x) => H - 92 + b(x) - side(x, 260) * 12, C = (x) => H - 58 + c(x) - Math.min(1, side(x, 230)) ** 1.5 * 24;
+  const clear = (x) => (Math.abs(x - hx) < 19 ? -9 : 0);          // nothing grows in front of the hut
   let one, two, three, on = "";
   if (view === "moor") {
-    const tx = w - (wide ? 150 : 42);
+    const tx = w - (wide ? 150 : w > 560 ? 64 : 42);
     one = line(w, H, A) + line(w, H, (x) => A(x) + 14 + land(44, 7, 380)(x));
     two = line(w, H, B) + grass(w, B, [1.5, 4], 1.8, 14);
-    three = line(w, H, C) + grass(w, C, [4, 13], 1.5, 15) + grass(w, (x) => C(x) + 3, [10, 46], 2.2, 16, (x) => side(x, wide ? 230 : 62) * 2.4 - 1.6);
-    on = `<g class="utree">${thorn(tx, C(tx), wide ? 128 : 88, 41, warm)}</g>`;
+    three = line(w, H, C) + grass(w, C, [4, 13], 1.4, 15, clear) + grass(w, (x) => C(x) + 3, [10, 46], 1.3, 16, (x) => side(x, wide ? 230 : 62) * 2.4 - 1.6);
+    on = `<g class="utree">${thorn(tx, C(tx), wide ? 128 : 88, 41)}</g>`;
   } else if (sea) {
     const y = H - 104, I = cove((x) => H - 108 + a(x) * 1.9, y), J = cove((x) => H - 138 + (w - x) / w * 150 + b(x) * .5, y + 7);
-    one = line(w, y, I, 3) + line(w, y + 7, J, 3) + wood(w, J, [3, 10], 1.2, 9, (x) => (J(x) < y - 5 ? .1 : -9));
+    one = line(w, y, I, 3) + line(w, y + 7, J, 3);
     two = "";
-    three = line(w, H, C) + grass(w, C, [4, 15], 1.7, 25) + grass(w, (x) => C(x) + 3, [14, 64], 2, 26, (x) => side(x, wide ? 260 : 70) * 2.6 - 1.7);
-    on = `<path d="M-6 ${y}H${w + 6}V${H}H-6Z" fill="url(#${n}2)"/>${glints(w, y + 4, H - 40, 7, sx)}`;
+    three = line(w, H, C) + grass(w, C, [4, 15], 1.5, 25, clear) + grass(w, (x) => C(x) + 3, [14, 64], 1.3, 26, (x) => side(x, wide ? 260 : 70) * 2.6 - 1.7);
+    on = `<path d="M-6 ${y}H${w + 6}V${H}H-6Z" fill="url(#${n}2)"/><path d="M-6 ${y}H${w + 6}V${H}H-6Z" fill="url(#${n}s)" opacity=".7"/><path d="M-6 ${y}H${w + 6}V${H}H-6Z" fill="url(#${n}e)"/>${glints(w, y + 2.5, H - 44, 7, sx, hx)}`;
   } else {
     const R = dice(5);
     let tall = "";
     for (let i = 0; i < (wide ? 34 : 11); i++) for (const d of [0, 1]) { const u = R() ** 1.4, z = (wide ? 200 : 46) * u, x = d ? w - z : z; tall += spruce(x, C(x) + 7, (128 - u * 82) * (.6 + R() * .42) * (d ? 1 : .78), R); }
-    one = line(w, H, A) + wood(w, A, [3, 8], 1.2, 5, () => .2);
+    one = line(w, H, A) + wood(w, A, [2.5, 9], 1.2, 5);
     two = line(w, H, B) + wood(w, B, [9, 30], 1, 6, (x) => side(x, 330) * .8 - .1);
     three = line(w, H, C) + wood(w, C, [10, 34], 1, 77, (x) => side(x, 280) * 1.5 - .75 - (Math.abs(x - hx) < 40 ? 3 : 0)) + tall;
   }
-  return `<svg class="hills" viewBox="0 0 ${w} ${H}"><defs>${[1, 2, 3].map(grad).join("")}${wash(n + "s", sx, 40, 360, .62)}<radialGradient id="${n}l"><stop stop-color="var(--lamp)" stop-opacity=".6"/><stop offset=".3" stop-color="var(--lamp)" stop-opacity=".3"/><stop offset=".62" stop-color="var(--lamp)" stop-opacity=".09"/><stop offset="1" stop-color="var(--lamp)" stop-opacity="0"/></radialGradient></defs>
-    <path d="${one}" fill="url(#${n}1)"/><path d="${one}" fill="url(#${n}s)"/>${sea ? on : ""}<path d="${two}" fill="url(#${n}2)"/><path d="${two}" fill="url(#${n}s)" opacity=".6"/><circle class="shine" cx="${hx + 3}" cy="${f1(C(hx) - 2)}" r="56" fill="url(#${n}l)"/>${hut(hx, C(hx))}<path d="${three}" fill="url(#${n}3)"/>${sea ? "" : on}</svg>`;
+  return `<svg class="hills" viewBox="0 0 ${w} ${H}"><defs>${[1, 2, 3].map(grad).join("")}<linearGradient id="${n}k" x1="0" x2="0" y1="1" y2="0"><stop stop-color="var(--smoke)" stop-opacity=".5"/><stop offset="1" stop-color="var(--smoke)" stop-opacity="0"/></linearGradient>${sea ? `<radialGradient id="${n}e" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="300" gradientTransform="translate(${sx} ${H - 104}) scale(1 .2)"><stop stop-color="var(--ember)" stop-opacity=".5"/><stop offset=".45" stop-color="var(--ember)" stop-opacity=".2"/><stop offset="1" stop-color="var(--ember)" stop-opacity="0"/></radialGradient>` : ""}${wash(n + "s", sx, 40, 360, .62)}<radialGradient id="${n}l"><stop stop-color="var(--lamp)" stop-opacity=".6"/><stop offset=".3" stop-color="var(--lamp)" stop-opacity=".3"/><stop offset=".62" stop-color="var(--lamp)" stop-opacity=".09"/><stop offset="1" stop-color="var(--lamp)" stop-opacity="0"/></radialGradient></defs>
+    <path d="${one}" fill="url(#${n}1)"/><path d="${one}" fill="url(#${n}s)"/>${sea ? on : ""}<path d="${two}" fill="url(#${n}2)"/><path d="${two}" fill="url(#${n}s)" opacity=".6"/><circle class="shine" cx="${hx + 3}" cy="${f1(C(hx) - 5)}" r="56" fill="url(#${n}l)"/>${hut(hx, C(hx), n)}<path d="${three}" fill="url(#${n}3)"/>${sea ? "" : on}</svg>`;
 }
 
 // ---------------- in the window ----------------
 const today = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; };
-const warm = (iso) => /spring|summer/.test(season(iso));
 const root = () => document.documentElement;
-let shown = false, view = "pines", ground = null, day = "", stood = "", typedAt = -1e9, minute = 0, comes = null;
+let shown = false, view = "pines", ground = null, day = "", stood = "", typedAt = -1e9, minute = 0, turning = 0, comes = null;
 
 // Where the sun went down: 35 px right of the words, behind the dates. (The same sum as --right in static/upland.css.)
 function sunAt() {
   const w = innerWidth, col = parseFloat(root().style.getPropertyValue("--col")) || 720, side = Math.max(0, (w - col) / 2);
   return w - side - (w <= 560 ? 78 : Math.max(52, 100 - side)) + 35;
 }
+// Reading on from one season into the next, the hills take on the new colours slowly (.turning in static/upland.css); a key
+// that writes something ends that at once, and none begins under one.
+const writes = () => /insert|plain|replace/.test(root().dataset.mode);
+const turned = () => { clearTimeout(turning); turning = 0; document.getElementById("bezel").classList.remove("turning"); };
 function draw() {
-  const iso = day || today(), w = innerWidth, sx = Math.round(sunAt()), leaves = view === "moor" && warm(iso), at = [w, sx, view, leaves].join(), box = document.getElementById("bezel");
-  const now = season(iso);
-  if (root().dataset.season !== now) root().dataset.season = now;
+  const iso = day || today(), w = innerWidth, sx = Math.round(sunAt()), at = [w, sx, view].join(), box = document.getElementById("bezel");
+  const now = season(iso), was = root().dataset.season;
+  if (was !== now) {
+    if (was && !(writes() && performance.now() - typedAt < 2000)) { clearTimeout(turning); turning = setTimeout(turned, 1800); box.classList.add("turning"); }
+    root().dataset.season = now;
+  }
   if (at === stood && box.querySelector(".hills")) return;
   stood = at;
-  box.innerHTML = foot(w, view, sx, "ft", leaves);
+  box.innerHTML = foot(w, view, sx, "ft");
 }
 // the lamp: all night in the dark look, and by day from sunset to sunrise
 function light() { root().dataset.lit = root().dataset.tone === "dark" || sunIsDown(Date.now(), today()) ? "1" : "0"; }
 // (it is not lit or put out while somebody writes)
 const later = () => { if (performance.now() - typedAt > 30000) light(); };
-const typed = () => { typedAt = performance.now(); };
+const typed = () => { typedAt = performance.now(); if (turning && writes()) turned(); };
 // the birds beside every date
 function dress() {
   const secs = [...document.querySelectorAll("#days > .entries")], n = flocks(secs.map((s) => s.dataset.date), +document.getElementById("days").dataset.weekBefore || 0);
@@ -242,7 +249,7 @@ export function showUpland(on, kind) {
       dress();
     } else {
       delete window.__cwUpland;
-      comes.disconnect(); clearInterval(minute);
+      comes.disconnect(); clearInterval(minute); turned();
       removeEventListener("keydown", typed, true); removeEventListener("focus", later);
       for (const el of ground) el.remove();
       document.querySelectorAll(".ubirds").forEach((el) => el.remove());
@@ -269,7 +276,7 @@ export function uplandPicture(box, kind, [date, was, now]) {
   if (!w || box.dataset.key === key) return;
   box.dataset.key = key;
   const n = +document.querySelector("#days > .entries:last-of-type .ubirds")?.dataset.n || 3;
-  box.innerHTML = `<div class="gr"></div><div class="land">${foot(Math.round(w / .72), kind, (w - 69) / .72, "fs", warm(iso))}</div>
+  box.innerHTML = `<div class="gr"></div><div class="land">${foot(Math.round(w / .72), kind, (w - 69) / .72, "fs")}</div>
     <div class="words"><b><span>${date}</span><span class="ubirds">${birds(iso, n)[0]}</span></b><p>The house is quiet. The oven is doing most of the work.</p><p class="more">I put a candle in the window, and it changed the whole room.</p></div>
     <div class="when"><span><b>${was[0]}</b>${was[1]}</span><span class="on"><b>${now[0]}</b>${now[1]}</span></div>`;
 }

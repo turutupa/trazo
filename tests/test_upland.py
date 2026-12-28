@@ -151,6 +151,25 @@ class Upland(unittest.TestCase):
         self.assertGreaterEqual(int(margins.group(2)), low)
         self.assertIn(f"scroll-padding: {margins.group(1)}px 0 {margins.group(2)}px", css)
 
+    def test_the_last_light_lies_lower_than_the_words(self):
+        """--ember is brighter than words can stand on: it has all but run out where they begin to fade (--vb + 34px)."""
+        css = read("static/upland.css")
+        half, up = map(int, re.search(r"radial-gradient\(ellipse 620px (\d+)px at [^,]*calc\(100% - (\d+)px\), var\(--ember\)", css).groups())
+        begin = int(re.search(r"--vb: (\d+)px", css).group(1)) + 34
+        self.assertIn("color-mix(in srgb, var(--ember) 18%, transparent) 75%, transparent)", css)
+        left = 0.18 * max(0, 1 - (begin - up) / half) / 0.25
+        self.assertLess(left, 0.06)
+        for look, c in colours().items():
+            for name in ("ink0", "past0", "muted", "accent"):
+                self.assertGreaterEqual(contrast(c[name], mix(c["glow"], c["ember"], left)), 4.5, f"{look}: {name}")
+
+    def test_the_seasons_go_over_into_each_other_only_while_somebody_reads(self):
+        css, js = read("static/upland.css"), read("src/upland.js")
+        self.assertRegex(css, r"prefers-reduced-motion: no-preference\) \{\s*#bezel\.turning \.hills")
+        self.assertIn("#bezel:not(.turning) .hills :is(stop, path, .twigs) { transition: none; }", css)
+        self.assertIn("if (turning && writes()) turned();", js)
+        self.assertIn("!(writes() && performance.now() - typedAt < 2000)", js)
+
     def test_the_words_end_where_the_drawing_thinks_they_do(self):
         css, js = read("static/upland.css"), read("src/upland.js")
         self.assertIn("--in-r: max(52px, calc(100px - var(--side)))", css)
