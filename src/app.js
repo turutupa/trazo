@@ -157,7 +157,9 @@ function applyKeys() {
 }
 function watchVim(view) {
   const cm = getCM(view);
-  if (cm && !cm.__qdWatched) { cm.__qdWatched = true; cm.on("vim-mode-change", (e) => {
+  if (cm && !cm.__qdWatched) { cm.__qdWatched = true;
+    cm.on("dialog", () => $("#bar").classList.toggle("vim-line", !!cm.state.dialog));      // (a class: a :has() rule would cost on every key)
+    cm.on("vim-mode-change", (e) => {
     if (view.hasFocus) setMode(e.mode, e.subMode);
     if (view.hasFocus && ["insert", "replace"].includes(e.mode)) followLine(view);
     if (e.mode === "visual") queueMicrotask(() => view.dispatch({}));   // V on a blank line selects nothing, but it must show
@@ -751,9 +753,10 @@ const whisperBubble = ViewPlugin.fromClass(class {
     } else if (row) this.dot.style.top = `${(row.top + row.bottom) / 2 - 12 - m.y}px`;
     this.el.classList.toggle("on", open);
     this.dot.classList.toggle("on", w.folded && seen);
+    this.card.classList.toggle("asked", w.folded && seen && !this.dot.classList.contains("beside"));        // (its "?" stands on the date's line)
     this.dot.classList.toggle("unread", !w.data.read);
   }
-  clear() { this.el?.remove(); this.dot?.remove(); this.el = this.dot = null; this.data = undefined; }
+  clear() { this.el?.remove(); this.dot?.remove(); this.card?.classList.remove("asked"); this.el = this.dot = null; this.data = undefined; }
   destroy() { this.clear(); removeEventListener("scroll", this.onScroll); }
 });
 function announce(text) { const l = $("#live"); l.textContent = ""; setTimeout(() => (l.textContent = text), 50); }

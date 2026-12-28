@@ -144,6 +144,10 @@ class Almanac(unittest.TestCase):
         for undone in ('removeEventListener("scroll"', 'removeEventListener("resize"', "grows.disconnect()", "delete window.__cwAlmanac", "of ground) el.remove()", ".moon, .ph"):
             self.assertIn(undone, away)
 
+    def test_no_rule_looks_inside_the_page_or_a_day(self):
+        """A :has() on the body or on a day makes the browser look again on every key, in every style."""
+        self.assertNotRegex(read("static/almanac.css"), r"(?:body|html|#days|\.entries|\.day):has\(")
+
     def test_nothing_is_loaded_from_elsewhere(self):
         for path in ("static/almanac.css", "src/almanac.js"):
             for url in re.findall(r"https?://[^\s\"')]+", read(path)):

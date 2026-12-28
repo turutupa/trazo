@@ -45,6 +45,7 @@ html[data-style="almanac"] {
   body::before, #bar::before { display: none; }
   #desk, #veil { position: fixed; inset: 0; pointer-events: none; }
   #desk { z-index: -2; }
+  .whisper { z-index: 7; }        /* over the fades and the status bar: a low window has no room clear of them */
   #veil { z-index: 5; -webkit-mask: var(--cut); mask: var(--cut);
     --cut: linear-gradient(#000 var(--vt), rgb(0 0 0 / .86) calc(var(--vt) + 8px), rgb(0 0 0 / .4) calc(var(--vt) + 19px), transparent calc(var(--vt) + 32px),
       transparent calc(100% - var(--vb) - 32px), rgb(0 0 0 / .4) calc(100% - var(--vb) - 19px), rgb(0 0 0 / .86) calc(100% - var(--vb) - 8px), #000 calc(100% - var(--vb))); }
@@ -110,7 +111,7 @@ html[data-style="almanac"] {
   .day h2 :is(.now, .at)::before { display: none; }
   .day h2 .ph { order: 2; font: italic 400 16px/1 var(--serif); color: var(--muted); transition: opacity .22s var(--ease); }
   /* (the question's "?" stands at the line's end, where the phase is) */
-  .day:has(> .whisper-dot.on:not(.beside)) h2 .ph { opacity: 0; }
+  .day.asked h2 .ph { opacity: 0; }
   /* what a day is marked with has a line of its own under the date: it can be as long as it likes */
   .day h2 .label:not(.at, .now) { order: 3; flex: 0 0 100%; font: italic 400 16px/1.5 var(--serif); white-space: normal; }
   .day h2 .label:not(.at, .now)::before { display: none; }
@@ -197,7 +198,7 @@ html[data-style="almanac"] {
   .cm-editor.cm-editor .cm-panels.cm-panels-bottom { bottom: 46px; }
   .cm-panels.cm-panels-bottom::after { display: none; }
   .cm-panel.cm-vim-panel { height: 34px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--line-strong), 0 0 0 3px var(--leaf), 0 0 0 4px var(--line-strong); }
-  body:has(.cm-vim-panel) #bar #status { visibility: hidden; }        /* (in a wide window it would look out from behind the line) */
+  #bar.vim-line #status { visibility: hidden; }        /* (in a wide window it would look out from behind the line) */
   .cm-editor .cm-content .cm-searchMatch { background: var(--sel); }
 
   /* ---------------- the quiet AI's question ---------------- */
