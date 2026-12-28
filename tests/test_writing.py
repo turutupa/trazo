@@ -111,7 +111,7 @@ PLAIN = {
 }
 
 DAY = "\n".join(f"Line {i} of a long day." for i in range(40))
-LINE = {"vim": [(DAY + "|", "ix", True)], "plain": [(DAY + "|", "x", True), (DAY + "|", "<CR><CR>x", True)]}
+LINE = {"vim": [(DAY + "|", "ix", True)], "plain": [(DAY + "|", "x", True), (DAY + "|", "<CR><CR>x", True), (DAY + "|\n" + DAY, "x", "moved"), ("- [ ] bread\n" + DAY + "|", "x", "tick")]}
 
 
 @unittest.skipUnless(shutil.which("node") and ESBUILD.exists() and browser(), "needs node, npm's packages and a browser")
@@ -150,12 +150,18 @@ class Writing(unittest.TestCase):
         cls.got = json.loads(done.stdout)
         cls.line = {}
         for mode, more in LINE.items():
-            cls.line[mode] = [case[2] for case in cls.got[mode][-len(more):]]
+            cls.line[mode] = [case[2:] for case in cls.got[mode][-len(more):]]
             del cls.got[mode][-len(more):]
 
     def test_the_line_being_written_rests_in_the_middle(self):
-        for where in (self.line["vim"][0], *self.line["plain"]):
+        for where, in (self.line["vim"][0], *self.line["plain"][:2]):
             self.assertAlmostEqual(where, 50, delta=3)
+
+    def test_moving_the_cursor_takes_no_page_along(self):
+        self.assertGreater(self.line["plain"][2][0], 57)       # (three lines on from a line on its way to the middle)
+
+    def test_a_box_ticked_elsewhere_moves_nothing(self):
+        self.assertEqual(self.line["plain"][3], ["- [x] bread", 0])
 
     def check(self, cases, got):
         self.assertEqual(len(cases), len(got))

@@ -56,10 +56,18 @@ try {
         v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: s.replace("|", "") } }); v.dispatch({ selection: { anchor: at } });
       }, from);
       if (/u$/.test(keys)) await wait(510);          // (what is typed now is not the same step for undo)
+      if (height === "moved") await run(() => { const v = card(), c = v.coordsAtPos(v.state.selection.main.head); scrollBy({ top: c.top - innerHeight * .8, behavior: "instant" }); });
       await press(keys); await wait(20);
+      // (the cursor goes elsewhere while the page is still on its way)
+      if (height === "moved") await run(() => { const v = card(), { doc, selection } = v.state; v.dispatch({ selection: { anchor: doc.line(doc.lineAt(selection.main.head).number + 3).from } }); });
       out[mode].push(await run(() => { const { doc, selection } = card().state, h = selection.main.head, s = doc.toString(); return [`${s.slice(0, h)}|${s.slice(h)}`, selection.ranges.length]; }));
       // (asked for its height: how far down the window the cursor's line rests, in %, and whether the page is still)
-      if (height) { await wait(700); out[mode].at(-1).push(await run(() => { const v = card(), c = v.coordsAtPos(v.state.selection.main.head); return Math.round(((c.top + c.bottom) / 2 - 40) / (innerHeight - 84) * 100); })); }
+      // (or for a box ticked away from the cursor: how far the page moved)
+      if (height === "tick") {
+        await wait(700);
+        out[mode].at(-1).push(await run(() => { scrollBy({ top: document.querySelector(".day.today .cm-content").getBoundingClientRect().top - 200, behavior: "instant" }); window.was = scrollY; const box = document.querySelector(".day.today .task-box"); box.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })); return card().state.doc.line(1).text; }));
+        await wait(700); out[mode].at(-1).push(await run(() => scrollY - window.was));
+      } else if (height) { await wait(700); out[mode].at(-1).push(await run(() => { const v = card(), c = v.coordsAtPos(v.state.selection.main.head); return Math.round(((c.top + c.bottom) / 2 - 40) / (innerHeight - 84) * 100); })); }
       if (errors.length) throw new Error(`${from} ${keys}: ${errors[0]}`);
     }
   }

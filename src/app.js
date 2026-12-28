@@ -158,7 +158,7 @@ function watchVim(view) {
   const cm = getCM(view);
   if (cm && !cm.__qdWatched) { cm.__qdWatched = true; cm.on("vim-mode-change", (e) => {
     if (view.hasFocus) setMode(e.mode, e.subMode);
-    if (view.hasFocus && e.mode === "insert") followLine(view);
+    if (view.hasFocus && ["insert", "replace"].includes(e.mode)) followLine(view);
     if (e.mode === "visual") queueMicrotask(() => view.dispatch({}));   // V on a blank line selects nothing, but it must show
   }); }
 }
@@ -1578,6 +1578,14 @@ function scrollLineTo(y, where = "center", least = 0) {
 // moves nothing. The way there is measured from the line itself in every frame, so a font change, a photo arriving or
 // CodeMirror's own scrolling on the way can't lead it astray.
 let following = null;
+// A change is only writing where the cursor is: a box ticked further up moves nothing. (In a table the cell has the cursor.)
+function atCaret(u) {
+  if (document.activeElement?.closest?.(".cm-tbl .c")) return true;
+  const { head } = u.state.selection.main;
+  let here = false;
+  u.changes.iterChangedRanges((_a, _b, from, to) => { here ||= from <= head && head <= to; });
+  return here;
+}
 const writing = (view) => ["insert", "replace", "plain"].includes(document.documentElement.dataset.mode) && view.dom.isConnected && view.dom.contains(document.activeElement);
 function lineGoal(view) {
   const { top, bar } = edges(), low = innerHeight - bar, room = cursorRoom(view), half = view.defaultLineHeight / 2;
@@ -1586,10 +1594,12 @@ function lineGoal(view) {
 function followLine(view) {
   if (text.line === LINE_OFF || following?.view === view) { if (following) following.again = true; return; }
   following?.stop();
-  let raf = 0, t0 = 0, by = 0, off = () => {};
+  let raf = 0, t0 = 0, by = 0, at = 0, seen = 0, off = () => {};
   const f = following = { view, again: true, stop() { cancelAnimationFrame(raf); off(); if (following === f) following = null; } };
   const step = (now) => {
-    if (glide || !writing(view)) return f.stop();
+    const { head } = view.state.selection.main;
+    if (glide || !writing(view) || (!f.again && head !== at)) return f.stop();     // (moved without writing: where it goes is its own)
+    at = head;
     const y = caretY(view, true), goal = lineGoal(view);
     if (y == null) return f.stop();
     if (f.again) {                                   // a key since the last frame: on from here
@@ -1597,11 +1607,12 @@ function followLine(view) {
       f.again = false;
       if (left < 1) return f.stop();
       letGo();
-      if (left > due + 1) { t0 = now; by = left; ms = 170 + Math.min(150, left / 3); }
+      if (left > due + 1) { t0 = now - seen < 50 ? seen : now; by = left; ms = 170 + Math.min(150, left / 3); }     // (from the last frame drawn, or a held key would never get it going)
       if (text.caret !== "smooth" || reducedMotion()) { holdPage(left); return f.stop(); }
     }
     const p = Math.min(1, (now - t0) / ms), want = goal + by * (1 - p) ** 3;
     if (y > want) holdPage(y - want);
+    seen = now;
     if (p < 1) raf = requestAnimationFrame(step); else f.stop();
   };
   let ms = 170;
@@ -1988,7 +1999,7 @@ function addEntry(day, text, time, labels) {
             }, 0);
           }
           if (!u.docChanged) return;
-          followLine(u.view);
+          if (atCaret(u)) followLine(u.view);
           keySound();
           showNewEntryLink(day);
           clearTimeout(day.saveTimer);
