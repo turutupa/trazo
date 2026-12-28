@@ -1,4 +1,5 @@
-// The Terminal's sounds (Settings → Look): three keyboards, a jump to another day, the set switching on, and its fan.
+// The Terminal's sounds (Settings → Look): three keyboards, a jump to another day, the set switching on, and its fan;
+// and the Almanac's: a pen on paper.
 // Nothing is recorded: every sound is drawn from noise and tones into a short buffer once, and then only played, so a
 // key costs one buffer source.
 const HIT = (c, o) => {                                   // a burst of noise through a filter
@@ -18,6 +19,11 @@ const r = (a, b) => a + Math.random() * (b - a);
 // a few relays falling into place, and the tube warming up
 const RELAY = [.5, 4, (c) => { let t = 0; const n = 4 + Math.floor(r(0, 3)); for (let i = 0; i < n; i++) { TONE(c, { t, f: r(95, 135), f2: 70, g: .22, d: .012, type: "triangle" }); HIT(c, { t, f: r(700, 1000), q: 3, g: .2, d: .006 }); t += r(.022, .042); } }];
 const POWER = [2.2, 1, (c) => { TONE(c, { f: 62, f2: 48, g: .5, d: .22 }); HIT(c, { f: 300, q: .6, g: .25, d: .05, type: "lowpass" }); TONE(c, { t: .05, f: 120, g: .07, d: .4, a: .05, type: "sawtooth" }); TONE(c, { t: .85, f: 988, g: .05, d: .06, a: .002, type: "square" }); }];
+// a sheet of paper: a broad hiss that swells and falls, with a few crisp flecks in it
+const PAPER = (c, { d, g, lo, hi, flecks }) => {
+  HIT(c, { f: lo, f2: hi, q: .7, g, d: d * .32, a: d * .38, wob: .55 });
+  for (let i = 0; i < flecks; i++) HIT(c, { t: r(.05, .9) * d, f: r(2200, 5200), q: 1.4, g: g * r(.25, .7), d: r(.004, .012) });
+};
 export const TERMINAL_KITS = [["clack", "Clack"], ["thock", "Thock"], ["blip", "Blip"]];
 // name: [seconds, variants, draw]
 const VOICES = {
@@ -44,8 +50,16 @@ const VOICES = {
     back: [.16, 4, (c) => TONE(c, { f: 440, f2: 330, g: .12, d: .020, a: .003, type: "triangle" })],
     turn: [.5, 4, (c) => { const up = [392, 494, 587, 784], n = 3 + Math.floor(r(0, 2)); for (let i = 0; i < n; i++) TONE(c, { t: i * .045, f: up[i], g: .10, d: .016, a: .003, type: "triangle" }); }], open: POWER,
   },
+  // The Almanac's: a pen on paper, a leaf turned over, a match (the pen makes no sound between words)
+  candle: {
+    key: [.2, 8, (c) => { const d = r(.018, .03); HIT(c, { f: r(2600, 3600), f2: r(3400, 4800), q: 1.1, g: .20, d, a: .008, wob: .8 }); if (Math.random() < .4) HIT(c, { t: d * 1.6, f: r(3800, 5200), q: 2, g: .08, d: .008, a: .004 }); }],
+    enter: [.5, 3, (c) => { TONE(c, { f: r(1900, 2150), g: .05, d: .03 }); TONE(c, { t: .012, f: 3300, g: .025, d: .02 }); HIT(c, { t: .09, f: 700, q: .8, g: .06, d: .03, type: "lowpass" }); }],
+    back: [.3, 4, (c) => HIT(c, { f: r(1500, 1900), f2: 2600, q: .9, g: .13, d: .045, a: .02, wob: .8 })],
+    turn: [.9, 3, (c) => { PAPER(c, { d: .42, g: .26, lo: 900, hi: 2300, flecks: 7 }); TONE(c, { t: .33, f: 120, f2: 70, g: .10, d: .035 }); }],
+    open: [1.8, 1, (c) => { HIT(c, { f: 3200, f2: 1500, q: .6, g: .3, d: .09, a: .02, wob: .4 }); HIT(c, { t: .2, f: 500, f2: 260, q: .5, g: .22, d: .28, a: .08, type: "lowpass", wob: .5 }); }],
+  },
 };
-const TRIM = { clack: .5, thock: .4, blip: .7 };       // so that changing the keyboard never changes how loud it is
+const TRIM = { clack: .5, thock: .4, blip: .7, candle: .55 };      // so that changing the keyboard never changes how loud it is
 // the fan: a 4 s loop, 40 dB under a key
 const FAN = (c) => { const n = c.sampleRate * 4, b = c.createBuffer(1, n, c.sampleRate), x = b.getChannelData(0); for (let i = 0; i < n; i++) x[i] = Math.random() * 2 - 1; const s = c.createBufferSource(), k = c.createBiquadFilter(), e = c.createGain(); s.buffer = b; k.type = "lowpass"; k.frequency.value = 340; e.gain.value = .05; s.connect(k).connect(e).connect(c.destination); s.start(); };
 const RATE = 48000;

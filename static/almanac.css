@@ -1,0 +1,265 @@
+/* Settings → Look → Almanac: an engraved plate with the evening sky in it. Loaded after style.css and terminal.css, and
+   every rule asks for data-style="almanac", so the other styles never see any of it. The frame's plain part is in the
+   opening block of index.html, because it is on screen before the diary is; src/almanac.js draws the year into it, the
+   sky behind the words and the moon by each date. Settings keeps the Modern look in every style. */
+
+/* ---------------- colours ----------------
+   Text pairs are checked to at least 4.5:1, on the sky from its top to the light at the horizon. The pictures in Settings →
+   Look (.alm-pv) take the same colours. */
+:is(html, .alm-pv)[data-style="almanac"] {
+  --desk: #F8EDDC; --sky1: #E9E0DF; --sky2: #F6EDE1; --sky3: #F5D3A9; --run: #B9835C; --lit: #FFF4DA; --unlit: #75604F; --star: #96765A;
+  --ink0: #27221C; --past0: #423A32; --muted: #5F5448; --accent: #864923; --on-accent: #FFF9F0; --voice: #67566A; --tag: #5F4A30;
+  --line: #DDD0BC; --line-strong: #BBA88E; --tint: #EDE1CE; --sel: #E6CBAC; --tick: #978469; --chosen: #EFDDC5; --leaf: #FBF4E8; --shadow: rgba(60, 42, 22, .28); }
+:is(html, .alm-pv)[data-style="almanac"][data-tone="dark"] {
+  --desk: #201B1C; --sky1: #1A1824; --sky2: #211B20; --sky3: #46301E; --run: #9A6A45; --lit: #F5E6C8; --unlit: #2C2526; --star: #F1E2C6;
+  --ink0: #EAE1D2; --past0: #D5CABA; --muted: #B0A494; --accent: #DD9B66; --on-accent: #1C1714; --voice: #C0ADC3; --tag: #D9C6A5;
+  --line: #3B332C; --line-strong: #6A5A4A; --tint: #2F2725; --sel: #523C2C; --tick: #85765F; --chosen: #3D3029; --leaf: #272021; --shadow: rgba(0, 0, 0, .55); }
+
+html[data-style="almanac"] {
+  /* the rest of the page's colours follow from those */
+  --paper: var(--desk); --card: var(--leaf); --card-today: var(--leaf); --pop: var(--leaf); --bubble: var(--leaf); --bubble-line: color-mix(in srgb, var(--voice) 45%, var(--leaf));
+  --pop-edge: var(--line-strong); --soft: var(--tint); --seg-bg: var(--tint); --pop-ic: var(--tint); --well: var(--tint); --well-edge: var(--line);
+  --seg-on: var(--leaf); --pole: #000;
+  /* one line of the text, and the gap between paragraphs: one line at the default setting */
+  --L: calc(var(--size) * var(--lh)); --gap: calc(var(--para) / .7 * var(--L));
+  /* the words stand in the column clear of the frame and of the dates: --in-l and --in-r are their distance from its edges */
+  --side: max(0px, (100vw - var(--col)) / 2); --in-l: 58px; --in-r: max(52px, calc(100px - var(--side)));
+  /* how far the page has faded out before the frame, at the top and at the foot */
+  --vt: 50px; --vb: 86px;
+  scroll-padding: 88px 0 126px; background: var(--desk); }
+html[data-style="almanac"][data-tone="light"] { color-scheme: light; }
+html[data-style="almanac"][data-tone="dark"] { color-scheme: dark; --pole: #FFF; }
+@media (max-width: 560px) { html[data-style="almanac"] { --in-l: 54px; --in-r: 94px; } }
+
+html[data-style="almanac"] {
+  /* ---------------- the sky, and the same sky again over the page's ends ----------------
+     The words fade out into it before they reach the frame. (The paper's tooth keeps the evening light from banding.) */
+  body { background: none; }
+  body::before, #bar::before { display: none; }
+  #desk, #veil { position: fixed; inset: 0; pointer-events: none; }
+  #desk { z-index: -2; }
+  #veil { z-index: 5; -webkit-mask: var(--cut); mask: var(--cut);
+    --cut: linear-gradient(#000 var(--vt), rgb(0 0 0 / .86) calc(var(--vt) + 8px), rgb(0 0 0 / .4) calc(var(--vt) + 19px), transparent calc(var(--vt) + 32px),
+      transparent calc(100% - var(--vb) - 32px), rgb(0 0 0 / .4) calc(100% - var(--vb) - 19px), rgb(0 0 0 / .86) calc(100% - var(--vb) - 8px), #000 calc(100% - var(--vb))); }
+  :is(#desk, #veil, .alm-pv .gr) {
+    --tooth: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><filter id="n" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="4" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .42  0 0 0 0 .34  .1 .1 0 0 -.085"/></filter><rect width="180" height="180" filter="url(%23n)"/></svg>');
+    background: var(--tooth), radial-gradient(90% 46% at 50% 106%, var(--sky3), transparent), linear-gradient(var(--sky1), var(--sky2) 52%, var(--desk)); }
+  /* towards the horizon the stars go out in the evening light */
+  .skies { position: absolute; inset: 0; overflow: hidden; --low: linear-gradient(#000 45%, rgb(0 0 0 / .5) 72%, transparent 94%); -webkit-mask: var(--low); mask: var(--low); }
+  .sky { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+  .sky svg { display: block; width: 100%; }
+  :is(.skies, .alm-pv .gr) {
+    .st, .sg { fill: var(--star); }
+    .sg { opacity: .9; }
+    .cl { stroke: var(--star); stroke-width: .8; opacity: .5; }
+  }
+  &[data-tone="light"] .st:not(.big) { display: none; }
+
+  /* ---------------- the frame ---------------- */
+  :is(#bezel, .alm-pv .bez) {
+    .band, .bandf { fill: var(--bz1); }
+    .edge { fill: none; stroke: var(--eng); stroke-width: 1.3; }
+    .fine { fill: none; stroke: var(--fine); stroke-width: .7; }
+    .cs { fill: var(--eng); }
+    .run { fill: none; stroke: var(--run); stroke-width: 3.3; }
+    .tk { fill: none; stroke: var(--eng); stroke-width: .9; }
+    .dk { fill: none; stroke: var(--fine); stroke-width: .7; }
+    .hair { fill: none; stroke: var(--eng); stroke-width: .7; }
+    .dot { fill: var(--accent); }
+    text { font: 500 13px var(--serif); fill: var(--bzink); text-anchor: middle; }
+    .hd { letter-spacing: .06em; }
+    /* a month's name in full along the top and the foot; at the sides a letter, and the name only for the present one */
+    .l, .two:is(.on, .flat) .s { display: none; }
+    :is(.on, .flat) .l { display: inline; }
+    .on text { fill: var(--accent); font-weight: 600; }
+  }
+  /* the moon, by a date and on the frame */
+  .ml { fill: var(--lit); }
+  .md { fill: var(--unlit); }
+  .mp { fill: var(--unlit); opacity: .4; }
+  .mo { fill: none; stroke: var(--eng); stroke-width: .6; }
+  .mr { fill: none; stroke: var(--eng); opacity: .10; }
+  .sea { fill: var(--eng); }
+  .sea ellipse { opacity: .17; }
+
+  /* ---------------- the page ---------------- */
+  main { max-width: var(--col); padding: 80px var(--in-r) 150px var(--in-l); }
+  .day { background: none; border: 0; border-radius: 0; padding: 0; gap: 0; animation: none; transition: none; }
+  .day.today, .entries.several .day.today, .entries.several .day.today:last-of-type { background: none; min-height: 0; padding-top: 0; box-shadow: none; }
+  .entries { gap: 0; }
+  .entries + .entries { margin-top: calc(var(--L) * 1.6); }
+  .day.cw-drop { outline-offset: 8px; border-radius: 2px; }
+  .cw-dropline { z-index: 4; left: 0; right: 0; }
+
+  /* a day begins with its moon, its date and a fine line that fades out */
+  .day h2, .day.today h2 { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin-bottom: calc(var(--L) * .4);
+    font-size: var(--size); font-weight: min(calc(var(--w) + 100), 900); line-height: var(--L); letter-spacing: var(--track); white-space: nowrap; }
+  .day:not(.today) h2 { color: var(--past-ink); }
+  .day h2 .moon { flex: none; display: block; width: 26px; height: 26px; margin: -4px -2px -4px -1px; overflow: visible; }
+  &[data-tone="dark"] .day h2 .moon { filter: drop-shadow(0 0 calc(1px + 5px * var(--full)) rgba(245, 220, 175, calc(.42 * var(--full)))); }
+  .day h2::after { content: ""; order: 1; flex: 1 0 12px; height: 1px; background: linear-gradient(to right, var(--line-strong), var(--line-strong) 60%, transparent); }
+  .day h2 .now { font: inherit; font-style: italic; text-transform: capitalize; }
+  .day h2 .label.at { font: 500 17px var(--serif); line-height: inherit; font-variant-numeric: tabular-nums; }
+  .day h2 :is(.now, .at)::before { display: none; }
+  .day h2 .ph { order: 2; font: italic 400 16px/1 var(--serif); color: var(--muted); transition: opacity .22s var(--ease); }
+  /* (the question's "?" stands at the line's end, where the phase is) */
+  .day:has(> .whisper-dot.on:not(.beside)) h2 .ph { opacity: 0; }
+  /* what a day is marked with has a line of its own under the date: it can be as long as it likes */
+  .day h2 .label:not(.at, .now) { order: 3; flex: 0 0 100%; font: italic 400 16px/1.5 var(--serif); white-space: normal; }
+  .day h2 .label:not(.at, .now)::before { display: none; }
+  @container (max-width: 29em) { .day h2 .ph { display: none; } }
+  /* no room for the whole date beside "Today": "Sat 26 Dec" */
+  @container (max-width: 24.5em) {
+    .day h2 time { display: flex; font-size: 0; }
+    .day h2 time::before { content: attr(data-short); font-size: var(--size); }
+  }
+  @container (max-width: 19em) {
+    .day h2 .label.at:has(~ .now) { order: 3; flex: 0 0 100%; }
+  }
+  @container (max-width: 14em) {
+    .day h2 .label.at { order: 3; flex: 0 0 100%; }
+    .day h2 time::before, .day h2 .now { font-size: calc(var(--size) * .82); }
+  }
+  /* a further entry of the day, under its time */
+  .day.later, .entries.several .day.today.later { padding-top: var(--L); }
+  .entry-time { display: flex; align-items: center; gap: 12px; font: 500 17px var(--serif); line-height: var(--L); letter-spacing: 0; }
+  .entry-time::after { content: ""; width: 120px; height: 1px; background: linear-gradient(to right, var(--line-strong), transparent); }
+  .new-entry { margin: 8px 0 0; padding: 2px 0; font: italic 400 16px/1.4 var(--serif); }
+  .new-entry[hidden] { display: block; visibility: hidden; }        /* its room is there before the first word */
+  .gap { margin: calc(var(--L) * .8) 0; font: italic 400 16px/1.4 var(--serif); }
+
+  /* ---------------- the words ---------------- */
+  .cm-editor .cm-content .cm-placeholder { color: var(--muted); }
+  .cm-code { border-radius: 3px; }
+
+  /* a feeling, a memory, a private day: between two fine lines */
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more) { padding: 5px 0; margin: 0; }
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more)::before { inset: 0; background: none; border: solid var(--line-strong); border-width: 1px 0; border-radius: 0; }
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private) + :is(.cm-c-feel, .cm-c-memory, .cm-c-private) { padding-top: 5px; }
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private) + :is(.cm-c-feel, .cm-c-memory, .cm-c-private)::before { border-top-width: 0; }
+  .cm-editor .cm-content .cm-c-feel.cm-c-open { padding-bottom: 0; }
+  .cm-editor .cm-content .cm-c-feel.cm-c-open::before { border-bottom-width: 0; border-radius: 0; }
+  .cm-editor .cm-content .cm-c-more { padding-block: 0; }
+  .cm-editor .cm-content .cm-c-more::before { border-width: 0; }
+  .cm-editor .cm-content .cm-c-more.cm-c-end { padding-bottom: 5px; }
+  .cm-editor .cm-content .cm-c-more.cm-c-end::before { inset: 0; border-bottom-width: 1px; border-radius: 0; }
+  .tag, .tag .mem { font: italic 400 1em var(--text); color: var(--accent); }
+  .tag svg { display: none; }
+  .tag:not(:has(.mem)) { display: inline; }
+  .mem { font: italic 400 1em var(--text); }
+
+  /* bullets are small stars */
+  .li-mark.dot::before { width: .62em; height: .62em; margin-left: .16em; border-radius: 0; vertical-align: .06em; background: var(--accent);
+    clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%); }
+  .li-mark.num { font: 400 1em var(--text); }
+  .task-box { border-radius: 1px; border-width: 1.3px; transition: none; }
+  .task-box[aria-checked="true"] { border-color: var(--accent); background: linear-gradient(var(--accent), var(--accent)) center / 58% 58% no-repeat; }
+  .task-box[aria-checked="true"]::after { display: none; }
+
+  /* quotes, with the bank of a book's double rule */
+  .cm-editor .cm-content .cm-line.cw-quote::before { width: 5px; background: linear-gradient(to right, var(--eng) 1.4px, transparent 1.4px 4.2px, var(--line-strong) 4.2px); }
+  .cm-editor .cm-content .cm-line.cw-q-src { font: 400 16px var(--serif); line-height: var(--mline, var(--L)); }
+  .cw-tag, .cw-tg { border-radius: 3px; }
+
+  /* ---------------- photos: a plate between two rules ---------------- */
+  .cw-photos { padding: calc(var(--L) * .25 + 5px) 0 2px; }
+  .cw-photos.pair { gap: 22px; }
+  .cw-photos.small .cw-photo { width: calc(50% - 11px); }
+  .cw-photo .frame, .cw-photos.pair .frame { border: 1px solid var(--eng); border-radius: 0; outline: 1px solid var(--line-strong); outline-offset: 4px; }
+  .cw-photo img { filter: sepia(.28) saturate(.92); }
+  .cw-photo figcaption { margin-top: 11px; }
+  :is(.cm-editor.cm-focused .cw-photo.sel, .cw-photo.menu-open, .cw-photo.editing) .frame { border-color: var(--accent); outline: 2px solid var(--accent); box-shadow: none !important; }
+  :is(.cm-editor.cm-focused .cw-photo.sel, .cw-photo.menu-open, .cw-photo.editing) img { filter: none; }
+
+  /* ---------------- tables: a rule under the header, a finer one at the foot, the rows on the text's own lines ---------------- */
+  .cm-tbl { padding: 2px 0 0; }
+  .cm-tbl th { padding: 0 14px 0 0; font: italic 400 max(16px, .9em) var(--text); line-height: var(--L); letter-spacing: 0; color: var(--muted); border-bottom: 1.4px solid var(--eng); }
+  .cm-tbl td { padding: 0 14px 0 0; line-height: var(--L); border-bottom: 0; }
+  .cm-tbl tr:last-child td { border-bottom: 1px solid var(--line-strong); }
+  .cm-tbl tbody tr:hover td::before { inset: 0; border-radius: 0 !important; }
+  .cm-tbl :is(td, th).focus::after { inset: 1px 4px 1px -8px; border-radius: 2px; }
+  .cm-tbl :is(td, th).focus:last-child::after { right: -8px; }
+  /* its ⋯ stands in the left margin: the dates are beside the right one */
+  .cm-tbl .block-more { top: calc((var(--L) - 26px) / 2); right: auto; left: -33px; width: 26px; height: 26px; border-radius: 3px; }
+  .tbl-addcol { top: calc(var(--L) + 4px); bottom: 34px; right: -12px; width: 9px; border-radius: 2px; }
+  .tbl-addcol svg { width: 9px; }
+  .tbl-addrow, .tbl-done { border-radius: 3px; }
+  .block-more.chip { border-radius: 3px; }
+
+  /* vim's ":" and "/" lines lie over the status bar, on a strip of paper */
+  .cm-editor.cm-editor .cm-panels.cm-panels-bottom { bottom: 46px; }
+  .cm-panels.cm-panels-bottom::after { display: none; }
+  .cm-panel.cm-vim-panel { height: 34px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--line-strong), 0 0 0 3px var(--leaf), 0 0 0 4px var(--line-strong); }
+  body:has(.cm-vim-panel) #bar #status { visibility: hidden; }        /* (in a wide window it would look out from behind the line) */
+  .cm-editor .cm-content .cm-searchMatch { background: var(--sel); }
+
+  /* ---------------- the quiet AI's question ---------------- */
+  .whisper { border-radius: 3px; }
+  .whisper-dot { right: 0; width: 26px; height: 26px; }
+  /* once its day's date line has left the screen it waits in the left margin, level with the words it is about */
+  .whisper-dot.beside { right: auto; left: -34px; }
+
+  /* ---------------- what opens over the page: slips of paper with an engraved border ---------------- */
+  .pop, .block-menu, .cw-tip, .undo-note, .ai-card { border: 1px solid var(--line-strong); border-radius: 3px;
+    box-shadow: inset 0 0 0 3px var(--leaf), inset 0 0 0 4px var(--line), 0 18px 40px -20px var(--shadow); }
+  .pop, .block-menu, .ai-card { padding: 9px; }
+  .ai-card { padding: 18px 20px; }
+  .slash { width: 410px; }
+  .undo-note { bottom: 96px; padding: 10px 16px; }
+  .pop, .cw-tip { max-width: calc(100vw - 96px); }
+  .block-menu { box-sizing: border-box; max-height: calc(100vh - 140px); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+  :is(.slash-row, .slash-ic, .slash-lv, .slash-lv span, .list-opt, .date-nav, .date-day, .block-menu .it, .block-menu .seg2, .block-menu .seg2 span, .list-g.task::before) { border-radius: 2px; }
+  :is(.pop-title, .slash-grp, .block-menu .grp) { font: italic 400 15px/1 var(--serif); letter-spacing: 0; text-transform: none; }
+  .date-month { font: 500 16px var(--serif); }
+  kbd:not(#settings kbd) { border-radius: 2px; background: none; }
+  .btn:not(#settings .btn) { border-radius: 3px; }
+
+  /* the page of one tag */
+  .cw-tagpage { padding: 80px var(--in-r) 160px var(--in-l); }
+  .cw-tagpage .fhead { margin-inline: 0; }
+  .cw-back { border-radius: 3px; }
+  .cw-tagpage .hit, .cw-tagpage .hit.sel { background: none; border: 0; border-top: 1px solid var(--line-strong); border-radius: 0; padding: 14px 0 20px; box-shadow: none; }
+  .cw-tagpage .hit + .hit { margin-top: 0; }
+  .cw-tagpage .hit .dt span { font: italic 400 15px var(--serif); }
+  .cw-tagpage .hit.sel { position: relative; }
+  .cw-tagpage .hit.sel::before { content: ""; position: absolute; left: -16px; top: 14px; bottom: 20px; width: 5px;
+    background: linear-gradient(to right, var(--accent) 1.6px, transparent 1.6px 4.2px, var(--line-strong) 4.2px); }
+
+  /* ---------------- the dates ---------------- */
+  .rail { top: calc((100vh - 130px) / 2); right: calc(var(--side) + var(--in-r) - 58px); }        /* 8 px clear of the words */
+  .rail .date { right: 0; width: 50px; height: 46px; gap: 4px; font: italic 400 15px/1 var(--serif); border-radius: 3px; }
+  .rail .date .num { font-style: normal; font-weight: 500; font-size: 20px; }
+
+  /* ---------------- the status bar ---------------- */
+  #bar { bottom: 43px; left: 38px; right: 38px; height: 40px; padding: 0 20px 0 40px; background: none; }
+  #bar #mode { flex: none; white-space: nowrap; }
+  #bar #toast { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bar .right { min-width: 0; }
+  #bar #status { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bar .right > button { flex: none; border-radius: 3px; }
+  .ai-card { max-width: calc(100vw - 100px); }
+}
+/* a small window: little room on either side of the words */
+@media (max-width: 560px) { html[data-style="almanac"] {
+  .cm-tbl .block-more { left: -11px; width: 12px; }
+  .cm-tbl .block-more svg { width: 14px; height: 14px; }
+  .whisper-dot.beside { left: -11px; width: 18px; height: 22px; }
+  .tbl-hint { right: 0; flex-wrap: wrap; height: 24px; overflow: hidden; }
+  .cm-vim-panel * + span:last-child:not(:has(input)) { display: none; }        /* the note about regular expressions */
+  .rail { right: calc(var(--in-r) - 54px); }
+  .rail .date { font-size: 14px; }
+  #bar { padding: 0 14px 0 16px; }
+  #bar:has(#toast.now) :is(#mode, #status) { display: none; }
+} }
+
+/* ---------------- the pictures in Settings → Look ---------------- */
+.alm-pv[data-style="almanac"]:not([data-tone="dark"]) .night { display: none; }
+.alm-picture[data-style="almanac"] { position: relative; height: 204px; margin-top: 28px; border-radius: 10px; overflow: hidden; color: var(--ink0); }
+.alm-picture[data-style="almanac"].away { visibility: hidden; }
+.alm-picture[data-style="almanac"] :is(.gr, .bez) { position: absolute; left: 0; right: 0; top: 0; height: 460px; }
+.alm-picture[data-style="almanac"] :is(.gr, .bez) > svg { display: block; width: 100%; height: 460px; }
+.alm-picture[data-style="almanac"] .words { position: absolute; left: 76px; top: 54px; right: 60px; font: 18px/30px var(--text); font-weight: var(--w); white-space: nowrap; overflow: hidden; }
+.alm-picture[data-style="almanac"] .words b { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-weight: min(calc(var(--w) + 100), 900); }
+.alm-picture[data-style="almanac"] .words i { color: var(--accent); font-weight: 400; }
+.alm-picture[data-style="almanac"] .words p { margin: 0; }
+.alm-picture[data-style="almanac"] .moon { width: 24px; height: 24px; overflow: visible; }

@@ -50,9 +50,9 @@
 
 /* Light (paper) and dark (evening) colours: three even steps up from the desk, --paper, a past day and today, warm all
    the way with no plain white. --lift is today's: a hair at its edge and one soft shadow far below. Text pairs are checked
-   to at least 4.5:1. (#settings: in the Terminal style
-   the page has colours of its own, static/terminal.css, and Settings keeps these.) */
-:root, html[data-theme="light"], html[data-style="terminal"][data-tone="light"] #settings {
+   to at least 4.5:1. (#settings: in the other styles
+   the page has colours of its own, static/terminal.css and almanac.css, and Settings keeps these.) */
+:root, html[data-theme="light"], html:not([data-style="modern"])[data-tone="light"] #settings {
   color-scheme: light;
   --paper: #F2EEE6; --card: #F9F5EE; --card-today: #FEFAF3;
   --ink0: #23211E; --past0: #4F4B45; --muted: #6F6A62; --pole: #000;
@@ -69,7 +69,7 @@
 :root { --text: 'Literata', Georgia, serif; --w: 400; --size: 19px; --lh: 1.65; --track: 0em; --para: 0.7; --col: 720px;
   /* a line of the text, and the paragraph gap (the Terminal has its own) */
   --L: calc(var(--size) * var(--lh)); --gap: calc(var(--para) * var(--size)); }
-html[data-theme="dark"], html[data-style="terminal"][data-tone="dark"] #settings {
+html[data-theme="dark"], html:not([data-style="modern"])[data-tone="dark"] #settings {
   color-scheme: dark;
   --paper: #1C1A17; --card: #25221E; --card-today: #2D2924;
   --ink0: #E7E1D5; --past0: #CFC7B9; --muted: #A39A8C; --pole: #FFF;
@@ -93,9 +93,9 @@ html[data-theme="dark"], html[data-style="terminal"][data-tone="dark"] #settings
 }
 /* Ink strength (Settings → Text): strong pushes the text toward pure black (or white) and makes past days as dark
    as today; soft eases it toward the paper. Both stay above 4.5:1. */
-html, html[data-style="terminal"] #settings { --ink: var(--ink0); --past-ink: var(--past0); }
-html[data-ink="strong"], html[data-style="terminal"][data-ink="strong"] #settings { --ink: color-mix(in srgb, var(--ink0), var(--pole) 65%); --past-ink: var(--ink); }
-html[data-ink="soft"], html[data-style="terminal"][data-ink="soft"] #settings { --ink: color-mix(in srgb, var(--ink0), var(--paper) 20%); --past-ink: color-mix(in srgb, var(--past0), var(--paper) 15%); }
+html, html:not([data-style="modern"]) #settings { --ink: var(--ink0); --past-ink: var(--past0); }
+html[data-ink="strong"], html:not([data-style="modern"])[data-ink="strong"] #settings { --ink: color-mix(in srgb, var(--ink0), var(--pole) 65%); --past-ink: var(--ink); }
+html[data-ink="soft"], html:not([data-style="modern"])[data-ink="soft"] #settings { --ink: color-mix(in srgb, var(--ink0), var(--paper) 20%); --past-ink: color-mix(in srgb, var(--past0), var(--paper) 15%); }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--paper); color: var(--ink); }
 html { scroll-padding-bottom: 96px; scroll-padding-top: 40px; }   /* things scrolled into view clear the footer and the fades */
@@ -664,8 +664,10 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .mod-pv .a { fill: var(--paper); } .mod-pv .b { fill: var(--card); } .mod-pv .b rect:last-child { fill: var(--card-today); stroke: var(--line); } .mod-pv .c { fill: var(--tick); } .mod-pv .d { fill: var(--accent); }
 @media (max-width: 480px) { .tiles.looks { gap: 8px; } .tiles.looks button { padding: 8px 8px 12px; } .tiles.looks b { padding-left: 2px; font-size: 15px; } .tiles.looks .ck { display: none; }
   .tiles.looks button[aria-checked="true"] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); } }
-/* what goes with the Terminal style: its glow and its sound. The room is kept while Modern is on (visibility, not
-   display), so nothing above moves when a style is chosen. */
+/* what goes with a style: the Terminal's glow or the Almanac's edge, and the sound. The room is kept while Modern is on
+   (visibility, not display), so nothing above moves when a style is chosen. */
+.rows [hidden] { display: none; }
+.rows .away { visibility: hidden; }
 .rows { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px 20px; margin-top: 22px; }
 .rows.away { visibility: hidden; }
 .rows .lbl { font-size: 15px; color: var(--ink); }
@@ -859,12 +861,12 @@ html[data-align="justify"] .adapt-pv p { text-align: justify; hyphens: auto; }
 
 /* ---------------- blocks: the ⋯ button and its menu (shared by every block) ---------------- */
 /* the colours of every popover: the ⋯ menus, the slash menu and its pickers, the link tip */
-:root, html[data-theme="light"], html[data-style="terminal"][data-tone="light"] #settings { --pop: #FFFBF4; --pop-ic: #F4ECE0; --pop-edge: rgba(84, 60, 30, .14); }
-html[data-theme="dark"], html[data-style="terminal"][data-tone="dark"] #settings { --pop: #332E29; --pop-ic: #3F3831; --pop-edge: rgba(0, 0, 0, .5); }
+:root, html[data-theme="light"], html:not([data-style="modern"])[data-tone="light"] #settings { --pop: #FFFBF4; --pop-ic: #F4ECE0; --pop-edge: rgba(84, 60, 30, .14); }
+html[data-theme="dark"], html:not([data-style="modern"])[data-tone="dark"] #settings { --pop: #332E29; --pop-ic: #3F3831; --pop-edge: rgba(0, 0, 0, .5); }
 @media (prefers-color-scheme: dark) {
   html[data-theme="auto"] { --pop: #332E29; --pop-ic: #3F3831; --pop-edge: rgba(0, 0, 0, .5); }
 }
-html, html[data-style="terminal"] #settings { --soft: color-mix(in srgb, var(--accent) 7%, var(--pop)); --seg-bg: var(--well); }
+html, html:not([data-style="modern"]) #settings { --soft: color-mix(in srgb, var(--accent) 7%, var(--pop)); --seg-bg: var(--well); }
 /* the same 30 px rounded square on every block; shown on hover or while the cursor is in the block */
 .block-more { position: absolute; z-index: 6; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px;
   display: grid; place-items: center; color: var(--muted); background: transparent; cursor: pointer; opacity: 0;

@@ -11,7 +11,8 @@ import { blockHost, blockKeys, blockSelection, vimBlockKeys } from "./block.js";
 import { createSlash } from "./slash.js";
 import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, inkHeight, weightsOf, findFont, openFontPicker } from "./fonts.js";
 import { smoothCaret } from "./caret.js";
-import { terminal, edges, applyLook, themeChoice, styleChoice, loadTerminal, GLOWS } from "./look.js";
+import { terminal, almanac, framed, edges, applyLook, themeChoice, styleChoice, loadTerminal, loadAlmanac, GLOWS } from "./look.js";
+import { EDGES, ALMANAC_TILE, almanacPicture, dressDate, setMark } from "./almanac.js";
 import { setSound, play, TERMINAL_KITS } from "./sound.js";
 
 // ---------------- settings ----------------
@@ -69,9 +70,9 @@ function fitWeight(f, w) {
 }
 // [key, label, min, max, step, how the value reads]
 const WEIGHT_NAMES = { 100: "Thin", 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black" };
-// How many of the text's lines the gap is as tall as: it goes by the text's size in Modern, by its line in Terminal
-// (style.css and terminal.css, --gap).
-const gapLines = (v) => (terminal() ? v / 0.7 : v / text.lh);
+// How many of the text's lines the gap is as tall as: it goes by the text's size in Modern, by its line in Terminal and
+// Almanac (style.css, terminal.css and almanac.css, --gap).
+const gapLines = (v) => (framed() ? v / 0.7 : v / text.lh);
 const SLIDERS = [
   ["weight", "Weight", 200, 900, 1, (v) => (WEIGHT_NAMES[v] ? `${v} ${WEIGHT_NAMES[v]}` : String(v))],
   ["size", "Size", 14, 30, 0.5, (v) => `${v} px`],
@@ -124,7 +125,7 @@ function applyText() {
 }
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
-const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal"];
+const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac"];
 // Vim or Emacs keys are a choice, off unless picked in Settings → Keys. A compartment swaps them in and out of every
 // open day. The question keys (Ctrl-y, Ctrl-e) only act while a question shows, so Emacs keeps yank and end-of-line.
 const vimKeys = new Compartment();
@@ -693,7 +694,7 @@ function bubble(view, w) {
 }
 const whisperBubble = ViewPlugin.fromClass(class {
   constructor(view) { this.view = view; this.key = { read: () => this.read(), write: (m) => this.write(m) };
-    this.onScroll = () => { if (this.el && terminal()) this.view.requestMeasure(this.key); };
+    this.onScroll = () => { if (this.el && framed()) this.view.requestMeasure(this.key); };
     addEventListener("scroll", this.onScroll, { passive: true });
   }
   update(u) {
@@ -740,7 +741,7 @@ const whisperBubble = ViewPlugin.fromClass(class {
       this.el.classList.toggle("up", up);
     }
     let seen = !!row;
-    if (terminal()) {
+    if (framed()) {
       // on the card's own first row (the date line, or the entry's time) while that is on screen, else beside its words
       const line = this.card.firstElementChild.getBoundingClientRect(), beside = line.bottom < edges().top && !!row;
       this.dot.classList.toggle("beside", beside);
@@ -1058,18 +1059,17 @@ let glide = null;                                     // the jump under way: { s
 const moveY = (y) => `translateY(${y}px)`;
 // how far the page is drawn from its place while a day comes in
 function drift() { const t = glide ? getComputedStyle(daysEl).transform : "none"; return t === "none" ? 0 : new DOMMatrix(t).m42; }
-const FRAME_TOP = 36, FRAME_LOW = 8;      // the least a Terminal day's frame keeps from the top of the window and from the status bar
 // Where the page rests for a card: centred above the footer; a card taller than that shows its start or its end
 // (where the cursor lands), so the first keystroke never has to scroll.
 function landing(el, where) {
-  const r = el.getBoundingClientRect(), { top, bar, foot, slack } = edges(), room = innerHeight - foot, off = drift();
-  // (Terminal: a frame that just fits between the bezel and the status bar is shown whole)
-  const fit = terminal() ? innerHeight - bar - FRAME_LOW - r.height : 0, start = fit >= FRAME_TOP ? Math.min(top, fit) : top;
-  const y = r.height <= room - slack ? r.top - (room - r.height) / 2 : where === "start" || fit >= FRAME_TOP ? r.top - start : r.bottom - room;
+  const r = el.getBoundingClientRect(), { top, bar, foot, slack, day } = edges(), room = innerHeight - foot, off = drift();
+  // (a day that just fits between the frame's top and the status bar is shown whole)
+  const fit = day ? innerHeight - bar - day.low - r.height : 0, whole = day && fit >= Math.min(top, day.top), start = whole ? Math.min(top, fit) : top;
+  const y = r.height <= room - slack ? r.top - (room - r.height) / 2 : where === "start" || whole ? r.top - start : r.bottom - room;
   return Math.min(scrollRange() - Math.max(0, off), Math.max(0, scrollY + y - off));
 }
 function settle(el) {
-  if (reducedMotion() || terminal()) return;
+  if (reducedMotion() || framed()) return;
   if (!el.matches(".day")) { for (const c of el.querySelectorAll(".day")) settle(c); return; }   // a day of several cards
   clearTimeout(el.settleTimer);
   el.classList.add("settle", "warm");
@@ -1145,15 +1145,15 @@ function spotInView() {
 }
 function jumpTo(el, where, slide = false) {
   letGo();
-  const now = performance.now(), held = slide && (keyHeld || now - jumpedAt < 70), close = slide || terminal() || nearby(el);
+  const now = performance.now(), held = slide && (keyHeld || now - jumpedAt < 70), close = slide || framed() || nearby(el);
   jumpedAt = now;
   const day = el.closest("section.entries")?.dataset.date;
   if (day && day !== (pin?.date || dateShown)) turnSound(held);
-  pinDate(el, held, terminal() ? glideMs(Math.abs(landing(el, where) - scrollY)) : 0);
+  pinDate(el, held, framed() ? glideMs(Math.abs(landing(el, where) - scrollY)) : 0);
   if (reducedMotion()) {
     stopGlide(false);
     const to = landing(el, where);
-    if (Math.abs(to - scrollY) >= 2) { scrollTo(0, to); if (!terminal()) daysEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 }); }
+    if (Math.abs(to - scrollY) >= 2) { scrollTo(0, to); if (!framed()) daysEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 }); }
     return;
   }
   if (close) { glideTo(el, where); return; }
@@ -1250,8 +1250,8 @@ function echo(dir) {
     { duration: BREATH.out, easing: "cubic-bezier(.3, 0, .8, .7)", fill: "forwards" }).finished.finally(() => box.remove());
 }
 let glideFrame = 0;        // when a glide last moved the page
-// how long a glide takes: a little longer the further it goes (in Terminal, where every jump glides, up to 0.9 s)
-const glideMs = (dist) => 320 + Math.min(terminal() ? 580 : 130, (dist / innerHeight) * 50);
+// how long a glide takes: a little longer the further it goes (in Terminal and Almanac, where every jump glides, up to 0.9 s)
+const glideMs = (dist) => 320 + Math.min(framed() ? 580 : 130, (dist / innerHeight) * 50);
 function glideTo(el, where) {
   stopGlide(false);
   const from = scrollY, dist = Math.abs(landing(el, where) - from);
@@ -1308,7 +1308,7 @@ function hopCards(view, dir, n = 1) {
   if (to < 0 && older) { hopWhenLoaded(view, n); return null; }
   const t = all[Math.min(Math.max(to, 0), all.length - 1)];
   if (t.view === view) return null;
-  jumpTo(terminal() && t.day.entries.length === 1 ? t.day.el : t.el, "start", true);       // (the whole of its frame)
+  jumpTo(framed() && t.day.entries.length === 1 ? t.day.el : t.el, "start", true);       // (the whole of its frame)
   toNormal(t.view);
   // (the caret is there before the focus: a table that opens the card is then entered from above, by its first cell)
   t.view.dispatch({ selection: { anchor: 0 } });
@@ -1640,8 +1640,8 @@ function viewAtY(y, dir) {
 Vim.defineAction("qdScroll", (cm, args) => {
   const view = cm.cm6, y = caretMid(view);
   if (y == null) return;
-  // (in the Terminal a day's first line keeps its date in sight, also for zt and in a low window)
-  const least = terminal() ? cursorRoom(view).top + view.defaultLineHeight / 2 : 0;
+  // (in a frame a day's first line keeps its date in sight, also for zt and in a low window)
+  const least = framed() ? cursorRoom(view).top + view.defaultLineHeight / 2 : 0;
   scrollLineTo(y, args.where, least);
   // the days coming into view above are drawn, and measured, only now: the line stays at its place through that
   keepPlace(() => { const at = caretMid(view); return at == null ? null : Math.max(0, Math.min(scrollRange(), scrollY + at - lineRest(args.where, least))); }, 250);
@@ -1833,13 +1833,14 @@ function header(date, labels, time) {
   if (time) { const s = document.createElement("span"); s.className = "label at"; s.textContent = time; h.append(s); }
   for (const l of labels || []) { const s = document.createElement("span"); s.className = "label"; s.textContent = l; h.append(s); }
   if (date === today) { const s = document.createElement("span"); s.className = "now label"; s.textContent = "today"; h.append(s); }
+  if (almanac()) dressDate(h);
   return h;
 }
 
 // In Terminal a click in the room at the foot of a day's frame, or on the empty glass under today, starts writing at the
-// end of that day.
+// end of that day. (In Almanac the same, under a day's last words.)
 document.addEventListener("mousedown", (e) => {
-  const day = terminal() && (e.target.classList?.contains("entries") ? cards.get(e.target.dataset.date) : [daysEl, document.body, document.documentElement].includes(e.target) && cards.get(today));
+  const day = framed() && (e.target.classList?.contains("entries") ? cards.get(e.target.dataset.date) : [daysEl, document.body, document.documentElement].includes(e.target) && cards.get(today));
   const last = day && day.entries.at(-1);
   if (!last || e.button !== 0 || daysEl.hidden || e.clientY < last.el.getBoundingClientRect().bottom) return;
   e.preventDefault(); putCursor(last.view, "end");
@@ -2412,7 +2413,7 @@ applyLook();
 // a change of look cross-fades the whole window instead of snapping
 function switchLook(key, v) {
   setPref(key, v);
-  const go = () => { if (showLook() && terminal()) play("open"); };
+  const go = () => { if (showLook() && framed()) play("open"); };
   // (one asked for while the last one is starting takes its place: that is no error)
   if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(go).ready.catch(() => {});
   else go();
@@ -2420,9 +2421,9 @@ function switchLook(key, v) {
 // Shows the look that is stored, whoever chose it. True when the style changed: the page is laid out anew then, and what
 // was in view stays in view.
 function showLook() {
-  const was = terminal(), spot = spotInView();
+  const root = document.documentElement.dataset, was = root.style, spot = spotInView();
   applyLook(); renderLook();
-  if (terminal() === was) return false;
+  if (root.style === was) return false;
   renderKeys(); gapLabel(); stopGlide(false); pin = null;
   for (const view of allViews()) view.requestMeasure();
   keepPlace(spot, 1200);
@@ -2430,7 +2431,7 @@ function showLook() {
   return true;
 }
 // chosen in another window of the diary: it changes here too
-addEventListener("storage", (e) => { if (["diary.style", "diary.theme", "diary.terminal"].includes(e.key)) showLook(); });
+addEventListener("storage", (e) => { if (["diary.style", "diary.theme", "diary.terminal", "diary.almanac"].includes(e.key)) showLook(); });
 const LINES = "<i style=width:70%></i><i style=width:90%></i><i style=width:55%></i>";
 const PREVIEW = { auto: `<span class=lp>${LINES}</span><span class=dp>${LINES}</span>`, light: `<span class=lp>${LINES}</span>`, dark: `<span class=dp>${LINES}</span>` };
 // The styles' small pictures: a page of cards, and the set in the colours of its glow (.set-pv, static/terminal.css)
@@ -2441,6 +2442,7 @@ const STYLES = [
   ["terminal", "Terminal", `<svg class="set-pv" data-style="terminal" viewBox="0 0 120 80" preserveAspectRatio="xMidYMid slice"><rect width="120" height="80" fill="var(--bz1)"/>
     <path d="M16 9Q60 6 104 9Q110 9.500 110.500 15Q113 38 110.500 60Q110 66 104 66.500Q60 69 16 66.500Q10 66 9.500 60Q7 38 9.500 15Q10 9.500 16 9Z" fill="var(--desk)" stroke="#0A0906" stroke-width="1.200"/>
     <g fill="var(--ink0)">${ruled([30], 17, 0)}${ruled([62, 52, 58, 40], 26, 8)}<rect x="64" y="47.500" width="5" height="7"/></g><path d="M54 18.200H100" stroke="var(--ink0)" stroke-width="1" opacity=".5"/><circle cx="104" cy="74" r="1.600" fill="var(--bzlamp)"/></svg>`],
+  ["almanac", "Almanac", ALMANAC_TILE],
 ];
 function lookTiles(box, items, cur, pick) {
   if (!box.children.length) {        // built once, then patched in place: the tiles never rebuild under the pointer
@@ -2462,22 +2464,36 @@ function renderLook() {
   });
   lookTiles($("#theme"), THEMES.map(([v, label]) => [v, label, PREVIEW[v]]), themeChoice(), (v) => switchLook("diary.theme", v));
   const t = loadTerminal(), box = $("#tube-box");
-  Object.assign($(".set-pv").dataset, { glow: t.glow, tone: document.documentElement.dataset.tone });
-  // the Terminal's own rows keep their place while Modern is on, so choosing a style never moves the pane
-  box.classList.toggle("away", !terminal()); box.inert = !terminal();
+  const plates = almanac(), a = loadAlmanac(), own = plates ? a : t, tone = document.documentElement.dataset.tone;
+  Object.assign($(".set-pv").dataset, { glow: t.glow, tone });
+  $(".alm-pv").dataset.tone = tone;
+  // a style's own rows keep their place while Modern is on, so choosing a style never moves the pane. The Almanac's edge
+  // stands where the Terminal's glow does, and the sound's row is the same for both.
+  box.classList.toggle("away", !framed()); box.inert = !framed();
+  box.setAttribute("aria-label", plates ? "Almanac" : "Terminal");
+  $("#glow").hidden = $("#glow-title").hidden = plates; $("#edge").hidden = $("#edge-title").hidden = !plates;
+  for (const el of [$(".fan"), $("#kit"), $("#kit-title")]) el.classList.toggle("away", plates);
+  segRadios($("#edge"), EDGES, a.edge, "e", (v) => switchLook("diary.almanac", JSON.stringify({ ...loadAlmanac(), edge: v })));
+  // the larger picture stands under everything else; once there it goes when Settings is opened again, not under the reader
+  const pic = $("#alm-picture");
+  pic.classList.toggle("away", !plates);
+  if (plates) pic.hidden = false; else if (!$(".panes").scrollTop) pic.hidden = true;
+  if (plates) almanacPicture(pic, a.edge, tone, `${WEEKDAYS[parse(localToday()).getUTCDay()]}, ${shortDate(localToday())}`);
   segRadios($("#glow"), GLOWS, t.glow, "g", (v) => switchLook("diary.terminal", JSON.stringify({ ...loadTerminal(), glow: v })));
   segRadios($("#kit"), TERMINAL_KITS, t.kit, "s", (v) => { setTerminal({ kit: v, on: true }); hear(); });
-  $("#sound-on").setAttribute("aria-checked", String(t.on));
+  $("#sound-on").setAttribute("aria-checked", String(own.on));
   $("#fan-on").setAttribute("aria-checked", String(t.room));
   const vol = $("#volume");
-  vol.value = Math.round(t.vol * 100); vol.style.setProperty("--f", String(t.vol)); vol.setAttribute("aria-valuetext", `${vol.value} %`);
-  box.classList.toggle("quiet", !t.on);
+  vol.value = Math.round(own.vol * 100); vol.style.setProperty("--f", String(own.vol)); vol.setAttribute("aria-valuetext", `${vol.value} %`);
+  box.classList.toggle("quiet", !own.on);
 }
 function setTerminal(patch) { setPref("diary.terminal", JSON.stringify({ ...loadTerminal(), ...patch })); applyLook(); renderLook(); }
-$("#sound-on").onclick = () => { const on = !loadTerminal().on; if (!on) stopHearing(); setTerminal({ on }); };
+function setAlmanac(patch) { setPref("diary.almanac", JSON.stringify({ ...loadAlmanac(), ...patch })); applyLook(); renderLook(); }
+const setSounds = (patch) => (almanac() ? setAlmanac : setTerminal)(patch);       // (each style has its own)
+$("#sound-on").onclick = () => { const on = !(almanac() ? loadAlmanac() : loadTerminal()).on; if (!on) stopHearing(); setSounds({ on }); };
 $("#fan-on").onclick = () => setTerminal({ room: !loadTerminal().room });
-$("#volume").oninput = (e) => setTerminal({ vol: e.target.value / 100 });
-$("#hear").onclick = () => { setTerminal({ on: true }); hear(); };
+$("#volume").oninput = (e) => setSounds({ vol: e.target.value / 100 });
+$("#hear").onclick = () => { setSounds({ on: true }); hear(); };
 // A few words typed, Enter, and a jump to another day. A new run takes the place of one still playing.
 let hearing = [], hearTurn = 0;
 function stopHearing() { hearTurn++; hearing.forEach(clearTimeout); hearing = []; }
@@ -2499,7 +2515,7 @@ document.addEventListener("keydown", (e) => {
   struck = null;
   const command = (e.ctrlKey || e.altKey || e.metaKey) && !e.getModifierState("AltGraph");
   const writes = e.target.closest?.(".cw-cap-input") || ["insert", "plain", "replace"].includes(document.documentElement.dataset.mode);
-  if (!terminal() || command || !writes) return;
+  if (!framed() || command || !writes) return;
   if (e.target.closest?.("#settings, .cm-panels")) return;
   const name = { Enter: "enter", Backspace: "back", Delete: "back", " ": "space" }[e.key] || (e.key.length === 1 || e.key === "Dead" || e.key === "Process" ? "key" : null);
   if (name) struck = { name, soft: e.repeat };
@@ -2712,16 +2728,16 @@ const rail = $("#rail");
 const NEAR = 2;                                  // how many days either side of the middle one are kept drawn
 const ROLL_FROM = 60, ROLL_TO = 10;              // px around the reading line in which the next card rolls the dates on
 const WIDE_ROOM = 164, WIDE_GAP = 36, COMPACT_GAP = 54, TUBE_GAP = 56;
-// The room the cursor's line keeps from the window's edges. In the Terminal a card's first line brings the top of the
-// day's frame along, with its date, and the day's last line the foot of it.
+// The room the cursor's line keeps from the window's edges. In a frame (Terminal, Almanac) a card's first line brings the
+// top of the day along, with its date, and the day's last line the foot of it.
 function cursorRoom(view) {
-  const m = edges().margins, { doc, selection: { main: { head } } } = view.state, frame = terminal() && view.dom.closest(".entries");
+  const { margins: m, bar, day } = edges(), { doc, selection: { main: { head } } } = view.state, frame = framed() && view.dom.closest(".entries");
   const h = frame && head <= doc.line(1).to && view.dom.closest(".day").querySelector("h2");
   const end = frame && head >= doc.line(doc.lines).from && entryOf(view) === cardOf(view)?.entries.at(-1);
   if (!h && !end) return m;
   const box = view.contentDOM.getBoundingClientRect(), most = (innerHeight - m.bottom) / 2;
-  const over = h ? Math.min(box.top - h.getBoundingClientRect().top + FRAME_TOP, most) : 0;
-  const under = end ? Math.min(frame.getBoundingClientRect().bottom - box.bottom + edges().bar + FRAME_LOW, most) : 0;
+  const over = h ? Math.min(box.top - h.getBoundingClientRect().top + day.top, most) : 0;
+  const under = end ? Math.min(frame.getBoundingClientRect().bottom - box.bottom + bar + day.low, most) : 0;
   return { ...m, top: Math.max(m.top, over), bottom: Math.max(m.bottom, under) };
 }
 // Is vim's block cursor on no letter: an empty line or a line's end? (With a selection it is drawn on the last letter
@@ -2756,7 +2772,7 @@ let pin = null;                                  // { date, top (where its card 
 let roll = null;
 function rollDates(date, ms) {
   const ds = sortedDates(), a = ds.indexOf(shownPos.date) + shownPos.off, b = ds.indexOf(date);
-  if (terminal() || Math.abs(b - a) <= NEARBY) { roll = { date, from: { date: shownPos.date, off: shownPos.off }, t0: performance.now(), ms: terminal() ? ms : 360 }; return; }
+  if (framed() || Math.abs(b - a) <= NEARBY) { roll = { date, from: { date: shownPos.date, off: shownPos.off }, t0: performance.now(), ms: framed() ? ms : 360 }; return; }
   const r = roll = { date, from: { date: shownPos.date, off: shownPos.off }, t0: null, ms: 270 };
   rail.animate([{ opacity: getComputedStyle(rail).opacity }, { opacity: 0 }], { duration: 90, easing: "cubic-bezier(.4, 0, 1, 1)" }).onfinish = () => {
     if (roll !== r) return;
@@ -2780,11 +2796,11 @@ function pinned() {
   else if (Math.abs(top - pin.top) > 40) pin = null;
   return pin?.date || null;
 }
-// In the Terminal, where the page follows the cursor, the day the cursor is in is the day being read while the cursor is
+// In Terminal and Almanac, where the page follows the cursor, the day the cursor is in is the day being read while the cursor is
 // on screen. The wheel (or a finger) lets the dates follow the page instead, until a key or a click brings them back.
 let byHand = false;                             // the page was last moved by hand, not by the cursor
 function cursorDay(ds) {
-  const view = terminal() && !byHand && focusedEntry()?.view;
+  const view = framed() && !byHand && focusedEntry()?.view;
   if (!view) return -1;
   const at = view.coordsAtPos(view.state.selection.main.head);
   return at && at.bottom > edges().top && at.top < innerHeight - edges().bar ? ds.indexOf(cardOf(view).date) : -1;
@@ -2821,9 +2837,9 @@ function dateButton(date) {
   return b;
 }
 function placeDates() {
-  if (rail.hidden) return;
   const ds = sortedDates();
   if (!ds.length) return;
+  if (rail.hidden) { if (almanac()) { const at = cursorDay(ds); setMark(ds, at < 0 ? ds.length - 1 : at); } return; }
   const now = performance.now(), to = pinned(), on = to ? ds.indexOf(to) : cursorDay(ds), aim = on < 0 ? readingPos(ds) : on;
   // Scrolling moves the dates directly. A sudden change (a jump, a day let go of) is caught up with over a moment;
   // the place shown is remembered by date, because older days loading above change every day's number.
@@ -2850,7 +2866,8 @@ function placeDates() {
     const i = ds.indexOf(d);
     if (i < 0 || Math.abs(i - pos) > NEAR) { b.remove(); dateEls.delete(d); }
   }
-  const tube = terminal(), step = tube ? TUBE_GAP : rail.classList.contains("compact") ? COMPACT_GAP : WIDE_GAP;
+  if (almanac()) setMark(ds, pos);
+  const tube = framed(), step = tube ? TUBE_GAP : rail.classList.contains("compact") ? COMPACT_GAP : WIDE_GAP;
   for (let i = Math.max(0, Math.ceil(pos - NEAR)); i <= Math.min(ds.length - 1, Math.floor(pos + NEAR)); i++) {
     const b = dateEls.get(ds[i]) || dateButton(ds[i]), off = i - pos, a = Math.abs(off), out = a > 1.4;
     b.style.transform = `translateY(calc(-50% + ${(off * step).toFixed(2)}px)) scale(${tube ? 1 : (1 - 0.06 * Math.min(1, a)).toFixed(4)})`;
@@ -2870,7 +2887,7 @@ let railTimer = 0;
 function buildRail() {
   rail.hidden = scrollRange() < 40;              // nothing much to scroll: no dates
   const main = daysEl.getBoundingClientRect(), room = document.documentElement.clientWidth - main.right + parseFloat(getComputedStyle(daysEl).paddingRight);
-  rail.classList.toggle("compact", terminal() || room < WIDE_ROOM);
+  rail.classList.toggle("compact", framed() || room < WIDE_ROOM);
   for (const [d, b] of dateEls) if ((d === today) !== (b.querySelector(".wd").textContent === "Today")) { b.remove(); dateEls.delete(d); }   // past midnight
   wordsWidth(); placeDates();
 }
@@ -3218,7 +3235,7 @@ function setMono(view, on) {
     // it and the smallest move of the hand would select from the old place to the new one: it waits for the release.
     if (on && pressing && !matchesReading()) { onRelease = () => { if (st.want) setMono(view, true); }; return; }
     await swapNow(view, on);
-    if (st.mono === on && !reducedMotion() && !terminal()) view.contentDOM.animate([{ opacity: 0.82 }, { opacity: 1 }], { duration: ADAPT_FADE, easing: "ease-out" });
+    if (st.mono === on && !reducedMotion() && !framed()) view.contentDOM.animate([{ opacity: 0.82 }, { opacity: 1 }], { duration: ADAPT_FADE, easing: "ease-out" });
   }, 0);
 }
 // Resting on a card switches it. Every caret move starts the wait again, so a held j or k passes through quietly.
@@ -3452,8 +3469,8 @@ async function opened() {
   el.classList.add("awake");
   await wait(220);
   el.classList.add("gone");
-  if (terminal()) play("open");
-  await wait(terminal() ? 620 : 320);
+  if (framed()) play("open");
+  await wait(terminal() ? 620 : almanac() && !reducedMotion() ? 860 : 320);
   el.remove();
 }
 start().catch((e) => {

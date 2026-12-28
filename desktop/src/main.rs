@@ -152,16 +152,18 @@ fn page_theme() -> String {
     pref("diary.theme").unwrap_or_else(|| "auto".into())
 }
 
-/// Settings → Look → Terminal: the diary in a set with a bezel, which the title bar belongs to.
-fn terminal() -> bool {
-    pref("diary.style").as_deref() == Some("terminal")
+/// Settings → Look: the style, only ever as one of the names the pages know. Terminal and Almanac put the diary in a
+/// frame, which the title bar belongs to.
+fn style() -> &'static str {
+    let style = pref("diary.style").unwrap_or_default();
+    ["terminal", "almanac"].into_iter().find(|s| *s == style).unwrap_or("modern")
 }
 
 /// The look for the opening page, only ever as one of the names it knows.
 fn look_script() -> String {
     let theme = page_theme();
     let theme = ["light", "dark"].into_iter().find(|t| *t == theme).unwrap_or("auto");
-    let style = if terminal() { "terminal" } else { "modern" };
+    let style = style();
     let glow = pref("diary.terminal").and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
         .and_then(|v| v.get("glow").and_then(|g| g.as_str()).map(str::to_string)).unwrap_or_default();
     let glow = ["copper", "cream", "green"].into_iter().find(|g| *g == glow).unwrap_or("amber");
@@ -176,7 +178,7 @@ fn wants_dark(win: &WebviewWindow) -> bool {
     }
 }
 
-/// Keep the title bar in the page's paper colour (the bezel's in Terminal), following Settings → Look and the system theme.
+/// Keep the title bar in the page's paper colour (the frame's in Terminal and Almanac), following Settings → Look and the system theme.
 fn follow_theme(win: WebviewWindow) {
     #[cfg(windows)]
     std::thread::spawn(move || {
@@ -187,7 +189,7 @@ fn follow_theme(win: WebviewWindow) {
             let dark = wants_dark(&win);
             if last != Some((dark, stamp)) {
                 if let Ok(h) = win.hwnd() {
-                    win::paint_frame(h.0 as _, dark, terminal());
+                    win::paint_frame(h.0 as _, dark, style());
                 }
                 last = Some((dark, stamp));
             }
@@ -246,11 +248,13 @@ fn main() {
                 .build()?;
             note("window created");
             // the colour under the pages: no white flash between the opening page and the diary
-            let (r, g, b) = match (terminal(), wants_dark(&win)) {
-                (false, true) => (0x1C, 0x1A, 0x17),
-                (false, false) => (0xF2, 0xEE, 0xE6),
-                (true, true) => (0x06, 0x04, 0x03),
-                (true, false) => (0x2A, 0x21, 0x1A),
+            let (r, g, b) = match (style(), wants_dark(&win)) {
+                ("terminal", true) => (0x06, 0x04, 0x03),
+                ("terminal", false) => (0x2A, 0x21, 0x1A),
+                ("almanac", true) => (0x0E, 0x0C, 0x10),
+                ("almanac", false) => (0xE2, 0xD3, 0xC0),
+                (_, true) => (0x1C, 0x1A, 0x17),
+                (_, false) => (0xF2, 0xEE, 0xE6),
             };
             let _ = win.set_background_color(Some(tauri::window::Color(r, g, b, 255)));
             follow_theme(win.clone());
@@ -321,12 +325,14 @@ mod win {
     }
 
     /// Title bar, its text and the window border in the diary's colours (Windows 11).
-    pub fn paint_frame(hwnd: HWND, dark: bool, terminal: bool) {
-        let (paper, ink) = match (terminal, dark) {
-            (false, true) => (0x1C1A17, 0xE7E1D5),
-            (false, false) => (0xF2EEE6, 0x23211E),
-            (true, true) => (0x40382E, 0xA99C87),
-            (true, false) => (0xEADFCE, 0x51432E),
+    pub fn paint_frame(hwnd: HWND, dark: bool, style: &str) {
+        let (paper, ink) = match (style, dark) {
+            ("terminal", true) => (0x40382E, 0xA99C87),
+            ("terminal", false) => (0xEADFCE, 0x51432E),
+            ("almanac", true) => (0x141115, 0xA99A88),
+            ("almanac", false) => (0xEBDFCE, 0x5E4F3E),
+            (_, true) => (0x1C1A17, 0xE7E1D5),
+            (_, false) => (0xF2EEE6, 0x23211E),
         };
         let (caption, text, border, dark_mode) = (colorref(paper), colorref(ink), colorref(paper), dark as i32);
         unsafe {

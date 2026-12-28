@@ -1,35 +1,49 @@
 // ---------------- the look: light or dark, and the style (Settings → Look) ----------------
-// Two styles: Modern, the paper cards, and Terminal, the same diary on a lit tube with a glow of its own and, if asked,
-// sound. What is chosen stands on <html> as data-theme, data-style, data-tone ("auto" worked out to light or dark) and
-// data-glow, first set by the script in index.html before anything is drawn; static/terminal.css reads them.
+// Three styles: Modern, the paper cards; Terminal, the same diary on a lit tube with a glow of its own and, if asked,
+// sound; and Almanac, an engraved plate with the evening sky in it (src/almanac.js). What is chosen stands on <html> as
+// data-theme, data-style, data-tone ("auto" worked out to light or dark) and data-glow, first set by the script in
+// index.html before anything is drawn; static/terminal.css and static/almanac.css read them.
 import { setSound } from "./sound.js";
+import { showAlmanac, EDGES } from "./almanac.js";
 
 export const GLOWS = [["amber", "Amber"], ["copper", "Copper"], ["cream", "Cream"], ["green", "Green"]];
 const root = document.documentElement.dataset;
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 export const terminal = () => root.style === "terminal";
+export const almanac = () => root.style === "almanac";
+export const framed = () => terminal() || almanac();       // the page stands in a frame, and moves the way that suits one
 export const themeChoice = () => localStorage.getItem("diary.theme") || "auto";
-export const styleChoice = () => (localStorage.getItem("diary.style") === "terminal" ? "terminal" : "modern");
+export const styleChoice = () => { const s = localStorage.getItem("diary.style"); return s === "terminal" || s === "almanac" ? s : "modern"; };
 
+function stored(key) {
+  try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch { return {}; }     // broken value: defaults
+}
+const volume = (v) => (Number.isFinite(v) ? Math.min(Math.max(v, 0), 1) : 0.5);
 // How the Terminal is set: { glow, on (sound), vol, kit (the keyboard heard), room (the fan) }
 export function loadTerminal() {
-  let t = {};
-  try { t = JSON.parse(localStorage.getItem("diary.terminal") || "{}") || {}; } catch { /* broken value: defaults */ }
+  const t = stored("diary.terminal");
   return { glow: GLOWS.some(([g]) => g === t.glow) ? t.glow : "amber", on: t.on === true, room: t.room === true,
-    vol: Number.isFinite(t.vol) ? Math.min(Math.max(t.vol, 0), 1) : 0.5, kit: typeof t.kit === "string" ? t.kit : "clack" };
+    vol: volume(t.vol), kit: typeof t.kit === "string" ? t.kit : "clack" };
+}
+// How the Almanac is set: { edge (what runs round it), on (sound), vol }
+export function loadAlmanac() {
+  const t = stored("diary.almanac");
+  return { edge: EDGES.some(([e]) => e === t.edge) ? t.edge : "year", on: t.on === true, vol: volume(t.vol) };
 }
 
 export function applyLook() {
-  const t = loadTerminal(), theme = themeChoice(), dark = theme === "dark" || (theme === "auto" && systemDark.matches);
+  const t = loadTerminal(), a = loadAlmanac(), theme = themeChoice(), dark = theme === "dark" || (theme === "auto" && systemDark.matches);
   Object.assign(root, { theme, style: styleChoice(), tone: dark ? "dark" : "light", glow: t.glow });
+  showAlmanac(almanac(), a.edge);
   window.__cwBezel?.();
-  document.querySelector('meta[name="theme-color"]').content = terminal() ? (dark ? "#40382E" : "#EADFCE") : dark ? "#1C1A17" : "#F2EEE6";
-  setSound({ on: terminal() && t.on, vol: t.vol, kit: t.kit, room: t.room });
+  document.querySelector('meta[name="theme-color"]').content = { terminal: ["#EADFCE", "#40382E"], almanac: ["#EBDFCE", "#141115"], modern: ["#F2EEE6", "#1C1A17"] }[root.style][+dark];
+  setSound(almanac() ? { on: a.on, vol: a.vol, kit: "candle", room: false } : { on: terminal() && t.on, vol: t.vol, kit: t.kit, room: t.room });
 }
 systemDark.addEventListener("change", applyLook);
 
 // The room the window's edges take from the page, in px. In Modern: the soft fade at the top, the footer and its fade.
-// In Terminal: the bezel all around and the status bar above its lower edge.
+// In Terminal: the bezel all around and the status bar above its lower edge. In Almanac: the engraved edge, and the page's
+// own fade inside it.
 const MODERN = {
   top: 40, bar: 44, foot: 96,             // what the page keeps clear of when it moves: top, the footer, the footer and its fade
   slack: 40,                              // a card this much shorter than the room is centred in it
@@ -38,5 +52,10 @@ const MODERN = {
 };
 const TERMINAL = {
   top: 54, bar: 74, foot: 126, slack: 108, margins: { top: 70, bottom: 110 }, pop: { top: 30, side: 32, bottom: 80, menu: 80, tip: 80, ask: 30 },
+  day: { top: 36, low: 8 },               // the least a day's frame keeps from the top of the window and from the status bar
 };
-export const edges = () => (terminal() ? TERMINAL : MODERN);
+const ALMANAC = {
+  top: 80, bar: 92, foot: 130, slack: 160, margins: { top: 88, bottom: 126 }, pop: { top: 48, side: 48, bottom: 90, menu: 90, tip: 90, ask: 50 },
+  day: { top: 80, low: 34 },
+};
+export const edges = () => (terminal() ? TERMINAL : almanac() ? ALMANAC : MODERN);

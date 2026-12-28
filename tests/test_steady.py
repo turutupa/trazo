@@ -110,7 +110,7 @@ class Steady(unittest.TestCase):
 
     def test_the_lit_date_is_the_cursors_day_until_the_wheel(self):
         src = read("src/app.js")
-        self.assertIn("terminal() && !byHand && focusedEntry()", src)
+        self.assertIn("framed() && !byHand && focusedEntry()", src)
         self.assertIn("pin = null; byHand = true;", src)
 
 

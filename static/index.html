@@ -12,13 +12,14 @@
   (() => {
     const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } }, d = document.documentElement.dataset;
     d.theme = get("diary.theme") || "auto";
-    d.style = get("diary.style") === "terminal" ? "terminal" : "modern";
+    d.style = ["terminal", "almanac"].find((s) => s === get("diary.style")) || "modern";
     d.tone = d.theme === "dark" || (d.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
     try { d.glow = JSON.parse(get("diary.terminal")).glow || "amber"; } catch { d.glow = "amber"; }
   })();
 </script>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/terminal.css">
+<link rel="stylesheet" href="/almanac.css">
 </head>
 <body>
 <!-- opening: the same block is in static/index.html, so the window looks the same from its first moment until the
@@ -82,6 +83,22 @@
   }
   @keyframes o-open { 40% { transform: none; animation-timing-function: ease-in; } to { transform: scaleY(0); } }
   @keyframes o-beam { from { transform: scaleX(0); opacity: .8; } 40% { transform: none; opacity: .8; } to { opacity: 0; } }
+  /* The Almanac style: its frame, on screen from the first moment (src/almanac.js cuts the year into it). The candle is
+     lit on the closed cover; then the page comes up behind it from below, like a dawn. */
+  @property --o-r { syntax: "<length>"; inherits: false; initial-value: 0px; }
+  :is(html, .alm-pv)[data-style="almanac"] { --bz1: #EBDFCE; --bzink: #5E4F3E; --eng: #7A6048; --fine: #B59C7D; }
+  :is(html, .alm-pv)[data-style="almanac"][data-tone="dark"] { --bz1: #141115; --bzink: #A99A88; --eng: #A08262; --fine: #5D4C3D; }
+  html[data-style="almanac"] #bezel { display: block; position: fixed; inset: 0; z-index: 62; pointer-events: none; will-change: transform; }
+  /* (a window can be a fraction of a pixel larger than its drawing: this border reaches past its edge) */
+  html[data-style="almanac"] #bezel::before { content: ""; position: absolute; inset: -4px; border: 12px solid var(--bz1); }
+  html[data-style="almanac"] #opening { --o-paper: #E2D3C0; --o-ink: var(--bzink); --o-wick: var(--eng); --o-glow: .5; color-scheme: light; }
+  html[data-style="almanac"][data-tone="dark"] #opening { --o-paper: #0E0C10; --o-glow: .42; color-scheme: dark; }
+  @media (prefers-reduced-motion: no-preference) {
+    html[data-style="almanac"] #opening.gone { opacity: 1; transition: none; animation: o-dawn .86s cubic-bezier(.4, .1, .5, 1) both;
+      --o-cut: radial-gradient(circle at 50% 110%, transparent var(--o-r), #000 calc(var(--o-r) + 260px)); -webkit-mask: var(--o-cut); mask: var(--o-cut); }
+    html[data-style="almanac"] #opening.gone > :is(svg, p) { opacity: 0; transition: opacity .25s; }
+  }
+  @keyframes o-dawn { from { --o-r: -260px; } to { --o-r: 142vmax; } }
   @media (prefers-reduced-motion: reduce) { #opening * { animation: none !important; transition: none !important; } #opening { transition: none; } }
 </style>
 <div id="opening" role="status">
@@ -105,6 +122,14 @@
   // src/look.js draws it again when the style changes.
   window.__cwBezel = () => {
     const box = document.getElementById("bezel"), w = innerWidth, h = innerHeight;
+    if (document.documentElement.dataset.style === "almanac") {      // the plate without its divisions, until the diary draws them too
+      if (window.__cwAlmanac) { window.__cwAlmanac(); return; }
+      const X = w - 38, Y = h - 38, s = (x, y) => `M${x} ${y - 6}q.7 5.3 6 6q-5.3 .7 -6 6q-.7 -5.3 -6 -6q5.3 -.7 6 -6z`;
+      const hole = (q) => `M${50 + q} ${38 + q}H${X - q - 12}A12 12 0 0 0 ${X - q} ${50 + q}V${Y - q - 12}A12 12 0 0 0 ${X - q - 12} ${Y - q}H${50 + q}A12 12 0 0 0 ${38 + q} ${Y - q - 12}V${50 + q}A12 12 0 0 0 ${50 + q} ${38 + q}Z`;
+      box.innerHTML = `<svg viewBox="0 0 ${w} ${h}" fill="none"><path fill-rule="evenodd" fill="var(--bz1)" d="M0 0H${w}V${h}H0Z${hole(0)}"/><path d="${hole(0)}" stroke="var(--eng)" stroke-width="1.3"/>
+        <path d="${hole(4)}" stroke="var(--fine)" stroke-width=".7"/><path d="${s(38, 38)}${s(X, 38)}${s(38, Y)}${s(X, Y)}" fill="var(--eng)"/></svg>`;
+      return;
+    }
     if (document.documentElement.dataset.style !== "terminal") { box.textContent = ""; return; }
     const c = 30, o = 8, l = 23, r = w - 23, u = 21, d = h - 40;
     const hole = `M${l + c} ${u}Q${w / 2} ${u - o} ${r - c} ${u}Q${r} ${u} ${r} ${u + c}Q${r + o} ${h / 2} ${r} ${d - c}Q${r} ${d} ${r - c} ${d}` +
@@ -209,10 +234,12 @@
         <p class="note">Auto follows your system's light or dark setting.</p>
         <div class="rows" id="tube-box" role="group" aria-label="Terminal">
           <span class="lbl" id="glow-title">Glow</span><div class="seg" id="glow" role="radiogroup" aria-labelledby="glow-title"></div>
+          <span class="lbl" id="edge-title" title="Fills as it goes by" hidden>The edge</span><div class="seg" id="edge" role="radiogroup" aria-labelledby="edge-title" hidden></div>
           <span class="lbl">Sound</span><div class="snd"><button type="button" class="sw" id="sound-on" role="switch" aria-label="Sound"></button><input type="range" id="volume" min="0" max="100" aria-label="Volume"><button type="button" class="link" id="hear">Hear it</button>
             <span class="fan"><span class="lbl" id="fan-title" title="The quiet fan of the set">Room tone</span><button type="button" class="sw" id="fan-on" role="switch" aria-labelledby="fan-title"></button></span></div>
           <span class="lbl" id="kit-title">Key sound</span><div class="seg" id="kit" role="radiogroup" aria-labelledby="kit-title"></div>
         </div>
+        <div class="alm-pv alm-picture" id="alm-picture" data-style="almanac" aria-hidden="true" hidden></div>
       </section>
     </div>
   </div>

@@ -12,7 +12,7 @@
 //                                                       it, Enter steps to the next value; the menu stays open
 //   "sep"                                               a thin rule between groups
 
-import { edges, terminal } from "./look.js";
+import { edges, framed } from "./look.js";
 
 let current = null;     // the open menu: { el, close }
 
@@ -156,7 +156,7 @@ export function openMenu(anchor, items, { label = "Menu", onClose } = {}) {
     const a = an.getBoundingClientRect(), h = el.offsetHeight, w = el.offsetWidth, edge = edges().pop;
     let top = a.bottom + 6;
     if (top + h > innerHeight - edge.menu && a.top - 6 - h > edge.top) top = a.top - 6 - h;
-    if (terminal()) top = Math.max(edge.top, Math.min(top, innerHeight - edge.menu - h));     // never under the bezel or the bar
+    if (framed()) top = Math.max(edge.top, Math.min(top, innerHeight - edge.menu - h));     // never under the bezel or the bar
     el.style.top = `${Math.round(top)}px`;
     el.style.left = `${Math.round(Math.max(edge.side, Math.min(a.right - w, innerWidth - w - edge.side)))}px`;
   }
