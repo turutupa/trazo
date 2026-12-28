@@ -15,6 +15,7 @@ import { terminal, almanac, framed, edges, applyLook, themeChoice, styleChoice, 
 import { EDGES, ALMANAC_TILE, almanacPicture, dressDate, setMark } from "./almanac.js";
 import { upland, loadUpland, loom, loadLoom } from "./look.js";
 import { VIEWS, DUSKS, UPLAND_TILE, uplandPicture, setDay } from "./upland.js";
+import { modernPicture, terminalPicture } from "./pictures.js";
 import { DYES, LOOM_TILE, loomPicture, dressDay } from "./loom.js";
 import { setSound, play, lift, phrase, kitOf, TERMINAL_KITS } from "./sound.js";
 
@@ -2478,7 +2479,7 @@ function renderLook() {
   lookTiles($("#theme"), THEMES.map(([v, label]) => [v, label, PREVIEW[v]]), themeChoice(), (v) => switchLook("diary.theme", v));
   const t = loadTerminal(), box = $("#tube-box");
   const plates = almanac(), a = loadAlmanac(), own = plates ? a : t, tone = document.documentElement.dataset.tone;
-  Object.assign($(".set-pv").dataset, { glow: t.glow, tone });
+  for (const el of [$("#style .set-pv"), $("#set-picture")]) Object.assign(el.dataset, { glow: t.glow, tone });
   for (const el of [$("#style .alm-pv"), $("#alm-picture")]) Object.assign(el.dataset, { tone, night: a.night });
   // a style's own rows keep their place while Modern is on, so choosing a style never moves the pane. The Almanac's edge
   // stands where the Terminal's glow does, its night where the key sound does, and the sound's row is the same for both.
@@ -2494,7 +2495,11 @@ function renderLook() {
   segRadios($("#night"), NIGHTS, a.night, "n", (v) => switchLook("diary.almanac", JSON.stringify({ ...loadAlmanac(), night: v })));
   const pic = $("#alm-picture");                // the larger picture stands under everything else
   pic.hidden = !plates; $("#upl-picture").hidden = !hills;
-  if (hills) uplandPicture($("#upl-picture"), loadUpland().view, [longDate(localToday()), ...[-1, 0].map((n) => { const d = parse(localToday()); d.setUTCDate(d.getUTCDate() + n); return [d.getUTCDate(), WEEKDAYS[d.getUTCDay()].slice(0, 3)]; })]);
+  const days = [-1, 0].map((n) => { const d = parse(localToday()); d.setUTCDate(d.getUTCDate() + n); return [d.getUTCDate(), WEEKDAYS[d.getUTCDay()].slice(0, 3)]; }), plain = !framed(), set = tubes && !plain && !loom();
+  $("#mod-picture").hidden = !plain; $("#set-picture").hidden = !set;
+  if (plain) modernPicture($("#mod-picture"), longDate(localToday()), days);        // (over the rows it has no use for)
+  if (set) terminalPicture($("#set-picture"), longDate(localToday()), days);
+  if (hills) uplandPicture($("#upl-picture"), loadUpland().view, [longDate(localToday()), ...days]);
   if (plates) almanacPicture(pic, a.edge, tone, `${WEEKDAYS[parse(localToday()).getUTCDay()]}, ${shortDate(localToday())}`);
   segRadios($("#glow"), GLOWS, t.glow, "g", (v) => switchLook("diary.terminal", JSON.stringify({ ...loadTerminal(), glow: v })));
   segRadios($("#kit"), TERMINAL_KITS, kitOf(t.kit), "s", (v) => { setTerminal({ kit: v, on: true }); hear(); });

@@ -266,3 +266,24 @@ html[data-style="terminal"] {
 } }
 /* the glow around the letters */
 html[data-style="terminal"][data-tone="dark"] :is(.entries, .cw-tagpage) { text-shadow: 0 0 7px var(--halo); }
+/* ---------------- the larger picture in Settings → Look ---------------- */
+.set-picture[data-style="terminal"] { position: relative; height: 218px; margin-top: 28px; border-radius: 12px; overflow: hidden; color: var(--ink0); background: radial-gradient(90% 85% at 50% 46%, var(--desk2), var(--desk) 78%); font: 17px/29px var(--text); font-weight: var(--w); }
+.set-picture[data-style="terminal"][hidden] { display: none; }
+.set-picture[data-style="terminal"] :is(.glass, svg) { position: absolute; inset: 0; }
+.set-picture[data-style="terminal"] .glass { background: repeating-linear-gradient(var(--scan) 0 1px, transparent 1px 3px), radial-gradient(75% 72% at 50% 47%, transparent 62%, var(--vig)); }
+.set-picture[data-style="terminal"] text { font: 600 12px var(--sans); fill: var(--bzink); }
+.set-picture[data-style="terminal"][data-tone="dark"] .page { text-shadow: 0 0 7px var(--halo); }
+/* the day's frame: its date is set into the top edge, its foot lies below the glass */
+.set-picture[data-style="terminal"] .page { position: absolute; left: 42px; right: 124px; top: 32px; bottom: 0; }
+.set-picture[data-style="terminal"] .page::before { content: ""; position: absolute; inset: 14px 0 0; border: solid var(--accent); border-width: 0 1.5px; }
+.set-picture[data-style="terminal"] .page > b { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; white-space: nowrap; font-weight: min(calc(var(--w) + 200), 900); }
+.set-picture[data-style="terminal"] .page > b::before, .set-picture[data-style="terminal"] .page > b::after { content: ""; flex: 1; height: 1.5px; background: var(--accent); }
+.set-picture[data-style="terminal"] .page > b::before { flex: 0 0 9px; }
+.set-picture[data-style="terminal"] .page i { padding: 0 .5em; font-style: normal; line-height: 1.35; background: var(--accent); color: var(--on-accent); text-shadow: none; }
+.set-picture[data-style="terminal"] .page p { margin: 0 14px 12px 19px; white-space: nowrap; }
+.set-picture[data-style="terminal"] .page u { display: inline-block; width: 9px; height: 21px; margin-left: 2px; vertical-align: -4px; background: var(--accent); box-shadow: 0 0 10px var(--halo); }
+.set-picture[data-style="terminal"] .when { position: absolute; right: 46px; top: 58px; width: 54px; display: grid; gap: 8px; text-align: center; font: 400 14px/1.3 var(--sans); color: var(--muted); }
+.set-picture[data-style="terminal"] .when span { padding: 4px 0; }
+.set-picture[data-style="terminal"] .when b { display: block; font: 500 18px/1.1 var(--sans); }
+.set-picture[data-style="terminal"] .when .on { background: var(--accent); color: var(--on-accent); }
+@media (max-width: 560px) { .set-picture[data-style="terminal"] .page { left: 27px; right: 27px; font-size: 15px; } .set-picture[data-style="terminal"] .page p { margin-right: 6px; } .set-picture[data-style="terminal"] .when, .set-picture[data-style="terminal"] .page i { display: none; } }
