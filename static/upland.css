@@ -262,7 +262,6 @@ html[data-style="upland"] {
 
 /* ---------------- the pictures in Settings → Look ---------------- */
 .upl-picture[data-style="upland"] { position: relative; height: 204px; margin-top: 28px; border-radius: 14px; overflow: hidden; color: var(--ink0); background: var(--desk); }
-.upl-picture[data-style="upland"].away { visibility: hidden; }
 .upl-picture[data-style="upland"] .gr { position: absolute; inset: 0; background: radial-gradient(ellipse 420px 200px at calc(100% - 69px) 96%, color-mix(in srgb, var(--glow) 60%, transparent), transparent), linear-gradient(var(--s1), var(--s2) 45%, var(--s3)); }
 .upl-picture[data-style="upland"] .land { position: absolute; left: 0; right: 0; bottom: -36px; height: 142px; }
 .upl-picture[data-style="upland"] .hills { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; overflow: visible; }

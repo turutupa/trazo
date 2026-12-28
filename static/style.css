@@ -675,10 +675,10 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .rows .away { visibility: hidden; }
 .rows { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px 20px; margin-top: 22px; }
 .rows.away { visibility: hidden; }
-.rows.mute > :is(.snd, .lbl:has(+ .snd)) { order: 1; visibility: hidden; }        /* a style without sounds */
+.rows.mute > :is(.snd, .lbl:has(+ .snd)) { display: none; }        /* a style without sounds */
+.night .why.away { display: none; }        /* (on its own line in a narrow pane, it would leave a gap) */
 .rowset { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }        /* (Loom's row and picture lie in the same place) */
 .rowset > * { grid-area: 1 / 1; }
-.rowset > .away { visibility: hidden; }
 .rows .lbl { font-size: 15px; color: var(--ink); }
 .rows .seg button { height: 32px; min-width: 92px; padding: 0 12px; }
 .snd { display: flex; align-items: center; gap: 16px; min-height: 40px; }

@@ -263,7 +263,6 @@ html[data-style="almanac"] {
 /* ---------------- the pictures in Settings → Look ---------------- */
 .alm-pv[data-style="almanac"]:not([data-tone="dark"]) .night { display: none; }
 .alm-picture[data-style="almanac"] { position: relative; height: 204px; margin-top: 28px; border-radius: 10px; overflow: hidden; color: var(--ink0); }
-.alm-picture[data-style="almanac"].away { visibility: hidden; }
 .alm-picture[data-style="almanac"] :is(.gr, .bez) { position: absolute; left: 0; right: 0; top: 0; height: 460px; }
 .alm-picture[data-style="almanac"] :is(.gr, .bez) > svg { display: block; width: 100%; height: 460px; }
 .alm-picture[data-style="almanac"] .words { position: absolute; left: 76px; top: 54px; right: 60px; font: 18px/30px var(--text); font-weight: var(--w); white-space: nowrap; overflow: hidden; }
