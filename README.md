@@ -162,7 +162,7 @@ thoughtful the questions (set by hand from model size and public tests). Picking
 downloads until you press Download. Once a model has answered a few questions, its speed on this PC appears next to
 it.
 
-**The look.** Settings → Look has four styles, each in light, dark or automatic. Modern, the default, is paper cards.
+**The look.** Settings → Look has five styles, each in light, dark or automatic. Modern, the default, is paper cards.
 Terminal is the same diary on a lit tube: a curved bezel, fine scan lines, square corners, a block cursor that turns
 into an underline while you write, photos in one colour until you select them, and a status bar along the bottom. Each
 day is a thin frame with its date set into the top edge, today's a brighter one; a further entry of the day stands in
@@ -185,6 +185,12 @@ geese in the dark half of the year, swallows in the light half. A hut on the nea
 sunset to sunrise, and all night in the dark look; the time of sunset comes from your clock's time zone, on this PC.
 Settings → Look → The view is Pinewood, Moor or Coast, and in the dark there are four nights: Northern, Last light,
 Spruce and Umber. Nothing in the picture moves, jumps slide as in Terminal, and it has no sounds.
+
+Loom is one long piece of plain cloth. At each day a dyed thread comes in from the edge and weaves that date's figure:
+five rings, counted from the middle as 1, 2, 4, 8 and 16, and the ones that are dyed add up to the day. At the foot of the
+window the cloth is not finished yet and the warp is still bare. The words fade into the cloth before they reach either
+end. Its Dye is Madder, Indigo or Walnut, in light and in dark. The cloth is woven thread by thread by the diary itself,
+on this PC. Loom has no sound, and jumps slide as in Terminal.
 
 The small ember at the bottom right shows whether the AI is awake. Click it to put the model to sleep at once (its
 memory is freed, and it stays asleep until you wake it or open the diary again).

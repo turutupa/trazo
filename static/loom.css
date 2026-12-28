@@ -1,0 +1,239 @@
+/* Settings → Look → Loom: the days are one long plain cloth. At each day one dyed thread comes in from the edge and weaves
+   that date's figure; at the foot of the window the warp is still bare. Loaded after the other styles, and every rule asks
+   for data-style="loom", so they never see any of it. The loading screen is in the opening block of index.html;
+   src/loom.js weaves the cloth, its edges and the figures (--lm-…). Settings keeps the Modern look in every style. */
+
+/* ---------------- colours ----------------
+   Text pairs are checked to at least 4.5:1. The pictures in Settings → Look (.lm-pv) take the same colours. */
+:is(html, .lm-pv)[data-style="loom"] {
+  --desk: #F1E7D6; --yarn: #F4EBDB; --pick: #E7DAC4; --bare: #DCCBB0; --wool: #A2502F; --under: 92 58 26;
+  --ink0: #27221C; --past0: #423A32; --muted: #5F5345; --accent: #8A4122; --on-accent: #FFF9F0; --voice: #67566A; --tag: #5F4A30;
+  --line: #DDCCB3; --line-strong: #B9A184; --tint: #E8D9C1; --sel: #E7C9AB; --tick: #978469; --chosen: #EAD9BF; --leaf: #F9F1E3; --shadow: rgba(60, 42, 22, .28); }
+:is(html, .lm-pv)[data-style="loom"][data-dye="indigo"] { --accent: #3F5069; --wool: #4F6078; --sel: #CFD3D4; }
+:is(html, .lm-pv)[data-style="loom"][data-dye="walnut"] { --accent: #6B4A2E; --wool: #71543A; }
+:is(html, .lm-pv)[data-style="loom"][data-tone="dark"] {
+  --desk: #29221D; --yarn: #2E2620; --pick: #3A3129; --bare: #1B1613; --wool: #C2714A; --under: 0 0 0;
+  --ink0: #EAE1D2; --past0: #D5CABA; --muted: #B0A392; --accent: #E29C6C; --on-accent: #1C1714; --voice: #C0ADC3; --tag: #D9C6A5;
+  --line: #3C332B; --line-strong: #6E5C4A; --tint: #352B23; --sel: #573E2C; --tick: #85765F; --chosen: #40342A; --leaf: #312822; --shadow: rgba(0, 0, 0, .55); }
+:is(html, .lm-pv)[data-style="loom"][data-tone="dark"][data-dye="indigo"] { --accent: #A9BDD4; --wool: #8399B3; --sel: #38434F; }
+:is(html, .lm-pv)[data-style="loom"][data-tone="dark"][data-dye="walnut"] { --accent: #D9B68C; --wool: #B4936D; }
+
+html[data-style="loom"] {
+  /* the rest of the page's colours follow from those */
+  --paper: var(--desk); --card: var(--leaf); --card-today: var(--leaf); --pop: var(--leaf); --bubble: var(--leaf); --bubble-line: color-mix(in srgb, var(--voice) 45%, var(--leaf));
+  --pop-edge: var(--line-strong); --soft: var(--tint); --seg-bg: var(--tint); --pop-ic: var(--tint); --well: var(--tint); --well-edge: var(--line);
+  --seg-on: var(--leaf); --pole: #000; --hair: color-mix(in srgb, var(--line-strong) 55%, transparent); --band: color-mix(in srgb, var(--wool) 13%, transparent);
+  /* one line of the text, and the gap between paragraphs: one line at the default setting */
+  --L: calc(var(--size) * var(--lh)); --gap: calc(var(--para) / .7 * var(--L));
+  /* the words stand in the column clear of the dates: --in-l and --in-r are their distance from its edges */
+  --side: max(0px, (100vw - var(--col)) / 2); --in-l: 56px; --in-r: max(52px, calc(100px - var(--side)));
+  /* the end of the cloth at the foot of the window (FOOT in src/loom.js) */
+  --foot: 70px;
+  scroll-padding: 54px 0 118px; background: var(--desk); }
+html[data-style="loom"][data-tone="light"] { color-scheme: light; }
+html[data-style="loom"][data-tone="dark"] { color-scheme: dark; --pole: #FFF; }
+@media (max-width: 560px) { html[data-style="loom"] { --in-l: 44px; --in-r: 70px; } }
+
+html[data-style="loom"] {
+  /* ---------------- the cloth ---------------- */
+  body { background: none; position: relative; min-height: 100vh; }
+  body::before, #bar::before { display: none; }
+  .lm-cloth { position: absolute; inset: 0; z-index: -2; pointer-events: none; }
+  /* the words dissolve into the cloth before they reach the end of it: the same cloth again, moved with the page */
+  /* (a window can be a fraction of a pixel larger than its drawing: this and the foot reach 4 px past its ends) */
+  .lm-veil { position: fixed; inset: -4px 0; z-index: 5; overflow: hidden; pointer-events: none; -webkit-mask: var(--cut); mask: var(--cut);
+    --cut: linear-gradient(#000 10px, transparent 44px, transparent calc(100% - var(--foot) - 38px), #000 calc(100% - var(--foot) - 6px)); }
+  .lm-veil i { position: absolute; left: 0; right: 0; top: calc(4px - var(--lm-cloth-h)); bottom: calc(0px - var(--lm-cloth-h)); will-change: transform; }
+  .lm-cloth, .lm-veil i, .lm-picture { --y: var(--lm-y, 0px);
+    background: var(--lm-left) 0 var(--y) / var(--lm-left-w) var(--lm-left-h) repeat-y, var(--lm-right) 100% var(--y) / var(--lm-right-w) var(--lm-right-h) repeat-y,
+      var(--lm-cloth) 0 var(--y) / var(--lm-cloth-w) var(--lm-cloth-h); }
+  .lm-veil i { --y: 0px; }
+  /* one light, from the upper left, over the cloth and its bare warp alike */
+  --light: radial-gradient(130% 115% at 22% 4%, transparent 10%, rgb(70 36 0 / .09));
+  &[data-tone="dark"] { --light: radial-gradient(130% 115% at 22% 4%, transparent, rgb(20 6 0 / .38)); }
+  #tube { display: block; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--light); }
+  .lm-veil::after { content: ""; position: absolute; inset: 4px 0; background: var(--light); }
+  /* the shadow of the title bar, and the end of the cloth */
+  #bezel { display: block; position: fixed; inset: 0; z-index: 5; pointer-events: none; }
+  #bezel::before { content: ""; position: absolute; inset: 0 0 auto; height: 12px; background: linear-gradient(rgb(var(--under) / .20), rgb(var(--under) / .06) 5px, transparent); }
+  &[data-tone="dark"] #bezel::before { background: linear-gradient(rgb(0 0 0 / .42), rgb(0 0 0 / .14) 5px, transparent); }
+  #bezel::after { content: ""; position: absolute; inset: auto 0 -4px; height: calc(var(--foot) + 4px); -webkit-mask: linear-gradient(transparent, #000 10px); mask: linear-gradient(transparent, #000 10px);
+    background: var(--light) 0 calc(100% - 4px) / 100% 100vh no-repeat, var(--lm-foot-l) 0 0 / var(--lm-foot-l-w) var(--lm-foot-l-h) no-repeat, var(--lm-foot-r) 100% 0 / var(--lm-foot-r-w) var(--lm-foot-r-h) no-repeat,
+      var(--lm-fell) 0 0 / var(--lm-fell-w) var(--lm-fell-h) repeat-x; }
+
+  /* ---------------- the page ---------------- */
+  main { max-width: var(--col); padding: 110px var(--in-r) 136px var(--in-l); }
+  .day { background: none; border: 0; border-radius: 0; padding: 0; gap: 0; animation: none; transition: none; }
+  .day.today, .entries.several .day.today, .entries.several .day.today:last-of-type { background: none; min-height: 0; padding-top: 0; box-shadow: none; }
+  .entries { gap: 0; }
+  .entries + .entries { margin-top: 72px; }
+  .day.cw-drop { outline-offset: 8px; border-radius: 2px; }
+  .cw-dropline { z-index: 4; left: 0; right: 0; }
+
+  /* a day begins with its thread: in from the edge to the figure, and on across the cloth after the date */
+  .day h2, .day.today h2 { container-type: inline-size; position: relative; display: flex; flex-wrap: wrap; align-items: center; column-gap: 13px; margin-bottom: calc(var(--L) * .4);
+    font-size: var(--size); font-weight: min(calc(var(--w) + 100), 900); line-height: var(--L); letter-spacing: var(--track); white-space: nowrap; color: var(--ink); }
+  .day h2 .lm-fig { flex: none; display: block; margin: -4px 0; }
+  .day h2::before { content: ""; position: absolute; right: 100%; top: calc((var(--L) - 1px) / 2); width: calc(var(--side) + var(--in-l) - var(--lm-gap)); height: var(--lm-thread-h);
+    background: var(--lm-thread) 100% 0 / var(--lm-thread-w) 100%; }
+  .day h2::after { content: ""; order: 1; flex: 1 0 9px; align-self: flex-start; height: var(--lm-thread-h); margin: calc((var(--L) - 1px) / 2) 0 0 3px;
+    background: var(--lm-thread) 0 0 / var(--lm-thread-w) 100%; -webkit-mask: linear-gradient(90deg, #000 40%, transparent); mask: linear-gradient(90deg, #000 40%, transparent); }
+  /* (it ends before the question's "?", without taking room from the date) */
+  .day.asked h2::after { -webkit-mask: linear-gradient(90deg, #000 30%, transparent calc(100% - 40px)); mask: linear-gradient(90deg, #000 30%, transparent calc(100% - 40px)); }
+  .day h2 .now { font: inherit; font-style: italic; font-weight: var(--w); text-transform: capitalize; }
+  .day h2 .label.at { font: 500 17px var(--serif); line-height: inherit; font-variant-numeric: tabular-nums; }
+  .day h2 :is(.now, .at)::before { display: none; }
+  /* what a day is marked with has a line of its own under the date: it can be as long as it likes */
+  .day h2 .label:not(.at, .now) { order: 3; flex: 0 0 100%; font: italic 400 16px/1.5 var(--serif); white-space: normal; }
+  .day h2 .label:not(.at, .now)::before { display: none; }
+  /* no room for the whole date beside "Today": "Sat 26 Dec" */
+  @container (max-width: 24.5em) {
+    .day h2 time { display: flex; font-size: 0; }
+    .day h2 time::before { content: attr(data-short); font-size: var(--size); }
+  }
+  @container (max-width: 19em) {
+    .day h2 .label.at:has(~ .now) { order: 3; flex: 0 0 100%; }
+  }
+  @container (max-width: 14em) {
+    .day h2 .label.at { order: 3; flex: 0 0 100%; }
+    .day h2 time::before, .day h2 .now { font-size: calc(var(--size) * .82); }
+  }
+  /* a further entry of the day, under its time */
+  .day.later, .entries.several .day.today.later { padding-top: var(--L); }
+  .entry-time { font: 500 17px var(--serif); line-height: var(--L); letter-spacing: 0; }
+  .new-entry { margin: 8px 0 0; padding: 2px 0; font: italic 400 16px/1.4 var(--serif); }
+  .new-entry[hidden] { display: block; visibility: hidden; }        /* its room is there before the first word */
+  .gap { margin: calc(var(--L) * .8) 0; font: italic 400 16px/1.4 var(--serif); }
+
+  /* ---------------- the words: plain, and the dye only where something is marked ---------------- */
+  .cm-editor .cm-content .cm-placeholder { color: var(--muted); }
+  .cm-code { border-radius: 2px; }
+
+  /* a feeling, a memory, a private day: a band hardly dyed */
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more) { padding: 5px 16px; margin: 0; }
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more)::before { inset: 0; background: var(--band); border-radius: 2px; }
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private) + :is(.cm-c-feel, .cm-c-memory, .cm-c-private) { padding-top: 5px; }
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private) + :is(.cm-c-feel, .cm-c-memory, .cm-c-private)::before { top: 1px; }
+  .cm-editor .cm-content .cm-c-feel.cm-c-open { padding-bottom: 0; }
+  .cm-editor .cm-content .cm-c-feel.cm-c-open::before { border-radius: 2px 2px 0 0; }
+  .cm-editor .cm-content .cm-c-more { padding-block: 0; }
+  .cm-editor .cm-content .cm-c-more::before { border-radius: 0; }
+  .cm-editor .cm-content .cm-c-more.cm-c-end { padding-bottom: 5px; }
+  .cm-editor .cm-content .cm-c-more.cm-c-end::before { inset: 0; border-radius: 0 0 2px 2px; }
+  .tag, .tag .mem { font: italic 400 1em var(--text); color: var(--accent); }
+  .tag svg { display: none; }
+  .tag:not(:has(.mem)) { display: inline; }
+  .mem { font: italic 400 1em var(--text); }
+
+  /* bullets are single knots, a task is crossed off with two stitches */
+  .li-mark.dot::before { width: 6px; height: 6px; margin-left: 5px; border-radius: 0; background: var(--wool); transform: rotate(45deg); vertical-align: .17em; }
+  .li-mark.num { font: 400 1em var(--text); }
+  .task-box { width: 18px; height: 18px; margin-right: 4px; vertical-align: -3px; border-radius: 3px; border: 1.5px solid var(--line-strong); transition: none; }
+  .task-box[aria-checked="true"] { border-color: var(--line-strong); --x: transparent calc(50% - .9px), var(--wool) calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .9px);
+    background: linear-gradient(45deg, var(--x)) center / 9px 9px no-repeat, linear-gradient(-45deg, var(--x)) center / 9px 9px no-repeat; }
+  .task-box[aria-checked="true"]::after { display: none; }
+
+  .cm-editor .cm-content .cm-line.cw-quote::before { width: 2px; background: color-mix(in srgb, var(--wool) 80%, transparent); border-radius: 0; }
+  .cm-editor .cm-content .cm-line.cw-q-src { font: 400 16px var(--serif); line-height: var(--mline, var(--L)); }
+  .cw-tag, .cw-tg { border-radius: 2px; }
+
+  /* ---------------- photos lie on the cloth ---------------- */
+  .cw-photos { padding: calc(var(--L) * .25) 0 2px; }
+  .cw-photo .frame, .cw-photos.pair .frame { border: 0; border-radius: 2px; box-shadow: 0 0 0 1px rgb(var(--under) / .22), 0 1px 2px rgb(var(--under) / .28), 0 7px 18px -8px rgb(var(--under) / .5); }
+  .cw-photo img { filter: sepia(.28) saturate(.92); }
+  .cw-photo figcaption { margin-top: 9px; }
+  :is(.cm-editor.cm-focused .cw-photo.sel, .cw-photo.menu-open, .cw-photo.editing) .frame { outline: 2px solid var(--accent); outline-offset: 3px; box-shadow: none !important; }
+  :is(.cm-editor.cm-focused .cw-photo.sel, .cw-photo.menu-open, .cw-photo.editing) img { filter: none; }
+
+  /* ---------------- tables: one dyed thread under the header, hairs between the rows, which stand on the text's own lines ---------------- */
+  .cm-tbl { padding: 2px 0 0; }
+  .cm-tbl th { padding: 0 14px 0 0; font: italic 400 max(16px, .9em) var(--text); line-height: var(--L); letter-spacing: 0; color: var(--muted); border-bottom: 1px solid var(--wool); }
+  .cm-tbl td { padding: 0 14px 0 0; line-height: var(--L); border-bottom: 0; }
+  .cm-tbl tbody tr + tr { background: linear-gradient(var(--hair), var(--hair)) 0 0 / 100% 1px no-repeat; }
+  .cm-tbl tbody tr:hover td::before { inset: 0; border-radius: 0 !important; }
+  .cm-tbl :is(td, th).focus::after { inset: 1px 4px 1px -8px; border-radius: 2px; }
+  .cm-tbl :is(td, th).focus:last-child::after { right: -8px; }
+  /* its ⋯ stands in the left margin: the dates are beside the right one */
+  .cm-tbl .block-more { top: calc((var(--L) - 26px) / 2); right: auto; left: -33px; width: 26px; height: 26px; border-radius: 3px; }
+  .tbl-addcol { top: calc(var(--L) + 4px); bottom: 34px; right: -12px; width: 9px; border-radius: 2px; }
+  .tbl-addcol svg { width: 9px; }
+  .tbl-addrow, .tbl-done { border-radius: 3px; }
+  .block-more.chip { border-radius: 3px; }
+
+  /* vim's ":" and "/" lines lie over the status bar */
+  .cm-editor.cm-editor .cm-panels.cm-panels-bottom { bottom: 9px; }
+  .cm-panels.cm-panels-bottom::after { display: none; }
+  .cm-panel.cm-vim-panel { height: 34px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--line-strong), 0 6px 16px -10px var(--shadow); }
+  #bar.vim-line #status { visibility: hidden; }        /* (in a wide window it would look out from behind the line) */
+  .cm-editor .cm-content .cm-searchMatch { background: var(--sel); }
+
+  /* ---------------- the quiet AI's question ---------------- */
+  .whisper { z-index: 7; border-radius: 3px; }        /* over the fades and the status bar: a low window has no room clear of them */
+  .whisper-dot { right: 0; width: 26px; height: 26px; background: none; }
+  /* once its day's date line has left the screen it waits in the left margin, level with the words it is about */
+  .whisper-dot.beside { right: auto; left: -34px; }
+
+  /* ---------------- what opens over the page: plain slips ---------------- */
+  .pop, .block-menu, .cw-tip, .undo-note, .ai-card { border: 1px solid var(--line-strong); border-radius: 3px; box-shadow: 0 18px 40px -20px var(--shadow), 0 2px 6px -3px var(--shadow); }
+  .undo-note { bottom: 82px; }
+  .pop, .cw-tip { max-width: calc(100vw - 28px); }
+  .block-menu { box-sizing: border-box; max-height: calc(100vh - 100px); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+  :is(.slash-row, .slash-ic, .slash-lv, .slash-lv span, .list-opt, .date-nav, .date-day, .block-menu .it, .block-menu .seg2, .block-menu .seg2 span, .list-g.task::before) { border-radius: 2px; }
+  :is(.pop-title, .slash-grp, .block-menu .grp) { font: italic 400 15px/1 var(--serif); letter-spacing: 0; text-transform: none; }
+  .date-month { font: 500 16px var(--serif); }
+  kbd:not(#settings kbd) { border-radius: 2px; background: none; }
+  .btn:not(#settings .btn) { border-radius: 3px; }
+
+  /* the page of one tag */
+  .cw-tagpage { padding: 80px var(--in-r) 160px var(--in-l); }
+  .cw-tagpage .fhead { margin-inline: 0; }
+  .cw-back { border-radius: 3px; }
+  .cw-tagpage .hit, .cw-tagpage .hit.sel { background: none; border: 0; border-top: 1px solid var(--hair); border-radius: 0; padding: 14px 0 20px; box-shadow: none; }
+  .cw-tagpage .hit + .hit { margin-top: 0; }
+  .cw-tagpage .hit .dt span { font: italic 400 15px var(--serif); }
+  .cw-tagpage .hit.sel { position: relative; }
+  .cw-tagpage .hit.sel::before { content: ""; position: absolute; left: -16px; top: 14px; bottom: 20px; width: 2px; background: var(--wool); }
+
+  /* ---------------- the dates ---------------- */
+  .rail { right: calc(var(--side) + var(--in-r) - 61px); }
+  .rail .date { right: 0; width: 60px; height: 46px; gap: 4px; font: italic 400 15px/1 var(--serif); border-radius: 3px; }
+  .rail .date .num { font-style: normal; font-weight: 500; font-size: 20px; }
+  .rail .date.on .num { font-weight: 600; }
+
+  /* ---------------- the status bar, on the bare warp ---------------- */
+  #bar { bottom: 5px; height: 42px; padding: 0 58px 0 76px; background: none; }
+  #bar #mode { flex: none; white-space: nowrap; }
+  #bar #toast { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bar .right { min-width: 0; }
+  #bar #status { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bar .right > button { flex: none; border-radius: 3px; }
+  .ai-card { max-width: calc(100vw - 60px); }
+}
+@media (min-width: 900px) { html[data-style="loom"] #bar { padding: 0 64px; } }
+@media (max-width: 899.9px) { html[data-style="loom"] #bar.vim-line .right { visibility: hidden; } }        /* (the end of "Settings" would) */
+/* a small window: little room on either side of the words */
+@media (max-width: 560px) { html[data-style="loom"] {
+  .tbl-hint { right: 0; flex-wrap: wrap; height: 24px; overflow: hidden; }
+  .cm-vim-panel * + span:last-child:not(:has(input)) { display: none; }        /* the note about regular expressions */
+  .rail { right: 8px; }
+  .rail .date { width: 50px; font-size: 14px; }
+  #bar { padding: 0 24px 0 var(--in-l); }
+  #bar:has(#toast.now) :is(#mode, #status) { display: none; }
+} }
+
+/* ---------------- the pictures in Settings → Look ---------------- */
+.lm-picture[data-style="loom"] { position: relative; height: 204px; margin-top: 24px; border-radius: 10px; overflow: hidden; color: var(--ink0); }
+.lm-picture[data-style="loom"]::before { content: ""; position: absolute; inset: 0 0 auto; height: 12px; background: linear-gradient(rgb(var(--under) / .28), rgb(var(--under) / .08) 5px, transparent); }
+.lm-picture[data-style="loom"] .words { position: absolute; left: 76px; top: 40px; right: 40px; font: 18px/30px var(--text); font-weight: var(--w); white-space: nowrap; }
+.lm-picture[data-style="loom"] .words b { position: relative; display: flex; align-items: center; gap: 12px; margin-bottom: 6px; font-weight: min(calc(var(--w) + 100), 900); }
+.lm-picture[data-style="loom"] .words b::before { content: ""; position: absolute; right: 100%; width: calc(76px - var(--lm-gap)); top: 14.5px; height: var(--lm-thread-h); background: var(--lm-thread) 100% 0 / var(--lm-thread-w) 100%; }
+.lm-picture[data-style="loom"] .words b::after { content: ""; flex: 1; height: var(--lm-thread-h); margin-left: 3px; background: var(--lm-thread) 0 0 / var(--lm-thread-w) 100%;
+  -webkit-mask: linear-gradient(90deg, #000 40%, transparent); mask: linear-gradient(90deg, #000 40%, transparent); }
+.lm-picture[data-style="loom"] .words i { color: var(--accent); font-weight: 400; }
+.lm-picture[data-style="loom"] .words p { margin: 0; white-space: normal; }
+.lm-picture[data-style="loom"] .lm-fig { flex: none; margin: -4px 0; }
+@media (max-width: 560px) {
+  .lm-picture[data-style="loom"] .words { left: 40px; right: 12px; }
+  .lm-picture[data-style="loom"] .words b::before { width: calc(40px - var(--lm-gap)); }
+}
+@media (max-width: 400px) { .lm-picture[data-style="loom"] .words i { display: none; } }

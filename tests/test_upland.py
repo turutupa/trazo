@@ -38,7 +38,7 @@ class Upland(unittest.TestCase):
         import server
         self.assertIn("diary.upland", server.PREF_KEYS)
         src = read("src/app.js")
-        self.assertIn('PREF_KEYS.push("diary.upland")', src)
+        self.assertRegex(src, r'PREF_KEYS = .*"diary\.upland"')
         self.assertRegex(src, r'addEventListener\("storage", .*"diary\.upland".*showLook\(\)')
         for page in ("static/index.html", "src/look.js", "desktop/src/main.rs"):
             self.assertIn('"upland"', read(page))

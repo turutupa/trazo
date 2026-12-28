@@ -242,7 +242,6 @@ html[data-style="upland"] {
   .ai-card { max-width: calc(100vw - 56px); }
 
   /* it opens like an evening: the light comes up over the hills where the sun is, and the hills rise into it */
-  #opening.awake { margin: 0; padding: 0; border-radius: 0; }        /* (.awake is also a box in Settings, style.css: the cover stays whole) */
   @media (prefers-reduced-motion: no-preference) {
     #opening.gone { opacity: 1; transition: none; animation: o-dawn .86s cubic-bezier(.4, .1, .5, 1) both;
       --o-cut: radial-gradient(circle at calc(var(--right) + 30px) calc(100% - 110px), transparent var(--o-r), #000 calc(var(--o-r) + 260px)); -webkit-mask: var(--o-cut); mask: var(--o-cut); }

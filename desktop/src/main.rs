@@ -156,9 +156,7 @@ fn page_theme() -> String {
 /// their own, which the title bar belongs to.
 fn style() -> &'static str {
     let style = pref("diary.style").unwrap_or_default();
-    ["terminal", "almanac",
-        "upland",
-    ].into_iter().find(|s| *s == style).unwrap_or("modern")
+    ["terminal", "almanac", "upland", "loom"].into_iter().find(|s| *s == style).unwrap_or("modern")
 }
 
 /// One choice of a style's own settings: the one that is stored if it is among these names, else the first of them.
@@ -178,6 +176,11 @@ fn dusk() -> &'static str {
     chosen("diary.upland", "night", &["northern", "lastlight", "spruce", "umber"])
 }
 
+/// The Loom's dyed wool.
+fn dye() -> &'static str {
+    chosen("diary.loom", "dye", &["madder", "indigo", "walnut"])
+}
+
 /// The look for the opening page, only ever as one of the names it knows.
 fn look_script() -> String {
     let theme = page_theme();
@@ -185,8 +188,9 @@ fn look_script() -> String {
     let style = style();
     let glow = chosen("diary.terminal", "glow", &["amber", "copper", "cream", "green"]);
     let night = night();
-    format!("window.__cwTheme = '{theme}'; window.__cwStyle = '{style}'; window.__cwGlow = '{glow}'; window.__cwNight = '{night}';")
-        + &format!(" window.__cwDusk = '{}';", dusk())
+    let (dusk, dye) = (dusk(), dye());
+    format!("window.__cwTheme = '{theme}'; window.__cwStyle = '{style}'; window.__cwGlow = '{glow}'; window.__cwNight = '{night}'; \
+             window.__cwDusk = '{dusk}'; window.__cwDye = '{dye}';")
 }
 
 fn wants_dark(win: &WebviewWindow) -> bool {
@@ -208,7 +212,7 @@ fn follow_theme(win: WebviewWindow) {
             let dark = wants_dark(&win);
             if last != Some((dark, stamp)) {
                 if let Ok(h) = win.hwnd() {
-                    win::paint_frame(h.0 as _, dark, style(), if style() == "upland" { dusk() } else { night() });
+                    win::paint_frame(h.0 as _, dark, style(), if style() == "upland" { dusk() } else { night() }, dye());
                 }
                 last = Some((dark, stamp));
             }
@@ -283,6 +287,8 @@ fn main() {
                     _ => (0x08, 0x0C, 0x0D),
                 },
                 ("upland", false) => (0xEF, 0xE1, 0xD3),
+                ("loom", true) => (0x2A, 0x21, 0x1B),
+                ("loom", false) => (0xEC, 0xE1, 0xD0),
                 (_, true) => (0x1C, 0x1A, 0x17),
                 (_, false) => (0xF2, 0xEE, 0xE6),
             };
@@ -355,7 +361,7 @@ mod win {
     }
 
     /// Title bar, its text and the window border in the diary's colours (Windows 11).
-    pub fn paint_frame(hwnd: HWND, dark: bool, style: &str, night: &str) {
+    pub fn paint_frame(hwnd: HWND, dark: bool, style: &str, night: &str, dye: &str) {
         let (paper, ink) = match (style, dark) {
             ("terminal", true) => (0x40382E, 0xA99C87),
             ("terminal", false) => (0xEADFCE, 0x51432E),
@@ -363,6 +369,8 @@ mod win {
             ("almanac", false) => (0xEBDFCE, 0x5E4F3E),
             ("upland", true) => (match night { "lastlight" => 0x17151D, "spruce" => 0x101716, "umber" => 0x1B1613, _ => 0x0F1719 }, 0xA99A88),
             ("upland", false) => (0xE7DAD2, 0x5B4C41),
+            ("loom", true) => (0x191410, 0xB5A48E),
+            ("loom", false) => (if dye == "indigo" { 0xDDD5C6 } else { 0xE3D3BA }, 0x55432F),
             (_, true) => (0x1C1A17, 0xE7E1D5),
             (_, false) => (0xF2EEE6, 0x23211E),
         };
