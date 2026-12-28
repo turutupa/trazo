@@ -48,7 +48,7 @@ try {
     for (let i = 0; i < 100; i++) { await wait(100); if (await run((m) => location.search === `?${m}` && !document.querySelector("#opening") && !!document.querySelector(".day.today .cm-content"), mode).catch(() => false)) break; }
     await wait(300);
     out[mode] = [];
-    for (const [from, keys] of list) {
+    for (const [from, keys, height] of list) {
       await press("<Esc><Esc>");
       await run((s) => {
         window.card ||= () => { const c = document.querySelector(".day.today .cm-content"); return c.cmTile?.view || c.cmView?.view || c.cmTile?.root?.view; };
@@ -58,6 +58,8 @@ try {
       if (/u$/.test(keys)) await wait(510);          // (what is typed now is not the same step for undo)
       await press(keys); await wait(20);
       out[mode].push(await run(() => { const { doc, selection } = card().state, h = selection.main.head, s = doc.toString(); return [`${s.slice(0, h)}|${s.slice(h)}`, selection.ranges.length]; }));
+      // (asked for its height: how far down the window the cursor's line rests, in %, and whether the page is still)
+      if (height) { await wait(700); out[mode].at(-1).push(await run(() => { const v = card(), c = v.coordsAtPos(v.state.selection.main.head); return Math.round(((c.top + c.bottom) / 2 - 40) / (innerHeight - 84) * 100); })); }
       if (errors.length) throw new Error(`${from} ${keys}: ${errors[0]}`);
     }
   }

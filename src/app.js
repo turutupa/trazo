@@ -44,7 +44,7 @@ const FONTS = {
                     note: "IBM Plex Mono: a calm, open monospace made for long writing; the face iA Writer's own font grew from." },
 };
 const TEXT_DEFAULTS = { font: "literata", weight: 400, size: 19, lh: 1.65, track: 0, para: 0.7, col: 720, ink: "regular", align: "left",
-  cursor: "soft", caret: "smooth" };
+  cursor: "soft", caret: "smooth", line: 50 };
 // The reading font, described like the ones above. The writer's own (font "own") is kept beside the choice, its name in
 // `own` and its weights in `ownw`, so it is still there after a while with another font. While it is not on this PC,
 // Literata, behind it in the CSS, stands in.
@@ -80,6 +80,10 @@ const SLIDERS = [
   ["para", "Paragraph gap", 0, 2, 0.05, (v) => `${gapLines(v).toFixed(1)} lines`],
   ["col", "Page width", 480, 1100, 10, (v) => `${v} px`],
 ];
+// How far down the window the line being written may get before the page moves up with it, in % (100: the page only
+// moves at its lower edge).
+const LINE_HIGHEST = 10, LINE_OFF = 100;
+const lineLabel = (v) => (v === LINE_OFF ? "Off" : v === 50 ? "Middle" : `${v}% down`);
 function loadText() {
   let t = {};
   try { t = JSON.parse(localStorage.getItem("diary.text") || "{}") || {}; } catch { /* broken value: use defaults */ }
@@ -94,6 +98,7 @@ function loadText() {
   t.weight = fitWeight(readingFont(t), t.weight);
   if (!["soft", "block", "line"].includes(t.cursor)) t.cursor = TEXT_DEFAULTS.cursor;
   if (!["instant", "smooth"].includes(t.caret)) t.caret = TEXT_DEFAULTS.caret;
+  t.line = typeof t.line === "number" && t.line >= LINE_HIGHEST && t.line <= LINE_OFF ? t.line : TEXT_DEFAULTS.line;
   return t;
 }
 let text = loadText();
@@ -153,6 +158,7 @@ function watchVim(view) {
   const cm = getCM(view);
   if (cm && !cm.__qdWatched) { cm.__qdWatched = true; cm.on("vim-mode-change", (e) => {
     if (view.hasFocus) setMode(e.mode, e.subMode);
+    if (view.hasFocus && e.mode === "insert") followLine(view);
     if (e.mode === "visual") queueMicrotask(() => view.dispatch({}));   // V on a blank line selects nothing, but it must show
   }); }
 }
@@ -1553,6 +1559,42 @@ function scrollLineTo(y, where = "center", least = 0) {
   if (top > max) { const room = pageRoom(); room.style.height = `${room.offsetHeight + Math.ceil(top - max)}px`; }
   scrollTo({ top, behavior: "instant" });
 }
+// While writing, the line being written never sinks below the height picked in Settings → Keys → "Writing line": once it
+// would, the page moves up with it. A line higher up stays where it is, so a click or a small correction near the top
+// moves nothing. The way there is measured from the line itself in every frame, so a font change, a photo arriving or
+// CodeMirror's own scrolling on the way can't lead it astray.
+let following = null;
+const writing = (view) => ["insert", "replace", "plain"].includes(document.documentElement.dataset.mode) && view.dom.isConnected && view.dom.contains(document.activeElement);
+function lineGoal(view) {
+  const { top, bar } = edges(), low = innerHeight - bar, room = cursorRoom(view), half = view.defaultLineHeight / 2;
+  return Math.max(room.top + half, Math.min(top + (low - top) * text.line / 100, innerHeight - room.bottom - half));
+}
+function followLine(view) {
+  if (text.line === LINE_OFF || following?.view === view) { if (following) following.again = true; return; }
+  following?.stop();
+  let raf = 0, t0 = 0, by = 0, off = () => {};
+  const f = following = { view, again: true, stop() { cancelAnimationFrame(raf); off(); if (following === f) following = null; } };
+  const step = (now) => {
+    if (glide || !writing(view)) return f.stop();
+    const y = caretY(view, true), goal = lineGoal(view);
+    if (y == null) return f.stop();
+    if (f.again) {                                   // a key since the last frame: on from here
+      const left = y - goal, due = t0 ? by * (1 - Math.min(1, (now - t0) / ms)) ** 3 : 0;
+      f.again = false;
+      if (left < 1) return f.stop();
+      letGo();
+      if (left > due + 1) { t0 = now; by = left; ms = 170 + Math.min(150, left / 3); }
+      if (text.caret !== "smooth" || reducedMotion()) { holdPage(left); return f.stop(); }
+    }
+    const p = Math.min(1, (now - t0) / ms), want = goal + by * (1 - p) ** 3;
+    if (y > want) holdPage(y - want);
+    if (p < 1) raf = requestAnimationFrame(step); else f.stop();
+  };
+  let ms = 170;
+  // the wheel, a touch or a click takes the page back; keys go on writing
+  off = watchTakeoverFn(performance.now(), (key) => { if (!key) f.stop(); });
+  raf = requestAnimationFrame(step);
+}
 function caretMid(view, pos = view.state.selection.main.head) {
   const c = view.coordsAtPos(pos);
   return c ? (c.top + c.bottom) / 2 : null;
@@ -1932,6 +1974,7 @@ function addEntry(day, text, time, labels) {
             }, 0);
           }
           if (!u.docChanged) return;
+          followLine(u.view);
           keySound();
           showNewEntryLink(day);
           clearTimeout(day.saveTimer);
@@ -2554,6 +2597,10 @@ function renderKeys() {
     terminal() && text.cursor === "soft" ? "block" : text.cursor, "c", (v) => setText({ cursor: v }));
   $("#cursor").hidden = $("#cursor-title").hidden = mode !== "vim";
   segRadios($("#caret"), [["smooth", "Smooth"], ["instant", "Instant"]], text.caret, "w", (v) => setText({ caret: v }));
+  const line = $("#line"), out = $("#line-out");
+  const show = () => { out.textContent = lineLabel(text.line); line.setAttribute("aria-valuetext", out.textContent); line.style.setProperty("--f", String((text.line - LINE_HIGHEST) / (LINE_OFF - LINE_HIGHEST))); };
+  line.value = text.line; show();
+  line.oninput = () => { setText({ line: +line.value }); show(); };
   renderAdaptive(mode);
   $("#keys-note").textContent = mode === "vim"
     ? "{ and } go to the previous and next card. :font, :size and :weight also work from the command line. While you write or select, Ctrl+B is bold and Ctrl+I italic. g? opens a question or asks for one; Ctrl+Y keeps it, Ctrl+E lets it go."

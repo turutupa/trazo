@@ -98,6 +98,9 @@ PLAIN = {
     "redo of new bold words": ("a |\nb", "<C-b>big<C-z><Down><C-y>", "a **big**|\nb"),
 }
 
+DAY = "\n".join(f"Line {i} of a long day." for i in range(40))
+LINE = {"vim": [(DAY + "|", "ix", True)], "plain": [(DAY + "|", "x", True), (DAY + "|", "<CR><CR>x", True)]}
+
 
 @unittest.skipUnless(shutil.which("node") and ESBUILD.exists() and browser(), "needs node, npm's packages and a browser")
 class Writing(unittest.TestCase):
@@ -126,11 +129,21 @@ class Writing(unittest.TestCase):
             except OSError:
                 time.sleep(.1)
         cases = {"vim": [c[:2] for c in (*BLOCK.values(), *FORMAT.values())], "plain": [c[:2] for c in PLAIN.values()]}
+        for mode, more in LINE.items():
+            cases[mode] += more
         done = subprocess.run(["node", str(ROOT / "tests/page.mjs"), browser(), f"http://127.0.0.1:{port}"], input=json.dumps(cases),
                               capture_output=True, text=True, encoding="utf-8", timeout=120)        # (page.mjs gives up before that, and takes its browser along)
         if done.returncode:
             raise AssertionError(done.stderr)
         cls.got = json.loads(done.stdout)
+        cls.line = {}
+        for mode, more in LINE.items():
+            cls.line[mode] = [case[2] for case in cls.got[mode][-len(more):]]
+            del cls.got[mode][-len(more):]
+
+    def test_the_line_being_written_rests_in_the_middle(self):
+        for where in (self.line["vim"][0], *self.line["plain"]):
+            self.assertAlmostEqual(where, 50, delta=3)
 
     def check(self, cases, got):
         self.assertEqual(len(cases), len(got))

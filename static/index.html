@@ -168,7 +168,9 @@
         <div class="sliders" id="cursor-box">
           <span class="lbl" id="cursor-title">Cursor when not writing</span><div class="seg" id="cursor" role="radiogroup" aria-labelledby="cursor-title"></div>
           <span class="lbl" id="caret-title">Cursor while writing</span><div class="seg" id="caret" role="radiogroup" aria-labelledby="caret-title"></div>
+          <label for="line">Writing line</label><input type="range" id="line" data-key="line" min="10" max="100" step="5" aria-describedby="line-note"><output for="line" id="line-out"></output>
         </div>
+        <p class="note" id="line-note">Once the line you write on is this far down the window, the page moves up with it.</p>
         <div class="adapt" id="adapt" hidden>
           <div class="adapt-top">
             <div><span class="adapt-t" id="adapt-title">While you edit a card</span><p class="adapt-d" id="adapt-desc"></p></div>
