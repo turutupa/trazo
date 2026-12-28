@@ -12,7 +12,7 @@ import { createSlash } from "./slash.js";
 import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, inkHeight, weightsOf, findFont, openFontPicker } from "./fonts.js";
 import { smoothCaret } from "./caret.js";
 import { terminal, edges, applyLook, themeChoice, styleChoice, loadTerminal, GLOWS } from "./look.js";
-import { setSound, play, TERMINAL_KITS } from "./sound.js";
+import { setSound, play, lift, phrase, kitOf, TERMINAL_KITS } from "./sound.js";
 
 // ---------------- settings ----------------
 const PAUSE_MS = 15000;         // stillness after a finished thought before a question may come
@@ -2466,7 +2466,7 @@ function renderLook() {
   // the Terminal's own rows keep their place while Modern is on, so choosing a style never moves the pane
   box.classList.toggle("away", !terminal()); box.inert = !terminal();
   segRadios($("#glow"), GLOWS, t.glow, "g", (v) => switchLook("diary.terminal", JSON.stringify({ ...loadTerminal(), glow: v })));
-  segRadios($("#kit"), TERMINAL_KITS, t.kit, "s", (v) => { setTerminal({ kit: v, on: true }); hear(); });
+  segRadios($("#kit"), TERMINAL_KITS, kitOf(t.kit), "s", (v) => { setTerminal({ kit: v, on: true }); hear(); });
   $("#sound-on").setAttribute("aria-checked", String(t.on));
   $("#fan-on").setAttribute("aria-checked", String(t.room));
   const vol = $("#volume");
@@ -2486,9 +2486,9 @@ async function hear() {
   const turn = hearTurn;
   await setSound({});
   if (turn !== hearTurn) return;
-  let t = 0;
-  for (const k of ["key", "key", "key", "space", "key", "key", "key", "key", "enter"]) { hearing.push(setTimeout(play, t, k)); t += 95 + Math.random() * 60; }
-  hearing.push(setTimeout(play, t + 420, "turn"));
+  let end = 0;
+  for (const [t, name, held, code] of phrase()) { hearing.push(setTimeout(play, t, name, { code }), setTimeout(lift, t + held, code)); end = t; }
+  hearing.push(setTimeout(play, end + 700, "turn"));
 }
 
 // ---------------- the Terminal's key sounds (src/sound.js) ----------------
@@ -2502,10 +2502,11 @@ document.addEventListener("keydown", (e) => {
   if (!terminal() || command || !writes) return;
   if (e.target.closest?.("#settings, .cm-panels")) return;
   const name = { Enter: "enter", Backspace: "back", Delete: "back", " ": "space" }[e.key] || (e.key.length === 1 || e.key === "Dead" || e.key === "Process" ? "key" : null);
-  if (name) struck = { name, soft: e.repeat };
+  if (name) struck = { name, soft: e.repeat, code: e.code };
 }, true);
 function keySound() { if (struck) play(struck.name, struck); struck = null; }
 document.addEventListener("input", keySound, true);
+document.addEventListener("keyup", (e) => lift(e.code), true);       // and the key coming up again
 let turnedAt = -1e9;
 function turnSound(held) {
   const now = performance.now();

@@ -167,9 +167,11 @@ Terminal is the same diary on a lit tube: a curved bezel, fine scan lines, squar
 into an underline while you write, photos in one colour until you select them, and a status bar along the bottom. Each
 day is a thin frame with its date set into the top edge, today's a brighter one; a further entry of the day stands in
 the same frame under a line with its time. All three headings are in the text's own font, larger and brighter. Its Glow
-is Amber, Copper, Cream or Green, in light and in dark. It can also sound: Clack, Thock or Blip as you write (never for
-vim commands), a relay when you go to another day, and a quiet fan if you like, all made by the diary itself. Sound is
-off until you turn it on. In Terminal every jump slides, near or far (up to 0.9 s), and nothing fades.
+is Amber, Copper, Cream or Green, in light and in dark. It can also sound: a real keyboard as you write, each key down
+and up again (never for vim commands), a switch when you go to another day, and a quiet fan if you like. Spring is an
+IBM keyboard with buckling springs, Thock a deep, padded one, Hush a soft one for the evening. They are recordings,
+listed with their authors and licences in `static/sounds/CREDITS.md`, and nothing of them loads until you turn sound on.
+In Terminal every jump slides, near or far (up to 0.9 s), and nothing fades.
 
 The small ember at the bottom right shows whether the AI is awake. Click it to put the model to sleep at once (its
 memory is freed, and it stays asleep until you wake it or open the diary again).
