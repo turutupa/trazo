@@ -152,11 +152,13 @@ fn page_theme() -> String {
     pref("diary.theme").unwrap_or_else(|| "auto".into())
 }
 
-/// Settings → Look: the style, only ever as one of the names the pages know. Terminal and Almanac put the diary in a
-/// frame, which the title bar belongs to.
+/// Settings → Look: the style, only ever as one of the names the pages know. All but Modern put the diary in a frame of
+/// their own, which the title bar belongs to.
 fn style() -> &'static str {
     let style = pref("diary.style").unwrap_or_default();
-    ["terminal", "almanac"].into_iter().find(|s| *s == style).unwrap_or("modern")
+    ["terminal", "almanac",
+        "upland",
+    ].into_iter().find(|s| *s == style).unwrap_or("modern")
 }
 
 /// One choice of a style's own settings: the one that is stored if it is among these names, else the first of them.
@@ -171,6 +173,11 @@ fn night() -> &'static str {
     chosen("diary.almanac", "night", &["midnight", "verdigris", "ink"])
 }
 
+/// Upland's colours in the dark.
+fn dusk() -> &'static str {
+    chosen("diary.upland", "night", &["northern", "lastlight", "spruce", "umber"])
+}
+
 /// The look for the opening page, only ever as one of the names it knows.
 fn look_script() -> String {
     let theme = page_theme();
@@ -179,6 +186,7 @@ fn look_script() -> String {
     let glow = chosen("diary.terminal", "glow", &["amber", "copper", "cream", "green"]);
     let night = night();
     format!("window.__cwTheme = '{theme}'; window.__cwStyle = '{style}'; window.__cwGlow = '{glow}'; window.__cwNight = '{night}';")
+        + &format!(" window.__cwDusk = '{}';", dusk())
 }
 
 fn wants_dark(win: &WebviewWindow) -> bool {
@@ -189,7 +197,7 @@ fn wants_dark(win: &WebviewWindow) -> bool {
     }
 }
 
-/// Keep the title bar in the page's paper colour (the frame's in Terminal and Almanac), following Settings → Look and the system theme.
+/// Keep the title bar in the page's paper colour (the frame's or the sky's in the other styles), following Settings → Look and the system theme.
 fn follow_theme(win: WebviewWindow) {
     #[cfg(windows)]
     std::thread::spawn(move || {
@@ -200,7 +208,7 @@ fn follow_theme(win: WebviewWindow) {
             let dark = wants_dark(&win);
             if last != Some((dark, stamp)) {
                 if let Ok(h) = win.hwnd() {
-                    win::paint_frame(h.0 as _, dark, style(), night());
+                    win::paint_frame(h.0 as _, dark, style(), if style() == "upland" { dusk() } else { night() });
                 }
                 last = Some((dark, stamp));
             }
@@ -268,6 +276,13 @@ fn main() {
                     _ => (0x09, 0x0D, 0x16),
                 },
                 ("almanac", false) => (0xE2, 0xD3, 0xC0),
+                ("upland", true) => match dusk() {
+                    "lastlight" => (0x0D, 0x0B, 0x0F),
+                    "spruce" => (0x08, 0x0C, 0x0B),
+                    "umber" => (0x0D, 0x0A, 0x07),
+                    _ => (0x08, 0x0C, 0x0D),
+                },
+                ("upland", false) => (0xEF, 0xE1, 0xD3),
                 (_, true) => (0x1C, 0x1A, 0x17),
                 (_, false) => (0xF2, 0xEE, 0xE6),
             };
@@ -346,6 +361,8 @@ mod win {
             ("terminal", false) => (0xEADFCE, 0x51432E),
             ("almanac", true) => (match night { "verdigris" => 0x0A1213, "ink" => 0x0D0B0A, _ => 0x0A0F1A }, 0xA99A88),
             ("almanac", false) => (0xEBDFCE, 0x5E4F3E),
+            ("upland", true) => (match night { "lastlight" => 0x17151D, "spruce" => 0x101716, "umber" => 0x1B1613, _ => 0x0F1719 }, 0xA99A88),
+            ("upland", false) => (0xE7DAD2, 0x5B4C41),
             (_, true) => (0x1C1A17, 0xE7E1D5),
             (_, false) => (0xF2EEE6, 0x23211E),
         };

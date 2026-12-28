@@ -13,6 +13,8 @@ import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, 
 import { smoothCaret } from "./caret.js";
 import { terminal, almanac, framed, edges, applyLook, themeChoice, styleChoice, loadTerminal, loadAlmanac, GLOWS, NIGHTS } from "./look.js";
 import { EDGES, ALMANAC_TILE, almanacPicture, dressDate, setMark } from "./almanac.js";
+import { upland, loadUpland } from "./look.js";
+import { VIEWS, DUSKS, UPLAND_TILE, uplandPicture, setDay } from "./upland.js";
 import { setSound, play, TERMINAL_KITS } from "./sound.js";
 
 // ---------------- settings ----------------
@@ -126,6 +128,7 @@ function applyText() {
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
 const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac"];
+PREF_KEYS.push("diary.upland");
 // Vim or Emacs keys are a choice, off unless picked in Settings → Keys. A compartment swaps them in and out of every
 // open day. The question keys (Ctrl-y, Ctrl-e) only act while a question shows, so Emacs keeps yank and end-of-line.
 const vimKeys = new Compartment();
@@ -1065,7 +1068,7 @@ function drift() { const t = glide ? getComputedStyle(daysEl).transform : "none"
 // Where the page rests for a card: centred above the footer; a card taller than that shows its start or its end
 // (where the cursor lands), so the first keystroke never has to scroll.
 function landing(el, where) {
-  const r = el.getBoundingClientRect(), { top, bar, foot, slack, day } = edges(), room = innerHeight - foot, off = drift();
+  const r = el.getBoundingClientRect(), frame = edges(), { bar, foot, slack, day, rest: top = frame.top } = frame, room = innerHeight - foot, off = drift();
   // (a day that just fits between the frame's top and the status bar is shown whole)
   const fit = day ? innerHeight - bar - day.low - r.height : 0, whole = day && fit >= Math.min(top, day.top), start = whole ? Math.min(top, fit) : top;
   const y = r.height <= room - slack ? r.top - (room - r.height) / 2 : where === "start" || whole ? r.top - start : r.bottom - room;
@@ -2435,6 +2438,7 @@ function showLook() {
 }
 // chosen in another window of the diary: it changes here too
 addEventListener("storage", (e) => { if (["diary.style", "diary.theme", "diary.terminal", "diary.almanac"].includes(e.key)) showLook(); });
+addEventListener("storage", (e) => { if (e.key === "diary.upland") showLook(); });
 const LINES = "<i style=width:70%></i><i style=width:90%></i><i style=width:55%></i>";
 const PREVIEW = { auto: `<span class=lp>${LINES}</span><span class=dp>${LINES}</span>`, light: `<span class=lp>${LINES}</span>`, dark: `<span class=dp>${LINES}</span>` };
 // The styles' small pictures: a page of cards, and the set in the colours of its glow (.set-pv, static/terminal.css)
@@ -2446,6 +2450,7 @@ const STYLES = [
     <path d="M16 9Q60 6 104 9Q110 9.500 110.500 15Q113 38 110.500 60Q110 66 104 66.500Q60 69 16 66.500Q10 66 9.500 60Q7 38 9.500 15Q10 9.500 16 9Z" fill="var(--desk)" stroke="#0A0906" stroke-width="1.200"/>
     <g fill="var(--ink0)">${ruled([30], 17, 0)}${ruled([62, 52, 58, 40], 26, 8)}<rect x="64" y="47.500" width="5" height="7"/></g><path d="M54 18.200H100" stroke="var(--ink0)" stroke-width="1" opacity=".5"/><circle cx="104" cy="74" r="1.600" fill="var(--bzlamp)"/></svg>`],
   ["almanac", "Almanac", ALMANAC_TILE],
+  ["upland", "Upland", UPLAND_TILE],
 ];
 function lookTiles(box, items, cur, pick) {
   if (!box.children.length) {        // built once, then patched in place: the tiles never rebuild under the pointer
@@ -2473,17 +2478,23 @@ function renderLook() {
   // a style's own rows keep their place while Modern is on, so choosing a style never moves the pane. The Almanac's edge
   // stands where the Terminal's glow does, its night where the key sound does, and the sound's row is the same for both.
   box.classList.toggle("away", !framed()); box.inert = !framed();
-  box.setAttribute("aria-label", plates ? "Almanac" : "Terminal");
-  $("#glow").hidden = $("#glow-title").hidden = plates; $("#edge").hidden = $("#edge-title").hidden = !plates;
-  $("#kit").hidden = $("#kit-title").hidden = plates; $("#night-box").hidden = $("#night-title").hidden = !plates;
+  const hills = uplandRows(tone), tubes = !plates && !hills;
+  box.setAttribute("aria-label", STYLES.find(([v]) => v === (framed() ? styleChoice() : "terminal"))[1]);
+  $("#glow").hidden = $("#glow-title").hidden = !tubes; $("#edge").hidden = $("#edge-title").hidden = !plates;
+  $("#kit").hidden = $("#kit-title").hidden = !tubes; $("#night-box").hidden = $("#night-title").hidden = !plates;
   $(".fan").classList.toggle("away", plates);
+  box.classList.toggle("mute", hills);          // (no sound of its own: the row's room is kept, under the others)
   $("#night-why").classList.toggle("away", tone === "dark");
   segRadios($("#edge"), EDGES, a.edge, "e", (v) => switchLook("diary.almanac", JSON.stringify({ ...loadAlmanac(), edge: v })));
   segRadios($("#night"), NIGHTS, a.night, "n", (v) => switchLook("diary.almanac", JSON.stringify({ ...loadAlmanac(), night: v })));
   // the larger picture stands under everything else; once there it goes when Settings is opened again, not under the reader
-  const pic = $("#alm-picture");
-  pic.classList.toggle("away", !plates);
-  if (plates) pic.hidden = false; else if (!$(".panes").scrollTop) pic.hidden = true;
+  // (one stands at a time, in the same place)
+  const pic = $("#alm-picture"), pics = [[pic, plates], [$("#upl-picture"), hills]], one = pics.some(([, on]) => on);
+  for (const [el, on] of pics) {
+    el.classList.toggle("away", !on);
+    if (on) el.hidden = false; else if (one || !$(".panes").scrollTop) el.hidden = true;
+  }
+  if (hills) uplandPicture($("#upl-picture"), loadUpland().view, [longDate(localToday()), ...[-1, 0].map((n) => { const d = parse(localToday()); d.setUTCDate(d.getUTCDate() + n); return [d.getUTCDate(), WEEKDAYS[d.getUTCDay()].slice(0, 3)]; })]);
   if (plates) almanacPicture(pic, a.edge, tone, `${WEEKDAYS[parse(localToday()).getUTCDay()]}, ${shortDate(localToday())}`);
   segRadios($("#glow"), GLOWS, t.glow, "g", (v) => switchLook("diary.terminal", JSON.stringify({ ...loadTerminal(), glow: v })));
   segRadios($("#kit"), TERMINAL_KITS, t.kit, "s", (v) => { setTerminal({ kit: v, on: true }); hear(); });
@@ -2492,6 +2503,16 @@ function renderLook() {
   const vol = $("#volume");
   vol.value = Math.round(own.vol * 100); vol.style.setProperty("--f", String(own.vol)); vol.setAttribute("aria-valuetext", `${vol.value} %`);
   box.classList.toggle("quiet", !own.on);
+}
+// Upland's own rows, where the Almanac's stand. True while Upland is on.
+function uplandRows(tone) {
+  const u = loadUpland(), on = upland();
+  for (const el of [$("#style .upl-pv"), $("#upl-picture")]) Object.assign(el.dataset, { tone, dusk: u.night });
+  for (const id of ["view", "view-title", "dusk-box", "dusk-title"]) $(`#${id}`).hidden = !on;
+  $("#dusk-why").classList.toggle("away", tone === "dark");
+  segRadios($("#view"), VIEWS, u.view, "v", (v) => switchLook("diary.upland", JSON.stringify({ ...loadUpland(), view: v })));
+  segRadios($("#dusk"), DUSKS, u.night, "k", (v) => switchLook("diary.upland", JSON.stringify({ ...loadUpland(), night: v })));
+  return on;
 }
 function setTerminal(patch) { setPref("diary.terminal", JSON.stringify({ ...loadTerminal(), ...patch })); applyLook(); renderLook(); }
 function setAlmanac(patch) { setPref("diary.almanac", JSON.stringify({ ...loadAlmanac(), ...patch })); applyLook(); renderLook(); }
@@ -2845,6 +2866,7 @@ function dateButton(date) {
 function placeDates() {
   const ds = sortedDates();
   if (!ds.length) return;
+  if (rail.hidden && upland()) setDay(ds.at(cursorDay(ds)));      // (-1, none: the last one)
   if (rail.hidden) { if (almanac()) { const at = cursorDay(ds); setMark(ds, at < 0 ? ds.length - 1 : at); } return; }
   const now = performance.now(), to = pinned(), on = to ? ds.indexOf(to) : cursorDay(ds), aim = on < 0 ? readingPos(ds) : on;
   // Scrolling moves the dates directly. A sudden change (a jump, a day let go of) is caught up with over a moment;
@@ -2873,6 +2895,7 @@ function placeDates() {
     if (i < 0 || Math.abs(i - pos) > NEAR) { b.remove(); dateEls.delete(d); }
   }
   if (almanac()) setMark(ds, pos);
+  if (upland()) setDay(to || date);
   const tube = framed(), step = tube ? TUBE_GAP : rail.classList.contains("compact") ? COMPACT_GAP : WIDE_GAP;
   for (let i = Math.max(0, Math.ceil(pos - NEAR)); i <= Math.min(ds.length - 1, Math.floor(pos + NEAR)); i++) {
     const b = dateEls.get(ds[i]) || dateButton(ds[i]), off = i - pos, a = Math.abs(off), out = a > 1.4;
@@ -3476,7 +3499,7 @@ async function opened() {
   await wait(220);
   el.classList.add("gone");
   if (framed()) play("open");
-  await wait(terminal() ? 620 : almanac() && !reducedMotion() ? 860 : 320);
+  await wait(terminal() ? 620 : (almanac() || upland()) && !reducedMotion() ? 860 : 320);
   el.remove();
 }
 start().catch((e) => {

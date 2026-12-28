@@ -1,0 +1,290 @@
+/* Settings → Look → Upland: one landscape at the foot of the window, open sky over it, and the birds of the week beside
+   each date. Loaded after style.css, terminal.css and almanac.css, and every rule asks for data-style="upland", so the
+   other styles never see any of it. The cover it opens from is in the opening block of index.html, because it is on
+   screen before the diary is; src/upland.js draws the hills and the birds. Settings keeps the Modern look in every style. */
+
+/* ---------------- colours ----------------
+   Text pairs are checked to at least 4.5:1, on the sky from its top to the light over the hills. The pictures in Settings →
+   Look (.upl-pv) take the same colours. */
+:is(html, .upl-pv)[data-style="upland"] {
+  --desk: #F4EADD; --s1: #E7DAD2; --s2: #F4EADF; --s3: #F0E1D1; --glow: #FFF3DD; --day: #E8AC72; --lamp: #F6B45E; --sunA: #F9DCB2; --bird: #6A5850; --mist: rgb(255 251 243 / .62); --foot-ink: #F3E7D8;
+  --ink0: #27221C; --past0: #423A32; --muted: #5A4E45; --accent: #7D4220; --on-accent: #FFF9F0; --voice: #67566A; --tag: #5F4A30;
+  --line: #DDD0BC; --line-strong: #B7A18D; --tint: #EBDCCB; --sel: #E6CBAC; --tick: #978469; --chosen: #EFDDC9; --leaf: #FBF4E8; --shadow: rgba(60, 42, 22, .28);
+  --tl: #6D6155; --tb: #EBAE7C; --t3: #F4E8D9; }
+:is(html, .upl-pv)[data-style="upland"][data-tone="dark"] {
+  --desk: #151E20; --s1: #0F1719; --s2: #172123; --s3: #3A332A; --glow: #553C28; --day: #C67B45; --lamp: #F0A552; --sunA: #EBA96D; --bird: #C2AA90; --mist: rgb(214 170 130 / .11); --foot-ink: #C9BBA8;
+  --ink0: #EAE1D2; --past0: #D5CABA; --muted: #B9AD9D; --accent: #E3A470; --on-accent: #1C1714; --voice: #C0ADC3; --tag: #D9C6A5;
+  --line: #3B3F3C; --line-strong: #636258; --tint: #232C2D; --sel: #553F2E; --tick: #85765F; --chosen: #2C3637; --leaf: #1D2729; --shadow: rgba(0, 0, 0, .55);
+  --tl: #CFC4B4; --tb: #C56F40; --t3: var(--s3); }
+/* the three hills take the colour of the season (data-season), each from its crest down. This is winter */
+:is(html, .upl-pv)[data-style="upland"] { --f1: #D0C0BE; --f1b: #E9D9CD; --f2: #998789; --f2b: #BEABA6; --f3: #4C424A; --f3b: #332B33; }
+:is(html, .upl-pv)[data-style="upland"][data-season="spring"] { --f1: #CBC6A9; --f1b: #E4DCC5; --f2: #97966F; --f2b: #B9B593; --f3: #484D38; --f3b: #313628; }
+:is(html, .upl-pv)[data-style="upland"][data-season="summer"] { --f1: #C6C19D; --f1b: #E5DABD; --f2: #878C65; --f2b: #ADAC86; --f3: #3D4631; --f3b: #293022; }
+:is(html, .upl-pv)[data-style="upland"][data-season="autumn"] { --f1: #DDB992; --f1b: #EED8BD; --f2: #B27E58; --f2b: #CDA17C; --f3: #55392B; --f3b: #3A261D; }
+:is(html, .upl-pv)[data-style="upland"][data-tone="dark"] { --f1: #27292A; --f1b: #41362A; --f2: #161B1C; --f2b: #242321; --f3: #0A0D0E; --f3b: #060808; }
+:is(html, .upl-pv)[data-style="upland"][data-tone="dark"]:is([data-season="spring"], [data-season="summer"]) { --f1: #26241D; --f1b: #372B20; --f2: #171813; --f2b: #221E18; --f3: #0B0D0A; --f3b: #070806; }
+:is(html, .upl-pv)[data-style="upland"][data-tone="dark"][data-season="autumn"] { --f1: #33221A; --f1b: #40291B; --f2: #1F1511; --f2b: #2B1C15; --f3: #100A08; --f3b: #090605; }
+/* the other nights (Settings → Look → Night); the one above is Northern. These are the same all year round */
+:is(html, .upl-pv)[data-style="upland"][data-tone="dark"][data-dusk="lastlight"] {
+  --desk: #1F181E; --s1: #17151D; --s2: #241A22; --s3: #46292A; --glow: #5C352B; --line: #46363A; --line-strong: #73574F; --tint: #33252A; --chosen: #3F2E33; --leaf: #2A2027;
+  --f1: #352227; --f1b: #472C2A; --f2: #22161B; --f2b: #2D1D1E; --f3: #0F0B0E; --f3b: #090709; }
+:is(html, .upl-pv)[data-style="upland"][data-tone="dark"][data-dusk="spruce"] {
+  --desk: #151D1B; --s1: #101716; --s2: #17201E; --s3: #2A3028; --glow: #4C3C26; --line: #38403A; --line-strong: #5C6659; --tint: #222C28; --chosen: #2B3632; --leaf: #1D2624;
+  --f1: #212A26; --f1b: #343528; --f2: #141B19; --f2b: #1F251F; --f3: #0A0E0D; --f3b: #060808; }
+:is(html, .upl-pv)[data-style="upland"][data-tone="dark"][data-dusk="umber"] {
+  --desk: #201915; --s1: #1B1613; --s2: #241C17; --s3: #452E1F; --glow: #57391F; --line: #44352A; --line-strong: #73593F; --tint: #30251C; --chosen: #3B2D22; --leaf: #2B211B;
+  --f1: #33241A; --f1b: #45301F; --f2: #201711; --f2b: #2C1F16; --f3: #0F0A07; --f3b: #090604; }
+
+html[data-style="upland"] {
+  /* the rest of the page's colours follow from those */
+  --paper: var(--desk); --card: var(--leaf); --card-today: var(--leaf); --pop: var(--leaf); --bubble: var(--leaf); --bubble-line: color-mix(in srgb, var(--voice) 45%, var(--leaf));
+  --pop-edge: var(--line-strong); --soft: var(--tint); --seg-bg: var(--tint); --pop-ic: var(--tint); --well: var(--tint); --well-edge: var(--line);
+  --seg-on: var(--leaf); --pole: #000;
+  /* one line of the text, and the gap between paragraphs: one line at the default setting */
+  --L: calc(var(--size) * var(--lh)); --gap: calc(var(--para) / .7 * var(--L));
+  /* the words stand in the column clear of the dates: --in-l and --in-r are their distance from its edges, --right is where
+     they end in the window (src/upland.js works out the same) */
+  --side: max(0px, (100vw - var(--col)) / 2); --in-l: 58px; --in-r: max(52px, calc(100px - var(--side))); --right: calc(100vw - var(--side) - var(--in-r));
+  /* how far the page has faded out at the top, and before the hills */
+  --vt: 12px; --vb: 140px;
+  --tooth: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><filter id="n" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="4" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .42  0 0 0 0 .34  .1 .1 0 0 -.085"/></filter><rect width="180" height="180" filter="url(%23n)"/></svg>');
+  scroll-padding: 56px 0 182px; background: var(--desk); }
+html[data-style="upland"][data-tone="light"] { color-scheme: light; }
+html[data-style="upland"][data-tone="dark"] { color-scheme: dark; --pole: #FFF; }
+@media (max-width: 560px) { html[data-style="upland"] { --in-l: 36px; --in-r: 78px; } }
+
+html[data-style="upland"] {
+  /* ---------------- the sky, and the same sky again over the page's ends ----------------
+     The sun has gone down behind the hills on the right, and its light lies low over them. ::before is the air right
+     behind the hills; it goes over into the sky above it. The words fade out into all this at the top and before they reach
+     the hills. (The paper's tooth keeps the light from banding.) */
+  body { background: none; }
+  body::before, #bar::before { display: none; }
+  #desk, #veil { position: fixed; inset: 0; pointer-events: none;
+    background: var(--tooth), radial-gradient(ellipse 640px 360px at calc(var(--right) + 35px) calc(100% - 150px), color-mix(in srgb, var(--glow) 42%, transparent), color-mix(in srgb, var(--glow) 16%, transparent) 50%, transparent),
+      linear-gradient(var(--s1), var(--s2) 45%, var(--s3) 86%); }
+  :is(#desk, #veil)::before { content: ""; position: absolute; inset: 0;
+    background: var(--tooth), radial-gradient(circle 460px at calc(var(--right) + 35px) calc(50vh - 48px), var(--glow), color-mix(in srgb, var(--glow) 38%, transparent) 45%, transparent),
+      linear-gradient(var(--s1), var(--s2) 45%, var(--s3) 86%);
+    --low: linear-gradient(transparent calc(100% - 390px), #000 calc(100% - 232px)); -webkit-mask: var(--low); mask: var(--low); }
+  #desk { z-index: -2; }
+  #veil { z-index: 5; -webkit-mask: var(--cut); mask: var(--cut);
+    --cut: linear-gradient(#000 var(--vt), rgb(0 0 0 / .8) calc(var(--vt) + 9px), rgb(0 0 0 / .3) calc(var(--vt) + 20px), transparent calc(var(--vt) + 32px),
+      transparent calc(100% - var(--vb) - 34px), rgb(0 0 0 / .32) calc(100% - var(--vb) - 21px), rgb(0 0 0 / .84) calc(100% - var(--vb) - 9px), #000 calc(100% - var(--vb))); }
+
+  /* ---------------- the foot of the window ---------------- */
+  #bezel { display: block; position: fixed; inset: 0; z-index: 6; pointer-events: none; will-change: transform; }
+  /* (a window can be a fraction of a pixel larger than its drawing: this strip reaches past its edge) */
+  #bezel::before { content: ""; position: absolute; left: -4px; right: -4px; bottom: -4px; height: 6px; background: var(--f3b); }
+  #bezel .hills { position: absolute; left: 0; bottom: 0; width: 100%; height: 230px; overflow: visible; }
+  .hills {
+    .twigs { stroke: var(--f3); }
+    .uleaf { fill: var(--f3); }
+    .uglint { stroke: var(--glow); stroke-width: 1; stroke-linecap: round; opacity: .55; }
+    .hut { fill: var(--f3); }
+    .pane { fill: var(--f2b); }
+    .mull { stroke: var(--f3); stroke-width: .8; }
+    .smoke { fill: none; stroke: var(--f3); stroke-width: 1.5; stroke-linecap: round; opacity: .28; }
+    .shine { opacity: 0; }
+  }
+  &[data-tone="dark"] .hills .uglint { stroke: var(--day); opacity: .3; }
+  &[data-tone="dark"] .hills .smoke { stroke: var(--foot-ink); opacity: .13; }
+  &[data-lit="1"] .hills .pane { fill: var(--lamp); }
+  &[data-lit="1"] .hills .shine { opacity: .8; }
+
+  /* ---------------- the page ---------------- */
+  main { max-width: var(--col); padding: 56px var(--in-r) 190px var(--in-l); }
+  .day { background: none; border: 0; border-radius: 0; padding: 0; gap: 0; animation: none; transition: none; }
+  .day.today, .entries.several .day.today, .entries.several .day.today:last-of-type { background: none; min-height: 0; padding-top: 0; box-shadow: none; }
+  /* between any two days: air, and one thin line, always the same */
+  .entries { gap: 0; position: relative; }
+  .entries + .entries { margin-top: 104px; }
+  .entries ~ .entries::before { content: ""; position: absolute; left: 0; right: 0; top: -46px; height: 1px; opacity: .85; pointer-events: none; background: linear-gradient(90deg, var(--line-strong), var(--line-strong) 40%, transparent); }
+  .gap { margin: 42px 0 0; text-align: left; font: italic 400 16px/1.4 var(--serif); }
+  .gap + .entries { margin-top: 84px; }
+  .day.cw-drop { outline-offset: 8px; border-radius: 5px; }
+  .cw-dropline { z-index: 4; left: 0; right: 0; }
+
+  /* a day begins with its date, and the birds of the week fly on from it */
+  .day h2, .day.today h2 { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin-bottom: calc(var(--L) * .4);
+    font-size: var(--size); font-weight: min(calc(var(--w) + 100), 900); line-height: var(--L); letter-spacing: var(--track); white-space: nowrap; color: var(--ink); }
+  .ubirds { display: block; flex: none; height: 34px; margin: -10px 0 -4px 2px; }
+  .ubirds svg { display: block; fill: var(--bird); overflow: visible; }
+  .day h2 .now { font: inherit; font-weight: var(--w); font-style: italic; text-transform: capitalize; }
+  .day h2 .label.at { font: 500 17px var(--serif); line-height: inherit; font-variant-numeric: tabular-nums; }
+  .day h2 :is(.now, .at)::before { display: none; }
+  /* what a day is marked with has a line of its own under the date: it can be as long as it likes */
+  .day h2 .label:not(.at, .now) { order: 3; flex: 0 0 100%; font: italic 400 16px/1.5 var(--serif); white-space: normal; }
+  .day h2 .label:not(.at, .now)::before { display: none; }
+  /* no room for the whole date and what stands beside it: first the birds go, then it is "Sat 26 Dec", and they are back */
+  @container (max-width: 29.5em) { .day h2 .at ~ .now ~ .ubirds { display: none; } }
+  @container (max-width: 26em) { .day h2 .now ~ .ubirds { display: none; } }
+  @container (max-width: 24.5em) {
+    .day h2 time { display: flex; font-size: 0; }
+    .day h2 time::before { content: attr(data-short); font-size: var(--size); }
+    .day h2 .now ~ .ubirds { display: block; }
+  }
+  @container (max-width: 20em) { .day h2 .at ~ .now ~ .ubirds { display: none; } }
+  @container (max-width: 17.5em) { .day h2 .now ~ .ubirds { display: none; } }
+  @container (max-width: 14em) {
+    .day h2 .label.at { order: 3; flex: 0 0 100%; }
+    .day h2 time::before, .day h2 .now { font-size: calc(var(--size) * .82); }
+    .day h2 .ubirds { display: none; }
+  }
+  /* a further entry of the day, under its time */
+  .day.later, .entries.several .day.today.later { padding-top: calc(var(--L) * 1.1); }
+  .entry-time { font: 500 17px var(--serif); line-height: var(--L); letter-spacing: 0; }
+  .new-entry { margin: 8px 0 0; padding: 2px 0; font: italic 400 16px/1.4 var(--serif); }
+  .new-entry[hidden] { display: block; visibility: hidden; }        /* its room is there before the first word */
+
+  /* ---------------- the words ---------------- */
+  .cm-editor .cm-content .cm-placeholder { color: var(--muted); }
+
+  /* a feeling, a memory, a private day: a band of mist lies over them */
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more) { padding: 7px 0; margin: 0; }
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more)::before { inset: 0 -22px; border-radius: 0;
+    background: linear-gradient(90deg, transparent, var(--mist) 10%, var(--mist) 26%, color-mix(in srgb, var(--mist) 42%, transparent) 62%, transparent);
+    --up: 14px; --down: 14px; --fade: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); -webkit-mask: var(--fade); mask: var(--fade); }
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private) + :is(.cm-c-feel, .cm-c-memory, .cm-c-private) { padding-top: 7px; }
+  .cm-editor .cm-content .cm-c-feel.cm-c-open { padding-bottom: 0; }
+  .cm-editor .cm-content .cm-c-feel.cm-c-open::before { inset: 0 -22px; border-radius: 0; --fade: linear-gradient(transparent, #000 var(--up)); }
+  .cm-editor .cm-content .cm-c-more { padding-block: 0; }
+  .cm-editor .cm-content .cm-c-more::before { --fade: none; }
+  .cm-editor .cm-content .cm-c-more.cm-c-end { padding-bottom: 7px; }
+  .cm-editor .cm-content .cm-c-more.cm-c-end::before { inset: 0 -22px; border-radius: 0; --fade: linear-gradient(#000 calc(100% - var(--down)), transparent); }
+  .tag, .tag .mem { font: italic 400 1em var(--text); color: var(--accent); }
+  .tag svg { display: none; }
+  .tag:not(:has(.mem)) { display: inline; }
+  .mem { font: italic 400 1em var(--text); }
+
+  /* bullets and boxes are pebbles */
+  .li-mark.dot::before { width: .42em; height: .32em; margin-left: .26em; border-radius: 52% 48% 46% 54% / 58% 54% 46% 42%; background: var(--accent); vertical-align: .17em; }
+  .li-mark.num { font: 400 1em var(--text); }
+  .task-box { height: .94em; border-width: 1.5px; border-radius: 50% 48% 47% 51% / 52% 50% 48% 50%; vertical-align: -.12em; transition: none; }
+  .task-box[aria-checked="true"] { border-color: var(--accent); background: radial-gradient(closest-side, var(--accent) 62%, transparent 70%) padding-box; }
+  .task-box[aria-checked="true"]::after { display: none; }
+
+  .cm-editor .cm-content .cm-line.cw-quote::before { width: 3px; border-radius: 3px; background: linear-gradient(var(--accent), color-mix(in srgb, var(--accent) 12%, transparent)); }
+  .cm-editor .cm-content .cm-line.cw-q-src { font: 400 16px var(--serif); line-height: var(--mline, var(--L)); }
+
+  /* ---------------- photos ---------------- */
+  .cw-photos { padding: calc(var(--L) * .25) 0 2px; }
+  .cw-photo .frame, .cw-photos.pair .frame { border-radius: 5px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--line-strong) 70%, transparent), 0 10px 26px -12px var(--shadow); }
+  .cw-photo img { filter: sepia(.28) saturate(.92); }
+  :is(.cm-editor.cm-focused .cw-photo.sel, .cw-photo.menu-open, .cw-photo.editing) .frame { box-shadow: 0 0 0 2px var(--desk), 0 0 0 4px var(--accent) !important; }
+  :is(.cm-editor.cm-focused .cw-photo.sel, .cw-photo.menu-open, .cw-photo.editing) img { filter: none; }
+
+  /* ---------------- tables: thin lines that run out to the right, the rows on the text's own lines ---------------- */
+  .cm-tbl { padding: 2px 0 0; }
+  .cm-tbl th { padding: 0 14px 0 0; font: italic 400 max(16px, .9em) var(--text); line-height: var(--L); letter-spacing: 0; color: var(--muted); border-bottom: 0; }
+  .cm-tbl thead tr { background: linear-gradient(90deg, var(--accent), var(--line-strong) 40%, transparent) 0 100% / 100% 1.4px no-repeat; }
+  .cm-tbl td { padding: 2px 14px 2px 0; line-height: var(--L); border-bottom: 0; }
+  .cm-tbl tbody tr:not(:last-child) { background: linear-gradient(90deg, var(--line-strong), transparent 85%) 0 100% / 100% 1px no-repeat; }
+  .cm-tbl tbody tr:hover td::before { inset: 1px 0; border-radius: 0 !important; }
+  .cm-tbl :is(td, th).focus::after { inset: 1px 4px 1px -8px; border-radius: 5px; }
+  .cm-tbl :is(td, th).focus:last-child::after { right: -8px; }
+  /* its ⋯ stands in the left margin: the dates are beside the right one */
+  .cm-tbl .block-more { top: calc((var(--L) - 26px) / 2); right: auto; left: -34px; width: 26px; height: 26px; }
+  .tbl-addcol { top: calc(var(--L) + 4px); bottom: 34px; right: -12px; width: 9px; border-radius: 4px; }
+  .tbl-addcol svg { width: 9px; }
+
+  /* vim's ":" and "/" lines lie over the status bar, on a strip of paper */
+  .cm-editor.cm-editor .cm-panels.cm-panels-bottom { bottom: 8px; }
+  .cm-panels.cm-panels-bottom::after { display: none; }
+  .cm-panel.cm-vim-panel { height: 34px; border-radius: 8px; box-shadow: 0 0 0 1px var(--line-strong), 0 8px 20px -10px var(--shadow); }
+  /* what would look out from behind the line is not shown while it is open: in a small window, all of the bar */
+  #bar.vim-line #status { visibility: hidden; }
+  @media (max-width: 900px) { #bar.vim-line :is(#mode, #toast, .right) { visibility: hidden; } }
+  .cm-editor .cm-content .cm-searchMatch { background: var(--sel); }
+
+  /* ---------------- the quiet AI's question ---------------- */
+  .whisper { z-index: 7; }        /* over the fades and the hills: a low window has no room clear of them */
+  .whisper-dot { right: 0; width: 26px; height: 26px; }
+  /* once its day's date line has left the screen it waits in the left margin, level with the words it is about */
+  .whisper-dot.beside { right: auto; left: -34px; }
+
+  /* ---------------- what opens over the page ---------------- */
+  .pop, .block-menu, .cw-tip, .undo-note, .ai-card { border: 1px solid var(--line-strong); box-shadow: 0 18px 40px -20px var(--shadow); }
+  .undo-note { bottom: 60px; }
+  .block-menu { box-sizing: border-box; max-height: calc(100vh - 72px); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+  :is(.pop-title, .slash-grp, .block-menu .grp) { font: italic 400 15px/1 var(--serif); letter-spacing: 0; text-transform: none; }
+  .date-month { font: 500 16px var(--serif); }
+  kbd:not(#settings kbd) { background: none; }
+
+  /* the page of one tag */
+  .cw-tagpage { padding: 56px var(--in-r) 190px var(--in-l); }
+  .cw-tagpage .fhead { margin-inline: 0; }
+  .cw-tagpage .hit, .cw-tagpage .hit.sel { position: relative; background: none; border: 0; border-radius: 0; padding: 18px 0 24px; box-shadow: none; scroll-margin: 60px 0 182px; }
+  .cw-tagpage .hit::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; opacity: .85; background: linear-gradient(90deg, var(--line-strong), var(--line-strong) 40%, transparent); }
+  .cw-tagpage .hit + .hit { margin-top: 0; }
+  .cw-tagpage .hit .dt span { font: italic 400 15px var(--serif); }
+  .cw-tagpage .hit.sel::before { content: ""; position: absolute; left: -16px; top: 20px; bottom: 24px; width: 3px; border-radius: 3px; background: linear-gradient(var(--accent), color-mix(in srgb, var(--accent) 12%, transparent)); }
+
+  /* ---------------- the dates: the middle one 35 px right of the words, over the place where the sun went down ---------------- */
+  .rail { right: calc(var(--side) + var(--in-r) - 65px); }
+  .rail .date { right: 0; font: 400 15px/1 var(--serif); }
+  .rail .date .num { font-weight: 500; font-size: 20px; }
+
+  /* ---------------- the status bar stands on the nearest hill ---------------- */
+  #bar { bottom: 3px; padding: 0 28px; background: none; color: var(--foot-ink); }
+  #bar :is(#mode, #toast, #status, .gear, .ember) { color: var(--foot-ink); }
+  #bar #mode { flex: none; white-space: nowrap; }
+  #bar #toast { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bar .right { min-width: 0; }
+  #bar #status { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bar .right > button { flex: none; background: none; border-color: transparent; }
+  #bar .right > button:hover { color: var(--foot-ink); text-decoration: underline; text-underline-offset: 3px; }
+  #bar .right > button:focus-visible { outline-color: var(--foot-ink); }
+  #bar .ember .dot { background: var(--sunA); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sunA) 22%, transparent); }
+  #bar .ember.sleep .dot { background: transparent; border-color: var(--foot-ink); box-shadow: none; }
+  #bar .ember.off .dot { background: color-mix(in srgb, var(--foot-ink) 45%, transparent); box-shadow: none; }
+  &[data-mode="insert"] #mode::before { background: var(--sunA); }
+  .ai-card { max-width: calc(100vw - 56px); }
+
+  /* it opens like an evening: the light comes up over the hills where the sun is, and the hills rise into it */
+  #opening.awake { margin: 0; padding: 0; border-radius: 0; }        /* (.awake is also a box in Settings, style.css: the cover stays whole) */
+  @media (prefers-reduced-motion: no-preference) {
+    #opening.gone { opacity: 1; transition: none; animation: o-dawn .86s cubic-bezier(.4, .1, .5, 1) both;
+      --o-cut: radial-gradient(circle at calc(var(--right) + 30px) calc(100% - 110px), transparent var(--o-r), #000 calc(var(--o-r) + 260px)); -webkit-mask: var(--o-cut); mask: var(--o-cut); }
+    #opening.gone > :is(svg, p) { opacity: 0; transition: opacity .25s; }
+    #opening.gone ~ #bezel .hills { animation: u-rise .86s cubic-bezier(.2, .7, .3, 1) both; }
+  }
+}
+@keyframes u-rise { from { transform: translateY(46px); } }
+/* a small window: little room on either side of the words */
+@media (max-width: 560px) { html[data-style="upland"] {
+  .cm-tbl .block-more { left: -30px; width: 24px; }
+  .whisper-dot.beside { left: -31px; }
+  .tbl-hint { right: 0; flex-wrap: wrap; height: 24px; overflow: hidden; }
+  .cm-vim-panel * + span:last-child:not(:has(input)) { display: none; }        /* the note about regular expressions */
+  #bar { padding: 0 16px; }
+  #bar:has(#toast.now) :is(#mode, #status) { display: none; }
+} }
+
+/* ---------------- the pictures in Settings → Look ---------------- */
+.upl-picture[data-style="upland"] { position: relative; height: 204px; margin-top: 28px; border-radius: 14px; overflow: hidden; color: var(--ink0); background: var(--desk); }
+.upl-picture[data-style="upland"].away { visibility: hidden; }
+.upl-picture[data-style="upland"] .gr { position: absolute; inset: 0; background: radial-gradient(ellipse 420px 200px at calc(100% - 69px) 96%, color-mix(in srgb, var(--glow) 60%, transparent), transparent), linear-gradient(var(--s1), var(--s2) 45%, var(--s3)); }
+.upl-picture[data-style="upland"] .land { position: absolute; left: 0; right: 0; bottom: -36px; height: 142px; }
+.upl-picture[data-style="upland"] .hills { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; overflow: visible; }
+.upl-picture[data-style="upland"] .twigs { fill: none; stroke: var(--f3); }
+.upl-picture[data-style="upland"] :is(.uleaf, .hut) { fill: var(--f3); }
+.upl-picture[data-style="upland"] .uglint { stroke: var(--glow); stroke-width: 1; stroke-linecap: round; opacity: .55; }
+.upl-picture[data-style="upland"] .pane { fill: var(--f2b); }
+.upl-picture[data-style="upland"] .mull { stroke: var(--f3); stroke-width: .8; }
+.upl-picture[data-style="upland"] .smoke { fill: none; stroke: var(--f3); stroke-width: 1.5; stroke-linecap: round; opacity: .28; }
+.upl-picture[data-style="upland"] .shine { opacity: 0; }
+.upl-picture[data-style="upland"][data-tone="dark"] .uglint { stroke: var(--day); opacity: .3; }
+.upl-picture[data-style="upland"][data-tone="dark"] .smoke { stroke: var(--foot-ink); opacity: .13; }
+.upl-picture[data-style="upland"][data-lit="1"] .pane { fill: var(--lamp); }
+.upl-picture[data-style="upland"][data-lit="1"] .shine { opacity: .8; }
+.upl-picture[data-style="upland"] .words { position: absolute; left: 76px; top: 30px; right: 110px; height: 92px; font: 18px/30px var(--text); font-weight: var(--w); overflow: hidden; }
+.upl-picture[data-style="upland"] .words > b { display: flex; align-items: center; gap: 9px; font-weight: min(calc(var(--w) + 100), 900); white-space: nowrap; }
+.upl-picture[data-style="upland"] .words p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upl-picture[data-style="upland"] .ubirds { display: block; height: 34px; margin: -6px 0 -4px 2px; }
+.upl-picture[data-style="upland"] .ubirds svg { display: block; fill: var(--bird); }
+.upl-picture[data-style="upland"] .when { position: absolute; right: 39px; top: 40px; width: 60px; display: grid; gap: 14px; text-align: center; font: 400 15px/1.3 var(--serif); color: var(--muted); }
+.upl-picture[data-style="upland"] .when b { display: block; font: 500 20px/1.1 var(--serif); }
+.upl-picture[data-style="upland"] .when .on, .upl-picture[data-style="upland"] .when .on b { color: var(--ink0); }
+.upl-picture[data-style="upland"] .when .on b { color: var(--accent); }
+@media (max-width: 560px) { .upl-picture[data-style="upland"] .words { left: 24px; right: 96px; } .upl-picture[data-style="upland"] .when { right: 24px; } }

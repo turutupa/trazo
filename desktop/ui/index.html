@@ -8,6 +8,7 @@
   (() => {
     const d = document.documentElement.dataset;
     d.theme = window.__cwTheme || "auto"; d.style = window.__cwStyle || "modern"; d.glow = window.__cwGlow || "amber"; d.night = window.__cwNight || "midnight";
+    d.dusk = window.__cwDusk || "northern";
     d.tone = d.theme === "dark" || (d.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
   })();
 </script>
@@ -95,6 +96,12 @@
     html[data-style="almanac"] #opening.gone > :is(svg, p) { opacity: 0; transition: opacity .25s; }
   }
   @keyframes o-dawn { from { --o-r: -260px; } to { --o-r: 142vmax; } }
+  /* The Upland style: the candle is lit on a closed cover in the colours of the sky. static/upland.css opens it. */
+  html[data-style="upland"] #opening { --o-paper: #EFE1D3; --o-ink: #5B4C41; --o-wick: #8A6A4E; --o-glow: .5; color-scheme: light; }
+  html[data-style="upland"][data-tone="dark"] #opening { --o-paper: #080C0D; --o-ink: #A99A88; --o-wick: #A08262; --o-glow: .42; color-scheme: dark; }
+  html[data-style="upland"][data-tone="dark"][data-dusk="lastlight"] #opening { --o-paper: #0D0B0F; }
+  html[data-style="upland"][data-tone="dark"][data-dusk="spruce"] #opening { --o-paper: #080C0B; }
+  html[data-style="upland"][data-tone="dark"][data-dusk="umber"] #opening { --o-paper: #0D0A07; }
   @media (prefers-reduced-motion: reduce) { #opening * { animation: none !important; transition: none !important; } #opening { transition: none; } }
 </style>
 <div id="opening" role="status">
@@ -126,6 +133,7 @@
         <path d="${hole(4)}" stroke="var(--fine)" stroke-width=".7"/><path d="${s(38, 38)}${s(X, 38)}${s(38, Y)}${s(X, Y)}" fill="var(--eng)"/></svg>`;
       return;
     }
+    if (window.__cwUpland) { window.__cwUpland(); return; }      // Upland's hills
     if (document.documentElement.dataset.style !== "terminal") { box.textContent = ""; return; }
     const c = 30, o = 8, l = 23, r = w - 23, u = 21, d = h - 40;
     const hole = `M${l + c} ${u}Q${w / 2} ${u - o} ${r - c} ${u}Q${r} ${u} ${r} ${u + c}Q${r + o} ${h / 2} ${r} ${d - c}Q${r} ${d} ${r - c} ${d}` +

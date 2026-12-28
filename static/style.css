@@ -51,7 +51,7 @@
 /* Light (paper) and dark (evening) colours: three even steps up from the desk, --paper, a past day and today, warm all
    the way with no plain white. --lift is today's: a hair at its edge and one soft shadow far below. Text pairs are checked
    to at least 4.5:1. (#settings: in the other styles
-   the page has colours of its own, static/terminal.css and almanac.css, and Settings keeps these.) */
+   the page has colours of its own, static/terminal.css, almanac.css and upland.css, and Settings keeps these.) */
 :root, html[data-theme="light"], html:not([data-style="modern"])[data-tone="light"] #settings {
   color-scheme: light;
   --paper: #F2EEE6; --card: #F9F5EE; --card-today: #FEFAF3;
@@ -664,12 +664,18 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .mod-pv .a { fill: var(--paper); } .mod-pv .b { fill: var(--card); } .mod-pv .b rect:last-child { fill: var(--card-today); stroke: var(--line); } .mod-pv .c { fill: var(--tick); } .mod-pv .d { fill: var(--accent); }
 @media (max-width: 480px) { .tiles.looks { gap: 8px; } .tiles.looks button { padding: 8px 8px 12px; } .tiles.looks b { padding-left: 2px; font-size: 15px; } .tiles.looks .ck { display: none; }
   .tiles.looks button[aria-checked="true"] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); } }
+/* five styles side by side, in a small window three and two; where a tile is too narrow for its check, its edge says it */
+#style { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 1000px) { #style button { padding: 8px 8px 12px; } #style b { padding-left: 2px; font-size: 15px; } #style .ck { display: none; }
+  #style button[aria-checked="true"] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); } }
+@media (max-width: 560px) { #style { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } }
 /* what goes with a style: the Terminal's glow or the Almanac's edge, and the sound. The room is kept while Modern is on
    (visibility, not display), so nothing above moves when a style is chosen. */
 .rows [hidden] { display: none; }
 .rows .away { visibility: hidden; }
 .rows { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px 20px; margin-top: 22px; }
 .rows.away { visibility: hidden; }
+.rows.mute > :is(.snd, .lbl:has(+ .snd)) { order: 1; visibility: hidden; }        /* a style without sounds */
 .rows .lbl { font-size: 15px; color: var(--ink); }
 .rows .seg button { height: 32px; min-width: 92px; padding: 0 12px; }
 .snd { display: flex; align-items: center; gap: 16px; min-height: 40px; }

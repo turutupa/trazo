@@ -12,15 +12,19 @@
   (() => {
     const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } }, d = document.documentElement.dataset;
     d.theme = get("diary.theme") || "auto";
-    d.style = ["terminal", "almanac"].find((s) => s === get("diary.style")) || "modern";
+    d.style = ["terminal", "almanac",
+      "upland",
+    ].find((s) => s === get("diary.style")) || "modern";
     d.tone = d.theme === "dark" || (d.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
     try { d.glow = JSON.parse(get("diary.terminal")).glow || "amber"; } catch { d.glow = "amber"; }
     try { d.night = JSON.parse(get("diary.almanac")).night || "midnight"; } catch { d.night = "midnight"; }
+    try { d.dusk = JSON.parse(get("diary.upland")).night || "northern"; } catch { d.dusk = "northern"; }
   })();
 </script>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/terminal.css">
 <link rel="stylesheet" href="/almanac.css">
+<link rel="stylesheet" href="/upland.css">
 </head>
 <body>
 <!-- opening: the same block is in static/index.html, so the window looks the same from its first moment until the
@@ -104,6 +108,12 @@
     html[data-style="almanac"] #opening.gone > :is(svg, p) { opacity: 0; transition: opacity .25s; }
   }
   @keyframes o-dawn { from { --o-r: -260px; } to { --o-r: 142vmax; } }
+  /* The Upland style: the candle is lit on a closed cover in the colours of the sky. static/upland.css opens it. */
+  html[data-style="upland"] #opening { --o-paper: #EFE1D3; --o-ink: #5B4C41; --o-wick: #8A6A4E; --o-glow: .5; color-scheme: light; }
+  html[data-style="upland"][data-tone="dark"] #opening { --o-paper: #080C0D; --o-ink: #A99A88; --o-wick: #A08262; --o-glow: .42; color-scheme: dark; }
+  html[data-style="upland"][data-tone="dark"][data-dusk="lastlight"] #opening { --o-paper: #0D0B0F; }
+  html[data-style="upland"][data-tone="dark"][data-dusk="spruce"] #opening { --o-paper: #080C0B; }
+  html[data-style="upland"][data-tone="dark"][data-dusk="umber"] #opening { --o-paper: #0D0A07; }
   @media (prefers-reduced-motion: reduce) { #opening * { animation: none !important; transition: none !important; } #opening { transition: none; } }
 </style>
 <div id="opening" role="status">
@@ -135,6 +145,7 @@
         <path d="${hole(4)}" stroke="var(--fine)" stroke-width=".7"/><path d="${s(38, 38)}${s(X, 38)}${s(38, Y)}${s(X, Y)}" fill="var(--eng)"/></svg>`;
       return;
     }
+    if (window.__cwUpland) { window.__cwUpland(); return; }      // Upland's hills
     if (document.documentElement.dataset.style !== "terminal") { box.textContent = ""; return; }
     const c = 30, o = 8, l = 23, r = w - 23, u = 21, d = h - 40;
     const hole = `M${l + c} ${u}Q${w / 2} ${u - o} ${r - c} ${u}Q${r} ${u} ${r} ${u + c}Q${r + o} ${h / 2} ${r} ${d - c}Q${r} ${d} ${r - c} ${d}` +
@@ -244,8 +255,11 @@
             <span class="fan"><span class="lbl" id="fan-title" title="The quiet fan of the set">Room tone</span><button type="button" class="sw" id="fan-on" role="switch" aria-labelledby="fan-title"></button></span></div>
           <span class="lbl" id="kit-title">Key sound</span><div class="seg" id="kit" role="radiogroup" aria-labelledby="kit-title"></div>
           <span class="lbl" id="night-title" hidden>Night</span><div class="night" id="night-box" hidden><div class="seg" id="night" role="radiogroup" aria-labelledby="night-title" aria-describedby="night-why"></div><span class="why" id="night-why">Shows in the dark</span></div>
+          <span class="lbl" id="view-title" title="In the season's colours" hidden>The view</span><div class="seg" id="view" role="radiogroup" aria-labelledby="view-title" hidden></div>
+          <span class="lbl" id="dusk-title" hidden>Night</span><div class="night" id="dusk-box" hidden><div class="seg" id="dusk" role="radiogroup" aria-labelledby="dusk-title" aria-describedby="dusk-why"></div><span class="why" id="dusk-why">Shows in the dark</span></div>
         </div>
         <div class="alm-pv alm-picture" id="alm-picture" data-style="almanac" aria-hidden="true" hidden></div>
+        <div class="upl-pv upl-picture" id="upl-picture" data-style="upland" aria-hidden="true" hidden></div>
       </section>
     </div>
   </div>
