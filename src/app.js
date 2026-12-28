@@ -2145,8 +2145,9 @@ function shownText(line) {
   return unmarked(t, linkSpans(t)).replace(/\*\*|__|~~|`/g, "").replace(/(^|[^\w*])[*_](?=\S)|(?<=\S)[*_](?![\w*])/g, "$1");
 }
 // the AI's state has its own ember in the footer; the status names it only when there is no ember to show
+const wordsToday = () => { const n = words(); return `${n} word${n === 1 ? "" : "s"} today`; };
 function status(msg) {
-  $("#status").textContent = msg || ($("#ai-chip").hidden && ai !== undefined ? `${words()} words today · ${aiState().chip}` : `${words()} words today`);
+  $("#status").textContent = msg || ($("#ai-chip").hidden && ai !== undefined ? `${wordsToday()} · ${aiState().chip}` : wordsToday());
 }
 let modeTimerActive = false;
 function toast(msg) {
