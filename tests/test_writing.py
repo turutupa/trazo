@@ -55,6 +55,18 @@ BLOCK = {
     "a block of emoji": (f"|{SMILE} tired\n{SMILE} happy", "<C-v>jd", "| tired\n happy"),
     "a block of one emoji": (f"ab |{SMILE} cd", "<C-v>d", "ab | cd"),
 }
+LONG = "A paragraph long enough to wrap over several rows of the window. " * 6
+# Shift+V, then j and k: a paragraph each, however many rows it has, and not the blank line drawn as the gap between two
+WHOLE = {
+    "j takes the next paragraph": (f"|{LONG}\n\n{LONG}\n\nsix", "Vjd", "|\nsix"),
+    "from the middle of one": (f"{LONG}|{LONG}\n\ntwo\n\nsix", "Vjd", "|\nsix"),
+    "k gives it back": (f"|{LONG}\n\n{LONG}\n\nsix", "Vjkd", f"|\n{LONG}\n\nsix"),
+    "k upwards": (f"one\n\n{LONG}\n\n|{LONG}\n\nsix", "Vkd", "one\n\n|\nsix"),
+    "with a count": (f"|{LONG}\n\ntwo\n\n{LONG}\n\nsix", "V2jd", "|\nsix"),
+    "lines right under each other": ("|one\ntwo\nsix", "Vjd", "|six"),
+    "a blank line that can be seen": ("|one\n\n\nsix", "Vjd", "|six"),
+    "the last blank line": ("|one\n", "Vjd", "|"),
+}
 FORMAT = {
     "bold, off and on": ("|one two", "viw<C-b>viw<C-b>viw<C-b>", "**|one** two"),
     "table lines are never marked": (f"|one\n{TABLE}\n\n{PHOTO}\n---\ntwo", "VG<C-b>", f"**|one**\n{TABLE}\n\n{PHOTO}\n---\n**two**"),
@@ -128,7 +140,7 @@ class Writing(unittest.TestCase):
                 break
             except OSError:
                 time.sleep(.1)
-        cases = {"vim": [c[:2] for c in (*BLOCK.values(), *FORMAT.values())], "plain": [c[:2] for c in PLAIN.values()]}
+        cases = {"vim": [c[:2] for c in (*BLOCK.values(), *FORMAT.values(), *WHOLE.values())], "plain": [c[:2] for c in PLAIN.values()]}
         for mode, more in LINE.items():
             cases[mode] += more
         done = subprocess.run(["node", str(ROOT / "tests/page.mjs"), browser(), f"http://127.0.0.1:{port}"], input=json.dumps(cases),
@@ -155,7 +167,10 @@ class Writing(unittest.TestCase):
         self.check(BLOCK, self.got["vim"][:len(BLOCK)])
 
     def test_the_format_keys_in_vim(self):
-        self.check(FORMAT, self.got["vim"][len(BLOCK):])
+        self.check(FORMAT, self.got["vim"][len(BLOCK):][:len(FORMAT)])
+
+    def test_whole_paragraphs_in_vim(self):
+        self.check(WHOLE, self.got["vim"][len(BLOCK) + len(FORMAT):])
 
     def test_the_format_keys_without_vim(self):
         self.check(PLAIN, self.got["plain"])
