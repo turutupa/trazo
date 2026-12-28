@@ -1,0 +1,95 @@
+"""The Terminal's sounds: the recordings are there, credited, small and served; nothing loads while sound is off; a key
+sounds as it goes down and as it comes up, and never the same twice in a row (tests/sound.mjs runs src/sound.js)."""
+import json
+import re
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+SOUNDS = ROOT / "static/sounds"
+
+
+def samples(flac: Path) -> tuple[int, int]:
+    """(samples a second, samples in all) as the file's own header says"""
+    b = flac.read_bytes()[:42]
+    assert b[:4] == b"fLaC"
+    n = int.from_bytes(b[18:26], "big")
+    return n >> 44, n & (1 << 36) - 1
+
+
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class Sound(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        done = subprocess.run(["node", str(ROOT / "tests/sound.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        if done.returncode:
+            raise AssertionError(done.stderr)
+        cls.r = json.loads(done.stdout)
+
+    def test_the_recordings_are_there_small_and_credited(self):
+        credits = (SOUNDS / "CREDITS.md").read_text(encoding="utf-8")
+        self.assertEqual({f"/sounds/{p.name}" for p in SOUNDS.glob("*.flac")}, set(self.r["files"].values()))
+        for name, url in self.r["files"].items():
+            file = SOUNDS / url.rsplit("/", 1)[1]
+            self.assertLess(file.stat().st_size, 400_000, file.name)
+            rows = [line for line in credits.splitlines() if line.startswith(f"| `{file.name}`")]
+            self.assertTrue(rows, f"{file.name} is not in CREDITS.md")
+            for row in rows:
+                self.assertRegex(row, r"https://\S+.*\[CC(0| BY) \d\.0\]")
+            rate, total = samples(file)
+            self.assertEqual(rate, 48000 if name in self.r["takes"] else 12000, file.name)   # the dark fan needs no more
+            for takes in self.r["takes"].get(name, {}).values():
+                for start, long in takes:
+                    self.assertGreater(long, 48 * 40)
+                    self.assertLessEqual(start + long, total, file.name)
+
+    def test_the_server_names_them_as_sound(self):
+        import server
+        self.assertEqual(server.TYPES[".flac"], "audio/flac")
+
+    def test_every_keyboard_goes_down_and_comes_up(self):
+        for kit in self.r["kits"]:
+            takes = self.r["takes"][kit]
+            self.assertGreaterEqual(len(takes["key"]), 16, kit)
+            self.assertGreaterEqual(len(takes["key.up"]), 8, kit)
+            for big in ("space", "enter", "back"):
+                self.assertGreaterEqual(len(takes[big]), 2, f"{kit}: {big}")
+
+    def test_a_keyboard_that_is_gone_still_loads(self):
+        self.assertEqual(self.r["old"], ["hush", "clack", "thock", "clack"])
+        self.assertIn("kitOf(t.kit)", (ROOT / "src/app.js").read_text(encoding="utf-8"))
+
+    def test_nothing_loads_or_sounds_while_it_is_off(self):
+        self.assertEqual(self.r["off"], [0, 0])
+        self.assertEqual(sorted(self.r["asked"]), ["/sounds/clack.flac", "/sounds/set.flac"])      # only the chosen one, once
+
+    def test_down_and_up(self):
+        r = self.r
+        self.assertEqual((r["press"], r["lift"], r["twice"]), (["key"], ["key.up"], 0))
+        self.assertEqual((r["held"], r["blur"]), (0, 0))                # a held key's repeats; a key let go of elsewhere
+        self.assertEqual((r["together"], r["apart"]), (3, ["key.up"] * 3))
+        self.assertEqual(r["alone"], ["space", "space.up"])
+        self.assertEqual(r["turn"], ["turn"])
+
+    def test_the_almanac_keeps_its_pen(self):
+        # a stroke, nothing for a space, the end of a line, a leaf; nothing when the key comes up, and no recording asked for
+        self.assertEqual(self.r["pen"], [0, ["drawn"] * 3])
+
+    def test_no_take_comes_back_soon(self):
+        for kit, near in self.r["near"].items():
+            self.assertGreaterEqual(near, 8, kit)
+
+    def test_hear_it_types_a_phrase(self):
+        list_ = self.r["phrase"]
+        self.assertEqual(list_[-1][1], "enter")
+        self.assertTrue(all(a[0] < b[0] for a, b in zip(list_, list_[1:])))
+        self.assertLess(list_[-1][0], 5000)
+        self.assertTrue(all(re.fullmatch(r"Key[A-Z]|Space|Comma|Enter", k[3]) for k in list_))
+
+
+if __name__ == "__main__":
+    unittest.main()
