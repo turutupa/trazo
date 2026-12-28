@@ -495,6 +495,7 @@ dialog#settings { border: 0; padding: 0; background: transparent; width: min(980
 /* Settings is one clear layer: the page behind softens and steps back, so the sheet never reads as a second card
    stacked on today's. (No CSS variables in ::backdrop: older WebKit doesn't pass them down.) */
 dialog#settings::backdrop { background: rgba(28, 24, 20, .30); -webkit-backdrop-filter: blur(6px) saturate(.85); backdrop-filter: blur(6px) saturate(.85); }
+html[data-style="modern"][data-tone="light"] dialog#settings::backdrop { background: rgba(66, 48, 30, .34); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 html[data-theme="dark"] dialog#settings::backdrop { background: rgba(8, 7, 6, .55); }
 @media (prefers-color-scheme: dark) { html[data-theme="auto"] dialog#settings::backdrop { background: rgba(8, 7, 6, .55); } }
 @media (prefers-reduced-transparency: reduce) {
@@ -518,8 +519,8 @@ dialog#settings[open]::backdrop { animation: veil-in var(--t-slow) var(--ease); 
   box-shadow: 0 40px 100px -30px var(--shadow), 0 2px 10px -4px var(--shadow); }
 html[data-theme="dark"] .sheet { border-color: var(--line-strong); }
 @media (prefers-color-scheme: dark) { html[data-theme="auto"] .sheet { border-color: var(--line-strong); } }
-.side { display: flex; flex-direction: column; padding: 30px 18px 24px; background: var(--card); border-right: 1px solid var(--line); }
-.side h2 { margin: 0 12px 28px; font: 500 26px/1.2 var(--serif); outline: none; }
+.side { display: flex; flex-direction: column; padding: 32px 18px 24px; background: var(--card); border-right: 1px solid var(--line); }
+.side h2 { margin: 0 12px 26px; font: 500 26px/1.2 var(--serif); outline: none; }
 #topics { display: flex; flex-direction: column; gap: 4px; }
 #topics button { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent;
   font: 15px var(--sans); color: var(--past-ink); text-align: left; cursor: pointer;
@@ -528,13 +529,13 @@ html[data-theme="dark"] .sheet { border-color: var(--line-strong); }
 #topics button[aria-selected="true"] { background: var(--chosen); color: var(--ink); font-weight: 500; }
 #topics .glyph { width: 28px; height: 28px; flex: none; border-radius: 8px; display: inline-grid; place-items: center;
   background: var(--tint); color: var(--muted); font: 600 14px var(--serif); transition: color var(--t-base) var(--ease); }
-#topics button[aria-selected="true"] .glyph { color: var(--accent); }
+#topics button[aria-selected="true"] .glyph { color: var(--accent); background: var(--card-today); }
 .sheet #topics button:focus-visible { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent); }
-.side .foot { margin: auto 12px 0; font-size: 13.5px; line-height: 2; color: var(--muted); }
+.side .foot { margin: auto 12px 0; font-size: 13.5px; line-height: 1.85; color: var(--muted); }
 kbd { font: 500 12.5px/1 var(--sans); padding: 3px 6px; border: 1px solid var(--line-strong); border-bottom-width: 2px;
   border-radius: 6px; background: var(--card-today); color: var(--past-ink); }
 /* the close chip sits in the topic list, beside the title, so it never covers what scrolls on the right */
-.sheet .close { position: absolute; top: 34px; left: 160px; z-index: 3; font: 500 13px/1 var(--sans); color: var(--muted);
+.sheet .close { position: absolute; top: 36px; left: 160px; z-index: 3; font: 500 13px/1 var(--sans); color: var(--muted);
   background: var(--card-today); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 7px; padding: 5px 9px;
   cursor: pointer; transition: color var(--t-fast), border-color var(--t-fast); }
 .sheet .close:hover { color: var(--ink); border-color: var(--tick); }
@@ -543,6 +544,10 @@ kbd { font: 500 12.5px/1 var(--sans); padding: 3px 6px; border: 1px solid var(--
 .panes::-webkit-scrollbar-track { background: transparent; margin: 16px 0; }
 .panes::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 6px; border: 4px solid var(--card-today); }
 .panes::-webkit-scrollbar-button { display: none; height: 0; }
+/* what scrolls by goes softly at both ends of the sheet, like the days behind it, instead of being cut through its letters */
+.sheet::before, .sheet::after { content: ""; position: absolute; z-index: 2; left: 228px; right: 12px; pointer-events: none; }
+.sheet::before { top: 0; height: 16px; background: linear-gradient(to bottom, var(--card-today) 25%, transparent); }
+.sheet::after { bottom: 0; height: 34px; background: linear-gradient(to top, var(--card-today) 25%, transparent); }
 .pane { padding: 36px 44px 56px; }
 .pane[hidden] { display: none; }
 .pane.enter { animation: pane-in var(--t-slow) var(--ease); }
@@ -559,9 +564,10 @@ kbd { font: 500 12.5px/1 var(--sans); padding: 3px 6px; border: 1px solid var(--
   .side { flex-direction: row; align-items: center; padding: 14px 16px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
   .side h2, .side .foot { display: none; }
   #topics { flex-direction: row; }
-  .sheet .close { top: 18px; left: auto; right: 16px; }
+  .sheet .close { top: 25px; left: auto; right: 16px; }
   .side { padding-right: 72px; }
   .pane { padding: 28px 28px 48px; }
+  .sheet::before { display: none; } .sheet::after { left: 0; }     /* (at the top the line under the topics ends it) */
 }
 /* ---- the quiet AI: awake card, a row of candles, then the picked one's details ---- */
 #awake { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 14px 12px 18px; border-radius: 14px;
@@ -646,13 +652,15 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .tiles.tall button, .tiles.looks button { height: auto; min-height: 112px; white-space: normal; flex-direction: column; align-items: flex-start;
   justify-content: flex-start; gap: 6px; padding: 16px 18px 18px; }
 .tiles.tall b, .tiles.looks b { font: 600 16px/1.3 var(--sans); color: var(--ink); }
-.tiles.tall span.d { font-size: 14px; line-height: 1.5; color: var(--muted); padding-right: 6px; }
+.tiles.tall span.d { font: 14px var(--sans); text-wrap: pretty; line-height: 1.5; color: var(--muted); padding-right: 6px; }
 .tiles.tall .ck { top: 18px; margin-top: 0; }
 .tiles.looks .ck { top: auto; bottom: 14px; margin-top: 0; }
 .tiles.looks { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0; }
 .tiles.looks button { min-height: 0; padding: 12px 12px 14px; gap: 12px; }
 .tiles.looks b { padding-left: 4px; }
-.pv { width: 100%; height: 74px; border-radius: 8px; overflow: hidden; display: flex; box-shadow: inset 0 0 0 1px var(--line); }
+.pv { position: relative; width: 100%; height: 74px; border-radius: 8px; overflow: hidden; display: flex; box-shadow: inset 0 0 0 1px var(--line); }
+/* (the edge is drawn over the picture, which would hide it: a light picture on the chosen tile needs it) */
+.pv::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--well-edge); pointer-events: none; }
 .pv > span { flex: 1; padding: 12px; }
 .pv .lp { background: #F2EEE6; } .pv .dp { background: #1C1A17; }
 .pv i { display: block; height: 5px; border-radius: 3px; margin-bottom: 7px; }
@@ -704,12 +712,12 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .sample { position: sticky; top: 16px; z-index: 2; margin: 0 -14px; padding: 26px 30px 30px; border-radius: 16px;
   background: var(--well);
   box-shadow: inset 0 1px 3px var(--well-edge), inset 0 0 0 1px var(--well-edge), 0 -16px 0 2px var(--card-today),
-    0 16px 18px -14px var(--card-today);
+    0 10px 14px 0 var(--card-today);
   font-family: var(--text); font-size: var(--size); line-height: var(--lh); font-weight: var(--w);
   letter-spacing: var(--track); color: var(--ink); height: 220px; overflow: hidden; }
 /* the sample's last line fades out instead of being sliced through */
-.sample::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 40px; pointer-events: none;
-  border-radius: 0 0 16px 16px; background: linear-gradient(to bottom, transparent, var(--well) 85%); }
+.sample::after { content: ""; position: absolute; left: 1px; right: 1px; bottom: 1px; height: 40px; pointer-events: none;
+  border-radius: 0 0 15px 15px; background: linear-gradient(to bottom, transparent, var(--well) 85%); }
 .sample .cap { position: absolute; top: 10px; right: 16px; font: 13px var(--sans); letter-spacing: .02em; color: var(--muted); }
 .sample .d { margin: 0 0 6px; font-weight: min(calc(var(--w) + 100), 900); }
 .sample p { margin: 0; }
@@ -724,7 +732,7 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 /* sliders and the Ink / Lines choices share one grid, so every control starts at the same left edge */
 .sliders { display: grid; grid-template-columns: 150px 1fr 110px; align-items: center; gap: 14px 24px; margin-top: 36px; }
 .sliders label, .sliders .lbl { font-size: 15px; color: var(--ink); }
-.sliders .seg { grid-column: 2 / -1; margin: 6px 0 0; }
+.sliders .seg { grid-column: 2 / -1; margin: 3px 0; }
 .sliders output { font: 15px var(--sans); white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--past-ink); text-align: right; }
 #pane-keys .sliders { margin-top: 32px; }
 /* the sliders are drawn in the diary's own colours: a thin track filled up to a paper-coloured knob */
@@ -1134,3 +1142,45 @@ html[data-theme="dark"] .ai-card { border-color: var(--line-strong); }
 .date-day.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .date-day.on::after { background: var(--on-accent); }
 .date-pop .pop-keys { gap: 4px 14px; margin-top: 6px; padding: 10px 4px 4px; border-top: 1px solid var(--line); }
+
+/* ---------------- Modern's own finish ----------------
+   The other looks start from everything above and are finished in files of their own; what is here is Modern's alone. */
+/* a past day has the faintest edge of a sheet lying on the desk (:where, so today, a jump and a drop still have their own) */
+:where(html[data-style="modern"]) .day, :where(html[data-style="modern"] .cw-tagpage) .hit { box-shadow: var(--rest); }
+html[data-style="modern"] { --rest: 0 0 0 1px rgba(84, 60, 30, .035), 0 1px 2px rgba(84, 60, 30, .05); }
+html[data-style="modern"][data-tone="dark"] { --rest: 0 0 0 1px rgba(255, 236, 210, .022), 0 1px 2px rgba(0, 0, 0, .22); }
+html[data-style="modern"] .entries.several .day.today:not(:focus-within, .warm) { box-shadow: var(--rest); }
+/* the page sinks into the paper at both ends: a line is gone before the edge reaches it, so none is cut through its letters.
+   (Both fades end where scroll-padding starts, clear of the line being written.) */
+html[data-style="modern"] { --sink: var(--paper) 30%, color-mix(in srgb, var(--paper) 95%, transparent) 44%, color-mix(in srgb, var(--paper) 80%, transparent) 58%,
+  color-mix(in srgb, var(--paper) 48%, transparent) 74%, color-mix(in srgb, var(--paper) 16%, transparent) 89%, transparent; }
+html[data-style="modern"] body::before { background: linear-gradient(to bottom, var(--sink)); }
+/* (the lower one reaches a pixel into the bar, and the bar a pixel past the window: at 125% and 150% a row of the words showed through at both seams) */
+html[data-style="modern"] #bar { box-shadow: 0 1px 0 var(--paper); }
+html[data-style="modern"] #bar::before { bottom: calc(100% - 1px); height: 45px; background: linear-gradient(to top, var(--sink)); }
+/* vim's ":" line lies on the same paper, so the words above it end softly too */
+html[data-style="modern"] .cm-panels.cm-panels-bottom::before { content: ""; position: absolute; z-index: -1; inset: -14px -100vw 0; pointer-events: none;
+  background: linear-gradient(to top, var(--paper) calc(100% - 14px), color-mix(in srgb, var(--paper) 70%, transparent) calc(100% - 9px), transparent); }
+/* the word beside the date: a dot with the same air on both sides (a narrow window has no room for it: the word would go to a line of its own) */
+@media (min-width: 600px) { html[data-style="modern"] .day h2 .label::before { content: "·"; margin: 0 .5em; } }
+/* bullets are painted, not boxes: a box a fraction of a pixel off the grid comes out an oval, each one another */
+html[data-style="modern"] .li-mark:is(.dot, .ring)::before { width: .6em; height: .6em; margin-left: .17em; border: 0; border-radius: 0; vertical-align: .08em; }
+html[data-style="modern"] .li-mark.dot::before { background: radial-gradient(circle, color-mix(in srgb, var(--accent) 70%, var(--tick)) calc(.17em - .2px), transparent calc(.17em + .4px)); }
+html[data-style="modern"] .li-mark.ring::before { background: radial-gradient(circle, transparent calc(.18em - 1.4px), var(--tick) calc(.18em - .9px) calc(.18em - .1px), transparent calc(.18em + .5px)); }
+/* a task's box goes with the size of the words, on whole pixels; the words stay where they are */
+html[data-style="modern"] .task-box { --box: round(calc(var(--size) * .86), 1px); width: var(--box); height: var(--box); }
+html[data-style="modern"] .cm-editor:not(.cw-mono) .cm-task .task-box { margin-right: calc(var(--size) * 1.5 - var(--box)); }
+/* a quote's rule is as tall as its words, with soft ends */
+html[data-style="modern"] .cm-editor .cm-content .cm-line.cw-quote.cw-q-first::before { top: 4px; border-radius: 1px 1px 0 0; }
+html[data-style="modern"] .cm-editor .cm-content .cm-line.cw-quote.cw-q-first.cm-para::before { top: calc(var(--gap) + 4px); }
+html[data-style="modern"] .cm-editor .cm-content .cm-line.cw-quote.cw-q-last::before { bottom: 4px; border-radius: 0 0 1px 1px; }
+html[data-style="modern"] .cm-editor .cm-content .cm-line.cw-quote.cw-q-first.cw-q-last::before { border-radius: 1px; }
+/* a selection in one piece has the soft corners of everything else */
+html[data-style="modern"] .cw-sel .cm-selectionBackground:only-child { border-radius: 4px; }
+/* menus: the icon of the chosen row sits in a lit chip; keys and their words stand on one line */
+html[data-style="modern"] .slash-row.on .slash-ic { background: var(--pop); }
+html[data-style="modern"] .whisper .act { align-items: baseline; }
+html[data-style="modern"] .date-pop .pop-keys { row-gap: 8px; }
+/* the tag page: its title starts where the words of the cards do, its button ends with the cards */
+html[data-style="modern"] .cw-tagpage .fhead { margin-inline: 25px 0; }
+html[data-style="modern"] .cw-back kbd { position: relative; top: 1px; }
