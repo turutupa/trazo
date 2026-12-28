@@ -6,16 +6,16 @@
 /* ---------------- colours: a glow for each kind of phosphor, on a light and a dark tube ----------------
    Text pairs are checked to at least 4.5:1. The small picture in Settings → Look (.set-pv) takes the same colours. */
 :is(html, .set-pv)[data-style="terminal"] {
-  --desk: #F3E8D4; --desk2: #E9DCC3; --ink0: #2E2720; --past0: #40372D; --muted: #665B4B; --accent: #7F4826; --on-accent: #F8EFDE;
+  --desk: #F3E8D4; --desk2: #F8EFDE; --ink0: #2E2720; --past0: #40372D; --muted: #665B4B; --accent: #7F4826; --on-accent: #F8EFDE;
   --line: #D0BF9F; --line-strong: #A8946F; --tint: #E8D9BC; --sel: #E0C29C; --tick: #85755C; --voice: #2E2720; --photo: #EBDCC0; --halo: transparent; }
 :is(html, .set-pv)[data-style="terminal"][data-tone="light"][data-glow="copper"] {
-  --desk: #F5E1D2; --desk2: #EBD0BC; --ink0: #47230F; --past0: #57301B; --muted: #7A4A31; --accent: #97431C; --on-accent: #FCEEE3;
+  --desk: #F5E1D2; --desk2: #FAEADD; --ink0: #47230F; --past0: #57301B; --muted: #7A4A31; --accent: #97431C; --on-accent: #FCEEE3;
   --line: #DAB59B; --line-strong: #B98465; --tint: #EFD2BE; --sel: #E6B596; --tick: #996850; --voice: #47230F; --photo: #EFCFB8; }
 :is(html, .set-pv)[data-style="terminal"][data-tone="light"][data-glow="cream"] {
-  --desk: #F6F1E7; --desk2: #ECE5D7; --ink0: #292621; --past0: #3C3831; --muted: #625B4F; --accent: #4B4438; --on-accent: #F9F5EC;
+  --desk: #F6F1E7; --desk2: #FAF6EE; --ink0: #292621; --past0: #3C3831; --muted: #625B4F; --accent: #4B4438; --on-accent: #F9F5EC;
   --line: #D6CDBC; --line-strong: #A79E8C; --tint: #EAE3D4; --sel: #D8CDB7; --tick: #7F786A; --voice: #292621; --photo: #EEE6D6; }
 :is(html, .set-pv)[data-style="terminal"][data-tone="light"][data-glow="green"] {
-  --desk: #E9ECD7; --desk2: #DADFC3; --ink0: #22321C; --past0: #33442B; --muted: #4F6146; --accent: #3A5F2B; --on-accent: #F1F4E3;
+  --desk: #E9ECD7; --desk2: #F0F3E1; --ink0: #22321C; --past0: #33442B; --muted: #4F6146; --accent: #3A5F2B; --on-accent: #F1F4E3;
   --line: #BDC7A3; --line-strong: #8A9B72; --tint: #D9E0C2; --sel: #BACC9C; --tick: #6C7D5A; --voice: #22321C; --photo: #DCE3C2; }
 :is(html, .set-pv)[data-style="terminal"][data-tone="dark"] {
   --desk: #17120D; --desk2: #201810; --ink0: #F1BC82; --past0: #E3AE75; --muted: #B58658; --accent: #F8CB97; --on-accent: #17120D;
@@ -32,19 +32,23 @@
 
 html[data-style="terminal"] {
   /* the rest of the page's colours follow from those */
-  --paper: var(--desk); --card: var(--desk); --card-today: var(--desk); --pop: var(--desk); --bubble: var(--desk); --bubble-line: var(--line-strong);
+  --paper: var(--desk); --card: var(--lay); --card-today: var(--lay); --pop: var(--lay); --bubble: var(--lay); --bubble-line: var(--line-strong);
   --pop-edge: var(--line-strong); --soft: var(--tint); --chosen: var(--tint); --seg-bg: var(--tint); --pop-ic: transparent; --well: var(--tint);
   --well-edge: var(--line); --seg-on: var(--desk); --tag: var(--ink); --shadow: transparent; --pole: #000;
   /* one line of the text, and the gap between paragraphs: one line at the default setting */
   --L: calc(var(--size) * var(--lh)); --gap: calc(var(--para) / .7 * var(--L));
   /* the days' frames stand in the column clear of the bezel (never further left than the status bar) and of the dates;
      --in-l is where the text starts, --pad-l and --pad-r its distance from the frame's edges */
-  --side: max(0px, (100vw - var(--col)) / 2); --bar-in: 40px; --pad-l: 18px; --pad-r: 14px;
+  --side: max(0px, (100vw - var(--col)) / 2); --bar-in: 40px; --pad-l: 18px; --pad-r: 14px; --tile: 54px; --col-gap: 24px;
   --in-l: max(38px, calc(58px - var(--side))); --in-r: max(44px, calc(104px - var(--side))); --page-l: calc(var(--in-l) - var(--pad-l));
   scroll-padding: 60px 0 116px; background: var(--desk); }
-html[data-style="terminal"][data-tone="light"] { color-scheme: light; }
-html[data-style="terminal"][data-tone="dark"] { color-scheme: dark; --pole: var(--accent); }
-@media (max-width: 560px) { html[data-style="terminal"] { --in-l: 44px; --in-r: 98px; --bar-in: 30px; --pad-l: 14px; --pad-r: 10px; } }
+html[data-style="terminal"][data-tone="light"] { color-scheme: light; --lay: var(--desk2); --strip: var(--muted); }
+html[data-style="terminal"][data-tone="light"]:is([data-glow="amber"], [data-glow="copper"]) { --sepia: .45; }        /* on warm glass a photo is printed in brown, not grey */
+html[data-style="terminal"][data-tone="dark"] { color-scheme: dark; --pole: var(--accent); --lay: var(--desk);
+  --strip: repeating-linear-gradient(var(--scan) 0 1px, transparent 1px 3px), color-mix(in srgb, var(--muted) 72%, var(--ink0)); }
+/* on the dark tube the shade towards the corners would take the status bar's words with it: the bar has scan lines of its own, and the tube's stop at its edges */
+html[data-style="terminal"][data-tone="dark"] #tube { mask: linear-gradient(#000 0 0) 50% calc(100% - 46px) / calc(100% - 2 * var(--bar-in)) 26px no-repeat, linear-gradient(#000 0 0); mask-composite: exclude; }
+@media (max-width: 560px) { html[data-style="terminal"] { --in-l: 44px; --in-r: 98px; --bar-in: 30px; --pad-l: 14px; --pad-r: 10px; --tile: 58px; --col-gap: 14px; } }
 
 html[data-style="terminal"] {
   /* nothing on the glass has a round corner */
@@ -69,9 +73,10 @@ html[data-style="terminal"] {
   .day h2 { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin-bottom: calc(var(--L) * .45);
     font-size: var(--size); font-weight: min(calc(var(--w) + 200), 900); line-height: var(--L); letter-spacing: var(--track); white-space: nowrap; }
   .day:not(.today) h2 { color: var(--past-ink); }
+  .day h2 :is(time, .now) { align-self: baseline; }
   .day h2::before, .day h2::after { content: ""; box-sizing: border-box; align-self: flex-start; height: 10px; margin-top: var(--edge); border: solid var(--fr); }
-  .day h2::before { flex: none; width: 12px; margin-right: calc(var(--pad-l) - 24px); border-width: 1.5px 0 0 1.5px; }
-  .day h2::after { order: 1; flex: 1 0 12px; margin-left: -2px; border-width: 1.5px 1.5px 0 0; }
+  .day h2::before { flex: none; width: calc(var(--pad-l) - 8px); margin-right: -4px; border-width: 1.5px 0 0 1.5px; }
+  .day h2::after { order: 1; flex: 1 0 12px; margin-left: -4px; border-width: 1.5px 1.5px 0 0; }
   .day h2 .label { font-size: 15px; line-height: min(1.4em, var(--L)); }
   .day h2 .label.at::before { content: "@ "; }
   .day h2 .now { padding: 0 .5em; background: var(--accent); color: var(--on-accent); text-shadow: none; font: inherit; line-height: min(1.35em, var(--L)); text-transform: capitalize; }
@@ -95,8 +100,8 @@ html[data-style="terminal"] {
   .day.later, .entries.several .day.today.later { padding-top: calc(var(--L) * .5); }
   .entry-time { display: flex; align-items: center; column-gap: 12px; font: 500 15px var(--sans); line-height: var(--L); }
   .entry-time::before, .entry-time::after { content: ""; border-top: 1.5px solid var(--line-strong); }
-  .entry-time::before { width: 12px; margin-right: calc(var(--pad-l) - 24px); }
-  .entry-time::after { flex: 1; margin-left: -2px; }
+  .entry-time::before { width: calc(var(--pad-l) - 8px); margin-right: -4px; }
+  .entry-time::after { flex: 1; margin-left: -4px; }
   .new-entry { margin: 6px 0 0 var(--pad-l); padding: 2px 0; }
   .new-entry[hidden] { display: block; visibility: hidden; }        /* its room is there before the first word */
   .gap { margin: calc(var(--L) * .6) 0 calc(var(--L) * .1); font-size: 15px; line-height: 1.2; }
@@ -125,12 +130,14 @@ html[data-style="terminal"] {
 
   /* a feeling, a memory, a private day: a fine frame instead of a wash */
   .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more) { padding: 0 16px; margin: 0; }
-  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more)::before { inset: 2px 0; background: none; border: 1.5px solid var(--line-strong); }
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more)::before { inset: 1px 0 0; background: none; border: 1.5px solid var(--line-strong); }
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-end) + :is(.cm-c-feel, .cm-c-memory, .cm-c-private) { padding-top: 5px; }
+  .cm-editor .cm-content :is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-end) + :is(.cm-c-feel, .cm-c-memory, .cm-c-private)::before { top: 6px; }
   .cm-editor .cm-content .cm-c-feel.cm-c-open::before { bottom: 0; border-bottom: 0; }
   .cm-editor .cm-content .cm-c-more::before { inset: 0; border-block: 0; }
-  .cm-editor .cm-content .cm-c-more.cm-c-end::before { inset: 0 0 2px; border-bottom: 1.5px solid var(--line-strong); }
+  .cm-editor .cm-content .cm-c-more.cm-c-end::before { inset: 0; border-bottom: 1.5px solid var(--line-strong); }
   .cm-editor .cm-content .cm-c-more.cm-c-end, .cm-editor .cm-content .cm-c-feel.cm-c-open { padding-bottom: 0; }
-  .tag:not(:has(.mem)) { display: inline; padding: 2px 7px; background: var(--muted); color: var(--on-accent); font: 500 .84em var(--sans); text-shadow: none; }
+  .tag:not(:has(.mem)) { display: inline; vertical-align: 1px; padding: 2px 7px 1px; background: var(--muted); color: var(--on-accent); font: 500 .84em var(--sans); text-shadow: none; }
   .tag:not(:has(.mem)) svg { display: none; }
   .tag .mem { font: inherit; }
   .tag:has(.mem) { font: inherit; }
@@ -146,12 +153,13 @@ html[data-style="terminal"] {
   .cw-link:hover { text-decoration-color: currentColor; }
   .cw-tag, .cw-tg { font-size: .84em; background: var(--tint); }
   .cm-editor .cm-content .cm-line.cw-quote { font-style: normal; }
+  .cm-editor .cm-content .cm-line.cw-quote::before { left: 0; }
   .cm-editor .cm-content .cm-line.cw-q-src { font: 400 15px var(--sans); line-height: var(--mline, var(--L)); }
 
   /* ---------------- photos: printed on the tube in one colour, in full colour while selected ---------------- */
   .cw-photos { padding: calc(var(--L) * .25) 0 0; }
   .cw-photo .frame { border: 1.5px solid var(--line-strong); isolation: isolate; box-shadow: none; }
-  .cw-photo .frame:not(.missing) img { filter: grayscale(1) contrast(1.15); }
+  .cw-photo .frame:not(.missing) img { filter: grayscale(1) contrast(1.15) sepia(var(--sepia, 0)); }
   .cw-photo .frame:not(.missing)::after { content: ""; position: absolute; inset: 0; background: var(--ink); mix-blend-mode: multiply; pointer-events: none; }
   &[data-tone="light"] .cw-photo .frame:not(.missing)::after { background: var(--photo); }
   :is(.cm-editor.cm-focused .cw-photo.sel, .cw-photo.menu-open, .cw-photo.editing) .frame { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent) !important; }
@@ -165,8 +173,9 @@ html[data-style="terminal"] {
 
   /* ---------------- tables: a rule under the header, the rows on the text's own lines ---------------- */
   .cm-tbl { padding: calc(var(--L) * .25) 0 0; }
-  .cm-tbl th { padding: 0 14px 0 0; font: 600 1em var(--sans); line-height: var(--L); letter-spacing: 0; text-transform: none; color: var(--ink); border-bottom: 1.5px solid var(--line-strong); }
-  .cm-tbl td { padding: 0 14px 0 0; line-height: var(--L); border-bottom: 0; }
+  .cm-tbl th { padding: 0 var(--col-gap) 0 0; font: 600 1em var(--sans); line-height: var(--L); letter-spacing: 0; text-transform: none; color: var(--ink); border-bottom: 1.5px solid var(--line-strong); }
+  .cm-tbl td { padding: 0 var(--col-gap) 0 0; line-height: var(--L); border-bottom: 0; }
+  .cm-tbl :is(th, td):last-child { padding-right: 0; }        /* a last column of numbers ends where the rule does */
   .cm-tbl tbody tr:hover td::before { inset: 0; }
   .cm-tbl :is(td, th).focus::after { inset: 1px 4px 1px -8px; }
   .cm-tbl :is(td, th).focus:last-child::after { right: -8px; }
@@ -184,12 +193,12 @@ html[data-style="terminal"] {
   /* vim's ":" and "/" lines lie over the status bar, as a terminal's last line: a frame's foot comes to rest right above it */
   .cm-editor.cm-editor .cm-panels.cm-panels-bottom { bottom: 46px; left: var(--bar-in); right: var(--bar-in); width: auto; }
   .cm-panels.cm-panels-bottom::after { display: none; }
-  .cm-panel.cm-vim-panel { height: 26px; padding: 0 12px; background: var(--muted); box-shadow: none; text-shadow: none; }
+  .cm-panel.cm-vim-panel { height: 26px; padding: 0 12px; background: var(--strip); box-shadow: none; text-shadow: none; }
   .cm-panel.cm-vim-panel, .cm-vim-panel :is(input, span, label) { color: var(--on-accent); caret-color: currentColor; font-weight: 500; }
   .cm-editor .cm-content .cm-searchMatch { background: var(--sel); }
 
   /* ---------------- the quiet AI's question ---------------- */
-  .whisper { border-width: 1.5px; text-shadow: none; box-shadow: none; }
+  .whisper { border-width: 1.5px; text-shadow: none; box-shadow: 0 0 0 5px var(--lay); }
   .whisper::before { width: 12px; height: 12px; top: -7.5px; border-width: 1.5px 0 0 1.5px; }
   .whisper.up::before { top: auto; bottom: -7.5px; border-width: 0 1.5px 1.5px 0; }
   .whisper .q { font-style: normal; }
@@ -198,7 +207,7 @@ html[data-style="terminal"] {
   .whisper-dot.beside { right: auto; left: -13px; }
 
   /* ---------------- what opens over the page ---------------- */
-  .pop, .undo-note, .ai-card { border: 1.5px solid var(--line-strong); box-shadow: none; }
+  .pop, .undo-note, .ai-card { border: 1.5px solid var(--line-strong); box-shadow: 0 0 0 5px var(--lay); }
   .block-menu, .cw-tip { box-shadow: 0 0 0 1.5px var(--line-strong); }
   /* a menu taller than the glass scrolls inside (src/popover.js keeps it between the bezel and the status bar) */
   .block-menu { box-sizing: border-box; max-height: calc(100vh - 110px); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
@@ -215,17 +224,19 @@ html[data-style="terminal"] {
   /* the page of one tag */
   .cw-tagpage { padding: 56px var(--in-r) 140px var(--page-l); }
   .cw-tagpage .fhead { margin-inline: var(--pad-l) 0; }
+  .cw-back, .cw-back:hover { border: 1.5px solid var(--line-strong); box-shadow: none; }
+  .cw-back:hover { background: var(--tint); }
   .cw-tagpage .hit { border: 1.5px solid var(--line-strong); padding: 10px var(--pad-r) 12px calc(var(--pad-l) - 1.5px); }
-  .cw-tagpage .hit.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .cw-tagpage .hit.sel { border-color: var(--accent); box-shadow: none; }
 
   /* ---------------- the dates ---------------- */
-  .rail { right: calc(var(--side) + var(--in-r) - 70px); }        /* 10 px clear of the frames */
-  .rail .date { right: 0; width: 60px; height: 46px; gap: 4px; font-weight: 400; font-size: 14px; }
+  .rail { right: calc(var(--side) + var(--in-r) - 10px - var(--tile)); }        /* 10 px clear of the frames */
+  .rail .date { right: 0; width: var(--tile); height: 46px; gap: 4px; font-weight: 400; font-size: 14px; }
   .rail .date .num { font-weight: 500; }
   .rail .date.on, .rail .date.on :is(.num, .wd) { background: var(--accent); color: var(--on-accent); }
 
   /* ---------------- the status bar ---------------- */
-  #bar { bottom: 46px; left: var(--bar-in); right: var(--bar-in); height: 26px; padding: 0 12px; background: var(--muted); color: var(--on-accent); font-weight: 500; }
+  #bar { bottom: 46px; left: var(--bar-in); right: var(--bar-in); height: 26px; padding: 0 12px; background: var(--strip); color: var(--on-accent); font-weight: 500; }
   #bar::before { left: calc(-1 * var(--bar-in)); right: calc(-1 * var(--bar-in)); height: 26px; background: linear-gradient(to bottom, transparent, var(--paper)); }
   #bar::after { content: ""; position: absolute; z-index: -1; inset: 26px calc(-1 * var(--bar-in)) -46px; background: var(--desk); }
   #bar #mode { flex: none; color: inherit; white-space: nowrap; }
