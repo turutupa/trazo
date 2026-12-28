@@ -7,7 +7,7 @@
   // Settings → Look, handed over by the app
   (() => {
     const d = document.documentElement.dataset;
-    d.theme = window.__cwTheme || "auto"; d.style = window.__cwStyle || "modern"; d.glow = window.__cwGlow || "amber";
+    d.theme = window.__cwTheme || "auto"; d.style = window.__cwStyle || "modern"; d.glow = window.__cwGlow || "amber"; d.night = window.__cwNight || "midnight";
     d.tone = d.theme === "dark" || (d.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
   })();
 </script>
@@ -79,12 +79,16 @@
      lit on the closed cover; then the page comes up behind it from below, like a dawn. */
   @property --o-r { syntax: "<length>"; inherits: false; initial-value: 0px; }
   :is(html, .alm-pv)[data-style="almanac"] { --bz1: #EBDFCE; --bzink: #5E4F3E; --eng: #7A6048; --fine: #B59C7D; }
-  :is(html, .alm-pv)[data-style="almanac"][data-tone="dark"] { --bz1: #141115; --bzink: #A99A88; --eng: #A08262; --fine: #5D4C3D; }
+  :is(html, .alm-pv)[data-style="almanac"][data-tone="dark"] { --bz1: #0A0F1A; --bzink: #A99A88; --eng: #A08262; --fine: #5D4C3D; }
+  :is(html, .alm-pv)[data-style="almanac"][data-tone="dark"][data-night="verdigris"] { --bz1: #0A1213; }
+  :is(html, .alm-pv)[data-style="almanac"][data-tone="dark"][data-night="ink"] { --bz1: #0D0B0A; }
   html[data-style="almanac"] #bezel { display: block; position: fixed; inset: 0; z-index: 62; pointer-events: none; will-change: transform; }
   /* (a window can be a fraction of a pixel larger than its drawing: this border reaches past its edge) */
   html[data-style="almanac"] #bezel::before { content: ""; position: absolute; inset: -4px; border: 12px solid var(--bz1); }
   html[data-style="almanac"] #opening { --o-paper: #E2D3C0; --o-ink: var(--bzink); --o-wick: var(--eng); --o-glow: .5; color-scheme: light; }
-  html[data-style="almanac"][data-tone="dark"] #opening { --o-paper: #0E0C10; --o-glow: .42; color-scheme: dark; }
+  html[data-style="almanac"][data-tone="dark"] #opening { --o-paper: #090D16; --o-glow: .42; color-scheme: dark; }
+  html[data-style="almanac"][data-tone="dark"][data-night="verdigris"] #opening { --o-paper: #091011; }
+  html[data-style="almanac"][data-tone="dark"][data-night="ink"] #opening { --o-paper: #0B0908; }
   @media (prefers-reduced-motion: no-preference) {
     html[data-style="almanac"] #opening.gone { opacity: 1; transition: none; animation: o-dawn .86s cubic-bezier(.4, .1, .5, 1) both;
       --o-cut: radial-gradient(circle at 50% 110%, transparent var(--o-r), #000 calc(var(--o-r) + 260px)); -webkit-mask: var(--o-cut); mask: var(--o-cut); }

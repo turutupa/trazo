@@ -175,8 +175,9 @@ Almanac is an engraved plate with the evening sky in it. Every date carries the 
 is new, half or full. The edge of the window is the year, filled in up to the day you are reading; it can also be the
 month or the moon (Settings → Look → The edge). In a wide window the constellations of the season stand beside the
 words, and as you scroll back through the diary the sky goes back through the year, more slowly than the page. The words
-fade out before they reach the frame. All of it is worked out from the dates, on this PC. It has soft paper sounds of
-its own, off until you turn them on, and jumps slide as in Terminal. With reduced motion set in the system, the sky stands still.
+fade out before they reach the frame. In the dark it has three nights to choose from: Midnight, Verdigris and Ink. All of
+the sky is worked out from the dates, on this PC. Almanac has soft paper sounds of its own, off until you turn them on,
+and jumps slide as in Terminal. With reduced motion set in the system, the sky stands still.
 
 The small ember at the bottom right shows whether the AI is awake. Click it to put the model to sleep at once (its
 memory is freed, and it stays asleep until you wake it or open the diary again).

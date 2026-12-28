@@ -10,11 +10,12 @@ from test_look import ROOT, contrast, read
 
 
 def colours():
-    """{tone: {name: colour}} as static/almanac.css and the opening block give them."""
-    out = {"light": {}, "dark": {}}
+    """{light, midnight, verdigris, ink: {name: colour}} as static/almanac.css and the opening block give them."""
+    out = {"light": {}, "midnight": {}, "verdigris": {}, "ink": {}}
     for path in ("static/almanac.css", "static/index.html"):
-        for dark, body in re.findall(r'^\s*:is\(html, \.alm-pv\)\[data-style="almanac"\](\[data-tone="dark"\])? \{([^}]*)\}', read(path), re.M):
-            out["dark" if dark else "light"].update(re.findall(r"--([\w-]+): (#\w{6})", body))
+        for dark, night, body in re.findall(r'^\s*:is\(html, \.alm-pv\)\[data-style="almanac"\](\[data-tone="dark"\])?(?:\[data-night="(\w+)"\])? \{([^}]*)\}', read(path), re.M):
+            for look in [night] if night else ["midnight", "verdigris", "ink"] if dark else ["light"]:
+                out[look].update(re.findall(r"--([\w-]+): (#\w{6})", body))
     return out
 
 
@@ -64,7 +65,7 @@ class Almanac(unittest.TestCase):
         for tone, c in colours().items():
             # the light at the horizon, at its strongest behind the status bar
             sky = {"top": c["sky1"], "middle": c["sky2"], "low": c["desk"], "horizon": mix(c["desk"], c["sky3"], 0.8)}
-            pole = "#ffffff" if tone == "dark" else "#000000"
+            pole = "#000000" if tone == "light" else "#ffffff"
             inks = {"ink": c["ink0"], "ink, strong": mix(c["ink0"], pole, 0.65), "ink, soft": mix(c["ink0"], c["desk"], 0.2),
                     "past": c["past0"], "past, soft": mix(c["past0"], c["desk"], 0.15), "muted": c["muted"], "accent": c["accent"], "voice": c["voice"]}
             for name, ink in inks.items():
@@ -75,6 +76,33 @@ class Almanac(unittest.TestCase):
             for text, ground in (("ink0", "chosen"), ("muted", "chosen"), ("accent", "chosen"), ("muted", "tint"), ("accent", "tint"), ("tag", "tint"),
                                  ("on-accent", "accent"), ("bzink", "bz1"), ("accent", "bz1")):
                 self.assertGreaterEqual(contrast(c[text], c[ground]), 4.5, f"{tone}: {text} on {ground}")
+
+    def test_the_night_is_one_of_three_and_is_there_from_the_first_paint(self):
+        look, app, rust = read("src/look.js"), read("src/app.js"), read("desktop/src/main.rs")
+        nights = re.findall(r'\["(\w+)",', re.search(r"NIGHTS = (.*);", look).group(1))
+        self.assertEqual(nights, ["midnight", "verdigris", "ink"])
+        # whatever is stored, only one of the three comes out, and choosing one keeps the rest
+        load = "const EDGES = [['year']], volume = (v) => v;" + re.search(r"const (NIGHTS = .*;)", look).group(0) + look[look.index("export function loadAlmanac"):look.index("export function applyLook")].replace("export ", "")
+        with tempfile.NamedTemporaryFile("w", suffix=".mjs") as f:
+            f.write(f"let stored; {load} console.log(JSON.stringify([{{}}, {{ night: 'ink' }}, {{ night: 'noon' }}, {{ night: 7 }}].map((t) => {{ stored = () => t; return loadAlmanac().night; }})));")
+            f.flush()
+            out = subprocess.run(["node", f.name], capture_output=True, text=True, timeout=20)
+        self.assertEqual(out.stdout.strip(), '["midnight","ink","midnight","midnight"]', out.stderr)
+        self.assertIn("{ ...loadAlmanac(), night: v }", app)
+        self.assertIn("night: a.night });", look)
+        self.assertIn('chosen("diary.almanac", "night", &["midnight", "verdigris", "ink"])', rust)
+        # both pages know it before anything is drawn, and give each night the same frame and cover
+        web, desktop = read("static/index.html"), read("desktop/ui/index.html")
+        self.assertIn('JSON.parse(get("diary.almanac")).night || "midnight"', web[:web.index("</script>")])
+        self.assertIn('window.__cwNight || "midnight"', desktop[:desktop.index("</script>")])
+        rules = re.findall(r'\[data-night="(\w+)"\](?: #opening)? \{ (--[\w-]+: #\w{6});', web)
+        self.assertEqual(rules, re.findall(r'\[data-night="(\w+)"\](?: #opening)? \{ (--[\w-]+: #\w{6});', desktop))
+        self.assertEqual(len(rules), 4)
+        # the window's own colours and the browser's bar are the frame's
+        for night, c in colours().items():
+            if night != "light":
+                self.assertIn(c["bz1"], look)
+                self.assertIn("0x" + c["bz1"][1:], rust)
 
     def test_the_moon_of_known_days(self):
         # by the published tables (UTC)

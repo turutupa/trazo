@@ -1,12 +1,13 @@
 // ---------------- the look: light or dark, and the style (Settings → Look) ----------------
 // Three styles: Modern, the paper cards; Terminal, the same diary on a lit tube with a glow of its own and, if asked,
 // sound; and Almanac, an engraved plate with the evening sky in it (src/almanac.js). What is chosen stands on <html> as
-// data-theme, data-style, data-tone ("auto" worked out to light or dark) and data-glow, first set by the script in
+// data-theme, data-style, data-tone ("auto" worked out to light or dark), data-glow and data-night, first set by the script in
 // index.html before anything is drawn; static/terminal.css and static/almanac.css read them.
 import { setSound } from "./sound.js";
 import { showAlmanac, EDGES } from "./almanac.js";
 
 export const GLOWS = [["amber", "Amber"], ["copper", "Copper"], ["cream", "Cream"], ["green", "Green"]];
+export const NIGHTS = [["midnight", "Midnight"], ["verdigris", "Verdigris"], ["ink", "Ink"]];
 const root = document.documentElement.dataset;
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 export const terminal = () => root.style === "terminal";
@@ -25,18 +26,18 @@ export function loadTerminal() {
   return { glow: GLOWS.some(([g]) => g === t.glow) ? t.glow : "amber", on: t.on === true, room: t.room === true,
     vol: volume(t.vol), kit: typeof t.kit === "string" ? t.kit : "clack" };
 }
-// How the Almanac is set: { edge (what runs round it), on (sound), vol }
+// How the Almanac is set: { edge (what runs round it), night (its colours in the dark), on (sound), vol }
 export function loadAlmanac() {
   const t = stored("diary.almanac");
-  return { edge: EDGES.some(([e]) => e === t.edge) ? t.edge : "year", on: t.on === true, vol: volume(t.vol) };
+  return { edge: EDGES.some(([e]) => e === t.edge) ? t.edge : "year", night: NIGHTS.some(([n]) => n === t.night) ? t.night : "midnight", on: t.on === true, vol: volume(t.vol) };
 }
 
 export function applyLook() {
   const t = loadTerminal(), a = loadAlmanac(), theme = themeChoice(), dark = theme === "dark" || (theme === "auto" && systemDark.matches);
-  Object.assign(root, { theme, style: styleChoice(), tone: dark ? "dark" : "light", glow: t.glow });
+  Object.assign(root, { theme, style: styleChoice(), tone: dark ? "dark" : "light", glow: t.glow, night: a.night });
   showAlmanac(almanac(), a.edge);
   window.__cwBezel?.();
-  document.querySelector('meta[name="theme-color"]').content = { terminal: ["#EADFCE", "#40382E"], almanac: ["#EBDFCE", "#141115"], modern: ["#F2EEE6", "#1C1A17"] }[root.style][+dark];
+  document.querySelector('meta[name="theme-color"]').content = { terminal: ["#EADFCE", "#40382E"], almanac: ["#EBDFCE", { midnight: "#0A0F1A", verdigris: "#0A1213", ink: "#0D0B0A" }[a.night]], modern: ["#F2EEE6", "#1C1A17"] }[root.style][+dark];
   setSound(almanac() ? { on: a.on, vol: a.vol, kit: "candle", room: false } : { on: terminal() && t.on, vol: t.vol, kit: t.kit, room: t.room });
 }
 systemDark.addEventListener("change", applyLook);

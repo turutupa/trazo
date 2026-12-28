@@ -159,15 +159,26 @@ fn style() -> &'static str {
     ["terminal", "almanac"].into_iter().find(|s| *s == style).unwrap_or("modern")
 }
 
+/// One choice of a style's own settings: the one that is stored if it is among these names, else the first of them.
+fn chosen(key: &str, field: &str, names: &[&'static str]) -> &'static str {
+    let set = pref(key).and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.get(field).and_then(|g| g.as_str()).map(str::to_string)).unwrap_or_default();
+    names.iter().copied().find(|n| *n == set).unwrap_or(names[0])
+}
+
+/// The Almanac's colours in the dark.
+fn night() -> &'static str {
+    chosen("diary.almanac", "night", &["midnight", "verdigris", "ink"])
+}
+
 /// The look for the opening page, only ever as one of the names it knows.
 fn look_script() -> String {
     let theme = page_theme();
     let theme = ["light", "dark"].into_iter().find(|t| *t == theme).unwrap_or("auto");
     let style = style();
-    let glow = pref("diary.terminal").and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .and_then(|v| v.get("glow").and_then(|g| g.as_str()).map(str::to_string)).unwrap_or_default();
-    let glow = ["copper", "cream", "green"].into_iter().find(|g| *g == glow).unwrap_or("amber");
-    format!("window.__cwTheme = '{theme}'; window.__cwStyle = '{style}'; window.__cwGlow = '{glow}';")
+    let glow = chosen("diary.terminal", "glow", &["amber", "copper", "cream", "green"]);
+    let night = night();
+    format!("window.__cwTheme = '{theme}'; window.__cwStyle = '{style}'; window.__cwGlow = '{glow}'; window.__cwNight = '{night}';")
 }
 
 fn wants_dark(win: &WebviewWindow) -> bool {
@@ -189,7 +200,7 @@ fn follow_theme(win: WebviewWindow) {
             let dark = wants_dark(&win);
             if last != Some((dark, stamp)) {
                 if let Ok(h) = win.hwnd() {
-                    win::paint_frame(h.0 as _, dark, style());
+                    win::paint_frame(h.0 as _, dark, style(), night());
                 }
                 last = Some((dark, stamp));
             }
@@ -251,7 +262,11 @@ fn main() {
             let (r, g, b) = match (style(), wants_dark(&win)) {
                 ("terminal", true) => (0x06, 0x04, 0x03),
                 ("terminal", false) => (0x2A, 0x21, 0x1A),
-                ("almanac", true) => (0x0E, 0x0C, 0x10),
+                ("almanac", true) => match night() {
+                    "verdigris" => (0x09, 0x10, 0x11),
+                    "ink" => (0x0B, 0x09, 0x08),
+                    _ => (0x09, 0x0D, 0x16),
+                },
                 ("almanac", false) => (0xE2, 0xD3, 0xC0),
                 (_, true) => (0x1C, 0x1A, 0x17),
                 (_, false) => (0xF2, 0xEE, 0xE6),
@@ -325,11 +340,11 @@ mod win {
     }
 
     /// Title bar, its text and the window border in the diary's colours (Windows 11).
-    pub fn paint_frame(hwnd: HWND, dark: bool, style: &str) {
+    pub fn paint_frame(hwnd: HWND, dark: bool, style: &str, night: &str) {
         let (paper, ink) = match (style, dark) {
             ("terminal", true) => (0x40382E, 0xA99C87),
             ("terminal", false) => (0xEADFCE, 0x51432E),
-            ("almanac", true) => (0x141115, 0xA99A88),
+            ("almanac", true) => (match night { "verdigris" => 0x0A1213, "ink" => 0x0D0B0A, _ => 0x0A0F1A }, 0xA99A88),
             ("almanac", false) => (0xEBDFCE, 0x5E4F3E),
             (_, true) => (0x1C1A17, 0xE7E1D5),
             (_, false) => (0xF2EEE6, 0x23211E),

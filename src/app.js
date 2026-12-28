@@ -11,7 +11,7 @@ import { blockHost, blockKeys, blockSelection, vimBlockKeys } from "./block.js";
 import { createSlash } from "./slash.js";
 import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, inkHeight, weightsOf, findFont, openFontPicker } from "./fonts.js";
 import { smoothCaret } from "./caret.js";
-import { terminal, almanac, framed, edges, applyLook, themeChoice, styleChoice, loadTerminal, loadAlmanac, GLOWS } from "./look.js";
+import { terminal, almanac, framed, edges, applyLook, themeChoice, styleChoice, loadTerminal, loadAlmanac, GLOWS, NIGHTS } from "./look.js";
 import { EDGES, ALMANAC_TILE, almanacPicture, dressDate, setMark } from "./almanac.js";
 import { setSound, play, TERMINAL_KITS } from "./sound.js";
 
@@ -2466,14 +2466,17 @@ function renderLook() {
   const t = loadTerminal(), box = $("#tube-box");
   const plates = almanac(), a = loadAlmanac(), own = plates ? a : t, tone = document.documentElement.dataset.tone;
   Object.assign($(".set-pv").dataset, { glow: t.glow, tone });
-  $(".alm-pv").dataset.tone = tone;
+  for (const el of [$("#style .alm-pv"), $("#alm-picture")]) Object.assign(el.dataset, { tone, night: a.night });
   // a style's own rows keep their place while Modern is on, so choosing a style never moves the pane. The Almanac's edge
-  // stands where the Terminal's glow does, and the sound's row is the same for both.
+  // stands where the Terminal's glow does, its night where the key sound does, and the sound's row is the same for both.
   box.classList.toggle("away", !framed()); box.inert = !framed();
   box.setAttribute("aria-label", plates ? "Almanac" : "Terminal");
   $("#glow").hidden = $("#glow-title").hidden = plates; $("#edge").hidden = $("#edge-title").hidden = !plates;
-  for (const el of [$(".fan"), $("#kit"), $("#kit-title")]) el.classList.toggle("away", plates);
+  $("#kit").hidden = $("#kit-title").hidden = plates; $("#night-box").hidden = $("#night-title").hidden = !plates;
+  $(".fan").classList.toggle("away", plates);
+  $("#night-why").classList.toggle("away", tone === "dark");
   segRadios($("#edge"), EDGES, a.edge, "e", (v) => switchLook("diary.almanac", JSON.stringify({ ...loadAlmanac(), edge: v })));
+  segRadios($("#night"), NIGHTS, a.night, "n", (v) => switchLook("diary.almanac", JSON.stringify({ ...loadAlmanac(), night: v })));
   // the larger picture stands under everything else; once there it goes when Settings is opened again, not under the reader
   const pic = $("#alm-picture");
   pic.classList.toggle("away", !plates);
