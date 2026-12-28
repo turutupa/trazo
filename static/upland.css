@@ -286,4 +286,5 @@ html[data-style="upland"] {
 .upl-picture[data-style="upland"] .when b { display: block; font: 500 20px/1.1 var(--serif); }
 .upl-picture[data-style="upland"] .when .on, .upl-picture[data-style="upland"] .when .on b { color: var(--ink0); }
 .upl-picture[data-style="upland"] .when .on b { color: var(--accent); }
+@media (max-width: 480px) { .upl-picture[data-style="upland"] .when { display: none; } .upl-picture[data-style="upland"].upl-picture .words { right: 16px; } }
 @media (max-width: 560px) { .upl-picture[data-style="upland"] .words { left: 24px; right: 96px; } .upl-picture[data-style="upland"] .when { right: 24px; } }

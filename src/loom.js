@@ -134,10 +134,12 @@ function weaveAll() {
   document.getElementById("opening")?.classList.add("strung");        // the bare warp comes up on the loading screen
   follow();
 }
+let aside = 0;
 // The cloth scrolls with the page. Over the page's ends lies the same cloth again (.lm-veil), kept in step with it, so
 // the words dissolve into it before they reach the end.
 function follow() {
   if (!parts) return;
+  if (scrollX !== aside) { aside = scrollX; parts[0].style.left = `${aside}px`; parts[0].style.right = `${-aside}px`; }      // (a wide table can push the page sideways)
   const at = `translate3d(0,${(-((((scrollY - shift) % tile) + tile) % tile)).toFixed(2)}px,0)`, i = parts[1].firstChild;
   if (i.style.transform !== at) i.style.transform = at;
 }
@@ -161,7 +163,7 @@ export function showLoom(on, wool, light) {
   dye = wool; tone = light;
   if (on && shown) return weaveAll();
   if (on === shown) return;
-  shown = on;
+  shown = on; aside = 0;
   if (on) {
     parts = ["lm-cloth", "lm-veil"].map((name) => { const el = document.createElement("div"); el.className = name; el.setAttribute("aria-hidden", "true"); return el; });
     parts[1].append(document.createElement("i"));

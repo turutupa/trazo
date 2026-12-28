@@ -2074,7 +2074,7 @@ async function loadOlder() {
   if (!older || loadingOlder || !firstDate) return;
   loadingOlder = true;
   const r = await (await fetch(`/api/days?before=${firstDate}&limit=10`)).json();
-  older = r.older;
+  older = r.older; daysEl.dataset.weekBefore = r.weekBefore || 0;
   if (r.days.length) renderBatch(r.days, r.spanLabels, [], true);
   loadingOlder = false;
 }
@@ -3489,7 +3489,7 @@ async function start() {
   // The diary never waits for the AI: its first answer looks the graphics card up, which can take seconds.
   const [r] = await Promise.all([fetch("/api/days?limit=10").then((a) => a.json()), syncPrefs()]);
   loadSettings();
-  today = r.today; older = r.older;
+  today = r.today; older = r.older; daysEl.dataset.weekBefore = r.weekBefore || 0;
   renderBatch(r.days, r.spanLabels, r.todayLabels, false);
   status();
   requestAnimationFrame(() => {

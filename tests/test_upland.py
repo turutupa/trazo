@@ -115,6 +115,12 @@ class Upland(unittest.TestCase):
         self.assertEqual(node('U.flocks(["2026-12-21", "2026-12-22", "2026-12-24", "2026-12-27", "2026-12-28", "2026-12-31", "2027-01-01", "2027-01-03", "2027-01-04"])'), [1, 2, 3, 4, 1, 2, 3, 4, 1])
         self.assertEqual(node('U.flocks(["2024-02-26", "2024-02-28", "2024-02-29", "2024-03-01", "2024-03-04"])'), [1, 2, 3, 4, 1])
         self.assertEqual(node("U.flocks([])"), [])
+        # the first of these days is a Thursday, and two more of its week are written but not on the page yet
+        self.assertEqual(node('U.flocks(["2026-12-24", "2026-12-27", "2026-12-28"], 2)'), [3, 4, 1])
+        import server
+        there = ["2026-12-18", "2026-12-20", "2026-12-21", "2026-12-23", "2026-12-24", "2026-12-27"]
+        self.assertEqual([server.week_before(there, d) for d in there], [0, 1, 0, 1, 2, 3])
+        self.assertIn("daysEl.dataset.weekBefore = r.weekBefore", read("src/app.js"))
         svg, say = node('U.birds("2026-12-23", 3)')
         self.assertEqual((svg.count("<path"), say), (9, "Three geese: the third day written that week"))      # (a body and two wings each)
         self.assertEqual(node('U.birds("2026-07-06", 1)')[1], "One swallow: the first day written that week")

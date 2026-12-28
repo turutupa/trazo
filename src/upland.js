@@ -15,12 +15,16 @@ const dice = (a) => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >
 const PLACES = {
   "America/Los_Angeles": [37.4, -122], "America/New_York": [40.7, -74], "America/Chicago": [41.9, -87.6], "America/Denver": [39.7, -105], "America/Phoenix": [33.4, -112.1],
   "America/Toronto": [43.7, -79.4], "America/Vancouver": [49.3, -123.1], "America/Mexico_City": [19.4, -99.1], "America/Sao_Paulo": [-23.6, -46.6], "America/Argentina/Buenos_Aires": [-34.6, -58.4],
+  "America/Anchorage": [61.2, -149.9], "Pacific/Honolulu": [21.3, -157.9], "America/Edmonton": [53.5, -113.5], "America/Halifax": [44.6, -63.6], "America/Lima": [-12, -77], "America/Caracas": [10.5, -66.9],
+  "Atlantic/Reykjavik": [64.1, -21.9], "Europe/Brussels": [50.8, 4.4], "Europe/Budapest": [47.5, 19], "Europe/Bucharest": [44.4, 26.1], "Europe/Kyiv": [50.5, 30.5], "Europe/Kiev": [50.5, 30.5], "Europe/Moscow": [55.8, 37.6],
+  "Africa/Cairo": [30, 31.2], "Africa/Lagos": [6.5, 3.4], "Africa/Nairobi": [-1.3, 36.8], "Africa/Casablanca": [33.6, -7.6], "Asia/Karachi": [24.9, 67], "Asia/Dhaka": [23.8, 90.4], "Asia/Bangkok": [13.8, 100.5],
+  "Asia/Ho_Chi_Minh": [10.8, 106.7], "Asia/Saigon": [10.8, 106.7], "Asia/Jakarta": [-6.2, 106.8], "Asia/Manila": [14.6, 121], "Asia/Hong_Kong": [22.3, 114.2],
   "America/Bogota": [4.7, -74.1], "America/Santiago": [-33.4, -70.7], "Europe/London": [51.5, -.1], "Europe/Dublin": [53.3, -6.3], "Europe/Lisbon": [38.7, -9.1], "Europe/Madrid": [40.4, -3.7],
   "Atlantic/Canary": [28.1, -15.4], "Europe/Paris": [48.9, 2.4], "Europe/Berlin": [52.5, 13.4], "Europe/Rome": [41.9, 12.5], "Europe/Amsterdam": [52.4, 4.9], "Europe/Zurich": [47.4, 8.5],
   "Europe/Vienna": [48.2, 16.4], "Europe/Warsaw": [52.2, 21], "Europe/Prague": [50.1, 14.4], "Europe/Athens": [38, 23.7], "Europe/Istanbul": [41, 29], "Europe/Stockholm": [59.3, 18.1],
   "Europe/Oslo": [59.9, 10.7], "Europe/Copenhagen": [55.7, 12.6], "Europe/Helsinki": [60.2, 24.9], "Asia/Jerusalem": [31.8, 35.2], "Asia/Dubai": [25.2, 55.3], "Asia/Kolkata": [22.6, 77.2],
   "Asia/Calcutta": [22.6, 77.2], "Asia/Singapore": [1.4, 103.8], "Asia/Shanghai": [31.2, 121.5], "Asia/Taipei": [25, 121.5], "Asia/Seoul": [37.6, 127], "Asia/Tokyo": [35.7, 139.7],
-  "Australia/Sydney": [-33.9, 151.2], "Australia/Melbourne": [-37.8, 145], "Pacific/Auckland": [-36.8, 174.8], "Africa/Johannesburg": [-26.2, 28],
+  "Australia/Sydney": [-33.9, 151.2], "Australia/Melbourne": [-37.8, 145], "Australia/Brisbane": [-27.5, 153], "Australia/Perth": [-31.9, 115.9], "Australia/Adelaide": [-34.9, 138.6], "Pacific/Auckland": [-36.8, 174.8], "Africa/Johannesburg": [-26.2, 28],
 };
 export function here() {
   const z = Intl.DateTimeFormat().resolvedOptions().timeZone, jan = -new Date(2026, 0, 1).getTimezoneOffset(), jul = -new Date(2026, 6, 1).getTimezoneOffset();
@@ -47,8 +51,9 @@ export const season = (iso) => ["winter", "spring", "summer", "autumn"][(Math.fl
 // day one more has joined it. Wild geese in the dark half of the year, in a line behind their leader; swallows in the light
 // half, scattered.
 const DAY = 864e5, monday = (iso) => { const t = Date.parse(iso + "T12:00Z"); return t - ((new Date(t).getUTCDay() + 6) % 7) * DAY; };
-// how many birds each of these days has (the days in order, oldest first)
-export const flocks = (dates) => { let was = 0, n = 0; return dates.map((d) => { const m = monday(d); n = m === was ? n + 1 : 1; was = m; return n; }); };
+// how many birds each of these days has (the days in order, oldest first). before: the days already written in the week of
+// the first one, which the page may not have loaded yet (it stands on #days), so no flock ever changes in sight.
+export const flocks = (dates, before = 0) => { let was = dates.length ? monday(dates[0]) : 0, n = before; return dates.map((d) => { const m = monday(d); n = m === was ? n + 1 : 1; was = m; return n; }); };
 const shape = (x, y, s, turn, parts) => parts.map(([c, ...n]) => {
   let o = c;
   for (let i = 0; i < n.length; i += 2) { const a = n[i] * s, b = n[i + 1] * s; o += `${(x + a * cs(turn) - b * sn(turn)).toFixed(2)} ${(y + a * sn(turn) + b * cs(turn)).toFixed(2)} `; }
@@ -195,7 +200,8 @@ function sunAt() {
 }
 function draw() {
   const iso = day || today(), w = innerWidth, sx = Math.round(sunAt()), leaves = view === "moor" && warm(iso), at = [w, sx, view, leaves].join(), box = document.getElementById("bezel");
-  root().dataset.season = season(iso);
+  const now = season(iso);
+  if (root().dataset.season !== now) root().dataset.season = now;
   if (at === stood && box.querySelector(".hills")) return;
   stood = at;
   box.innerHTML = foot(w, view, sx, "ft", leaves);
@@ -207,7 +213,7 @@ const later = () => { if (performance.now() - typedAt > 30000) light(); };
 const typed = () => { typedAt = performance.now(); };
 // the birds beside every date
 function dress() {
-  const secs = [...document.querySelectorAll("#days > .entries")], n = flocks(secs.map((s) => s.dataset.date));
+  const secs = [...document.querySelectorAll("#days > .entries")], n = flocks(secs.map((s) => s.dataset.date), +document.getElementById("days").dataset.weekBefore || 0);
   secs.forEach((s, i) => {
     const h = s.querySelector("h2");
     let b = h.querySelector(".ubirds");

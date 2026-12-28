@@ -308,6 +308,13 @@ def tagged(name: str) -> list[dict]:
     return out
 
 
+def week_before(there: list[str], first: str) -> int:
+    """How many of these days lie in the week of `first` (Monday to Sunday) before it: Upland's birds count them."""
+    d = date.fromisoformat(first)
+    monday = (d - timedelta(days=d.weekday())).isoformat()
+    return sum(monday <= x < first for x in there)
+
+
 def all_days() -> list[str]:
     if not DIARY.exists():
         return []
@@ -974,7 +981,8 @@ class H(BaseHTTPRequestHandler):
         qs = dict(p.split("=", 1) for p in (self.path.split("?", 1)[1:] or [""])[0].split("&") if "=" in p)
         before = qs.get("before") or (date.today() + timedelta(days=1)).isoformat()
         limit = max(1, min(50, int(qs.get("limit", "10"))))
-        days = [d for d in all_days() if d < before][-limit:]
+        there = [d for d in all_days() if d < before]
+        days = there[-limit:]
         table = known_dates()
         out = []
         for d in days:
@@ -992,7 +1000,7 @@ class H(BaseHTTPRequestHandler):
         today = date.today().isoformat()
         older = bool(days) and any(d < days[0] for d in all_days())
         self.send(200, {"today": today, "todayLabels": labels_for(today, table), "days": out,
-                        "spanLabels": span, "older": older})
+                        "spanLabels": span, "older": older, "weekBefore": week_before(there, days[0]) if days else 0})
 
     def photo_get(self, path):
         from urllib.parse import unquote
