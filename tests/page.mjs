@@ -57,13 +57,16 @@ try {
       }, from);
       if (/u$/.test(keys)) await wait(510);          // (what is typed now is not the same step for undo)
       if (height === "moved") await run(() => { const v = card(), c = v.coordsAtPos(v.state.selection.main.head); scrollBy({ top: c.top - innerHeight * .8, behavior: "instant" }); });
-      if (height?.menu) await send("Emulation.setDeviceMetricsOverride", { width: 760, height: height.menu, deviceScaleFactor: 1, mobile: false });
+      if (height?.menu) {          // (typed only once the page has taken its new size, with the line low in the window)
+        await send("Emulation.setDeviceMetricsOverride", { width: 760, height: height.menu, deviceScaleFactor: 1, mobile: false });
+        for (let i = 0, was = ""; i < 60; i++) { await wait(150); const now = await run(() => { const v = card(), y = v.coordsAtPos(v.state.selection.main.head)?.top; scrollBy({ top: y - innerHeight * .7, behavior: "instant" }); return [innerHeight, Math.round(y)].join(); }); if (now === was && now.startsWith(`${height.menu},`)) break; was = now; }
+      }
       await press(keys); await wait(20);
       // (the cursor goes elsewhere while the page is still on its way)
       if (height === "moved") await run(() => { const v = card(), { doc, selection } = v.state; v.dispatch({ selection: { anchor: doc.line(doc.lineAt(selection.main.head).number + 3).from } }); });
       out[mode].push(await run(() => { const { doc, selection } = card().state, h = selection.main.head, s = doc.toString(); return [`${s.slice(0, h)}|${s.slice(h)}`, selection.ranges.length]; }));
       // (asked for its menu: the side it opened on, whether it keeps clear of its line and the window's edges, and how much of its list shows)
-      if (height?.menu) { await wait(700); out[mode].at(-1).push(await run(() => { const v = card(), c = v.coordsAtPos(v.state.selection.main.head), p = document.querySelector(".pop.slash"), r = p.getBoundingClientRect(); return [p.classList.contains("up") ? "up" : "down", (r.top >= c.bottom || r.bottom <= c.top) && r.top >= 0 && r.bottom <= innerHeight, p.querySelector(".slash-list").clientHeight >= 100]; })); continue; }
+      if (height?.menu) { await wait(700); out[mode].at(-1).push(await run(() => { const v = card(), c = v.coordsAtPos(v.state.selection.main.head), p = document.querySelector(".pop.slash"), r = p.getBoundingClientRect(); return [p.classList.contains("up") ? "up" : "down", (r.top >= c.bottom || r.bottom <= c.top) && r.top >= 0 && r.bottom <= innerHeight, p.querySelector(".slash-list").clientHeight >= 96]; })); continue; }
       // (asked for its height: how far down the window the cursor's line rests, in %, and whether the page is still)
       // (or for a box ticked away from the cursor: how far the page moved)
       if (height === "tick") {

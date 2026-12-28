@@ -112,7 +112,7 @@ PLAIN = {
 
 DAY = "\n".join(f"Line {i} of a long day." for i in range(40))
 LINE = {"vim": [(DAY + "|", "ix", True)], "plain": [(DAY + "|", "x", True), (DAY + "|", "<CR><CR>x", True), (DAY + "|\n" + DAY, "x", "moved"), ("- [ ] bread\n" + DAY + "|", "x", "tick"),
-                                                                                       (DAY + "|", "<CR><CR>/", {"menu": 712}), (DAY + "|", "<CR><CR>/", {"menu": 480})]}
+                                                                                       (DAY + "|", "<CR><CR>/", {"menu": 712}), (DAY + "|", "<CR><CR>/", {"menu": 440})]}
 
 
 @unittest.skipUnless(shutil.which("node") and ESBUILD.exists() and browser(), "needs node, npm's packages and a browser")
