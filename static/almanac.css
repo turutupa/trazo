@@ -7,20 +7,20 @@
    Text pairs are checked to at least 4.5:1, on the sky from its top to the light at the horizon. The pictures in Settings →
    Look (.alm-pv) take the same colours. */
 :is(html, .alm-pv)[data-style="almanac"] {
-  --desk: #F8EDDC; --sky1: #E9E0DF; --sky2: #F6EDE1; --sky3: #F5D3A9; --run: #B9835C; --lit: #FFF4DA; --unlit: #75604F; --star: #96765A;
+  --desk: #F8EDDC; --sky1: #E9E0DF; --sky2: #F6EDE1; --sky3: #F5D3A9; --run: #B67E57; --glint: #D9AC86; --lit: #FFF4DA; --unlit: #75604F; --star: #96765A;
   --ink0: #27221C; --past0: #423A32; --muted: #5F5448; --accent: #864923; --on-accent: #FFF9F0; --voice: #67566A; --tag: #5F4A30;
   --line: #DDD0BC; --line-strong: #BBA88E; --tint: #EDE1CE; --sel: #E6CBAC; --tick: #978469; --chosen: #EFDDC5; --leaf: #FBF4E8; --shadow: rgba(60, 42, 22, .28); }
 :is(html, .alm-pv)[data-style="almanac"][data-tone="dark"] {
-  --desk: #151E30; --sky1: #0D1424; --sky2: #121A2B; --sky3: #22304A; --run: #9A6A45; --lit: #F5E6C8; --unlit: #1C2536; --star: #F1E2C6;
+  --desk: #151E30; --sky1: #0D1424; --sky2: #121A2B; --sky3: #22304A; --run: #865B3B; --glint: #AA7B53; --lit: #F5E6C8; --unlit: #1C2536; --star: #F1E2C6;
   --ink0: #EAE1D2; --past0: #D5CABA; --muted: #B0A494; --accent: #DD9B66; --on-accent: #1C1714; --voice: #C0ADC3; --tag: #D9C6A5;
-  --line: #2F394F; --line-strong: #56607A; --tint: #1D273A; --sel: #4A4338; --tick: #85765F; --chosen: #29334A; --leaf: #192336; --shadow: rgba(0, 0, 0, .55); }
+  --line: #37394A; --line-strong: #74675A; --tint: #1D273A; --sel: #523E38; --tick: #85765F; --chosen: #36343F; --leaf: #192336; --shadow: rgba(0, 0, 0, .55); }
 /* the other nights (Settings → Look → Night); the one above is Midnight */
 :is(html, .alm-pv)[data-style="almanac"][data-tone="dark"][data-night="verdigris"] {
   --desk: #152425; --sky1: #0D1819; --sky2: #122021; --sky3: #213A37; --unlit: #1B2A2A;
-  --line: #2C3B39; --line-strong: #506660; --tint: #1C2D2D; --sel: #4A4434; --chosen: #263B39; --leaf: #192929; }
+  --line: #323C38; --line-strong: #6E695A; --tint: #1C2D2D; --sel: #513F32; --chosen: #2C3B36; --leaf: #192929; }
 :is(html, .alm-pv)[data-style="almanac"][data-tone="dark"][data-night="ink"] {
   --desk: #171412; --sky1: #131110; --sky2: #161412; --sky3: #1E1A16; --unlit: #26211D;
-  --line: #3A3129; --line-strong: #665747; --tint: #231F1B; --sel: #533F2D; --chosen: #35291F; --leaf: #1D1A17; }
+  --line: #3A3129; --line-strong: #665747; --ember: rgb(221 155 102 / .10); --tint: #231F1B; --sel: #533F2D; --chosen: #35291F; --leaf: #1D1A17; }
 
 html[data-style="almanac"] {
   /* the rest of the page's colours follow from those */
@@ -47,11 +47,12 @@ html[data-style="almanac"] {
   #desk { z-index: -2; }
   .whisper { z-index: 7; }        /* over the fades and the status bar: a low window has no room clear of them */
   #veil { z-index: 5; -webkit-mask: var(--cut); mask: var(--cut);
-    --cut: linear-gradient(#000 var(--vt), rgb(0 0 0 / .86) calc(var(--vt) + 8px), rgb(0 0 0 / .4) calc(var(--vt) + 19px), transparent calc(var(--vt) + 32px),
-      transparent calc(100% - var(--vb) - 32px), rgb(0 0 0 / .4) calc(100% - var(--vb) - 19px), rgb(0 0 0 / .86) calc(100% - var(--vb) - 8px), #000 calc(100% - var(--vb))); }
+    --cut: linear-gradient(#000 var(--vt), rgb(0 0 0 / .93) calc(var(--vt) + 8px), rgb(0 0 0 / .46) calc(var(--vt) + 19px), transparent calc(var(--vt) + 32px),
+      transparent calc(100% - var(--vb) - 32px), rgb(0 0 0 / .46) calc(100% - var(--vb) - 19px), rgb(0 0 0 / .93) calc(100% - var(--vb) - 8px), #000 calc(100% - var(--vb))); }
+  :is(#desk, #veil, #bezel, #opening, .alm-pv .gr) {
+    --tooth: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><filter id="n" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="4" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .42  0 0 0 0 .34  .1 .1 0 0 -.085"/></filter><rect width="180" height="180" filter="url(%23n)"/></svg>'); }
   :is(#desk, #veil, .alm-pv .gr) {
-    --tooth: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><filter id="n" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="4" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .42  0 0 0 0 .34  .1 .1 0 0 -.085"/></filter><rect width="180" height="180" filter="url(%23n)"/></svg>');
-    background: var(--tooth), radial-gradient(90% 46% at 50% 106%, var(--sky3), transparent), linear-gradient(var(--sky1), var(--sky2) 52%, var(--desk)); }
+    background: var(--tooth), radial-gradient(75% 24% at 50% 103%, var(--ember, transparent), transparent), radial-gradient(90% 46% at 50% 106%, var(--sky3), transparent), linear-gradient(var(--sky1), var(--sky2) 52%, var(--desk)); }
   /* towards the horizon the stars go out in the evening light */
   .skies { position: absolute; inset: 0; overflow: hidden; --low: linear-gradient(#000 45%, rgb(0 0 0 / .5) 72%, transparent 94%); -webkit-mask: var(--low); mask: var(--low); }
   .sky { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
@@ -63,13 +64,18 @@ html[data-style="almanac"] {
   }
   &[data-tone="light"] .st:not(.big) { display: none; }
 
-  /* ---------------- the frame ---------------- */
+  /* ---------------- the frame ----------------
+     It is the same paper as the sky, so it has the same tooth; and so has the cover the candle is lit on. */
+  #opening { background-image: var(--tooth); }
+  #bezel::after { content: ""; position: absolute; inset: 0; background: var(--tooth);
+    clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 38px 38px, 38px calc(100% - 38px), calc(100% - 38px) calc(100% - 38px), calc(100% - 38px) 38px, 38px 38px); }
   :is(#bezel, .alm-pv .bez) {
     .band, .bandf { fill: var(--bz1); }
     .edge { fill: none; stroke: var(--eng); stroke-width: 1.3; }
     .fine { fill: none; stroke: var(--fine); stroke-width: .7; }
     .cs { fill: var(--eng); }
     .run { fill: none; stroke: var(--run); stroke-width: 3.3; }
+    .run.lit { stroke: var(--glint); stroke-width: .8; }
     .tk { fill: none; stroke: var(--eng); stroke-width: .9; }
     .dk { fill: none; stroke: var(--fine); stroke-width: .7; }
     .hair { fill: none; stroke: var(--eng); stroke-width: .7; }
@@ -168,6 +174,7 @@ html[data-style="almanac"] {
   .cm-editor .cm-content .cm-line.cw-quote::before { width: 5px; background: linear-gradient(to right, var(--eng) 1.4px, transparent 1.4px 4.2px, var(--line-strong) 4.2px); }
   .cm-editor .cm-content .cm-line.cw-q-src { font: 400 16px var(--serif); line-height: var(--mline, var(--L)); }
   .cw-tag, .cw-tg { border-radius: 3px; }
+  .cw-tag, .cw-tg, .cw-tg.hl, .cm-code { background: color-mix(in srgb, var(--run) 14%, transparent); }
 
   /* ---------------- photos: a plate between two rules ---------------- */
   .cw-photos { padding: calc(var(--L) * .25 + 5px) 0 2px; }
@@ -181,8 +188,8 @@ html[data-style="almanac"] {
 
   /* ---------------- tables: a rule under the header, a finer one at the foot, the rows on the text's own lines ---------------- */
   .cm-tbl { padding: 2px 0 0; }
-  .cm-tbl th { padding: 0 14px 0 0; font: italic 400 max(16px, .9em) var(--text); line-height: var(--L); letter-spacing: 0; color: var(--muted); border-bottom: 1.4px solid var(--eng); }
-  .cm-tbl td { padding: 0 14px 0 0; line-height: var(--L); border-bottom: 0; }
+  .cm-tbl th { padding: 0 20px 0 0; font: italic 400 max(16px, .9em) var(--text); line-height: var(--L); letter-spacing: 0; color: var(--muted); border-bottom: 1.4px solid var(--eng); }
+  .cm-tbl td { padding: 0 20px 0 0; line-height: var(--L); border-bottom: 0; }
   .cm-tbl tr:last-child td { border-bottom: 1px solid var(--line-strong); }
   .cm-tbl tbody tr:hover td::before { inset: 0; border-radius: 0 !important; }
   .cm-tbl :is(td, th).focus::after { inset: 1px 4px 1px -8px; border-radius: 2px; }
@@ -195,14 +202,14 @@ html[data-style="almanac"] {
   .block-more.chip { border-radius: 3px; }
 
   /* vim's ":" and "/" lines lie over the status bar, on a strip of paper */
-  .cm-editor.cm-editor .cm-panels.cm-panels-bottom { bottom: 46px; }
+  .cm-editor.cm-editor .cm-panels.cm-panels-bottom { bottom: 47px; }
   .cm-panels.cm-panels-bottom::after { display: none; }
-  .cm-panel.cm-vim-panel { height: 34px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--line-strong), 0 0 0 3px var(--leaf), 0 0 0 4px var(--line-strong); }
-  #bar.vim-line #status { visibility: hidden; }        /* (in a wide window it would look out from behind the line) */
+  .cm-panel.cm-vim-panel { height: 32px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--line), 0 0 0 2px var(--leaf), 0 0 0 3px var(--line-strong); }
+  #bar.vim-line .right { visibility: hidden; }        /* (it would look out from behind the line) */
   .cm-editor .cm-content .cm-searchMatch { background: var(--sel); }
 
   /* ---------------- the quiet AI's question ---------------- */
-  .whisper { border-radius: 3px; }
+  .whisper { border-radius: 3px; box-shadow: inset 0 0 0 2px var(--leaf), inset 0 0 0 3px var(--line), 0 18px 40px -20px var(--shadow); }
   .whisper-dot { right: 0; width: 26px; height: 26px; }
   /* once its day's date line has left the screen it waits in the left margin, level with the words it is about */
   .whisper-dot.beside { right: auto; left: -34px; }
@@ -225,7 +232,7 @@ html[data-style="almanac"] {
   /* the page of one tag */
   .cw-tagpage { padding: 80px var(--in-r) 160px var(--in-l); }
   .cw-tagpage .fhead { margin-inline: 0; }
-  .cw-back { border-radius: 3px; }
+  .cw-back { border-radius: 3px; box-shadow: 0 0 0 1px var(--line-strong), inset 0 0 0 2px var(--leaf), inset 0 0 0 3px var(--line); }
   .cw-tagpage .hit, .cw-tagpage .hit.sel { background: none; border: 0; border-top: 1px solid var(--line-strong); border-radius: 0; padding: 14px 0 20px; box-shadow: none; }
   .cw-tagpage .hit + .hit { margin-top: 0; }
   .cw-tagpage .hit .dt span { font: italic 400 15px var(--serif); }
@@ -234,7 +241,7 @@ html[data-style="almanac"] {
     background: linear-gradient(to right, var(--accent) 1.6px, transparent 1.6px 4.2px, var(--line-strong) 4.2px); }
 
   /* ---------------- the dates ---------------- */
-  .rail { top: calc((100vh - 130px) / 2); right: calc(var(--side) + var(--in-r) - 58px); }        /* 8 px clear of the words */
+  .rail { top: calc((100vh - 130px) / 2); right: calc(var(--side) + var(--in-r) - 54px); }        /* half-way between the words and the frame */
   .rail .date { right: 0; width: 50px; height: 46px; gap: 4px; font: italic 400 15px/1 var(--serif); border-radius: 3px; }
   .rail .date .num { font-style: normal; font-weight: 500; font-size: 20px; }
 

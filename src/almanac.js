@@ -65,7 +65,12 @@ function figure(name, cx, cy, size, room) {
   const [[x0, x1], [y0, y1]] = [0, 1].map((i) => { const q = P.map((p) => p[i]); return [Math.min(...q), Math.max(...q)]; }), z = Math.min(size / Math.max(x1 - x0, y1 - y0), room / (x1 - x0));
   P = P.map(([x, y]) => [cx + (x - (x0 + x1) / 2) * z, cy + (y - (y0 + y1) / 2) * z]);
   const R = stars.map((s) => Math.max(2.4, 6.6 - s[2] * 1.05));
-  return lines.split(" ").map(([a, b]) => { const A = P[a], B = P[b], l = Math.hypot(B[0] - A[0], B[1] - A[1]), e = (r) => Math.min(.36, (r + 3) / l), u = e(R[a]), w = e(R[b]); return `<path class="cl" d="M${f1(A[0] + (B[0] - A[0]) * u)} ${f1(A[1] + (B[1] - A[1]) * u)}L${f1(B[0] - (B[0] - A[0]) * w)} ${f1(B[1] - (B[1] - A[1]) * w)}"/>`; }).join("") + P.map((p, i) => star(p[0], p[1], R[i], "sg")).join("");
+  const svg = lines.split(" ").map(([a, b]) => { const A = P[a], B = P[b], l = Math.hypot(B[0] - A[0], B[1] - A[1]), e = (r) => Math.min(.36, (r + 3) / l), u = e(R[a]), w = e(R[b]); return l * (1 - u - w) < 7 ? "" : `<path class="cl" d="M${f1(A[0] + (B[0] - A[0]) * u)} ${f1(A[1] + (B[1] - A[1]) * u)}L${f1(B[0] - (B[0] - A[0]) * w)} ${f1(B[1] - (B[1] - A[1]) * w)}"/>`; }).join("") + P.map((p, i) => star(p[0], p[1], R[i], "sg")).join("");
+  // no other star so near that it would look like one of the figure's own (a bright one keeps further off)
+  const box = [0, 1].map((i) => { const q = P.map((p) => p[i]); return [Math.min(...q), Math.max(...q)]; });
+  const free = (x, y, big) => (big ? x < box[0][0] - 34 || x > box[0][1] + 34 || y < box[1][0] - 34 || y > box[1][1] + 34
+    : lines.split(" ").every(([a, b]) => { const A = P[a], u = P[b][0] - A[0], v = P[b][1] - A[1], t = Math.min(1, Math.max(0, ((x - A[0]) * u + (y - A[1]) * v) / (u * u + v * v))); return Math.hypot(x - A[0] - u * t, y - A[1] - v * t) > 11; }));
+  return { svg, free };
 }
 const speck = (x, y, b, o, wide) => { const big = b > .9; return `<g class="st${big && wide ? " big" : ""}" opacity="${o.toFixed(2)}">${big ? star(x, y, 3.4, "") : `<circle cx="${f1(x)}" cy="${f1(y)}" r="${(.45 + b * .75).toFixed(2)}"/>`}</g>`; };
 // The whole year's sky is one long strip, winter to autumn, that joins its own beginning. The page goes over it: further
@@ -74,12 +79,14 @@ const speck = (x, y, b, o, wide) => { const big = b > .9; return `<g class="st${
 const STEP = 330, LONG = STEP * 8, PACE = .42;
 function strip(w, col) {
   const R = dice(11), g = Math.max(0, (w - col) / 2), l = g + 50, r = w - g - Math.max(52, 100 - g) + 10, wide = g > 180;
+  const figs = wide ? SEASONS.flatMap((two, q) => two.map(([name, side, size], k) => figure(name, side === "l" ? (l + 41) / 2 : (r + 55 + w - 41) / 2, (q * 2 + k + .5) * STEP, size, g - 80))) : [];
   let s = "";
   for (let i = 0; i < Math.round(w * LONG / 5200); i++) {
-    const x = R() * w, y = 6 + R() * (LONG - 12), b = R();
-    if (!((x > l && x < r + 50) || x < 48 || x > w - 48)) s += speck(x, y, b, .25 + b * .6, wide);
+    const x = R() * w, y = 6 + R() * (LONG - 12), b = R(), big = b > .9;
+    if ((x > l && x < r + 50) || x < 48 || x > w - 48 || !figs.every((f) => f.free(x, y, big))) continue;
+    s += speck(big ? Math.min(Math.max(x, 57), w - 57) : x, y, b, .25 + b * .6, wide);        // (a bright one is wide enough to touch the frame)
   }
-  if (wide) SEASONS.forEach((two, q) => two.forEach(([name, side, size], k) => { s += figure(name, side === "l" ? (l + 41) / 2 : (r + 55 + w - 41) / 2, (q * 2 + k + .5) * STEP, size, g - 80); }));
+  for (const f of figs) s += f.svg;
   const one = `<svg viewBox="0 0 ${w} ${LONG}" style="height:${LONG}px">${s}</svg>`;
   return `<div class="skies"><div class="sky" style="height:${LONG * 2}px">${one}${one}</div></div>`;
 }
@@ -95,7 +102,7 @@ export function place(edge, iso) {
   return { at: ((d - a) / 864e5 + 1) / ((Date.UTC(y + 1, 0, 1) - a) / 864e5), on: m, key: `y${y}` };
 }
 // head: the words set into the line where it begins and ends; days: the small divisions; marks: [place, length];
-// labels: [place, short, long]
+// labels: [place, short, long, where its month begins, and ends]
 export function around(edge, iso) {
   const d = new Date(iso + "T00:00Z"), y = d.getUTCFullYear(), m = d.getUTCMonth(), here = place(edge, iso);
   if (edge === "month") {
@@ -105,7 +112,7 @@ export function around(edge, iso) {
   if (edge === "moon") return { ...here, head: "", days: list(58, (i) => (i + 1) / 59), marks: list(28, (i) => [(i + 1) * 2 / 59, 5]), labels: list(7, (i) => [(i + 1) / 8, "", moon((i + 1) / 8, 7)]) };
   const a = Date.UTC(y, 0, 1), n = (Date.UTC(y + 1, 0, 1) - a) / 864e5, first = MONTHS.map((_, i) => (Date.UTC(y, i, 1) - a) / 864e5), dow = new Date(a).getUTCDay();
   return { ...here, head: String(y), days: list(n - 1, (i) => (i + 1) / n), marks: [...first.slice(1).map((x) => [x / n, 99]), ...list(n, (i) => i).filter((i) => i && (i + dow) % 7 === 1 && !first.includes(i)).map((i) => [i / n, 5])],
-    labels: MONTHS.map((t, i) => [((first[i] + (first[i + 1] ?? n)) / 2) / n, t[0], t]) };
+    labels: MONTHS.map((t, i) => [((first[i] + (first[i + 1] ?? n)) / 2) / n, t[0], t, first[i] / n, (first[i + 1] ?? n) / n]) };
 }
 function plate(w, h, edge, iso) {
   const A = around(edge, iso), t = 14, r = 9, gap = A.head ? A.head.length * 4.1 + 11 : 15, mid = w / 2;
@@ -114,16 +121,18 @@ function plate(w, h, edge, iso) {
   const i = 38, c = 12, X = w - i, Y = h - i, hole = (q) => `M${i + q + c} ${i + q}H${X - q - c}A${c} ${c} 0 0 0 ${X - q} ${i + q + c}V${Y - q - c}A${c} ${c} 0 0 0 ${X - q - c} ${Y - q}H${i + q + c}A${c} ${c} 0 0 0 ${i + q} ${Y - q - c}V${i + q + c}A${c} ${c} 0 0 0 ${i + q + c} ${i + q}Z`;
   const top = mid - gap - t, side = h - 2 * t, foot = w - 2 * t, ends = [top, top + side, top + side + foot, top + 2 * side + foot].map((e, j) => e - 3.86 * (j + .5));
   const off = (L, room) => { for (const e of ends) if (Math.abs(L - e) < room) return e + (L < e ? -room : room); return L; };   // nothing stands in a corner
-  const bend = (q) => ends.some((e) => Math.abs(q * P - e) < 10), named = (q) => A.labels.some(([z, x]) => x && Math.abs(z - q) * P < 9);
+  // a month that goes round a corner has its name in the middle of its longer straight piece
+  const seat = ([q, , , a, b]) => { if (a == null) return q * P; let from = a * P, long = [from, from]; const end = b * P, piece = (z) => { if (z - from > long[1] - long[0]) long = [from, z]; }; for (const e of ends) if (e + 30 > from && e - 30 < end) { piece(e - 30); from = e + 30; } piece(end); return (long[0] + long[1]) / 2; };
+  const seats = A.labels.map(seat), bend = (q) => ends.some((e) => Math.abs(q * P - e) < 10), named = (q) => A.labels.some(([, x], j) => x && Math.abs(seats[j] - q * P) < 9);
   let dk = "", mk = "", s = "";
   for (const q of A.days) { if (bend(q)) continue; const [x, y, a, b] = at(q); dk += `M${f1(x - b * 2)} ${f1(y + a * 2)}l${f1(-b * 2.6)} ${f1(a * 2.6)}`; }
   for (const [q, len] of A.marks) { if (bend(q) || (len < 50 && named(q))) continue; const near = ends.some((e) => Math.abs(q * P - e) < 36), [x, y, a, b] = at(q), z = len > 50 ? (near ? 8 : i - t - 2) : len; mk += `M${f1(x - b * 2)} ${f1(y + a * 2)}l${f1(-b * z)} ${f1(a * z)}`; }
-  s += `<path class="run" pathLength="1000" d="${line(0)}" stroke-dasharray="${f1(A.at * 1000)} 1000"/><path class="dk" d="${dk}"/><path class="tk" d="${mk}"/><path class="hair" d="${line(-2)}${line(2)}M${mid + gap} ${t - 2}v4M${mid - gap} ${t - 2}v4"/>`;
+  s += ["run", "run lit"].map((c, i) => `<path class="${c}" pathLength="1000" d="${line(-.8 * i)}" stroke-dasharray="${f1(A.at * 1000)} 1000"/>`).join("") + `<path class="dk" d="${dk}"/><path class="tk" d="${mk}"/><path class="hair" d="${line(-2)}${line(2)}M${mid + gap} ${t - 2}v4M${mid - gap} ${t - 2}v4"/>`;
   s += A.head ? `<text class="hd" x="${mid}" y="${t + 4.6}">${A.head}</text>` : `<g transform="translate(${mid} ${t + 1})">${moon(0, 7)}</g>`;
-  A.labels.forEach(([q, short, long], j) => {
-    const put = (half, turn) => { const [x, y, a, b] = at(off(q * P, half + 34) / P); return `transform="translate(${f1(x - b * 13)} ${f1(y + a * 13)})${turn && Math.abs(a) < .5 ? ` rotate(${b > 0 ? 90 : -90})` : ""}"`; };
-    const flat = long && short && Math.abs(at(off(q * P, long.length * 4.2 + 34) / P)[2]) > .5;   // along the top and the foot the names are written out; at the sides they are letters, upright, and only the present one is a word
-    s += `<g class="lab${j === A.on ? " on" : ""}${short && long ? " two" : ""}${flat ? " flat" : ""}">${short ? `<text class="s" ${put(5)} y="4.5">${short}</text>${long ? `<text class="l" ${put(long.length * 4.2, 1)} y="4.5">${long}</text>` : ""}` : `<g ${put(9)}>${long}</g>`}</g>`;
+  A.labels.forEach(([, short, long], j) => {
+    const put = (half, turn, deep = 13) => { const [x, y, a, b] = at(off(seats[j], half + 34) / P); return `transform="translate(${f1(x - b * deep)} ${f1(y + a * deep)})${turn && Math.abs(a) < .5 ? ` rotate(${b > 0 ? 90 : -90})` : ""}"`; };
+    const flat = long && short && Math.abs(at(off(seats[j], long.length * 4.2 + 34) / P)[2]) > .5;   // along the top and the foot the names are written out; at the sides they are letters, upright, and only the present one is a word
+    s += `<g class="lab${j === A.on ? " on" : ""}${short && long ? " two" : ""}${flat ? " flat" : ""}">${short ? `<text class="s" ${put(5, 0, long ? 14.5 : 13)} y="4.5">${short}</text>${long ? `<text class="l" ${put(long.length * 4.2, 1)} y="4.5">${long}</text>` : ""}` : `<g ${put(9)}>${long}</g>`}</g>`;
   });
   const corners = [[i, i], [X, i], [i, Y], [X, Y]].map(([x, y]) => star(x, y, 6, "cs")).join(""), [mx, my] = at(A.at);
   s += `<g class="now-at" transform="translate(${f1(mx)} ${f1(my)})"><circle r="7.5" class="bandf"/><circle r="5" class="dot"/><circle r="1.5" class="bandf"/></g>`;
@@ -134,7 +143,7 @@ function plate(w, h, edge, iso) {
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const today = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; };
 let shown = false, edge = "year", ground = null, days = null, pos = 0;
-let plateKey = "", skyKey = "", run = null, dot = null, labels = [], length = 0, markKey = "", skies = [];
+let plateKey = "", skyKey = "", run = null, light = null, dot = null, labels = [], length = 0, markKey = "", skies = [];
 const iso = (i = Math.round(pos)) => days?.[Math.min(Math.max(i, 0), days.length - 1)] || today();
 
 function drawPlate() {
@@ -143,7 +152,7 @@ function drawPlate() {
     const first = !plateKey && document.getElementById("opening");
     plateKey = key; markKey = "";
     box.innerHTML = plate(w, h, edge, iso());
-    run = box.querySelector(".run"); dot = box.querySelector(".now-at"); labels = [...box.querySelectorAll(".lab")]; length = run.getTotalLength();
+    [run, light] = box.querySelectorAll(".run"); dot = box.querySelector(".now-at"); labels = [...box.querySelectorAll(".lab")]; length = run.getTotalLength();
     // the plain frame was there from the first moment: what is cut into it comes up softly while the candle is lit
     if (first && !reduced.matches) box.querySelector(".cut").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: "ease-out" });
   }
@@ -162,7 +171,8 @@ function mark() {
   if (key === markKey) return;
   markKey = key;
   const p = run.getPointAtLength(t * length);
-  run.setAttribute("stroke-dasharray", `${(t * 1000).toFixed(1)} 1000`); dot.setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
+  for (const r of [run, light]) r.setAttribute("stroke-dasharray", `${(t * 1000).toFixed(1)} 1000`);
+  dot.setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
   labels.forEach((n, i) => { if (n.classList.contains("on") !== (i === on)) n.classList.toggle("on"); });
 }
 // The day being read: the loaded dates in order, and where between them the page is (src/app.js, placeDates)
@@ -250,9 +260,9 @@ export function almanacPicture(box, kind, tone, dateText) {
   box.dataset.tone = tone;
   if (!w || box.dataset.key === key) return;
   box.dataset.key = key;
-  const h = 460, R = dice(11), [[name, , size]] = SEASONS[season(day)];
+  const h = 460, R = dice(11), [[name, , size]] = SEASONS[season(day)], fig = w > 420 && figure(name, w * .82, 122, Math.min(size, 118), 118);
   let s = "";
-  for (let i = 0; i < 90; i++) { const x = R() * w, y = R() * 200, b = R(); if (y > 48 && x > w * .72 && x < w - 48) s += speck(x, y, b, .3 + b * .55, true); }
-  if (w > 420) s += figure(name, w * .82, 122, Math.min(size, 118), 118);
+  for (let i = 0; i < 90; i++) { const x = R() * w, y = R() * 200, b = R(); if (y > 48 && x > w * .72 && x < w - 48 && (!fig || fig.free(x, y, b > .9))) s += speck(x, y, b, .3 + b * .55, true); }
+  if (fig) s += fig.svg;
   box.innerHTML = `<div class="gr"><svg viewBox="0 0 ${w} ${h}">${s}</svg></div><div class="words"><b>${moonOn(day)}<span>${dateText}</span><i>Today</i></b><p>The house is quiet.</p><p>Bread in the oven, stars out early.</p></div><div class="bez">${plate(w, h, kind, day)}</div>`;
 }

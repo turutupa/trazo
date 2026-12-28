@@ -65,12 +65,18 @@ class Almanac(unittest.TestCase):
         for tone, c in colours().items():
             # the light at the horizon, at its strongest behind the status bar
             sky = {"top": c["sky1"], "middle": c["sky2"], "low": c["desk"], "horizon": mix(c["desk"], c["sky3"], 0.8)}
+            if tone == "ink":                       # an ember low in the darkest night (--ember)
+                sky["horizon"] = mix(sky["horizon"], c["accent"], .1)
             pole = "#000000" if tone == "light" else "#ffffff"
             inks = {"ink": c["ink0"], "ink, strong": mix(c["ink0"], pole, 0.65), "ink, soft": mix(c["ink0"], c["desk"], 0.2),
                     "past": c["past0"], "past, soft": mix(c["past0"], c["desk"], 0.15), "muted": c["muted"], "accent": c["accent"], "voice": c["voice"]}
             for name, ink in inks.items():
                 for where, ground in {**sky, "leaf": c["leaf"]}.items():
                     self.assertGreaterEqual(contrast(ink, ground), 4.5, f"{tone}: {name} on {where}")
+            # a tag and a word in code stand on a thin wash of the frame's copper, whatever the sky is there
+            for where, ground in sky.items():
+                for name in ("ink0", "past0", "tag", "accent"):
+                    self.assertGreaterEqual(contrast(c[name], mix(ground, c["run"], .14)), 4.5, f"{tone}: {name} on its wash, {where}")
             for name in ("ink", "ink, soft", "past", "past, soft"):
                 self.assertGreaterEqual(contrast(inks[name], c["sel"]), 4.5, f"{tone}: {name} on a selection")
             for text, ground in (("ink0", "chosen"), ("muted", "chosen"), ("accent", "chosen"), ("muted", "tint"), ("accent", "tint"), ("tag", "tint"),
@@ -124,6 +130,12 @@ class Almanac(unittest.TestCase):
         self.assertEqual(node('["2024-02-29", "2026-02-28", "2026-03-31"].map((d) => A.place("month", d).at)'), [1, 1, 1])
         self.assertEqual(node('["2024-02-01", "2026-02-01", "2026-04-01"].map((d) => A.around("month", d).labels.length)'), [29, 28, 30])
         self.assertEqual(node('["2024-05-01", "2026-05-01"].map((d) => A.around("year", d).days.length)'), [365, 364])
+
+    def test_a_name_stands_in_its_own_month(self):
+        """Each month says where it begins and ends, so that its name can go to the middle of its longer straight piece."""
+        for q, short, long, a, b in node('A.around("year", "2024-12-28").labels'):
+            self.assertTrue(a < q < b, long)
+            self.assertEqual(short, long[0])
 
     def test_the_seasons(self):
         self.assertEqual(node('["12-01", "02-29", "03-01", "05-31", "06-01", "09-01", "11-30"].map((d) => A.season("2024-" + d))'), [0, 0, 1, 1, 2, 3, 3])
