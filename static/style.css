@@ -657,7 +657,9 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .pv .lp { background: #F2EEE6; } .pv .dp { background: #1C1A17; }
 .pv i { display: block; height: 5px; border-radius: 3px; margin-bottom: 7px; }
 .pv .lp i { background: #C4B7A4; } .pv .dp i { background: #4A433A; }
-/* the styles: the same tiles, with a taller picture of each */
+/* the styles: the same tiles, with a taller picture of each, and up to five in a row */
+#style { grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); }
+@media (max-width: 480px) { #style { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); } }
 .tiles.looks + .tiles.looks { margin-top: 14px; }
 #style .pv { height: auto; aspect-ratio: 5 / 3; }
 .pv svg { width: 100%; height: 100%; display: block; }
@@ -670,6 +672,9 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .rows .away { visibility: hidden; }
 .rows { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px 20px; margin-top: 22px; }
 .rows.away { visibility: hidden; }
+.own { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }        /* (Loom's row and picture lie in the same place) */
+.own > * { grid-area: 1 / 1; }
+.own > .away { visibility: hidden; }
 .rows .lbl { font-size: 15px; color: var(--ink); }
 .rows .seg button { height: 32px; min-width: 92px; padding: 0 12px; }
 .snd { display: flex; align-items: center; gap: 16px; min-height: 40px; }
@@ -677,8 +682,8 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .snd .fan { margin-left: auto; display: flex; align-items: center; gap: 12px; }
 .snd input, #kit { transition: opacity var(--t-base) var(--ease); }
 .quiet :is(.snd input, #kit) { opacity: .5; }
-.night { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
-.night .why { font-size: 14px; color: var(--muted); }
+:is(.night, .dyes) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+:is(.night, .dyes) .why { font-size: 14px; color: var(--muted); }
 .sw { position: relative; flex: none; width: 42px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: var(--line-strong); cursor: pointer;
   transition: background var(--t-base) var(--ease); }
 .sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--card-today);

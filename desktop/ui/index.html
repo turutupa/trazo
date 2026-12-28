@@ -8,6 +8,7 @@
   (() => {
     const d = document.documentElement.dataset;
     d.theme = window.__cwTheme || "auto"; d.style = window.__cwStyle || "modern"; d.glow = window.__cwGlow || "amber"; d.night = window.__cwNight || "midnight";
+    d.dye = window.__cwDye || "madder";
     d.tone = d.theme === "dark" || (d.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
   })();
 </script>
@@ -95,6 +96,29 @@
     html[data-style="almanac"] #opening.gone > :is(svg, p) { opacity: 0; transition: opacity .25s; }
   }
   @keyframes o-dawn { from { --o-r: -260px; } to { --o-r: 142vmax; } }
+  /* The Loom style: the candle is lit before the bare warp (its threads come up once src/loom.js has them); then the cloth
+     is woven down over it. */
+  html[data-style="loom"] { --bz1: #E3D3BA; --bzink: #55432F; --o-warp: #ECE1D0; --o-thread: #AD6444; }
+  html[data-style="loom"][data-dye="indigo"] { --bz1: #DDD5C6; --o-warp: #EBE1D3; --o-thread: #647287; }
+  html[data-style="loom"][data-dye="walnut"] { --o-thread: #82684F; }
+  html[data-style="loom"][data-tone="dark"] { --bz1: #191410; --bzink: #B5A48E; --o-warp: #2A211B; --o-thread: #B16944; }
+  html[data-style="loom"][data-tone="dark"][data-dye="indigo"] { --o-warp: #29221D; --o-thread: #7A8CA3; }
+  html[data-style="loom"][data-tone="dark"][data-dye="walnut"] { --o-thread: #A48664; }
+  html[data-style="loom"] #opening { --o-paper: var(--bz1); --o-ink: var(--bzink); --o-wick: #8F7450; --o-glow: .5; color-scheme: light;
+    margin: 0; padding: 0; border-radius: 0; }        /* (Settings has an .awake too, with a margin under it) */
+  html[data-style="loom"][data-tone="dark"] #opening { --o-wick: #8F7450; --o-glow: .42; color-scheme: dark; }
+  html[data-style="loom"] #opening::before, html[data-style="loom"] #opening::after { content: ""; position: absolute; z-index: -1; inset: 0 5px; background: var(--o-warp); }
+  html[data-style="loom"] #opening::after { opacity: 0; transition: opacity .5s ease; background: var(--light), var(--lm-warp) 0 0 / var(--lm-warp-w) var(--lm-warp-h); }
+  html[data-style="loom"] #opening.strung::after { opacity: 1; }
+  @media (prefers-reduced-motion: no-preference) {
+    html[data-style="loom"] #opening.gone { opacity: 1; transition: none; animation: o-weave .88s cubic-bezier(.45, .05, .4, 1) both; clip-path: inset(var(--o-y) 0 0); }
+    html[data-style="loom"] #opening.gone > :is(svg, p) { opacity: 0; transition: opacity .25s; }
+    html[data-style="loom"] #opening.gone .beam { display: block; position: absolute; top: var(--o-y); left: 5px; right: 5px; height: 14px;
+      background: linear-gradient(var(--o-thread), var(--o-thread)) 0 0 / 100% 1px no-repeat, linear-gradient(rgb(0 0 0 / .14), transparent); }
+  }
+  /* (one number for the cloth and its thread, so the two never come apart) */
+  @property --o-y { syntax: "<length>"; inherits: true; initial-value: 0px; }
+  @keyframes o-weave { from { --o-y: 0px; } to { --o-y: 100vh; } }
   @media (prefers-reduced-motion: reduce) { #opening * { animation: none !important; transition: none !important; } #opening { transition: none; } }
 </style>
 <div id="opening" role="status">

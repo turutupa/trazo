@@ -13,6 +13,8 @@ import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, 
 import { smoothCaret } from "./caret.js";
 import { terminal, almanac, framed, edges, applyLook, themeChoice, styleChoice, loadTerminal, loadAlmanac, GLOWS, NIGHTS } from "./look.js";
 import { EDGES, ALMANAC_TILE, almanacPicture, dressDate, setMark } from "./almanac.js";
+import { loom, loadLoom } from "./look.js";
+import { DYES, LOOM_TILE, loomPicture, dressDay } from "./loom.js";
 import { setSound, play, TERMINAL_KITS } from "./sound.js";
 
 // ---------------- settings ----------------
@@ -125,7 +127,7 @@ function applyText() {
 }
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
-const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac"];
+const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac", "diary.loom"];
 // Vim or Emacs keys are a choice, off unless picked in Settings → Keys. A compartment swaps them in and out of every
 // open day. The question keys (Ctrl-y, Ctrl-e) only act while a question shows, so Emacs keeps yank and end-of-line.
 const vimKeys = new Compartment();
@@ -1837,6 +1839,7 @@ function header(date, labels, time) {
   for (const l of labels || []) { const s = document.createElement("span"); s.className = "label"; s.textContent = l; h.append(s); }
   if (date === today) { const s = document.createElement("span"); s.className = "now label"; s.textContent = "today"; h.append(s); }
   if (almanac()) dressDate(h);
+  if (loom()) dressDay(h);
   return h;
 }
 
@@ -2434,7 +2437,7 @@ function showLook() {
   return true;
 }
 // chosen in another window of the diary: it changes here too
-addEventListener("storage", (e) => { if (["diary.style", "diary.theme", "diary.terminal", "diary.almanac"].includes(e.key)) showLook(); });
+addEventListener("storage", (e) => { if (["diary.style", "diary.theme", "diary.terminal", "diary.almanac", "diary.loom"].includes(e.key)) showLook(); });
 const LINES = "<i style=width:70%></i><i style=width:90%></i><i style=width:55%></i>";
 const PREVIEW = { auto: `<span class=lp>${LINES}</span><span class=dp>${LINES}</span>`, light: `<span class=lp>${LINES}</span>`, dark: `<span class=dp>${LINES}</span>` };
 // The styles' small pictures: a page of cards, and the set in the colours of its glow (.set-pv, static/terminal.css)
@@ -2446,6 +2449,7 @@ const STYLES = [
     <path d="M16 9Q60 6 104 9Q110 9.500 110.500 15Q113 38 110.500 60Q110 66 104 66.500Q60 69 16 66.500Q10 66 9.500 60Q7 38 9.500 15Q10 9.500 16 9Z" fill="var(--desk)" stroke="#0A0906" stroke-width="1.200"/>
     <g fill="var(--ink0)">${ruled([30], 17, 0)}${ruled([62, 52, 58, 40], 26, 8)}<rect x="64" y="47.500" width="5" height="7"/></g><path d="M54 18.200H100" stroke="var(--ink0)" stroke-width="1" opacity=".5"/><circle cx="104" cy="74" r="1.600" fill="var(--bzlamp)"/></svg>`],
   ["almanac", "Almanac", ALMANAC_TILE],
+  ["loom", "Loom", LOOM_TILE],
 ];
 function lookTiles(box, items, cur, pick) {
   if (!box.children.length) {        // built once, then patched in place: the tiles never rebuild under the pointer
@@ -2472,7 +2476,7 @@ function renderLook() {
   for (const el of [$("#style .alm-pv"), $("#alm-picture")]) Object.assign(el.dataset, { tone, night: a.night });
   // a style's own rows keep their place while Modern is on, so choosing a style never moves the pane. The Almanac's edge
   // stands where the Terminal's glow does, its night where the key sound does, and the sound's row is the same for both.
-  box.classList.toggle("away", !framed()); box.inert = !framed();
+  box.classList.toggle("away", !framed() || loom()); box.inert = !framed() || loom();
   box.setAttribute("aria-label", plates ? "Almanac" : "Terminal");
   $("#glow").hidden = $("#glow-title").hidden = plates; $("#edge").hidden = $("#edge-title").hidden = !plates;
   $("#kit").hidden = $("#kit-title").hidden = plates; $("#night-box").hidden = $("#night-title").hidden = !plates;
@@ -2492,6 +2496,17 @@ function renderLook() {
   const vol = $("#volume");
   vol.value = Math.round(own.vol * 100); vol.style.setProperty("--f", String(own.vol)); vol.setAttribute("aria-valuetext", `${vol.value} %`);
   box.classList.toggle("quiet", !own.on);
+  renderLoom(tone);
+}
+// The Loom's dye and its picture lie where the other styles' rows are (it has no sound). They are there from the first
+// time Loom is chosen until Settings is opened again, so the pane is never shorter under the reader.
+function renderLoom(tone) {
+  const { dye } = loadLoom(), box = $("#loom-box"), pic = $("#loom-picture"), on = loom();
+  for (const el of [$("#style .lm-pv"), pic]) Object.assign(el.dataset, { tone, dye });
+  segRadios($("#dye"), DYES, dye, "d", (v) => switchLook("diary.loom", JSON.stringify({ ...loadLoom(), dye: v })));
+  if (on) box.hidden = false; else if (!$(".panes").scrollTop) box.hidden = true;
+  box.classList.toggle("away", !on); box.inert = !on;
+  if (on) loomPicture(pic, localToday(), `${WEEKDAYS[parse(localToday()).getUTCDay()]}, ${shortDate(localToday())}`);
 }
 function setTerminal(patch) { setPref("diary.terminal", JSON.stringify({ ...loadTerminal(), ...patch })); applyLook(); renderLook(); }
 function setAlmanac(patch) { setPref("diary.almanac", JSON.stringify({ ...loadAlmanac(), ...patch })); applyLook(); renderLook(); }
@@ -3476,7 +3491,7 @@ async function opened() {
   await wait(220);
   el.classList.add("gone");
   if (framed()) play("open");
-  await wait(terminal() ? 620 : almanac() && !reducedMotion() ? 860 : 320);
+  await wait(terminal() ? 620 : (almanac() || loom()) && !reducedMotion() ? (loom() ? 880 : 860) : 320);
   el.remove();
 }
 start().catch((e) => {

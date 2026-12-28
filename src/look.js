@@ -1,10 +1,13 @@
 // ---------------- the look: light or dark, and the style (Settings → Look) ----------------
-// Three styles: Modern, the paper cards; Terminal, the same diary on a lit tube with a glow of its own and, if asked,
-// sound; and Almanac, an engraved plate with the evening sky in it (src/almanac.js). What is chosen stands on <html> as
-// data-theme, data-style, data-tone ("auto" worked out to light or dark), data-glow and data-night, first set by the script in
-// index.html before anything is drawn; static/terminal.css and static/almanac.css read them.
+// The styles: Modern, the paper cards; Terminal, the same diary on a lit tube with a glow of its own and, if asked,
+// sound; Almanac, an engraved plate with the evening sky in it (src/almanac.js);
+// and Loom, one long piece of plain cloth (src/loom.js).
+// What is chosen stands on <html> as data-theme, data-style, data-tone ("auto" worked out to light or dark), data-glow,
+// data-night and data-dye, first set by the script in index.html before anything is drawn; each style's own sheet
+// (static/terminal.css and so on) reads them.
 import { setSound } from "./sound.js";
 import { showAlmanac, EDGES } from "./almanac.js";
+import { showLoom, ground, DYES } from "./loom.js";
 
 export const GLOWS = [["amber", "Amber"], ["copper", "Copper"], ["cream", "Cream"], ["green", "Green"]];
 export const NIGHTS = [["midnight", "Midnight"], ["verdigris", "Verdigris"], ["ink", "Ink"]];
@@ -12,9 +15,15 @@ const root = document.documentElement.dataset;
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 export const terminal = () => root.style === "terminal";
 export const almanac = () => root.style === "almanac";
-export const framed = () => terminal() || almanac();       // the page stands in a frame, and moves the way that suits one
+export const loom = () => root.style === "loom";
+const FRAMED = [
+  "terminal",
+  "almanac",
+  "loom",
+];
+export const framed = () => FRAMED.includes(root.style);   // the page stands in a frame, and moves the way that suits one
 export const themeChoice = () => localStorage.getItem("diary.theme") || "auto";
-export const styleChoice = () => { const s = localStorage.getItem("diary.style"); return s === "terminal" || s === "almanac" ? s : "modern"; };
+export const styleChoice = () => { const s = localStorage.getItem("diary.style"); return FRAMED.includes(s) ? s : "modern"; };
 
 function stored(key) {
   try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch { return {}; }     // broken value: defaults
@@ -31,13 +40,24 @@ export function loadAlmanac() {
   const t = stored("diary.almanac");
   return { edge: EDGES.some(([e]) => e === t.edge) ? t.edge : "year", night: NIGHTS.some(([n]) => n === t.night) ? t.night : "midnight", on: t.on === true, vol: volume(t.vol) };
 }
+// How the Loom is set: { dye (of the wool in it) }. It has no sound.
+export function loadLoom() {
+  const t = stored("diary.loom");
+  return { dye: DYES.some(([d]) => d === t.dye) ? t.dye : "madder" };
+}
 
 export function applyLook() {
   const t = loadTerminal(), a = loadAlmanac(), theme = themeChoice(), dark = theme === "dark" || (theme === "auto" && systemDark.matches);
+  const l = loadLoom();
   Object.assign(root, { theme, style: styleChoice(), tone: dark ? "dark" : "light", glow: t.glow, night: a.night });
+  root.dye = l.dye;
   showAlmanac(almanac(), a.edge);
+  showLoom(loom(), l.dye, root.tone);
   window.__cwBezel?.();
-  document.querySelector('meta[name="theme-color"]').content = { terminal: ["#EADFCE", "#40382E"], almanac: ["#EBDFCE", { midnight: "#0A0F1A", verdigris: "#0A1213", ink: "#0D0B0A" }[a.night]], modern: ["#F2EEE6", "#1C1A17"] }[root.style][+dark];
+  document.querySelector('meta[name="theme-color"]').content = {
+    terminal: ["#EADFCE", "#40382E"], almanac: ["#EBDFCE", { midnight: "#0A0F1A", verdigris: "#0A1213", ink: "#0D0B0A" }[a.night]], modern: ["#F2EEE6", "#1C1A17"],
+    loom: ground(l.dye),
+  }[root.style][+dark];
   setSound(almanac() ? { on: a.on, vol: a.vol, kit: "candle", room: false } : { on: terminal() && t.on, vol: t.vol, kit: t.kit, room: t.room });
 }
 systemDark.addEventListener("change", applyLook);
@@ -59,4 +79,14 @@ const ALMANAC = {
   top: 80, bar: 92, foot: 130, slack: 160, margins: { top: 88, bottom: 126 }, pop: { top: 48, side: 48, bottom: 90, menu: 90, tip: 90, ask: 50 },
   day: { top: 80, low: 34 },
 };
-export const edges = () => (terminal() ? TERMINAL : almanac() ? ALMANAC : MODERN);
+// In Loom: the title bar's shadow and the end of the cloth, with the page's own fade before each.
+const LOOM = {
+  top: 40, bar: 80, foot: 118, slack: 130, margins: { top: 54, bottom: 118 }, pop: { top: 14, side: 14, bottom: 60, menu: 60, tip: 60, ask: 20 },
+  day: { top: 64, low: 30 },
+};
+const ROOMS = {
+  terminal: TERMINAL,
+  almanac: ALMANAC,
+  loom: LOOM,
+};
+export const edges = () => ROOMS[root.style] || MODERN;

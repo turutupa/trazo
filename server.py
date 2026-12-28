@@ -892,7 +892,8 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 
 # The page's own choices (text, look, how many questions have shown their key hints) are kept here on disk, so
 # they survive a new browser profile or the move to the desktop app. Only these keys, as short strings.
-PREF_KEYS = ("diary.text", "diary.theme", "diary.whisperHints", "diary.keys", "diary.adaptive", "diary.style", "diary.terminal", "diary.almanac")
+PREF_KEYS = ("diary.text", "diary.theme", "diary.whisperHints", "diary.keys", "diary.adaptive", "diary.style", "diary.terminal", "diary.almanac",
+             "diary.loom")
 PREFS_FILE = ai_engine.HOME / "prefs.json"
 # The server answers requests on several threads, and Settings saves on every slider step. One lock keeps each
 # read-change-write whole, so two saves can't share the temp file or lose each other's keys, and on Windows a read

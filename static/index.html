@@ -12,15 +12,17 @@
   (() => {
     const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } }, d = document.documentElement.dataset;
     d.theme = get("diary.theme") || "auto";
-    d.style = ["terminal", "almanac"].find((s) => s === get("diary.style")) || "modern";
+    d.style = ["terminal", "almanac", "loom"].find((s) => s === get("diary.style")) || "modern";
     d.tone = d.theme === "dark" || (d.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
     try { d.glow = JSON.parse(get("diary.terminal")).glow || "amber"; } catch { d.glow = "amber"; }
     try { d.night = JSON.parse(get("diary.almanac")).night || "midnight"; } catch { d.night = "midnight"; }
+    try { d.dye = JSON.parse(get("diary.loom")).dye || "madder"; } catch { d.dye = "madder"; }
   })();
 </script>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/terminal.css">
 <link rel="stylesheet" href="/almanac.css">
+<link rel="stylesheet" href="/loom.css">
 </head>
 <body>
 <!-- opening: the same block is in static/index.html, so the window looks the same from its first moment until the
@@ -104,6 +106,29 @@
     html[data-style="almanac"] #opening.gone > :is(svg, p) { opacity: 0; transition: opacity .25s; }
   }
   @keyframes o-dawn { from { --o-r: -260px; } to { --o-r: 142vmax; } }
+  /* The Loom style: the candle is lit before the bare warp (its threads come up once src/loom.js has them); then the cloth
+     is woven down over it. */
+  html[data-style="loom"] { --bz1: #E3D3BA; --bzink: #55432F; --o-warp: #ECE1D0; --o-thread: #AD6444; }
+  html[data-style="loom"][data-dye="indigo"] { --bz1: #DDD5C6; --o-warp: #EBE1D3; --o-thread: #647287; }
+  html[data-style="loom"][data-dye="walnut"] { --o-thread: #82684F; }
+  html[data-style="loom"][data-tone="dark"] { --bz1: #191410; --bzink: #B5A48E; --o-warp: #2A211B; --o-thread: #B16944; }
+  html[data-style="loom"][data-tone="dark"][data-dye="indigo"] { --o-warp: #29221D; --o-thread: #7A8CA3; }
+  html[data-style="loom"][data-tone="dark"][data-dye="walnut"] { --o-thread: #A48664; }
+  html[data-style="loom"] #opening { --o-paper: var(--bz1); --o-ink: var(--bzink); --o-wick: #8F7450; --o-glow: .5; color-scheme: light;
+    margin: 0; padding: 0; border-radius: 0; }        /* (Settings has an .awake too, with a margin under it) */
+  html[data-style="loom"][data-tone="dark"] #opening { --o-wick: #8F7450; --o-glow: .42; color-scheme: dark; }
+  html[data-style="loom"] #opening::before, html[data-style="loom"] #opening::after { content: ""; position: absolute; z-index: -1; inset: 0 5px; background: var(--o-warp); }
+  html[data-style="loom"] #opening::after { opacity: 0; transition: opacity .5s ease; background: var(--light), var(--lm-warp) 0 0 / var(--lm-warp-w) var(--lm-warp-h); }
+  html[data-style="loom"] #opening.strung::after { opacity: 1; }
+  @media (prefers-reduced-motion: no-preference) {
+    html[data-style="loom"] #opening.gone { opacity: 1; transition: none; animation: o-weave .88s cubic-bezier(.45, .05, .4, 1) both; clip-path: inset(var(--o-y) 0 0); }
+    html[data-style="loom"] #opening.gone > :is(svg, p) { opacity: 0; transition: opacity .25s; }
+    html[data-style="loom"] #opening.gone .beam { display: block; position: absolute; top: var(--o-y); left: 5px; right: 5px; height: 14px;
+      background: linear-gradient(var(--o-thread), var(--o-thread)) 0 0 / 100% 1px no-repeat, linear-gradient(rgb(0 0 0 / .14), transparent); }
+  }
+  /* (one number for the cloth and its thread, so the two never come apart) */
+  @property --o-y { syntax: "<length>"; inherits: true; initial-value: 0px; }
+  @keyframes o-weave { from { --o-y: 0px; } to { --o-y: 100vh; } }
   @media (prefers-reduced-motion: reduce) { #opening * { animation: none !important; transition: none !important; } #opening { transition: none; } }
 </style>
 <div id="opening" role="status">
@@ -237,6 +262,7 @@
         <div class="tiles looks" id="style" role="radiogroup" aria-label="Style"></div>
         <div class="tiles looks" id="theme" role="radiogroup" aria-label="Light or dark"></div>
         <p class="note">Auto follows your system's light or dark setting.</p>
+        <div class="own">
         <div class="rows" id="tube-box" role="group" aria-label="Terminal">
           <span class="lbl" id="glow-title">Glow</span><div class="seg" id="glow" role="radiogroup" aria-labelledby="glow-title"></div>
           <span class="lbl" id="edge-title" title="Fills as it goes by" hidden>The edge</span><div class="seg" id="edge" role="radiogroup" aria-labelledby="edge-title" hidden></div>
@@ -244,6 +270,11 @@
             <span class="fan"><span class="lbl" id="fan-title" title="The quiet fan of the set">Room tone</span><button type="button" class="sw" id="fan-on" role="switch" aria-labelledby="fan-title"></button></span></div>
           <span class="lbl" id="kit-title">Key sound</span><div class="seg" id="kit" role="radiogroup" aria-labelledby="kit-title"></div>
           <span class="lbl" id="night-title" hidden>Night</span><div class="night" id="night-box" hidden><div class="seg" id="night" role="radiogroup" aria-labelledby="night-title" aria-describedby="night-why"></div><span class="why" id="night-why">Shows in the dark</span></div>
+        </div>
+        <div id="loom-box" role="group" aria-label="Loom" hidden>
+          <div class="rows"><span class="lbl" id="dye-title">Dye</span><div class="dyes"><div class="seg" id="dye" role="radiogroup" aria-labelledby="dye-title" aria-describedby="dye-why"></div><span class="why" id="dye-why">Rings count the day</span></div></div>
+          <div class="lm-pv lm-picture" id="loom-picture" data-style="loom" aria-hidden="true"></div>
+        </div>
         </div>
         <div class="alm-pv alm-picture" id="alm-picture" data-style="almanac" aria-hidden="true" hidden></div>
       </section>

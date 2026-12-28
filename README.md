@@ -115,7 +115,7 @@ slides the page there; it never fades, and a held `{` or `}` slides on past the 
 dates, `]D`, memory links) is one breath of about 0.4 s, however far it goes: the page fades with a small drift, and the
 day comes in, its date first, then its words, then the days around it. A wheel, touch or click takes over at once, and any key but another `{` or
 `}` finishes the jump, so the page is never moving while you type. With reduced motion set in the system, jumps are
-instant with a short fade and cards don't fade in. (Terminal and Almanac have their own way: see The look.)
+instant with a short fade and cards don't fade in. (The other styles have their own way: see The look.)
 
 Settings (the button at the bottom right, `Ctrl-,` or `:settings`) → Text controls the writing text, with a live
 sample of your own latest words: eight fonts (Literata, Newsreader, Source Serif, Atkinson Hyperlegible, and the
@@ -162,7 +162,7 @@ thoughtful the questions (set by hand from model size and public tests). Picking
 downloads until you press Download. Once a model has answered a few questions, its speed on this PC appears next to
 it.
 
-**The look.** Settings → Look has three styles, each in light, dark or automatic. Modern, the default, is paper cards.
+**The look.** Settings → Look has four styles, each in light, dark or automatic. Modern, the default, is paper cards.
 Terminal is the same diary on a lit tube: a curved bezel, fine scan lines, square corners, a block cursor that turns
 into an underline while you write, photos in one colour until you select them, and a status bar along the bottom. Each
 day is a thin frame with its date set into the top edge, today's a brighter one; a further entry of the day stands in
@@ -179,6 +179,12 @@ fade out before they reach the frame. In the dark it has three nights to choose 
 the sky is worked out from the dates, on this PC. Almanac has soft paper sounds of its own, off until you turn them on,
 and jumps slide as in Terminal. With reduced motion set in the system, the sky stands still.
 
+Loom is one long piece of plain cloth. At each day a dyed thread comes in from the edge and weaves that date's figure:
+five rings, counted from the middle as 1, 2, 4, 8 and 16, and the ones that are dyed add up to the day. At the foot of the
+window the cloth is not finished yet and the warp is still bare. The words fade into the cloth before they reach either
+end. Its Dye is Madder, Indigo or Walnut, in light and in dark. The cloth is woven thread by thread by the diary itself,
+on this PC. Loom has no sound, and jumps slide as in Terminal.
+
 The small ember at the bottom right shows whether the AI is awake. Click it to put the model to sleep at once (its
 memory is freed, and it stays asleep until you wake it or open the diary again).
 
@@ -188,7 +194,7 @@ Fonts are part of the diary, so it never loads anything from the web.
 ## Desktop app (Windows)
 
 `desktop/` is a small [Tauri](https://tauri.app) app around the same page. It starts the diary server with its own
-copy of Python, shows the diary in one window titled "Candlewick", colours the title bar like the page (light or dark, or the frame of Terminal or Almanac),
+copy of Python, shows the diary in one window titled "Candlewick", colours the title bar like the page (light or dark, or the frame of the other styles),
 opens outside links in your browser, and stops the server and the AI model when the window closes. Only one copy
 runs at a time. Entries stay in `~/diary`; choices made in Settings are kept in `~/.candlewick/prefs.json`.
 
