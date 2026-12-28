@@ -267,8 +267,7 @@ html[data-style="upland"] {
 
 /* ---------------- the pictures in Settings → Look ----------------
    The large one also takes up the room of the sound's row, which Upland does not have. */
-.upl-picture[data-style="upland"] { position: relative; height: 246px; margin-top: -14px; border-radius: 14px; overflow: hidden; color: var(--ink0); background: var(--desk); }
-.upl-picture[data-style="upland"].away { visibility: hidden; }
+.upl-picture[data-style="upland"] { position: relative; height: 246px; margin-top: 28px; border-radius: 14px; overflow: hidden; color: var(--ink0); background: var(--desk); }
 .upl-picture[data-style="upland"] .gr { position: absolute; inset: 0; background: radial-gradient(ellipse 440px 66px at calc(100% - 69px) calc(100% - 28px), var(--ember), color-mix(in srgb, var(--ember) 62%, transparent) 40%, color-mix(in srgb, var(--ember) 18%, transparent) 75%, transparent), radial-gradient(ellipse 420px 200px at calc(100% - 69px) 96%, color-mix(in srgb, var(--glow) 60%, transparent), transparent), linear-gradient(var(--s1), var(--s2) 45%, var(--s3)); }
 .upl-picture[data-style="upland"] .land { position: absolute; left: 0; right: 0; bottom: -36px; height: 142px; }
 .upl-picture[data-style="upland"] .hills { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; overflow: visible; }
@@ -282,5 +281,5 @@ html[data-style="upland"] {
 .upl-picture[data-style="upland"] .when .on, .upl-picture[data-style="upland"] .when .on b { color: var(--ink0); }
 .upl-picture[data-style="upland"] .when .on b { color: var(--accent); }
 @media (max-width: 480px) { .upl-picture[data-style="upland"] .when { display: none; } .upl-picture[data-style="upland"].upl-picture .words { right: 16px; } }
-@media (max-width: 560px) { .upl-picture[data-style="upland"] { height: 272px; margin-top: -40px; } .upl-picture[data-style="upland"] .words p { white-space: normal; } .upl-picture[data-style="upland"] .words .more { display: none; }
+@media (max-width: 560px) { .upl-picture[data-style="upland"] { height: 272px; margin-top: 24px; } .upl-picture[data-style="upland"] .words p { white-space: normal; } .upl-picture[data-style="upland"] .words .more { display: none; }
   .upl-picture[data-style="upland"] .words { left: 24px; right: 96px; } .upl-picture[data-style="upland"] .when { right: 24px; } }

@@ -2468,6 +2468,9 @@ function lookTiles(box, items, cur, pick) {
   rovingRadios(box);
 }
 function renderLook() {
+  // Only the look that is on takes room. Scrolled down, the pane stays long enough for what is in sight to stay in sight.
+  const panes = $(".panes"), pane = $("#pane-look"), top = panes.scrollTop;
+  pane.style.minHeight = top ? `${Math.min(pane.offsetHeight, Math.ceil(top + panes.clientHeight - pane.offsetTop))}px` : "";
   lookTiles($("#style"), STYLES, styleChoice(), (v) => {
     if (v === styleChoice()) return;
     stopHearing(); switchLook("diary.style", v);
@@ -2485,17 +2488,12 @@ function renderLook() {
   $("#glow").hidden = $("#glow-title").hidden = !tubes; $("#edge").hidden = $("#edge-title").hidden = !plates;
   $("#kit").hidden = $("#kit-title").hidden = !tubes; $("#night-box").hidden = $("#night-title").hidden = !plates;
   $(".fan").classList.toggle("away", plates);
-  box.classList.toggle("mute", hills);          // (no sound of its own: the row's room is kept, under the others)
+  box.classList.toggle("mute", hills);          // (no sound of its own)
   $("#night-why").classList.toggle("away", tone === "dark");
   segRadios($("#edge"), EDGES, a.edge, "e", (v) => switchLook("diary.almanac", JSON.stringify({ ...loadAlmanac(), edge: v })));
   segRadios($("#night"), NIGHTS, a.night, "n", (v) => switchLook("diary.almanac", JSON.stringify({ ...loadAlmanac(), night: v })));
-  // the larger picture stands under everything else; once there it goes when Settings is opened again, not under the reader
-  // (one stands at a time, in the same place)
-  const pic = $("#alm-picture"), pics = [[pic, plates], [$("#upl-picture"), hills]], one = pics.some(([, on]) => on);
-  for (const [el, on] of pics) {
-    el.classList.toggle("away", !on);
-    if (on) el.hidden = false; else if (one || !$(".panes").scrollTop) el.hidden = true;
-  }
+  const pic = $("#alm-picture");                // the larger picture stands under everything else
+  pic.hidden = !plates; $("#upl-picture").hidden = !hills;
   if (hills) uplandPicture($("#upl-picture"), loadUpland().view, [longDate(localToday()), ...[-1, 0].map((n) => { const d = parse(localToday()); d.setUTCDate(d.getUTCDate() + n); return [d.getUTCDate(), WEEKDAYS[d.getUTCDay()].slice(0, 3)]; })]);
   if (plates) almanacPicture(pic, a.edge, tone, `${WEEKDAYS[parse(localToday()).getUTCDay()]}, ${shortDate(localToday())}`);
   segRadios($("#glow"), GLOWS, t.glow, "g", (v) => switchLook("diary.terminal", JSON.stringify({ ...loadTerminal(), glow: v })));
@@ -2507,14 +2505,12 @@ function renderLook() {
   box.classList.toggle("quiet", !own.on);
   renderLoom(tone);
 }
-// The Loom's dye and its picture lie where the other styles' rows are (it has no sound). They are there from the first
-// time Loom is chosen until Settings is opened again, so the pane is never shorter under the reader.
+// The Loom's dye and its picture lie where the other styles' rows are (it has no sound).
 function renderLoom(tone) {
   const { dye } = loadLoom(), box = $("#loom-box"), pic = $("#loom-picture"), on = loom();
   for (const el of [$("#style .lm-pv"), pic]) Object.assign(el.dataset, { tone, dye });
   segRadios($("#dye"), DYES, dye, "d", (v) => switchLook("diary.loom", JSON.stringify({ ...loadLoom(), dye: v })));
-  if (on) box.hidden = false; else if (!$(".panes").scrollTop) box.hidden = true;
-  box.classList.toggle("away", !on); box.inert = !on;
+  box.hidden = !on;
   if (on) loomPicture(pic, localToday(), `${WEEKDAYS[parse(localToday()).getUTCDay()]}, ${shortDate(localToday())}`);
 }
 // Upland's own rows, where the Almanac's stand. True while Upland is on.
