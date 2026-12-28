@@ -44,9 +44,9 @@
   /* The Terminal style (Settings → Look): the set, its glass and its scan lines, on screen from the first moment. The
      candle is lit in the dark glass, in the colour of the glow; then a line of light opens the picture. */
   #tube, #bezel, #opening .beam { display: none; }
-  :is(html, .set-pv)[data-style="terminal"] { --bz1: #EADFCE; --bz2: #D6C5AC; --bz3: #AE957A; --bzink: #51432E; --bzlamp: #9A5B34;
+  :is(html, .set-pv)[data-style="terminal"] { --bz1: #EADFCE; --bz2: #D6C5AC; --bz3: #AE957A; --bzink: #43351F; --bzlamp: #B25F2C; --bzshade: #4A2D10; --bzline: #2E1E10;
     --scan: rgba(70, 48, 22, .05); --vig: rgba(92, 66, 32, .20); --o-ph: #F1BC82; }
-  :is(html, .set-pv)[data-style="terminal"][data-tone="dark"] { --bz1: #40382E; --bz2: #2D2720; --bz3: #171410; --bzink: #A99C87; --bzlamp: #E9A262;
+  :is(html, .set-pv)[data-style="terminal"][data-tone="dark"] { --bz1: #40382E; --bz2: #2D2720; --bz3: #171410; --bzink: #A99C87; --bzlamp: #E9A262; --bzshade: #000; --bzline: #0A0906;
     --scan: rgba(0, 0, 0, .20); --vig: rgba(0, 0, 0, .55); }
   html[data-style="terminal"][data-glow="copper"] { --o-ph: #E09F70; }
   html[data-style="terminal"][data-glow="cream"] { --o-ph: #EADFCB; }
@@ -164,12 +164,13 @@
     box.innerHTML = `<svg viewBox="0 0 ${w} ${h}"><defs>
       <linearGradient id="bz-face" x2="0" y2="1"><stop stop-color="var(--bz1)"/><stop offset=".93" stop-color="var(--bz2)"/><stop offset="1" stop-color="var(--bz3)"/></linearGradient>
       <linearGradient id="bz-rim" x2="0" y2="1"><stop stop-color="var(--bz3)"/><stop offset=".5" stop-color="var(--bz2)"/><stop offset="1" stop-color="var(--bz1)"/></linearGradient>
+      <radialGradient id="bz-lamp"><stop offset=".3" stop-color="var(--bzlamp)" stop-opacity=".45"/><stop offset="1" stop-color="var(--bzlamp)" stop-opacity="0"/></radialGradient>
       <filter id="bz-soft" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="7"/></filter><clipPath id="bz-hole"><path d="${hole}"/></clipPath></defs>
-      <g fill="none"><g clip-path="url(#bz-hole)"><path d="${hole}" stroke="#000" stroke-opacity=".6" stroke-width="16" filter="url(#bz-soft)"/></g>
+      <g fill="none"><g clip-path="url(#bz-hole)"><path d="${hole}" stroke="var(--bzshade)" stroke-opacity=".6" stroke-width="16" filter="url(#bz-soft)"/></g>
       <path fill-rule="evenodd" fill="url(#bz-face)" d="M0 0H${w}V${h}H0Z${hole}"/><path d="${hole}" stroke="url(#bz-rim)" stroke-width="7"/>
-      <path d="${hole}" stroke="#0A0906" stroke-opacity=".75" stroke-width="1.6"/></g>
+      <path d="${hole}" stroke="var(--bzline)" stroke-opacity=".75" stroke-width="1.6"/></g>
       <text x="${l + 14}" y="${h - 13}" style="font:600 14px Inter,'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;letter-spacing:.5px" fill="var(--bzink)">Candlewick</text>
-      <g fill="var(--bzlamp)"><circle cx="${r - 18}" cy="${h - 18}" r="3.6"/><circle cx="${r - 18}" cy="${h - 18}" r="8" opacity=".18"/></g></svg>`;
+      <circle cx="${r - 18}" cy="${h - 18}" r="11" fill="url(#bz-lamp)"/><circle cx="${r - 18}" cy="${h - 18}" r="3.6" fill="var(--bzlamp)"/></svg>`;
   };
   addEventListener("resize", window.__cwBezel);
   window.__cwBezel();
