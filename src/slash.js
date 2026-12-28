@@ -160,22 +160,18 @@ export function createSlash(ctx) {
   }
 
   // ---------------- placing a popover beside a spot on the page ----------------
-  // Below the spot when it fits above the footer, else above it; on a window too short for either, on the roomier
-  // side with its list (`shrink`) made shorter so it scrolls. Never past the window's edges.
-  function placeAt(pop, rect, { gap = 6, left = rect.left, shrink = null } = {}) {
+  // Below the spot when it fits above the footer, else above it. When it fits on neither side its list (`shrink`) is made
+  // shorter so it scrolls, and it still goes down, as menus do, unless there is far more room above, or next to none below. One that is open
+  // (`side`: "up" or "down") stays on its side while its list gets shorter. Never past the window's edges.
+  function placeAt(pop, rect, { gap = 6, left = rect.left, shrink = null, side = "" } = {}) {
     if (shrink) shrink.style.maxHeight = "";
     let h = pop.offsetHeight;
     const w = pop.offsetWidth, edge = edges().pop;
     const below = innerHeight - edge.bottom - (rect.bottom + gap), above = rect.top - gap - edge.top;
-    let up = false;
-    if (h > below) {
-      if (h <= above) up = true;
-      else {
-        up = above > below;
-        const room = Math.max(up ? above : below, 120);
-        if (shrink) { shrink.style.maxHeight = `${Math.max(96, shrink.offsetHeight - (h - room))}px`; h = pop.offsetHeight; }
-      }
-    }
+    const better = above > (below < 200 ? Math.max(below, 0) : below * 1.5);
+    const up = side === "up" ? h <= above || better : h > below && (h <= above && side !== "down" || better);
+    const room = Math.max(up ? above : below, 120);
+    if (h > room && shrink) { shrink.style.maxHeight = `${Math.max(96, shrink.offsetHeight - (h - room))}px`; h = pop.offsetHeight; }
     const x = Math.round(Math.max(Math.min(left, innerWidth - w - edge.side), Math.min(edge.side, (innerWidth - w) / 2)));
     // still too tall for either side (a popover with nothing to shorten): it stays inside the window, over the line
     const y = Math.max(edge.top, Math.min(up ? rect.top - gap - h : rect.bottom + gap, innerHeight - edge.bottom - h));
@@ -240,7 +236,7 @@ export function createSlash(ctx) {
     }
     close() {
       if (!this.open) return;
-      this.open = false;
+      this.open = false; this.side = "";
       if (menu === this) menu = null;
       removeEventListener("scroll", this.onScroll);
       this.dom?.remove(); this.dom = null;
@@ -253,7 +249,10 @@ export function createSlash(ctx) {
         read: (v) => (this.open ? v.coordsAtPos(v.state.doc.lineAt(v.state.selection.main.head).from) : null),
         write: (c) => {
           if (!c || !this.dom) return;
-          placeAt(this.dom, c, { gap: 8, left: c.left - 18, shrink: this.list });
+          // the page may still be on its way to where this line rests: the menu waits for it there
+          const up = Math.max(0, (c.top + c.bottom) / 2 - ctx.lineRests(this.view, (c.top + c.bottom) / 2));
+          const at = { left: c.left, top: c.top - up, bottom: c.bottom - up };
+          this.side = placeAt(this.dom, at, { gap: 8, left: c.left - 18, shrink: this.list, side: this.side }).up ? "up" : "down";
           this.scrollToSel();
         },
       });

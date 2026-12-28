@@ -111,7 +111,8 @@ PLAIN = {
 }
 
 DAY = "\n".join(f"Line {i} of a long day." for i in range(40))
-LINE = {"vim": [(DAY + "|", "ix", True)], "plain": [(DAY + "|", "x", True), (DAY + "|", "<CR><CR>x", True), (DAY + "|\n" + DAY, "x", "moved"), ("- [ ] bread\n" + DAY + "|", "x", "tick")]}
+LINE = {"vim": [(DAY + "|", "ix", True)], "plain": [(DAY + "|", "x", True), (DAY + "|", "<CR><CR>x", True), (DAY + "|\n" + DAY, "x", "moved"), ("- [ ] bread\n" + DAY + "|", "x", "tick"),
+                                                                                       (DAY + "|", "<CR><CR>/", {"menu": 712}), (DAY + "|", "<CR><CR>/", {"menu": 480})]}
 
 
 @unittest.skipUnless(shutil.which("node") and ESBUILD.exists() and browser(), "needs node, npm's packages and a browser")
@@ -159,6 +160,9 @@ class Writing(unittest.TestCase):
 
     def test_moving_the_cursor_takes_no_page_along(self):
         self.assertGreater(self.line["plain"][2][0], 57)       # (three lines on from a line on its way to the middle)
+
+    def test_the_slash_menu_opens_downwards(self):
+        self.assertEqual(self.line["plain"][4:6], [[["down", True, True]], [["up", True, True]]])     # (up only where there is next to no room below)
 
     def test_a_box_ticked_elsewhere_moves_nothing(self):
         self.assertEqual(self.line["plain"][3], ["- [x] bread", 0])

@@ -585,6 +585,7 @@ const preview = ViewPlugin.fromClass(class {
 
 // ---------------- the slash menu: "/" at the start of a line offers the diary's pieces (src/slash.js) ----------------
 const slash = createSlash({
+  lineRests: (view, y) => (following?.view === view ? lineGoal(view) : y),
   svg, clock, months: MONTHS, longDate, shortDate, addDays, TASK, LIST, indentLevel, keysMode, toast,
   today: () => today || localToday(),
   addMonths: (d, n) => { const t = parse(d); const day = t.getUTCDate(); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() + n);
