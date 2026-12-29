@@ -208,6 +208,11 @@ class Timeline(unittest.TestCase):
                                   {"js": "asked.slice(mark).filter((u) => u.startsWith('/api/days'))", "name": "fetched"}])
         run("not young", 200, "plain", [{"js": "put(list.at(-1), true)"}, {"keys": "<C-g>"}, {"until": DT},
                                         {"js": "[document.querySelector('.dt').classList.contains('days'), document.querySelectorAll('.dt-day').length]", "name": "spine"}])
+        # what is chosen by the date (Settings → Look) stands beside the chosen day too, and its first words under it.
+        # (The last run on this diary: the choice stays in its settings.)
+        line = "[!!document.querySelector('.dt-c i svg.bd-fm'), document.querySelector('.dt-c p span').textContent, document.querySelectorAll('.dt-c p span').length]"
+        run("sign", 9, "plain", [{"js": "put(list.at(-1), true)"}, {"keys": "<C-g>"}, {"until": DT}, {"keys": "<Up>", "after": 300}, {"js": line, "name": "line"}],
+            prefs={"diary.bydate": json.dumps({"modern": "moon"})})
         return runs
 
     # ---- helpers
@@ -361,6 +366,14 @@ class Timeline(unittest.TestCase):
         self.assertTrue(got["landed"])
         self.assertEqual(got["fetched"], [])                # all of it was on the page already
         self.assertEqual(self.got["not young"]["spine"][0], False)
+
+    def test_the_days_sign_stands_beside_the_chosen_day(self):
+        """The sign chosen by the date (here Modern's moon) is drawn beside the chosen day, and the day's first words still
+        stand under its date: the sign has a span of its own, which must not be taken for theirs."""
+        moon, words, spans = self.got["sign"]["line"]
+        self.assertTrue(moon)
+        self.assertTrue(words.strip())
+        self.assertEqual(spans, 1)
 
 
 if __name__ == "__main__":

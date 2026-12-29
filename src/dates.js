@@ -104,7 +104,7 @@ export function dates(host) {
       if (open && list[i]?.iso.startsWith(ym)) words(list[i].iso);       // the leaf was waiting for these
     }).catch(() => asked.delete(ym));
   }
-  function words(iso) { const w = wordsOf(iso); q(".dt-c span").textContent = w; spine.setAttribute("aria-valuetext", `${long(iso)} ${iso.slice(0, 4)}. ${w}`); }
+  function words(iso) { const w = wordsOf(iso); q(".dt-c p span").textContent = w; spine.setAttribute("aria-valuetext", `${long(iso)} ${iso.slice(0, 4)}. ${w}`); }
 
   function make() {
     box = document.createElement("div"); box.className = "dt";
