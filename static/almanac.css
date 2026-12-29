@@ -49,7 +49,7 @@ html[data-style="almanac"] {
   #veil { z-index: 5; -webkit-mask: var(--cut); mask: var(--cut);
     --cut: linear-gradient(#000 var(--vt), rgb(0 0 0 / .93) calc(var(--vt) + 8px), rgb(0 0 0 / .46) calc(var(--vt) + 19px), transparent calc(var(--vt) + 32px),
       transparent calc(100% - var(--vb) - 32px), rgb(0 0 0 / .46) calc(100% - var(--vb) - 19px), rgb(0 0 0 / .93) calc(100% - var(--vb) - 8px), #000 calc(100% - var(--vb))); }
-  :is(#desk, #veil, #bezel, #opening, .alm-pv .gr) {
+  :is(#desk, #veil, #bezel, #opening, .alm-pv .gr, .mo-almanac-haze) {
     --tooth: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><filter id="n" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="4" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .42  0 0 0 0 .34  .1 .1 0 0 -.085"/></filter><rect width="180" height="180" filter="url(%23n)"/></svg>'); }
   :is(#desk, #veil, .alm-pv .gr) {
     background: var(--tooth), radial-gradient(75% 24% at 50% 103%, var(--ember, transparent), transparent), radial-gradient(90% 46% at 50% 106%, var(--sky3), transparent), linear-gradient(var(--sky1), var(--sky2) 52%, var(--desk)); }
