@@ -196,6 +196,17 @@ class Upland(unittest.TestCase):
         self.assertGreaterEqual(int(margins.group(2)), low)
         self.assertIn(f"scroll-padding: {margins.group(1)}px 0 {margins.group(2)}px", css)
 
+    def test_lists_in_the_high_views_fades_a_line_whole(self):
+        """Lists' words end higher in Valley and Tarn, over a leaf that runs on behind the rock: their fade is a line tall
+        (48 px, more than a heading's 36) and runs to the very end, so that the last line is dimmed whole and not cut in half
+        where a short fade had already ended."""
+        rule = re.search(r'html\[data-style="upland"\]\[data-walls\] \.kp-scroll \{ -webkit-mask: (linear-gradient\([^;]*\)); mask: (linear-gradient\([^;]*\)); \}', read("static/kept.css"))
+        self.assertIsNotNone(rule)
+        self.assertEqual(rule.group(1), rule.group(2))
+        tall = re.fullmatch(r"linear-gradient\(#000 calc\(100% - (\d+)px\), transparent\)", rule.group(1))
+        self.assertIsNotNone(tall, rule.group(1))
+        self.assertGreaterEqual(int(tall.group(1)), 48)
+
     def test_the_words_keep_clear_of_the_mountains(self):
         """A mountain stands higher than a hill: the words have faded out over it, and the cursor stays above that."""
         css, look = read("static/upland.css"), read("src/look.js")
