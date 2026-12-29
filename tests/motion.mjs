@@ -222,10 +222,21 @@ try {
       await press("<Esc>"); await wait(100); await press("k"); await wait(300); await press("j"); await wait(900);
       return { made, glowed, gone: await run(() => window.__gone.filter((e) => !e.isConnected).length), kept: await run((q) => window.__gone.filter((e) => e.querySelector(q)).length, LAYERS), errors: errors.splice(0) };
     },
+    // the cursor put in each of five days in turn and moved a word, then everything let cool: [the layers of the afterglow
+    // on the page right after the last key, and once all has cooled]
+    async cooled() {
+      await open({ "diary.motion": "on", "diary.terminal": JSON.stringify({ screen: "soft" }) });
+      const LAYERS = ".mo-terminal-heat, .mo-terminal-ghosts", count = () => run((q) => document.querySelectorAll(q).length, LAYERS);
+      for (let back = 0; back < 5; back++) { await put(back, 0, false); await wait(200); await press("w"); await wait(200); await press("w"); await wait(200); }
+      const glowing = await count(); await wait(2000);
+      return { glowing, cooled: await count(), errors: errors.splice(0) };
+    },
     // a scene at rest for a few seconds, with today at the reading line: [the lines, headings and times far out of the window
-    // (300px and more), how many times the scene measured one of those, how many times one near the window]
-    async measured({ style }) {
+    // (300px and more), how many times the scene measured one of those, how many times one near the window]. tag: with the
+    // days not shown at all, as while a tag page stands in their place (then none of them is near the window)
+    async measured({ style, tag = false }) {
       await open({ "diary.style": style, "diary.motion": "on" });
+      if (tag) { await run(() => document.documentElement.classList.add("cw-tagmode")); await wait(300); }
       await run(() => {
         const far = (b) => b.bottom < -300 || b.top > innerHeight + 300, own = Element.prototype.getBoundingClientRect, Q = "#days :is(h2, .entry-time, .cm-line)";
         window.__measured = { far: 0, near: 0 };
@@ -259,7 +270,9 @@ try {
           const side = document.querySelector("#settings .side"), s = getComputedStyle(side), b = (n) => { const q = n.getBoundingClientRect(); return [Math.round(q.left), Math.round(q.top), Math.round(q.right), Math.round(q.bottom)]; };
           return { over: side.scrollWidth - side.clientWidth, bar: side.offsetHeight - side.clientHeight - parseFloat(s.borderTopWidth) - parseFloat(s.borderBottomWidth),
             tabs: [...document.querySelectorAll("#topics [role=tab]")].map(b), close: b(document.querySelector("#settings-close")), sheet: b(document.querySelector("#settings .sheet")),
-            names: [...document.querySelectorAll("#topics [role=tab]")].map((t) => t.textContent.trim()), focus: document.activeElement?.id, chosen: document.querySelector("#topics [aria-selected=true]")?.id };
+            names: [...document.querySelectorAll("#topics [role=tab]")].map((t) => t.textContent.trim()), focus: document.activeElement?.id, chosen: document.querySelector("#topics [aria-selected=true]")?.id,
+            // (Text: the sample of your words, and the font tiles and the rows under it, by their left and right sides)
+            sides: [...document.querySelectorAll("#pane-text:not([hidden]) :is(#sample, #fonts, #sliders)")].map((n) => { const q = n.getBoundingClientRect(); return [n.id, Math.round(q.left), Math.round(q.right)]; }) };
         });
       }
       return r;

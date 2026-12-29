@@ -18,6 +18,7 @@ class Afterglow(unittest.TestCase):
         diary = Diary(cls.tmp.name, "glow")
         cls.addClassCleanup(diary.stop)
         cls.got = dict(zip(("light", "dark"), diary.run([["glow", {"tone": "light"}], ["glow", {"tone": "dark"}]])))
+        cls.cooled = diary.run([["cooled"]])[0]
 
     def test_the_way_glows_over_its_own_letters(self):
         for tone, r in self.got.items():
@@ -39,6 +40,14 @@ class Afterglow(unittest.TestCase):
                 self.assertGreaterEqual(r["running"], 1)
                 self.assertLessEqual(r["running"], 2)
                 self.assertEqual(r["after"], 0)                                # and none once everything has cooled
+
+    def test_once_cooled_no_layer_is_kept(self):
+        # (the scene kept the layers of every card that had glowed while its day stayed loaded, and looked through all of them
+        # at every key; now only those of what glows now)
+        r = self.cooled
+        self.assertEqual(r["errors"], [])
+        self.assertGreater(r["glowing"], 0)
+        self.assertEqual(r["cooled"], 0)
 
     def test_a_key_changes_nothing_of_it_in_its_own_task(self):
         for tone, r in self.got.items():
