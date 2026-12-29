@@ -112,7 +112,9 @@ PLAIN = {
 
 DAY = "\n".join(f"Line {i} of a long day." for i in range(40))
 LINE = {"vim": [(DAY + "|", "ix", True), ("|one two", "<Esc>", "left")], "plain": [(DAY + "|", "x", True), (DAY + "|", "<CR><CR>x", True), (DAY + "|\n" + DAY, "x", "moved"), ("- [ ] bread\n" + DAY + "|", "x", "tick"),
-                                                                                       (DAY + "|", "<CR><CR>/", {"menu": 712}), (DAY + "|", "<CR><CR>/", {"menu": 440})]}
+                                                                                       (DAY + "|", "<CR><CR>/", {"menu": 712}), (DAY + "|", "<CR><CR>/", {"menu": 440}),
+    # (the line 30 % down the window: at the end of what is written it comes to the middle, further up it stays)
+    (DAY + "|", "x", "high"), (DAY + "|\n" + DAY, "x", "high")]}
 
 
 @unittest.skipUnless(shutil.which("node") and ESBUILD.exists() and browser(), "needs node, npm's packages and a browser")
@@ -157,6 +159,11 @@ class Writing(unittest.TestCase):
     def test_the_line_being_written_rests_in_the_middle(self):
         for where, in (self.line["vim"][0], *self.line["plain"][:2]):
             self.assertAlmostEqual(where, 50, delta=3)
+
+    def test_a_line_above_the_middle_comes_down_to_it_only_at_the_end(self):
+        end, inside = (w[0] for w in self.line["plain"][6:8])
+        self.assertAlmostEqual(end, 50, delta=3)
+        self.assertAlmostEqual(inside, 30, delta=3)
 
     def test_two_cards_never_show_a_cursor_at_once(self):
         self.assertEqual(self.line["vim"][1], [[True, False]])  # (the editor's own class goes a frame after the focus)

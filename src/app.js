@@ -617,7 +617,7 @@ const preview = ViewPlugin.fromClass(class {
 
 // ---------------- the slash menu: "/" at the start of a line offers the diary's pieces (src/slash.js) ----------------
 const slash = createSlash({
-  lineRests: (view, y) => (following?.view === view ? lineGoal(view) : y),
+  lineRests: (view, y) => (following?.view === view ? y - lineOff(view, y) : y),
   svg, clock, months: MONTHS, longDate, shortDate, addDays, TASK, LIST, indentLevel, keysMode, toast,
   today: () => today || localToday(),
   addMonths: (d, n) => { const t = parse(d); const day = t.getUTCDate(); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() + n);
@@ -824,34 +824,36 @@ function dismiss(view) {
 // ---------------- starter questions: hand-written, for a writer's first week and when the model can't answer ----
 // They come in the same quiet place as the AI's questions. Each is used once (remembered in this webview), by
 // situation: an empty day, a first short paragraph, the time of day, or anything.
+// (They know nothing of the writer or the day, so they are curious and light: none asks how someone is doing, or sounds
+// as if it had noticed something.)
 const STARTERS = {
   empty: [
     "What's one thing from today you'd like to remember a year from now?",
-    "How are you, really, right now?",
-    "What's taking up the most room in your head today?",
     "Where are you writing from, and what can you hear?",
-    "What would make today feel like a good day?",
+    "What are you in the middle of these days?",
+    "What have you been curious about lately?",
+    "What did you notice today that you'd usually walk past?",
   ],
   morning: [
-    "What are you looking forward to today, even a little?",
-    "How did you sleep, and how do you feel about the day ahead?",
-    "What's one small thing you could do today just for yourself?",
+    "What are you looking forward to today?",
+    "What would make today a good one?",
+    "What's the first thing you want to get to today?",
   ],
   evening: [
     "What was the best part of today?",
-    "What did today ask of you?",
+    "What went differently than you expected today?",
     "Was there a moment today you'd like to have more of?",
-    "What can you let go of before tomorrow?",
+    "What did you talk about today that's still on your mind?",
   ],
   more: [
-    "How did that feel while it was happening?",
+    "What happened next?",
+    "What stood out the most?",
+    "Who else was part of this?",
+    "What surprised you about it?",
+    "What do you think happens next?",
+    "Which part of this would you want to remember?",
+    "If you told a friend about this, where would you start?",
     "What do you make of it now that it's written down?",
-    "Who else was part of this, and what would you tell them?",
-    "What would a kind friend notice about how you're doing?",
-    "If this went well tomorrow, what would it look like?",
-    "What's one small next step, if there is one?",
-    "What surprised you about today?",
-    "What are you grateful for in this, even something small?",
   ],
 };
 const STARTERS_USED = "diary.startersUsed", FIRST_SEEN = "diary.firstSeen";
@@ -1664,9 +1666,9 @@ function scrollLineTo(y, where = "center", least = 0) {
   if (top > max) { const room = pageRoom(); room.style.height = `${room.offsetHeight + Math.ceil(top - max)}px`; }
   scrollTo({ top, behavior: "instant" });
 }
-// While writing, the line being written never sinks below the height picked in Settings → Text → "Writing line": once it
-// would, the page moves up with it. A line higher up stays where it is, so a click or a small correction near the top
-// moves nothing. The way there is measured from the line itself in every frame, so a font change, a photo arriving or
+// While writing at the end of a card, the line stays at the height picked in Settings → Text → "Writing line": the page
+// moves up or down to it (down only as far as there is page above). In the middle of what is written the line only never
+// sinks below that height: a small correction near the top moves nothing, and nor does a click anywhere. The way there is measured from the line itself in every frame, so a font change, a photo arriving or
 // CodeMirror's own scrolling on the way can't lead it astray.
 let following = null;
 // A change is only writing where the cursor is: a box ticked further up moves nothing. (In a table the cell has the cursor.)
@@ -1682,10 +1684,15 @@ function lineGoal(view) {
   const { top, bar } = edges(), low = innerHeight - bar, room = cursorRoom(view), half = view.defaultLineHeight / 2;
   return Math.max(room.top + half, Math.min(top + (low - top) * text.line / 100, innerHeight - room.bottom - half));
 }
+// how far the line at height y is from where it belongs (over 0: too low)
+function lineOff(view, y) {
+  const left = y - lineGoal(view);
+  return left > 0 ? left : view.state.sliceDoc(view.state.selection.main.head).trim() ? 0 : Math.max(left, -scrollY);
+}
 function followLine(view) {
   if (text.line === LINE_OFF || following?.view === view) { if (following) following.again = true; return; }
   following?.stop();
-  let raf = 0, t0 = 0, by = 0, at = 0, seen = 0, off = () => {};
+  let raf = 0, t0 = 0, by = 0, short = 0, at = 0, seen = 0, off = () => {};
   const f = following = { view, again: true, stop() { cancelAnimationFrame(raf); off(); if (following === f) following = null; } };
   const step = (now) => {
     const { head } = view.state.selection.main;
@@ -1694,15 +1701,16 @@ function followLine(view) {
     const y = caretY(view, true), goal = lineGoal(view);
     if (y == null) return f.stop();
     if (f.again) {                                   // a key since the last frame: on from here
-      const left = y - goal, due = t0 ? by * (1 - Math.min(1, (now - t0) / ms)) ** 3 : 0;
+      const left = lineOff(view, y), due = t0 ? by * (1 - Math.min(1, (now - t0) / ms)) ** 3 : 0;
       f.again = false;
-      if (left < 1) return f.stop();
+      if (Math.abs(left) < 1) return f.stop();
+      short = left - (y - goal);                     // (what the page above cannot give)
       letGo();
-      if (left > due + 1) { t0 = now - seen < 50 ? seen : now; by = left; ms = 170 + Math.min(150, left / 3); }     // (from the last frame drawn, or a held key would never get it going)
+      if (left * due < 0 || Math.abs(left) > Math.abs(due) + 1) { t0 = now - seen < 50 ? seen : now; by = left; ms = 170 + Math.min(150, Math.abs(left) / 3); }     // (from the last frame drawn, or a held key would never get it going)
       if (text.caret !== "smooth" || reducedMotion()) { holdPage(left); return f.stop(); }
     }
-    const p = Math.min(1, (now - t0) / ms), want = goal + by * (1 - p) ** 3;
-    if (y > want) holdPage(y - want);
+    const p = Math.min(1, (now - t0) / ms), want = goal - short + by * (1 - p) ** 3;
+    if (by > 0 ? y > want : y < want) holdPage(Math.max(y - want, -scrollY));
     seen = now;
     if (p < 1) raf = requestAnimationFrame(step); else f.stop();
   };

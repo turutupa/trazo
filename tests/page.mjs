@@ -57,6 +57,7 @@ try {
       }, from);
       if (/u$/.test(keys)) await wait(510);          // (what is typed now is not the same step for undo)
       if (height === "moved") await run(() => { const v = card(), c = v.coordsAtPos(v.state.selection.main.head); scrollBy({ top: c.top - innerHeight * .8, behavior: "instant" }); });
+      if (height === "high") { await wait(100); await run(() => { const v = card(), c = v.coordsAtPos(v.state.selection.main.head); let room = document.querySelector("#test-room"); if (!room) { room = document.createElement("div"); room.id = "test-room"; room.style.height = "100vh"; document.querySelector("#days").after(room); } scrollBy({ top: (c.top + c.bottom) / 2 - 40 - (innerHeight - 84) * .3, behavior: "instant" }); }); await wait(100); }
       if (height?.menu) {          // (typed only once the page has taken its new size, with the line low in the window)
         await send("Emulation.setDeviceMetricsOverride", { width: 760, height: height.menu, deviceScaleFactor: 1, mobile: false });
         for (let i = 0, was = ""; i < 60; i++) { await wait(150); const now = await run(() => { const v = card(), y = v.coordsAtPos(v.state.selection.main.head)?.top; scrollBy({ top: y - innerHeight * .7, behavior: "instant" }); return [innerHeight, Math.round(y)].join(); }); if (now === was && now.startsWith(`${height.menu},`)) break; was = now; }
