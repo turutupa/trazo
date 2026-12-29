@@ -541,6 +541,7 @@ function onKey(e, dom) {
   } else if (emacs && k === "a") { done(); setCaret(el, 0); }
   else if (emacs && k === "e") { done(); setCaret(el, el.textContent.length); }
   else if (emacs && k === "d") { done(); document.execCommand("forwardDelete"); }
+  else if (emacs && k === "h") { done(); document.execCommand("delete"); }          // backwards, as in the text
   else if (emacs && k === "k") {
     done();
     const s = getSelection();
@@ -605,7 +606,7 @@ function cardKey(e, k, dom) {
   if (e.metaKey || (e.ctrlKey && !e.altKey)) return false;     // a shortcut (AltGr can arrive as Ctrl and Alt together)
   if (/^[1-9]$/.test(k) || (k === "0" && was.n)) { dom.__hop = { n: Math.min(was.n * 10 + +k, 9999), held: was.held }; return k === "0"; }
   if (k === "{" || k === "}") { if (!was.held) host.hopCards(dom.__view, k === "}" ? 1 : -1, was.n || 1); }
-  else if (was.held === "]" && k === "D") { host.toToday(); return true; }        // ]D: to today, as from the text
+  else if (was.held === "]" && k === "D") { host.toToday(dom.__view); return true; }        // ]D: to today, as from the text
   else if (!was.held && /^[dcygzrfFtTm"'`@q<>=[\]]$/.test(k)) dom.__hop = { n: 0, held: k };
   return false;
 }

@@ -80,8 +80,11 @@ class Timeline(unittest.TestCase):
         subprocess.run(["node", "--input-type=module", "-"], input=f'import esbuild from "{ESBUILD.as_uri()}"; await esbuild.build({json.dumps(build)});',
                        text=True, check=True, timeout=60)
         y = date.today()
+        # (4: two days in a November and two in the December after it, a year back: a date typed there is read in the
+        # month where the typing began)
         cls.days = {9: [(y - timedelta(days=k)).isoformat() for k in (13, 11, 10, 8, 6, 5, 3, 2, 1)],
-                    200: diary_days(200, seed=200), 1200: diary_days(1200, seed=1200)}
+                    200: diary_days(200, seed=200), 1200: diary_days(1200, seed=1200),
+                    4: [f"{y.year - 1}-11-14", f"{y.year - 1}-11-30", f"{y.year - 1}-12-14", f"{y.year - 1}-12-29"]}
         cls.address, first = {}, int(os.environ.get("CANDLEWICK_TEST_PORT", 0))
         for k, (n, days) in enumerate(cls.days.items()):
             diary = tmp / f"d{n}" / "diary"
@@ -200,6 +203,22 @@ class Timeline(unittest.TestCase):
                                                    {"hold": r"/api/dates$"}, {"keys": "<C-g>", "after": 200}, {"keys": "<Esc>"}, {"keys": "abc", "after": 200},
                                                    {"js": f"[{DT}, textOf('{TODAY}')]", "name": "during"}, {"release": True, "name": "held"}, {"wait": 600},
                                                    {"js": f"[{DT}, textOf('{TODAY}'), onDay()]", "name": "after"}])
+        # Enter while the first list of days is on its way, then writing at once: the keys after Enter go to the page where
+        # he is, and the opening is given up (plain: Ctrl+G g Enter abc; vim: Ctrl+G g Enter iabc)
+        for keys, write in (("plain", "abc"), ("vim", "iabc<Esc>")):
+            run(f"enter while loading {keys}", 200, keys, [
+                {"js": "put(list.at(-1), true)"}, {"keys": "<Esc>"} if keys == "vim" else {"wait": 100}, {"js": f"textOf('{TODAY}')", "name": "before"},
+                {"hold": r"/api/dates$"}, {"keys": "<C-g>", "after": 200}, {"keys": "g<CR>"}, {"keys": write, "after": 200},
+                {"js": f"[{DT}, textOf('{TODAY}'), onDay()]", "name": "during"}, {"release": True, "name": "held"}, {"wait": 800},
+                {"js": f"[{DT}, textOf('{TODAY}'), onDay()]", "name": "after"}])
+        # "14" typed on 29 December: 14 December, though "1" alone went to 30 November
+        d4 = cls.days[4]
+        run("a day of the month", 4, "plain", [{"js": "put(list.at(-1), true)"}, {"keys": "<C-g>"}, {"until": DT}, {"keys": typed(d4[3]) + "<CR>"},
+                                              {"until": f"onDay() === '{d4[3]}'", "ms": 5000}, {"wait": 1200},
+                                              {"keys": "<C-g>"}, {"until": DT, "name": "opened"},
+                                              {"keys": "1"}, {"js": "document.querySelector('.dt-s').getAttribute('aria-valuetext')", "name": "1"},
+                                              {"keys": "4"}, {"js": "document.querySelector('.dt-s').getAttribute('aria-valuetext')", "name": "14"},
+                                              {"keys": "<Esc><Esc>"}])
         # Ctrl+G in Emacs stays Emacs' own; vim's Ctrl+G opens it as gt does
         run("emacs", 200, "emacs", [{"js": "put(list.at(-1), true)"}, {"keys": "<C-g>", "after": 500}, {"js": DT, "name": "ctrl-g"}])
         run("vim ctrl-g", 200, "vim", [{"js": "put(list.at(-1), true)"}, {"keys": "<Esc><C-g>"}, {"until": DT, "name": "opened"},
@@ -375,6 +394,26 @@ class Timeline(unittest.TestCase):
         self.assertEqual(got["during"], [False, before + "abc"])
         self.assertEqual(got["held"], 1)
         self.assertEqual(got["after"], [False, before + "abc", TODAY])
+
+    def test_enter_while_the_dates_load_lets_writing_go_on(self):
+        """The first opening waits for the list of days; Enter meanwhile ends the waiting at once: what is typed after it goes
+        into the day he is on, every letter in order, and the opening is given up when the list comes (nothing jumps)."""
+        for keys in ("plain", "vim"):
+            got = self.got[f"enter while loading {keys}"]
+            with self.subTest(keys):
+                before = got["before"]
+                for when in ("during", "after"):
+                    shown, text, on = got[when]
+                    self.assertFalse(shown, when)
+                    self.assertEqual(on, TODAY, when)
+                    self.assertTrue(any(text == before[:k] + "abc" + before[k:] for k in range(len(before) + 1)), (when, before, text))
+                self.assertEqual(got["held"], 1)
+
+    def test_a_day_of_the_month_is_read_in_the_month_it_was_begun_in(self):
+        got, d4 = self.got["a day of the month"], self.days[4]
+        self.assertTrue(got["opened"])
+        self.assertEqual(got["1"].split(". ")[0], said(d4[1]))         # "1": 1 December, nearest 30 November
+        self.assertEqual(got["14"].split(". ")[0], said(d4[2]))        # "14": 14 December, not 14 November
 
     def test_opened_by_the_pointer_writing_goes_on(self):
         got = self.got["typing 1200"]
