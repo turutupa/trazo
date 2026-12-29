@@ -7,7 +7,7 @@ export const CAP = 184;                          // (--vb in static/upland.css i
 export const MOUNTAINS = ["valley", "tarn"];
 
 // ---------------- tools ----------------
-const at =(x0, y0, U) => (pts) => pts.map(([u, v]) => [x0 + u * U, y0 - v * U]);
+const at = (x0, y0, U) => (pts) => pts.map(([u, v]) => [x0 + u * U, y0 - v * U]);
 const mix = (a, b, t) => a + (b - a) * t;
 const go = (pts) => pts.map(([x, y]) => `${f1(x)} ${f1(y)}`).join("L");
 const area = (pts) => `M${go(pts)}Z`;
