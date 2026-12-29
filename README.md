@@ -115,7 +115,9 @@ slides the page there; it never fades, and a held `{` or `}` slides on past the 
 dates, `]D`, memory links) is one breath of about 0.4 s, however far it goes: the page fades with a small drift, and the
 day comes in, its date first, then its words, then the days around it. A wheel, touch or click takes over at once, and any key but another `{` or
 `}` finishes the jump, so the page is never moving while you type. With reduced motion set in the system, jumps are
-instant with a short fade and cards don't fade in. (The other styles have their own way: see The look.)
+instant with a short fade and cards don't fade in. (The other styles have their own way: see The look.) `j` and `k`
+(the arrows, `Ctrl+N` and `Ctrl+P`) run on over a card's edge into the next card; the page follows the cursor line by
+line and never slides, and going into another day sounds the switch, as `{` and `}` do, when the style's sound is on.
 
 Settings (the button at the bottom right, `Ctrl-,` or `:settings`) → Text controls the writing text, with a live
 sample of your own latest words: eight fonts (Literata, Newsreader, Source Serif, Atkinson Hyperlegible, and the
@@ -193,6 +195,17 @@ five rings, counted from the middle as 1, 2, 4, 8 and 16, and the ones that are 
 window the cloth is not finished yet and the warp is still bare. The words fade into the cloth before they reach either
 end. Its Dye is Madder, Indigo or Walnut, in light and in dark. The cloth is woven thread by thread by the diary itself,
 on this PC. Loom has no sound, and jumps slide as in Terminal.
+
+Gentle motion (Settings → Look, one switch for every style) is off unless you turn it on. Then the date answers when
+you come to another day, by `{` and `}`, `[d` and `]d`, the dates, a link, or `j` and `k` over a card's edge: in Terminal
+the bar of light passes over it letter by letter, in Modern a short line slides under it, in Loom the thread comes in
+again and weaves its figure, and in Almanac a star runs along its rule. It happens only at the date, never in the words,
+and only once the date is in sight (going up with `k`, when you have read up to it); never for the wheel or a held key,
+and when you pass several days quickly only the one you stop at has it. Writing, a click or the wheel ends it at once.
+In Terminal the tube is also a little alive: letters you write glow and cool, the cursor leaves a short warm trace, a day
+you come to is brighter for a moment, and now and then a faint flaw crosses the glass. It all goes quiet while you
+write, stops while the window is hidden or another window is in use, and with reduced motion set in the system it stays
+off and says so. Upland stays as it is. Off, nothing of it runs at all.
 
 The small ember at the bottom right shows whether the AI is awake. Click it to put the model to sleep at once (its
 memory is freed, and it stays asleep until you wake it or open the diary again).

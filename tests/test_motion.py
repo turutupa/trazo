@@ -1,0 +1,216 @@
+"""Gentle motion (src/motion.js, Settings → Look) in the real page, headless: off unless chosen, and then nothing of it
+runs; on, the style's scene and the gesture at the date from day to day, which leave nothing behind; the system's reduced
+motion, a hidden window, another window in use and writing; fifty changes of style; the switch's row in every style.
+tests/motion.mjs drives the page."""
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.request
+from datetime import date, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ESBUILD = ROOT / "node_modules/esbuild/lib/main.js"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_writing import browser  # noqa: E402
+
+# The app as it would be without motion at all: the same page, with a motion.js that does nothing
+NO_MOTION = """export const MOTION_KEY = "diary.motion";
+export function motion() { const no = () => {}; return { update: no, show: no, running: () => "", edited: no, crossed: no, jumped: no }; }
+"""
+WORDS = ["The house is quiet. The oven is doing most of the work.", "I put a candle in the window, as we used to.",
+         "Snow, but only the kind that apologises and leaves.", "Finished the last thing on the list at four and closed the laptop like a book.",
+         "Tea, the blue cup, the good chair."]
+
+
+class Diary:
+    """A diary of a few made-up days, the app built from src (or with motion taken out) and its server on a free port."""
+
+    def __init__(self, tmp, name, without_motion=False):
+        self.dir = Path(tmp) / name
+        app, src = self.dir / "app", ROOT / "src"
+        shutil.copytree(ROOT / "static", app / "static", ignore=shutil.ignore_patterns("app.js"))
+        for f in ("server.py", "ai_engine.py", "catalog.json"):
+            shutil.copy(ROOT / f, app)
+        if without_motion:
+            src = self.dir / "src"
+            shutil.copytree(ROOT / "src", src)
+            (src / "motion.js").write_text(NO_MOTION, encoding="utf-8")
+        build = {"entryPoints": [str(src / "app.js")], "outfile": str(app / "static/app.js"), "bundle": True, "format": "esm", "target": "es2022",
+                 "nodePaths": [str(ROOT / "node_modules")]}
+        subprocess.run(["node", "--input-type=module", "-"], input=f'import esbuild from "{ESBUILD.as_uri()}"; await esbuild.build({json.dumps(build)});',
+                       text=True, check=True, timeout=60)
+        # today, yesterday in two entries, and four days before
+        today = date.today()
+        for back in (0, 1, 2, 3, 4, 6):
+            d = today - timedelta(days=back)
+            text = "\n\n".join(WORDS[(back + i) % len(WORDS)] for i in range(3))
+            if back == 1:
+                text += "\n\n@ 21:40\nOne more thought before bed: the days have been small lately, and I like the size of them."
+            f = self.dir / "diary" / d.strftime("%Y") / f"{d.isoformat()}.md"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text + "\n", encoding="utf-8")
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        self.home = self.dir / "home"
+        env = {**os.environ, "DIARY_DIR": str(self.dir / "diary"), "CANDLEWICK_HOME": str(self.home), "PORT": str(self.port), "HOST": "127.0.0.1",
+               "LLM_URL": "http://127.0.0.1:9/v1/chat/completions"}
+        self.server = subprocess.Popen([sys.executable, "-B", "server.py"], cwd=app, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{self.port}/", timeout=2).close()
+                break
+            except OSError:
+                time.sleep(.1)
+
+    def run(self, cases):
+        done = subprocess.run(["node", str(ROOT / "tests/motion.mjs"), browser(), f"http://127.0.0.1:{self.port}"], input=json.dumps(cases),
+                              capture_output=True, text=True, encoding="utf-8", timeout=320)        # (motion.mjs gives up before that)
+        if done.returncode:
+            raise AssertionError(done.stderr)
+        return json.loads(done.stdout)
+
+    def stop(self):
+        self.server.kill()
+        self.server.wait()
+
+
+def needs_browser(cls):
+    return unittest.skipUnless(shutil.which("node") and ESBUILD.exists() and browser(), "needs node, npm's packages and a browser")(cls)
+
+
+STYLES = ["modern", "terminal", "almanac", "upland", "loom"]
+LOOKS = [("terminal", "light"), ("terminal", "dark"), ("modern", "light"), ("modern", "dark"), ("loom", "light"), ("loom", "dark"),
+         ("almanac", "light"), ("almanac", "dark"), ("upland", "light")]
+GESTURE = {"terminal", "modern", "loom", "almanac"}          # (Upland has no gesture at the date)
+
+
+@needs_browser
+class Motion(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.addClassCleanup(cls.tmp.cleanup)
+        real, bare = Diary(cls.tmp.name, "real"), Diary(cls.tmp.name, "bare", without_motion=True)
+        cls.addClassCleanup(real.stop)
+        cls.addClassCleanup(bare.stop)
+        # first a settings file from before motion: nothing of it is written, and the page is opened and walked through
+        cls.walk = real.run([["walk", {"fresh": True}]])[0]
+        cls.prefs_after_walk = json.loads((real.home / "prefs.json").read_text(encoding="utf-8"))
+        cls.bare = bare.run([["walk", {"fresh": True}]])[0]
+        got = real.run([["on", {"style": s, "tone": t}] for s, t in LOOKS])
+        cls.on = {f"{s} {t}": got.pop(0) for s, t in LOOKS}
+        cases = [["reduced"], ["toggle"], ["leaks"]]
+        cases += [["rows", {"width": w}] for w in (420, 760, 1300)]
+        cases += [["cross", {"style": s}] for s in sorted(GESTURE)]
+        cases += [["cross", {"style": "terminal", "keys": "plain", "down": "<Down>"}], ["cross", {"style": "terminal", "keys": "emacs", "down": "<C-n>"}]]
+        got = real.run(cases)
+        cls.reduced, cls.toggle, cls.leaks = got.pop(0), got.pop(0), got.pop(0)
+        cls.rows = {w: got.pop(0) for w in (420, 760, 1300)}
+        cls.cross = {s: got.pop(0) for s in sorted(GESTURE)}
+        cls.cross["plain"], cls.cross["emacs"] = got.pop(0), got.pop(0)
+
+    # ---- off: nothing
+    def test_off_unless_chosen(self):
+        start, end = self.walk["start"], self.walk["end"]
+        self.assertEqual([start["running"], start["motion"], end["motion"], end["mo"], end["highlights"]], ["", False, False, 0, 0])
+        self.assertNotIn("diary.motion", self.prefs_after_walk)          # (opening the page writes nothing of it)
+
+    def test_off_adds_nothing(self):
+        # the same walk (jumps, j and k over day edges, { and }, a word typed and undone) with motion off and with no motion at
+        # all: the same listeners listening, timers waiting, nodes and animations, and the same calls while the page is still
+        for when in ("start", "end"):
+            for what in ("listeners", "kinds", "timeouts", "intervals", "nodes", "animations", "mo", "highlights"):
+                self.assertEqual(self.walk[when][what], self.bare[when][what], f"{when} {what}")
+        self.assertEqual(self.walk["idle"], self.bare["idle"])
+        self.assertEqual(self.walk["reach"], [])                          # no rule of motion.css reaches anything on the page
+
+    # ---- on
+    def test_on_runs_the_scene(self):
+        for look, r in self.on.items():
+            with self.subTest(look):
+                style = look.split()[0]
+                self.assertTrue(r["first"]["motion"])
+                self.assertTrue(r["first"]["running"].startswith(style + ","))
+                self.assertEqual(r["errors"], [])
+
+    def test_a_jump_to_another_day_has_its_gesture_and_leaves_nothing(self):
+        for look, r in self.on.items():
+            with self.subTest(look):
+                gesture = look.split()[0] in GESTURE
+                self.assertEqual(r["jump"], [gesture, [0, 0]])         # [d: shown, then nothing left of it
+                self.assertEqual(r["back"], [gesture, [0, 0]])         # ]d
+
+    def test_a_hidden_window_stops_it(self):
+        for look, r in self.on.items():
+            with self.subTest(look):
+                self.assertEqual([r["hidden"]["running"], r["hidden"]["motion"], r["hidden"]["mo"], r["hidden"]["highlights"]], ["", False, 0, 0])
+                self.assertEqual(r["shown"]["running"], r["first"]["running"])
+
+    def test_another_window_in_use_holds_it_still(self):
+        # (none of the scenes built so far keeps a picture to hold: each is stopped, and starts again with the focus)
+        for look, r in self.on.items():
+            with self.subTest(look):
+                self.assertEqual([r["away"]["running"], r["away"]["mo"], r["away"]["animations"]], ["", 0, 0])
+                self.assertEqual(r["again"]["running"], r["first"]["running"])
+
+    def test_writing_quiets_it(self):
+        for look, r in self.on.items():
+            with self.subTest(look):
+                self.assertEqual([r["before"], r["typing"]], [False, True])
+
+    def test_reduced_motion_wins(self):
+        self.assertEqual([self.reduced["now"]["running"], self.reduced["now"]["motion"]], ["", False])
+        self.assertEqual(self.reduced["sw"], ["false", True, "Off: your system asks for less motion"])
+
+    def test_the_switch_is_kept(self):
+        t = self.toggle
+        self.assertEqual([t["first"][0]["running"], t["first"][1]], ["", "false"])
+        self.assertTrue(t["turned"][0]["running"].startswith("terminal,"))
+        self.assertEqual([t["turned"][1], t["disk"]], [["true", "on"], "on"])
+        self.assertEqual([t["back"][0]["running"], t["back"][0]["motion"], t["back"][1], t["diskBack"]], ["", False, "off", "off"])
+
+    def test_fifty_changes_leave_nothing(self):
+        before, after = self.leaks["before"], self.leaks["after"]
+        self.assertEqual(self.leaks["errors"], [])
+        self.assertEqual(after["running"], before["running"])
+        for what in ("listeners", "kinds", "intervals", "nodes", "mo", "highlights"):
+            self.assertEqual(after[what], before[what], what)
+        self.assertLessEqual(after["timeouts"], before["timeouts"])
+        self.assertLessEqual(after["animations"], before["animations"])
+
+    # ---- from day to day with j and k
+    def test_j_into_another_day_has_the_gesture_and_within_a_day_none(self):
+        for keys, r in self.cross.items():
+            with self.subTest(keys):
+                self.assertEqual(r["day"], [True, [0, 0]])
+                self.assertEqual(r["same"], [False, [0, 0]])
+                if r["hop"] is not None:
+                    self.assertEqual(r["hop"], [True, [0, 0]])          # } as well
+                self.assertEqual(r["errors"], [])
+
+    # ---- Settings → Look
+    def test_the_row_is_in_the_same_place_in_every_style(self):
+        for width, styles in self.rows.items():
+            with self.subTest(width=width):
+                first = styles["modern"]
+                for style, r in styles.items():
+                    self.assertEqual([r["title"], r["sw"]], [first["title"], first["sw"]], style)
+                    self.assertEqual(r["role"], "switch")
+                    self.assertGreaterEqual(r["size"], 14)
+                    self.assertGreaterEqual(r["title"][0], r["pane"][0])
+                    self.assertLessEqual(max(r["sw"][2], r["why"][2]), r["pane"][2])
+                    if r["sound"]:                                       # directly above the Sound row
+                        self.assertGreater(r["sound"][1], r["title"][3])
+                        self.assertLess(r["sound"][1] - r["title"][3], 60)
+
+
+if __name__ == "__main__":
+    unittest.main()

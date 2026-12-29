@@ -37,10 +37,12 @@ export function motion(host) {
   const wanted = () => (on() && !still.matches && !document.hidden && !(away && !run?.rest) && SCENES[D.style] ? [D.style, D.tone, D.glow, D.night, D.dusk, D.dye, innerWidth, innerHeight].join() : "");
   function update() {
     watch(on());
-    const k = wanted(); if (k === key) return;
-    run?.stop(); day?.stop(); run = day = null; key = k; clearTimeout(timer); timer = 0;
-    if (k) { run = SCENES[D.style](ctx); day = days(ctx); }
-    root.toggleAttribute("data-motion", !!run);
+    const k = wanted();
+    if (k !== key) {
+      run?.stop(); day?.stop(); run = day = null; key = k; clearTimeout(timer); timer = 0;
+      if (k) { run = SCENES[D.style](ctx); day = days(ctx); }
+      root.toggleAttribute("data-motion", !!run);
+    }
     show();
   }
   // another window in use, or this one again: a moment later, when the focus has settled

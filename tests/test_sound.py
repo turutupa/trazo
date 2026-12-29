@@ -91,5 +91,34 @@ class Sound(unittest.TestCase):
         self.assertTrue(all(re.fullmatch(r"Key[A-Z]|Space|Comma|Enter", k[3]) for k in list_))
 
 
+KEYS = {"vim": ("k", "j"), "plain": ("<Up>", "<Down>"), "emacs": ("<C-p>", "<C-n>")}
+
+
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class TurnSound(unittest.TestCase):
+    """j and k (the arrows, Ctrl+P and Ctrl+N) over a card's edge into another day turn the page as { and } do, once;
+    into the next entry of the same day they don't. With gentle motion on or off alike. (In the real page: tests/motion.mjs.)"""
+
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        from test_motion import ESBUILD, Diary, browser
+        if not (ESBUILD.exists() and browser()):
+            raise unittest.SkipTest("needs npm's packages and a browser")
+        cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.addClassCleanup(cls.tmp.cleanup)
+        diary = Diary(cls.tmp.name, "turn")
+        cls.addClassCleanup(diary.stop)
+        cases = [["sound", {"keys": k, "up": up, "down": down, "motion": m}] for m in (False, True) for k, (up, down) in KEYS.items()]
+        got = diary.run(cases)
+        cls.heard = {(m, k): got.pop(0) for m in (False, True) for k in KEYS}
+
+    def test_once_into_another_day_and_never_within_one(self):
+        for (motion, keys), heard in self.heard.items():
+            with self.subTest(keys=keys, motion=motion):
+                # [up into yesterday, up into yesterday's first entry, down into today, down into yesterday's last entry]
+                self.assertEqual(heard, [1, 0, 1, 0])
+
+
 if __name__ == "__main__":
     unittest.main()
