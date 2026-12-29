@@ -174,10 +174,12 @@ class Timeline(unittest.TestCase):
         typing += [{"js": DT, "name": "open after esc"}, {"keys": "12x<BS><BS><BS>"}, {"js": "document.querySelector('.dt-h b').textContent", "name": "erased"},
                    {"keys": "<Esc>"}, {"js": f"[{DT}, onDay()]", "name": "closed"},
                    {"keys": "Before the jump."}, {"keys": "<C-g>"}, {"until": DT}, {"keys": typed(d1200[100])},
-                   {"hold": r"/api/days\?"}, {"keys": "<CR>"}, {"keys": " During it."},
+                   # (the day comes in the middle of a word: he went back to writing, so the move is given up)
+                   {"hold": r"/api/days\?"}, {"keys": "<CR>"}, {"keys": " During it. Aft"},
                    {"js": f"[onDay(), textOf('{TODAY}')]", "name": "during"}, {"release": True, "name": "held"},
-                   {"until": f"onDay() === '{d1200[100]}'", "ms": 5000, "name": "landed"}, {"keys": " After."}, {"wait": 2000},
-                   {"js": f"[textOf('{TODAY}'), textOf('{d1200[100]}')]", "name": "texts"},
+                   {"until": f"!!document.querySelector('section.entries[data-date=\"{d1200[100]}\"]')", "ms": 5000, "name": "landed"},
+                   {"wait": 300}, {"keys": "er."}, {"wait": 2000},
+                   {"js": f"[textOf('{TODAY}'), textOf('{d1200[100]}'), onDay()]", "name": "texts"},
                    # opened by the pointer resting on a date beside the page: writing goes on and closes it
                    {"js": "put(list.at(-1), true)"},
                    {"mouse": "(b => (r => [r.left + r.width / 2, r.top + r.height / 2])(b.getBoundingClientRect()))(document.querySelector('.rail .date.on') || document.querySelector('.rail .date'))", "after": 900},
@@ -185,6 +187,19 @@ class Timeline(unittest.TestCase):
                    {"keys": "xyz"}, {"js": f"[{DT}, textOf('{TODAY}')]", "name": "pointer typed"}, {"wait": 1500}]
         cls.gap, cls.forms_day = gap, d.isoformat()
         run("typing 1200", 1200, "plain", typing)
+        # vim: a day far back whose answer comes late, while he has gone back to writing: A, "a", the day, "dd"
+        late = d200[60]
+        run("vim late", 200, "vim", [{"js": "put(list.at(-1), true)"}, {"keys": "<Esc>A Words.<Esc>"}, {"js": f"textOf('{TODAY}')", "name": "before"},
+                                     {"keys": "gt"}, {"until": DT}, {"keys": typed(late)}, {"hold": r"/api/days\?"}, {"keys": "<CR>", "after": 200},
+                                     {"keys": "A a", "after": 200}, {"release": True},
+                                     {"until": f"!!document.querySelector('section.entries[data-date=\"{late}\"]')", "ms": 5000, "name": "landed"},
+                                     {"wait": 300}, {"keys": "dd<Esc>"}, {"wait": 1500},
+                                     {"js": f"[textOf('{TODAY}'), textOf('{late}'), onDay()]", "name": "after"}])
+        # Escape while the first list of days is on its way, then writing
+        run("escape while loading", 200, "plain", [{"js": "put(list.at(-1), true)"}, {"js": f"textOf('{TODAY}')", "name": "before"},
+                                                   {"hold": r"/api/dates$"}, {"keys": "<C-g>", "after": 200}, {"keys": "<Esc>"}, {"keys": "abc", "after": 200},
+                                                   {"js": f"[{DT}, textOf('{TODAY}')]", "name": "during"}, {"release": True, "name": "held"}, {"wait": 600},
+                                                   {"js": f"[{DT}, textOf('{TODAY}'), onDay()]", "name": "after"}])
         # Ctrl+G in Emacs stays Emacs' own; vim's Ctrl+G opens it as gt does
         run("emacs", 200, "emacs", [{"js": "put(list.at(-1), true)"}, {"keys": "<C-g>", "after": 500}, {"js": DT, "name": "ctrl-g"}])
         run("vim ctrl-g", 200, "vim", [{"js": "put(list.at(-1), true)"}, {"keys": "<Esc><C-g>"}, {"until": DT, "name": "opened"},
@@ -328,15 +343,38 @@ class Timeline(unittest.TestCase):
         far = self.days[1200][100]
         on, text = got["during"]
         self.assertEqual(on, TODAY)                     # the cursor stays in its card until the day is there
-        self.assertEqual(text, "Before the jump. During it.")
+        self.assertEqual(text, "Before the jump. During it. Aft")
         self.assertEqual(got["held"], 1)
         self.assertTrue(got["landed"])
-        today, there = got["texts"]
-        self.assertEqual(today, "Before the jump. During it.")
-        self.assertTrue(there.startswith(" After.On "), there)
+        # he wrote on meanwhile: the day came onto the page, but the cursor stayed, and the rest of the word with it
+        today, there, on = got["texts"]
+        self.assertEqual(today, "Before the jump. During it. After.")
+        self.assertEqual(on, TODAY)
+        self.assertTrue(there.startswith("On "), there)
         saved = (self.diary[1200] / TODAY[:4] / f"{TODAY}.md").read_text(encoding="utf-8")
-        self.assertIn("Before the jump. During it.", saved)
-        self.assertIn(" After.On ", (self.diary[1200] / far[:4] / f"{far}.md").read_text(encoding="utf-8"))
+        self.assertIn("Before the jump. During it. After.", saved)
+        self.assertEqual((self.diary[1200] / far[:4] / f"{far}.md").read_text(encoding="utf-8"), TEXT.format(d=far))
+
+    def test_a_late_day_takes_no_vim_keys(self):
+        """vim: gt to a day not loaded, its answer late; he presses A and types "a", the day comes, then "dd": the word ends
+        "add" where he was, and the day far back keeps its first line."""
+        got, far = self.got["vim late"], self.days[200][60]
+        self.assertTrue(got["landed"])
+        before = got["before"]
+        today, there, on = got["after"]
+        self.assertEqual(on, TODAY)
+        self.assertEqual(today, before + " add")
+        self.assertTrue(there.startswith("On "), there)
+        self.assertEqual((self.diary[200] / far[:4] / f"{far}.md").read_text(encoding="utf-8"), TEXT.format(d=far))
+
+    def test_escape_while_the_dates_load_lets_writing_go_on(self):
+        """The first opening waits for the list of days; Escape meanwhile gives it up at once, and what is typed after it
+        goes into the day (it was swallowed)."""
+        got = self.got["escape while loading"]
+        before = got["before"]
+        self.assertEqual(got["during"], [False, before + "abc"])
+        self.assertEqual(got["held"], 1)
+        self.assertEqual(got["after"], [False, before + "abc", TODAY])
 
     def test_opened_by_the_pointer_writing_goes_on(self):
         got = self.got["typing 1200"]

@@ -228,7 +228,7 @@ const cards = new Map();        // date -> the day's record (see makeCard)
 let today = "";
 let older = false;
 let firstDate = null;
-let loadingOlder = false;
+let loadingOlder = null;        // the load of older days under way (a promise), see loadOlder
 applyText();
 
 // ---------------- dates ----------------
@@ -677,7 +677,7 @@ const whisperField = StateField.define({
     return val;
   },
 });
-const openWhisper = (view) => { const w = view.state.field(whisperField); return w && !w.folded ? w : null; };
+const openWhisper = (view) => { const w = view.state.field(whisperField, false); return w && !w.folded ? w : null; };
 function bubble(view, w) {
   const el = document.createElement("aside"), care = w.kind === "care";
   el.className = "whisper" + (care ? " care" : "");
@@ -904,6 +904,7 @@ function showQuestion(v, data, open) {
 }
 // Ctrl+?, vim's g? and /ask: open the question that waits, or ask for one now.
 function askNow(view) {
+  if (!entryOf(view)) return false;          // (Lists: questions are the days' own, one waiting there stays there)
   if (openWhisper(view)) return true;
   const there = waiting();
   if (there) { unfold(view, there.w, view.state.selection.main.head); return true; }
@@ -1112,6 +1113,14 @@ function watchTakeoverFn(t0, fn) {
     removeEventListener("keydown", key, opts);
   };
 }
+// A move that waits for days from the server is given up when the writer goes on meanwhile (a key other than a modifier,
+// a click, the wheel): the rest of his words, or a dd, then land where he is, never in the day the move would reach.
+// Returns { off, stop() }.
+function whileWaiting() {
+  const w = { off: false };
+  w.stop = watchTakeoverFn(performance.now(), (key, e) => { if (!key || !["Shift", "AltGraph", "Control", "Alt", "Meta"].includes(e.key)) w.off = true; });
+  return w;
+}
 // Keys that leave a glide running: a modifier going down (Shift or AltGr on the way to a brace), and in vim's normal
 // mode another { or }, with or without a count, which turns the glide towards the next card from where the page is.
 function glideGoesOn(e) {
@@ -1309,15 +1318,17 @@ function sortedDates() { return [...cards.keys()].sort(); }
 function step(fromView, dir) {
   const ds = sortedDates();
   const i = ds.indexOf(cardOf(fromView)?.date);
+  if (i < 0) return;            // (Lists has no days before or after it: the cursor stays there)
   const j = i + dir;
   const seam = j >= 0 && j < ds.length && seamOnWay(ds[i], ds[j]);   // days missing between: they come first
-  if (seam) closeSeam(seam, dir > 0).then((ok) => { if (ok && focusWithin(fromView)) step(fromView, dir); });
+  const w = (seam || (j < 0 && dir < 0 && older)) && whileWaiting();
+  if (seam) closeSeam(seam, dir > 0).then((ok) => { w.stop(); if (ok && !w.off && focusWithin(fromView)) step(fromView, dir); });
   else if (j >= 0 && j < ds.length) focusCard(ds[j], dir < 0 ? "start" : "start");
-  else if (dir < 0 && older) loadOlder().then(() => { const d2 = sortedDates(); const k = d2.indexOf(ds[0]) - 1; if (k >= 0) focusCard(d2[k], "start"); });
+  else if (dir < 0 && older) loadOlder().then(() => { w.stop(); if (w.off || !focusWithin(fromView)) return; const d2 = sortedDates(); const k = d2.indexOf(ds[0]) - 1; if (k >= 0) focusCard(d2[k], "start"); });
 }
 Vim.defineAction("prevDay", (cm) => step(cm.cm6, -1));
 Vim.defineAction("nextDay", (cm) => step(cm.cm6, 1));
-Vim.defineAction("toToday", () => focusCard(today));
+Vim.defineAction("toToday", (cm) => { if (!keptPage.owns(cm.cm6)) focusCard(today); });    // (from Lists: it stays there)
 Vim.mapCommand("[d", "action", "prevDay", {}, { context: "normal" });
 Vim.mapCommand("]d", "action", "nextDay", {}, { context: "normal" });
 Vim.mapCommand("]D", "action", "toToday", {}, { context: "normal" });
@@ -1379,14 +1390,8 @@ async function loadAndHop(w) {
   const above = () => sortedDates().flatMap((d) => cards.get(d).entries).findIndex((e) => e.view === view);
   const waiting = () => hopWait === w && !w.off && focusWithin(view) && document.documentElement.dataset.mode === "normal";
   const stopWatch = watchTakeoverFn(performance.now(), (key, e) => { if (!(key && glideGoesOn(e))) w.off = true; });
-  try {
-    for (let idle = 0; older && above() < w.n && waiting() && idle < 100;) {
-      const was = firstDate;
-      await loadOlder();
-      // nothing new: the page is already loading days by itself (it does near the top), so look again shortly
-      if (firstDate === was) { idle++; await new Promise((done) => setTimeout(done, 40)); } else idle = 0;
-    }
-  } catch { /* the server didn't answer: go as far as the loaded days reach */ }
+  // (a load that brings nothing, or the server not answering, ends it: as far as the loaded days reach)
+  while (older && above() < w.n && waiting() && await loadOlder());
   stopWatch();
   const go = waiting(), k = Math.min(w.n, above());
   if (hopWait === w) hopWait = null;
@@ -1850,6 +1855,7 @@ Vim.defineEx("size", "size", (cm, p) => {
   toast(`Size ${text.size} px`);
 });
 Vim.defineEx("write", "w", async (cm) => {
+  if (keptPage.owns(cm.cm6)) return keptPage.save();     // Lists at once (a failure says so itself, and is tried again)
   const c = cardOf(cm.cm6);
   if (c) toast((await save(c.date)) ? "Saved" : "Not saved yet, trying again");
 });
@@ -1941,9 +1947,11 @@ function crossTo(view, dir, insert = false) {
   if (next) return go(next);
   const ds = sortedDates(), j = ds.indexOf(e.day.date) + dir;
   const seam = j >= 0 && j < ds.length && seamOnWay(e.day.date, ds[j]);      // days missing between: they come first
-  if (seam) { closeSeam(seam, dir > 0).then((ok) => { if (ok && focusWithin(view)) crossTo(view, dir, insert); }); return true; }
+  // (a key pressed meanwhile was written or moved where he is: the move is given up, and a j that goes on waits anew)
+  if (seam) { const w = whileWaiting(); closeSeam(seam, dir > 0).then((ok) => { w.stop(); if (ok && !w.off && focusWithin(view)) crossTo(view, dir, insert); }); return true; }
   if (j >= 0 && j < ds.length) { const d = cards.get(ds[j]); return go(dir > 0 ? d.entries[0] : d.entries.at(-1)); }
-  if (j < 0 && older) { loadOlder().then(() => { if (view.dom.isConnected) crossTo(view, dir, insert); }); return true; }
+  // (only once older days came: a load that brought none, or failed, ends it)
+  if (j < 0 && older) { const w = whileWaiting(); loadOlder().then((more) => { w.stop(); if (more && !w.off && focusWithin(view)) crossTo(view, dir, insert); }); return true; }
   return false;
 }
 // tables (tables.js) move on into the next card, show their key mode in the footer and use the toast
@@ -2111,17 +2119,21 @@ function renderBatch(days, spanLabels, todayLabels, prepend) {
   } else daysEl.append(frag);
 }
 
-async function loadOlder() {
-  if (!older || loadingOlder || !firstDate) return;
-  loadingOlder = true;
-  const was = firstDate;
-  const r = await (await fetch(`/api/days?before=${firstDate}&limit=10`)).json();
-  // (a jump far back may have put older days at the top meanwhile: those load their own)
-  if (firstDate === was) {
-    older = r.older; daysEl.dataset.weekBefore = r.weekBefore || 0;
-    if (r.days.length) renderBatch(r.days, r.spanLabels, [], true);
-  }
-  loadingOlder = false;
+// Older days above the first loaded one. Every caller shares the load under way; it resolves to whether days came (false
+// when none did, or the server did not answer), so a move waiting for them goes on only after real progress.
+function loadOlder() {
+  if (!older || !firstDate) return Promise.resolve(false);
+  return (loadingOlder ||= (async () => {
+    const was = firstDate;
+    try {
+      const r = await (await fetch(`/api/days?before=${firstDate}&limit=10`)).json();
+      // (a jump far back may have put older days at the top meanwhile: those load their own)
+      if (firstDate !== was) return false;
+      older = r.older; daysEl.dataset.weekBefore = r.weekBefore || 0;
+      if (r.days.length) renderBatch(r.days, r.spanLabels, [], true);
+      return firstDate !== was;
+    } catch { return false; } finally { loadingOlder = null; }
+  })());
 }
 
 // ---------------- days far back: stretches and seams ----------------
@@ -2243,8 +2255,11 @@ function cardInView() {
 
 async function openDay(date) {
   holdSeams();
+  const w = whileWaiting();
   const c = await reach(date).catch(() => null);
+  w.stop();
   if (!c) { freeSeams(); toast(`${longDate(date)} is not in the diary`); return; }
+  if (w.off) { freeSeams(); return; }         // he went back to writing while the day came: it stays loaded, he stays
   focusCard(date, "start");
   freeSeams();
   // the days around it are still taking their heights (their lines, photos) and seams nearby filling: it stays where it
@@ -2254,10 +2269,13 @@ async function openDay(date) {
 // Opens a day with the cursor on one of its lines (from the tag page), the line in the middle of the window.
 async function openDayAt(date, lineText) {
   holdSeams();
+  const w = whileWaiting();
   await reach(date).catch(() => null);
+  w.stop();
   freeSeams();          // (from the next frame, where the page is by then)
   const c = cards.get(date);
   if (!c) { toast(`${longDate(date)} is not in the diary`); return; }
+  if (w.off) return;
   for (const e of c.entries) {
     const doc = e.view.state.doc;
     for (let n = 1; n <= doc.lines; n++) {
@@ -2342,9 +2360,9 @@ async function checkDay() {
   }
   const g = gapEl(prev, today, {}); if (g) daysEl.append(g);
   daysEl.append(makeCard(today, "", labels));
-  // Someone writing past midnight keeps their place (the footer then says "editing Sun 20 Dec");
-  // otherwise the new day takes focus.
-  const wasWriting = !!old?.entries.some((e) => e.view.hasFocus);
+  // Someone writing past midnight keeps their place (the footer then says "editing Sun 20 Dec"), in Lists too, and Lists
+  // open over the days keeps it; otherwise the new day takes focus.
+  const wasWriting = !!old?.entries.some((e) => e.view.hasFocus) || !!keptPage.view?.hasFocus || (keptPage.open && !keptPage.beside);
   status(); editingLabel(); buildRail();
   if (!wasWriting) focusCard(today);
 }
@@ -2909,13 +2927,13 @@ $("#topics").onkeydown = (e) => {
   showPane(tabs[(i + step + tabs.length) % tabs.length].dataset.pane, true);
 };
 
-let returnTo = null;       // the day being edited when Settings opened
+let returnTo = null;       // the editor written in when Settings opened: a day's, or Lists' (its selection kept)
 function openSettings(pane) {
   if (dlg.classList.contains("closing")) { dlg.classList.remove("closing"); clearTimeout(closeTimer); }
   if (pane) showPane(pane);
   if (dlg.open) return;
   timeline.close();          // (the timeline gives the focus back to the card first)
-  returnTo = focusedEntry();
+  returnTo = focusedEntry()?.view || (keptPage.view?.hasFocus ? keptPage.view : null);
   looking = null;
   showPane(pane || localStorage.getItem("diary.pane") || "look");
   dlg.showModal(); renderText(); renderSettings(); loadSettings(); checkOwnFont();
@@ -2933,7 +2951,10 @@ function closeSettings() {
 dlg.addEventListener("cancel", (e) => { e.preventDefault(); closeSettings(); });   // Esc
 dlg.addEventListener("close", () => {
   clearInterval(pollTimer);
-  if (returnTo && returnTo.view.dom.isConnected) returnTo.view.focus(); else focusCard(today);
+  // (Lists still open over the days: never today's card behind it, where the words would go unseen)
+  if (returnTo?.dom.isConnected && (returnTo !== keptPage.view || keptPage.open)) returnTo.focus();
+  else if (keptPage.open && keptPage.view) keptPage.view.focus();
+  else focusCard(today);
 });
 $("#settings-close").onclick = () => closeSettings();
 dlg.addEventListener("mousedown", (e) => { if (e.target === dlg) closeSettings(); });   // a click on the dimmed page
