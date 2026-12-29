@@ -424,19 +424,39 @@ function listEnter(view) {
     return true;
   }
   const insert = "\n" + it.indent + it.next;
-  view.dispatch({ changes: { from: sel.head, insert }, selection: { anchor: sel.head + insert.length }, scrollIntoView: true, userEvent: "input" });
+  view.dispatch({ changes: { from: sel.head, insert }, selection: { anchor: sel.head + insert.length }, scrollIntoView: true, userEvent: "input",
+    effects: freshMark.of({ pos: sel.head + 1, mark: it.next }) });
   return true;
 }
-// "- " typed into a point that is still empty is the mark already there, not a second one: "- [ ] " typed after Enter
-// makes a task, not a point whose words are "- [ ]" (in a day and in Lists)
-const markTyped = EditorView.inputHandler.of((view, from, to, text) => {
-  if (text !== " " || from !== to) return false;
-  const line = view.state.doc.lineAt(from), m = /^(\s*)(?:[-*+]|- \[[ xX]\]) -$/.exec(line.text);
-  if (!m || from !== line.to) return false;
-  const at = line.from + m[1].length;
-  view.dispatch({ changes: { from: at, to: line.to, insert: "- " }, selection: { anchor: at + 2 }, userEvent: "input.type" });
-  return true;
+// A point Enter has just begun (listEnter): where its line starts and the mark Enter put there. It is fresh while the
+// cursor stays on that line and the mark is still there; it is no longer fresh once the cursor leaves the line.
+const freshMark = StateEffect.define();
+const freshPoint = StateField.define({
+  create: () => null,
+  update(was, tr) {
+    for (const e of tr.effects) if (e.is(freshMark)) return e.value;
+    if (!was) return null;
+    const pos = tr.changes.mapPos(was.pos, -1), { doc, selection } = tr.state, line = doc.lineAt(pos);
+    if (line.from !== pos || doc.lineAt(selection.main.head).from !== pos || !line.text.trimStart().startsWith(was.mark)) return null;
+    return pos === was.pos ? was : { pos, mark: was.mark };
+  },
 });
+// A mark typed into a point Enter has just begun is that point's mark, not words after the one already there: "- "
+// typed there makes it a plain point ("- [ ] " typed after Enter makes a task, not a point whose words are "- [ ]"), and
+// "[ ] " typed into a new task makes one task. Only such a point: a line written before ("- [x] -") just gets its space.
+// (in a day and in Lists)
+const markTyped = [freshPoint, EditorView.inputHandler.of((view, from, to, text) => {
+  if (text !== " " || from !== to) return false;
+  const fresh = view.state.field(freshPoint, false), line = view.state.doc.lineAt(from);
+  if (!fresh || line.from !== fresh.pos || from !== line.to) return false;
+  const indent = /^\s*/.exec(line.text)[0], body = line.text.slice(indent.length), rest = body.slice(fresh.mark.length);
+  if (!body.startsWith(fresh.mark) || !/^(-|\[[ xX]\])$/.test(rest)) return false;
+  const mark = rest === "-" ? "- " : `- ${rest} `, at = line.from + indent.length;
+  if (body + " " === mark) return false;          // (what is typed is already what it should be)
+  view.dispatch({ changes: { from: at, to: line.to, insert: mark }, selection: { anchor: at + mark.length }, userEvent: "input.type",
+    effects: freshMark.of({ pos: line.from, mark }) });
+  return true;
+})];
 // Tab / Shift+Tab move the list lines under the cursor (or selection) one level in or out. Elsewhere Tab is untouched.
 function shiftItems(view, dir) {
   if (inVimNormal(view)) return false;
@@ -1039,18 +1059,37 @@ async function maybeAsk(date) {
 }
 
 // ---------------- saving ----------------
+// A day is saved one save at a time. While one is on its way (`sending`, the text it carries) the page counts as unsaved
+// when it differs from that text, even if it is back to what the server had before (an undo meanwhile); and when the
+// save ends the page is compared once more, and saved again if it changed while the save went.
+const unsavedDay = (c, t = dayText(c)) => t !== c.saved || (c.going != null && t !== c.sending);
 async function save(date) {
   const card = cards.get(date);
   if (!card) return;
+  while (card.going) await card.going;          // (the save on its way first; then what the page is by then)
+  if (cards.get(date) !== card) return true;
   const text = dayText(card);
   if (text === card.saved) return true;
-  status("saving…");
-  try {
-    const r = await fetch(`/api/day/${date}`, { method: "PUT", body: text });
-    if (!r.ok) throw new Error();
-    card.saved = text; status();
-    return true;
-  } catch { status("not saved, will retry"); setTimeout(() => save(date), 3000); return false; }
+  return send(date, card, text, false);
+}
+// One save of a day's text. A refusal (500, 413) is tried again as a failed connection is, also for the save sent as the
+// window is left (if the window was only left for a while, it is still there to try again).
+async function send(date, card, text, leaving) {
+  let done;
+  card.going = new Promise((r) => (done = r)); card.sending = text;
+  if (!leaving) status("saving…");
+  let ok = false;
+  // (the browser lets no more than 64 KiB outlive the page, counted in bytes: a longer day asked for so would not be
+  // sent at all, so it goes as an ordinary save)
+  try { ok = (await fetch(`/api/day/${date}`, { method: "PUT", body: text, keepalive: leaving && new Blob([text]).size < 60000 })).ok; } catch { /* below */ }
+  if (ok) card.saved = text;
+  card.going = card.sending = null; done();
+  clearTimeout(card.saveTimer);
+  if (!ok) { status("not saved, will retry"); card.saveTimer = setTimeout(() => save(date), 3000); return false; }
+  if (!leaving) status();
+  // (typed or undone while it went: that is saved too, after the usual pause)
+  if (cards.get(date) === card && dayText(card) !== card.saved) card.saveTimer = setTimeout(() => save(date), SAVE_MS);
+  return true;
 }
 
 // Saving never waits on the writer: besides the save 0.7 s after typing stops, anything unsaved goes out at once
@@ -1058,12 +1097,14 @@ async function save(date) {
 function flushAll() {
   for (const [date, c] of cards) {
     const t = dayText(c);
-    if (t === c.saved) continue;
+    if (!unsavedDay(c, t)) continue;
     clearTimeout(c.saveTimer);
-    // (the browser lets no more than 64 KiB outlive the page, counted in bytes: a longer day asked for so would not be
-    // sent at all, so it goes as an ordinary save)
+    if (!c.going) { send(date, c, t, true); continue; }
+    // (a save is still on its way with other words: these cannot wait for it if the window is closing. If the window
+    // stays, the end of that save compares the page once more, and a refusal of these is tried again)
     fetch(`/api/day/${date}`, { method: "PUT", body: t, keepalive: new Blob([t]).size < 60000 })
-      .then((r) => { if (r.ok) c.saved = t; }).catch(() => { c.saveTimer = setTimeout(() => save(date), 3000); });
+      .then((r) => { if (!r.ok) throw new Error(); })
+      .catch(() => { clearTimeout(c.saveTimer); c.saveTimer = setTimeout(() => save(date), 3000); });
   }
 }
 addEventListener("blur", flushAll);
@@ -1128,10 +1169,11 @@ function watchTakeoverFn(t0, fn) {
 }
 // A move that waits for days from the server is given up when the writer goes on meanwhile (a key other than a modifier,
 // a click, the wheel): the rest of his words, or a dd, then land where he is, never in the day the move would reach.
-// Returns { off, stop() }.
+// Returns { off, stop() }. A watch given up stops watching at once (a k pressed again and again while older days are slow
+// to come leaves one watch, not one for each k).
 function whileWaiting() {
   const w = { off: false };
-  w.stop = watchTakeoverFn(performance.now(), (key, e) => { if (!key || !["Shift", "AltGraph", "Control", "Alt", "Meta"].includes(e.key)) w.off = true; });
+  w.stop = watchTakeoverFn(performance.now(), (key, e) => { if (!key || !["Shift", "AltGraph", "Control", "Alt", "Meta"].includes(e.key)) { w.off = true; w.stop(); } });
   return w;
 }
 // Keys that leave a glide running: a modifier going down (Shift or AltGr on the way to a brace), and in vim's normal
@@ -1981,7 +2023,8 @@ function crossTo(view, dir, insert = false) {
   return false;
 }
 // tables (tables.js) move on into the next card, show their key mode in the footer and use the toast
-tableHost({ keysMode, setMode, showMode, crossTo, toast, hopCards: hopFromTable, gliding: () => !!glide, toToday: () => focusCard(today) });
+// (]D in a table in Lists stays in Lists, as it does from Lists' text; crossTo and hopCards find no day there and do nothing)
+tableHost({ keysMode, setMode, showMode, crossTo, toast, hopCards: hopFromTable, gliding: () => !!glide, toToday: (view) => { if (!keptPage.owns(view)) focusCard(today); } });
 // The cells take their keys before vim sees them, so a { or } pressed there is added to a macro being recorded here.
 function hopFromTable(view, dir, n) {
   const state = Vim.getVimGlobalState_().macroModeState;
@@ -2378,8 +2421,17 @@ async function checkDay() {
   const now = localToday();
   if (!today || now <= today) return;
   const old = cards.get(today);
-  let labels = [];
-  try { labels = (await (await fetch("/api/days?limit=1")).json()).todayLabels || []; } catch { /* labels are optional */ }
+  // the new day may have words already (written in another window, or put back): its card starts with them. (The day
+  // after it is asked for as the edge, so the page's date, not the server's, says which day is today.)
+  let labels = [], text = "";
+  const next = new Date(Date.parse(now + "T12:00Z") + 864e5).toISOString().slice(0, 10);
+  try {
+    const a = await fetch(`/api/days?before=${next}&limit=1`);
+    if (!a.ok) return;
+    const r = await a.json(), last = r.days?.at(-1);
+    labels = r.todayLabels || [];
+    if (last?.date === now) { text = last.text; labels = last.labels || labels; }
+  } catch { return; }       // (not known yet whether it has words: asked again on the next focus, or within a minute)
   if (localToday() !== now || cards.has(now)) return;
   const prev = today;
   today = now;
@@ -2388,10 +2440,10 @@ async function checkDay() {
     old.el.querySelector("h2 .now")?.remove(); old.link?.remove(); old.link = null; save(prev);
   }
   const g = gapEl(prev, today, {}); if (g) daysEl.append(g);
-  daysEl.append(makeCard(today, "", labels));
-  // Someone writing past midnight keeps their place (the footer then says "editing Sun 20 Dec"), in Lists too, and Lists
-  // open over the days keeps it; otherwise the new day takes focus.
-  const wasWriting = !!old?.entries.some((e) => e.view.hasFocus) || !!keptPage.view?.hasFocus || (keptPage.open && !keptPage.beside);
+  daysEl.append(makeCard(today, text, labels));
+  // Someone writing past midnight keeps their place (the footer then says "editing Sun 20 Dec"), in whichever day it is
+  // (a table's cell too) and in Lists, and Lists open over the days keeps it; otherwise the new day takes focus.
+  const wasWriting = daysEl.contains(document.activeElement) || !!keptPage.view?.hasFocus || (keptPage.open && !keptPage.beside);
   status(); editingLabel(); buildRail();
   if (!wasWriting) focusCard(today);
 }

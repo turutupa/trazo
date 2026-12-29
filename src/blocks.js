@@ -779,9 +779,11 @@ export async function openTagPage(name, view) {
     list.setAttribute("aria-activedescendant", hits[cur].id);
     hits[cur].scrollIntoView({ block: "nearest" });
   }
+  // (the editor the tag page was opened from has the focus again before the day is asked for: a day far back may take a
+  // while, and what he types meanwhile goes there, where he was, whole)
   function openHit(i) {
     const d = data.days[i];
-    closeTagPage(false);
+    closeTagPage(false, true);
     host.openDayAt(d.date, d.lines[0]);
   }
   page.addEventListener("keydown", (e) => {
@@ -797,20 +799,22 @@ export async function openTagPage(name, view) {
   select(0);
   page.focus({ preventScroll: true });
 }
-// Back to all days: the same scroll and cursor as before (restore), or leave them to the day being opened.
-export function closeTagPage(restore) {
+// Back to all days: the same scroll and cursor as before (restore), or leave them to the day being opened (with `held`,
+// the cursor is put back where it was all the same, for the time that day takes to come).
+export function closeTagPage(restore, held = false) {
   const page = document.getElementById("tagpage");
   if (!page) return;
   page.remove();
   document.documentElement.classList.remove("cw-tagmode");
   host.remeasure();
   const st = tagState; tagState = null;
-  if (!restore || !st) return;
+  if (!(restore || held) || !st) return;
   scrollTo(0, st.scroll);
   const v = st.view;
   if (v && v.dom.isConnected) {
     v.focus();
     if (st.sel) v.dispatch({ selection: st.sel });
-    requestAnimationFrame(() => scrollTo(0, st.scroll));
+    // (not when a day is being opened: the page goes there)
+    if (restore) requestAnimationFrame(() => scrollTo(0, st.scroll));
   }
 }
