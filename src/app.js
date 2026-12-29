@@ -3134,7 +3134,8 @@ function datesLeft() {
 const timeline = dates({
   today: () => today,
   here: () => pin?.date || (!rail.hidden && dateShown) || focusedEntry()?.day.date || today,
-  go: (date) => openDay(date),
+  // (Kept lying over the page steps aside first, as it does for its own links back to a day)
+  go: (date) => { if (keptPage.open && !keptPage.beside) keptPage.show(false); openDay(date); },
   words: (date) => (cards.has(date) ? firstWords(dayText(cards.get(date))) : null),
   left: datesLeft,
   focus: () => (lastView?.dom.isConnected ? lastView.focus() : focusCard(today)),
