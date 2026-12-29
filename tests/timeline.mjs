@@ -5,7 +5,7 @@
 // {js: "an expression"} (its value is kept), {until: "an expression", ms} (waits for it to be true; keeps whether it
 // was), {wait: ms}, {hold: "a regular expression"} (the page's requests to addresses that match it wait), {release: true}
 // (they go; keeps how many there were), {mouse: "an expression giving [x, y]"} (the pointer comes to rest there), {wheel: the same, dy} (the wheel turns there), {scroll: "top" | "bottom", until: "an expression"} (as a reader scrolling, a screenful at a time,
-// until the expression is true or the page ends). Every fetch the page makes is kept in window.asked (its address).
+// until the expression is true or the page ends), {shot: "a file"} (a picture of the window, PNG). Every fetch the page makes is kept in window.asked (its address).
 import { spawn } from "child_process";
 import fs from "fs";
 import os from "os";
@@ -81,6 +81,7 @@ try {
       else if (s.hold) { hold = new RegExp(s.hold); await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/*" }] }); }
       else if (s.release) { hold = null; const n = held.length; for (const requestId of held.splice(0)) await send("Fetch.continueRequest", { requestId }); await send("Fetch.disable"); keep(s, n); }
       else if (s.js != null) keep(s, await run(s.js));
+      else if (s.shot) fs.writeFileSync(s.shot, Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
       else if (s.scroll) {
         let n = 0, ok = false;
         for (; n < (s.most || 400); n++) {

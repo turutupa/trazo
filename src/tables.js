@@ -19,7 +19,7 @@ import { openMenu, addBlockMenu, openBlockMenu, menuOpen, keepRow } from "./popo
 // What the table needs from the rest of the diary (key mode, the footer's mode label, moving on to the next card,
 // the toast, vim's { and } from card to card, and whether the page is gliding to a card); app.js fills these in.
 const host = { keysMode: () => "plain", setMode: () => {}, showMode: () => {}, crossTo: () => false, toast: () => {},
-  hopCards: () => null, gliding: () => false };
+  hopCards: () => null, gliding: () => false, toToday: () => {} };
 export function tableHost(h) { Object.assign(host, h); }
 
 // ---- reading the markdown ----
@@ -600,10 +600,13 @@ function cardKey(e, k, dom) {
   if (/^(Shift|AltGraph|Control|Alt|Meta|CapsLock)$/.test(k)) return true;      // on the way to the brace
   const was = dom.__hop || { n: 0, held: false };
   dom.__hop = null;
+  // Ctrl+D / Ctrl+U (Ctrl+F / Ctrl+B) can't page inside a table: they leave it as } and { do, so reading by pages goes on
+  if (e.ctrlKey && !e.altKey && !e.metaKey && !was.held && /^[dufb]$/.test(k)) { host.hopCards(dom.__view, /[df]/.test(k) ? 1 : -1, 1); return true; }
   if (e.metaKey || (e.ctrlKey && !e.altKey)) return false;     // a shortcut (AltGr can arrive as Ctrl and Alt together)
   if (/^[1-9]$/.test(k) || (k === "0" && was.n)) { dom.__hop = { n: Math.min(was.n * 10 + +k, 9999), held: was.held }; return k === "0"; }
   if (k === "{" || k === "}") { if (!was.held) host.hopCards(dom.__view, k === "}" ? 1 : -1, was.n || 1); }
-  else if (!was.held && /^[dcygzrfFtTm"'`@q<>=[\]]$/.test(k)) dom.__hop = { n: 0, held: true };
+  else if (was.held === "]" && k === "D") { host.toToday(); return true; }        // ]D: to today, as from the text
+  else if (!was.held && /^[dcygzrfFtTm"'`@q<>=[\]]$/.test(k)) dom.__hop = { n: 0, held: k };
   return false;
 }
 function rowRemove(dom, g) {
