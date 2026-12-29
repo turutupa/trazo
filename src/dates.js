@@ -173,12 +173,21 @@ export function dates(host) {
     if (open || host.blocked()) return;
     if (!all) {             // the very first time: the list comes first (a few ms); keys pressed meanwhile wait for it
       if (waiting) return;
-      const held = waiting = [];
-      // (Escape gives the opening up at once: it opens no more when the list comes, and the keys after it go to the page)
-      const off = () => { held.off = true; if (keys === hold) keys = null; if (waiting === held) waiting = null; };
-      const hold = (k) => { if (!/^(Shift|Alt|AltGraph|Control|Meta)$/.test(k.key)) { k.preventDefault(); k.stopImmediatePropagation(); if (k.key === "Escape") off(); else held.push(k); } };
+      const held = waiting = [], lone = (k) => /^(Shift|Alt|AltGraph|Control|Meta)$/.test(k.key);
+      // (Escape gives the opening up at once: it opens no more when the list comes, and the keys after it go to the page.
+      // Enter ends the holding at once too: the keys after it go to the page where he is, and if he typed anything after
+      // it the opening is given up when the list comes, so nothing jumps in the middle of a word)
+      const off = () => { held.off = true; if (keys === hold || keys === after) keys = null; if (waiting === held) waiting = null; };
+      const after = (k) => { if (!lone(k)) held.late = true; };
+      const hold = (k) => {
+        if (lone(k)) return;
+        k.preventDefault(); k.stopImmediatePropagation();
+        if (k.key === "Escape") return off();
+        held.push(k);
+        if (k.key === "Enter") keys = after;
+      };
       if (how === "key") keys = hold;
-      load().then(() => { if (held.off) return; off(); if (!all) return; if (how === "key" || spot) { show(how, e); for (const k of held) keys?.(k); } });
+      load().then(() => { if (held.off) return; off(); if (!all || held.late) return; if (how === "key" || spot) { show(how, e); for (const k of held) keys?.(k); } });
       return;
     }
     load(); if (!box) make();
@@ -195,10 +204,13 @@ export function dates(host) {
     if (by !== "key") return hide(); if ((e.ctrlKey || e.metaKey) && !/^[dug]$/.test(e.key)) return hide(); eat();
     if (e.key === "Enter") return go(); if (e.key === "Tab") return;
     if (e.key === "Backspace" && typed) { typed = typed.slice(0, -1); return reread(); }
-    if (/^\d$/.test(e.key) || (typed && e.key.length === 1)) { typed = (typed + e.key).slice(0, 14); return reread(); }
+    if (/^\d$/.test(e.key) || (typed && e.key.length === 1)) { if (!typed) began = list[i].iso; typed = (typed + e.key).slice(0, 14); return reread(); }
     const f = { j: () => step(1), ArrowDown: () => step(1), ArrowRight: () => step(1), l: () => step(1), k: () => step(-1), ArrowUp: () => step(-1), ArrowLeft: () => step(-1), h: () => step(-1), J: () => month(1), PageDown: () => month(1), K: () => month(-1), PageUp: () => month(-1), G: () => choose(list.length - 1), End: () => choose(list.length - 1), g: () => (e.ctrlKey ? hide() : choose(0)), Home: () => choose(0), d: () => e.ctrlKey && month(1), u: () => e.ctrlKey && month(-1), q: () => hide() }[e.key]; if (f) { typed = ""; f(); }
   }
-  const reread = () => { const d = readDate(typed, list[i].iso, list.at(-1).iso); choose(d ? nearest(d) : i); };
+  // (a day of the month alone is read in the month where the typing began: the first digit may already have chosen a day
+  // in another month, "1" of "14" the last day of the month before)
+  let began = "";
+  const reread = () => { const d = readDate(typed, began || list[i].iso, list.at(-1).iso); choose(d ? nearest(d) : i); };
 
   // ---- the pointer. It opens only where it rests; and on its way from a month to a day it may cross other months
   let rest = 0, spot = null, spent = false;
