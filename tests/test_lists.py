@@ -73,6 +73,7 @@ class Page(unittest.TestCase):
     def test_what_gives_way_in_a_small_window(self): self.check("small-window")
     def test_its_tooltip_names_the_key(self): self.check("tip")
     def test_open_browse_and_close_by_mouse(self): self.check("browse")
+    def test_its_words_end_above_uplands_view(self): self.check("above-the-view")
     def test_a_list_gone_to_shows_its_name_once(self): self.check("one-name")
     def test_a_new_list_in_vim(self): self.check("new-vim")
     def test_a_new_list_with_plain_keys(self): self.check("new-plain")
