@@ -1,0 +1,84 @@
+/* Terminal's kinds of screen (Settings → Look → Gentle motion, src/motion-screen.js). Loaded last. Every rule asks for
+   data-screen, which is on <html> only while such a screen is on (and on the small picture in Settings), or for a class
+   that only it adds and takes away again. */
+
+/* ============ the colours ============
+   r1, r2: how high a row of the glass is, and from one row to the next. scan: how dark it is: a faint trace, fainter than the soft screen's.
+   beam, b2, b3: the light that passes, at its brightest and at its edge. dim: the unsteadiness, at its strongest. lit: a line that slips */
+:is(html, .set-picture)[data-style="terminal"][data-screen][data-tone] { --r1: var(--row, 1px); --r2: calc(2 * var(--row, 1px)); --scan: rgba(40, 48, 22, .03);
+  --beam: #FFFFFB; --b2: 40%; --b3: 75%; --dim: rgba(30, 36, 16, .015); --lit: color-mix(in srgb, var(--accent) 16%, transparent); }
+:is(html, .set-picture)[data-style="terminal"][data-screen][data-tone="dark"] { --scan: rgba(0, 0, 0, .10);
+  --beam: var(--accent); --b2: 6%; --b3: 24%; --dim: rgba(0, 0, 0, .03); }
+:is(html, .set-picture)[data-style="terminal"][data-screen="shelter"][data-tone] { --r1: calc(1.5 * var(--row, 1px)); --r2: calc(3 * var(--row, 1px)); }
+:is(html, .set-picture)[data-style="terminal"][data-screen="monitor"][data-tone="dark"] { --scan: rgba(0, 0, 0, .07); }
+/* the letters keep their own colours; only the small grey ones are a little stronger */
+:is(html, .set-picture)[data-style="terminal"][data-screen][data-tone="light"][data-glow] { --muted: color-mix(in srgb, var(--ink0) 80%, var(--desk)); }
+:is(html, .set-picture)[data-style="terminal"][data-screen][data-tone="light"][data-glow="copper"] { --accent: #853712; }
+:is(html, .set-picture)[data-style="terminal"][data-screen][data-tone="dark"][data-glow] { --muted: color-mix(in srgb, var(--accent) 74%, var(--desk)); --mo-hot: #fff; }
+:is(html, .set-picture)[data-style="terminal"][data-screen][data-tone="dark"][data-glow="copper"] { --muted: color-mix(in srgb, var(--accent) 84%, var(--desk)); }
+
+/* the rows of the glass and of the status bar, in this screen's measure */
+html[data-style="terminal"][data-screen] #tube { background: repeating-linear-gradient(var(--scan) 0 var(--r1), transparent var(--r1) var(--r2)), radial-gradient(75% 72% at 50% 47%, transparent 62%, var(--vig)); }
+.set-picture[data-style="terminal"][data-screen] .glass { background: repeating-linear-gradient(var(--scan) 0 var(--r1), transparent var(--r1) var(--r2)), radial-gradient(75% 72% at 50% 47%, transparent 62%, var(--vig)); }
+html[data-style="terminal"][data-screen] { --strip0: var(--muted); --strip-rows: none; }        /* (by day the bar lies under the glass's own rows) */
+html[data-style="terminal"][data-screen][data-tone="dark"] { --strip0: color-mix(in srgb, var(--muted) 72%, var(--ink0)); --strip-rows: repeating-linear-gradient(var(--scan) 0 var(--r1), transparent var(--r1) var(--r2)); --strip: var(--strip-rows), var(--strip0); }
+
+/* letters that glow a little */
+html[data-style="terminal"][data-screen]:is([data-screen="retro"], [data-screen="shelter"])[data-tone="dark"] :is(.entries, .cw-tagpage, .kp-sheet),
+.set-picture[data-style="terminal"]:is([data-screen="retro"], [data-screen="shelter"])[data-tone="dark"] .page { text-shadow: 0 0 9px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 22px var(--halo); }
+html[data-style="terminal"][data-screen]:is([data-screen="retro"], [data-screen="shelter"])[data-tone="light"] :is(.entries, .cw-tagpage, .kp-sheet),
+.set-picture[data-style="terminal"]:is([data-screen="retro"], [data-screen="shelter"])[data-tone="light"] .page { text-shadow: 0 0 8px color-mix(in srgb, var(--accent) 16%, transparent); }
+
+/* ============ what moves ============ */
+.mo-screen { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.mo-screen i { position: absolute; display: block; }
+body > .mo-light { position: fixed; z-index: -1; }
+.mo-screen :is(.roll, .sweep) { will-change: transform; transition: opacity 1.1s; }
+.hush :is(.roll, .sweep) { opacity: 0; transition-duration: .5s; }
+.mo-screen:is(.hush, .rest) :is(i, u) { animation-play-state: paused; }
+/* a swell of light that rolls down behind the letters, with no edge: fourteen seconds, then away for sixteen */
+.mo-screen .roll { left: 0; right: 0; top: 0; height: 60%; background: linear-gradient(transparent, color-mix(in srgb, var(--beam) calc(var(--b2) * .35), transparent) 28%, color-mix(in srgb, var(--beam) var(--b2), transparent) 58%, color-mix(in srgb, var(--beam) calc(var(--b2) * .35), transparent) 82%, transparent); animation: mo-roll 30s infinite; }
+@keyframes mo-roll { 0% { transform: translateY(-101%); animation-timing-function: steps(336); } 47%, 100% { transform: translateY(168%); } }
+/* static: one tile, moved about (on the page, on each beat of motion-screen.js) */
+.mo-screen .ns { inset: -180px; background: var(--ns); opacity: .035; animation: mo-ns 1.2s step-end infinite; will-change: transform; }
+[data-tone="dark"] > .mo-screen .ns, [data-tone="dark"] > body > .mo-screen .ns { opacity: .04; }
+@keyframes mo-ns { 0% { transform: translate(0, 0); } 11% { transform: translate(-71px, 43px); } 22% { transform: translate(38px, -92px); } 33% { transform: translate(-120px, -31px); } 44% { transform: translate(97px, 66px); }
+  55% { transform: translate(-22px, 128px); } 66% { transform: translate(141px, -57px); } 77% { transform: translate(-93px, -140px); } 88% { transform: translate(60px, 19px); } }
+/* a line slips: three bars for a sixth of a second, twice in 47 seconds */
+.mo-screen .tw { left: 0; right: 0; top: 31%; height: 13px; opacity: 0; background: linear-gradient(var(--lit) 0 1px, transparent 1px 4px, var(--lit) 4px 9px, transparent 9px 12px, var(--lit) 12px); animation: mo-tw 47s step-end infinite; }
+@keyframes mo-tw { 0% { opacity: 0; } 41% { opacity: .55; transform: translate(-6px, 0); } 41.3% { opacity: .35; transform: translate(9px, 5px); } 41.7% { opacity: 0; }
+  83% { opacity: .5; transform: translate(4px, 240px); } 83.4% { opacity: .3; transform: translate(-7px, 246px); } 83.7% { opacity: 0; } }
+/* the light is not quite steady */
+.mo-screen .fl { inset: 0; background: var(--dim); animation: mo-fl 2.3s step-end infinite; will-change: opacity; }
+@keyframes mo-fl { 0% { opacity: .2; } 7% { opacity: .6; } 13% { opacity: .3; } 24% { opacity: .8; } 29% { opacity: .4; } 41% { opacity: .2; } 52% { opacity: .7; } 58% { opacity: .3; } 70% { opacity: 1; } 74% { opacity: .4; } 86% { opacity: .6; } 93% { opacity: .1; } }
+/* the sweep: bright at its edge, fading behind, and a narrow dark gap in front that wipes; and the faint squares it runs over */
+.mo-screen .gd { inset: 0; opacity: .38; background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--accent) 15%, transparent) 0 1px, transparent 1px 64px), repeating-linear-gradient(color-mix(in srgb, var(--accent) 15%, transparent) 0 1px, transparent 1px 64px); }
+.mo-screen .sweep { top: 0; bottom: 0; left: 0; width: 60%; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--beam) calc(var(--b2) * .35), transparent) 55%, color-mix(in srgb, var(--beam) var(--b2), transparent) calc(100% - 2px), color-mix(in srgb, var(--beam) var(--b3), transparent) calc(100% - 2px)); animation: mo-sweep 12s steps(288) infinite; }
+.mo-screen .sweep::after { content: ""; position: absolute; left: 100%; top: 0; bottom: 0; width: 24px; background: linear-gradient(90deg, color-mix(in srgb, var(--desk) 55%, transparent), transparent); }
+@keyframes mo-sweep { from { transform: translateX(-100%); } to { transform: translateX(170%); } }
+/* the heart, in the middle of the status bar: its trace stands still, and what covers it passes over it (with the bar's own rows, so it is not seen) */
+#bar .mo-heart { inset: 3px auto 3px 50%; width: 150px; margin-left: -75px; }
+.mo-heart svg { display: block; width: 150px; height: 20px; overflow: visible; }
+.mo-heart path { fill: none; stroke: var(--on-accent); stroke-width: 1.5; stroke-linejoin: round; }
+.mo-heart u { position: absolute; inset: 0 auto 0 0; width: 100%; background: var(--strip-rows) 0 -3px, linear-gradient(90deg, var(--strip0) 0 12px, color-mix(in srgb, var(--strip0) 72%, transparent) 22px, color-mix(in srgb, var(--strip0) 38%, transparent)); animation: mo-ecg 2.6s steps(62) infinite; will-change: transform; }
+@keyframes mo-ecg { to { transform: translateX(100%); } }
+/* (where the bar says something in the middle, a passing message or which day is being edited, that has the place) */
+#bar:has(#toast:not(:empty)) .mo-heart { visibility: hidden; }
+/* switched on: the picture opens from a line in the middle */
+.mo-wake i { left: 0; right: 0; height: 50.5%; background: var(--desk); animation: mo-wake .42s cubic-bezier(.3, .7, .3, 1) both; }
+.mo-wake i:first-child { top: 0; transform-origin: top; }
+.mo-wake i:nth-child(2) { bottom: 0; transform-origin: bottom; }
+.mo-wake u { position: absolute; left: 0; right: 0; top: calc(50% - 1px); height: 2px; background: var(--accent); animation: mo-line .46s ease-out both; }
+@keyframes mo-wake { to { transform: scaleY(0); } }
+@keyframes mo-line { from { opacity: .9; } to { opacity: 0; } }
+/* while the timeline or Kept is open, nothing passes behind them */
+html:is([data-dt], [data-kp]) body > .mo-screen :is(.roll, .sweep) { opacity: 0; }
+
+/* ============ the picker beside the switch (Settings → Look) ============ */
+.switch-row:has(#screen:not([hidden])) { flex-wrap: nowrap; }
+.switch-row:has(#screen:not([hidden])) .why { margin-left: auto; text-align: right; white-space: nowrap; }
+.switch-row #screen button { min-width: 0; padding: 0 11px; }
+@media (max-width: 1000px) { .switch-row:has(#screen:not([hidden])) { gap: 12px; } .switch-row #screen button { padding: 0 8px; } }
+@media (min-width: 561px) and (max-width: 739px) { .switch-row:has(#screen:not([hidden])) .why { display: none; } }        /* (no room for them beside the picker) */
+/* (little room: its words stand at the end of the row's name, the line above, so the row stays as high as in the other styles) */
+@media (max-width: 560px) { .switch-row:has(#screen:not([hidden])) { position: relative; } .switch-row #screen { flex: 1; margin: 0; } .switch-row #screen button { padding: 0 2px; } .switch-row:has(#screen:not([hidden])) .why { position: absolute; right: 0; bottom: calc(100% + 6px); line-height: 24px; } }

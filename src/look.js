@@ -10,6 +10,7 @@ import { showAlmanac, EDGES } from "./almanac.js";
 import { showUpland, VIEWS, DUSKS } from "./upland.js";
 import { showLoom, ground, DYES } from "./loom.js";
 import { showByDate } from "./bydate.js";
+import { SCREENS } from "./motion-screen.js";
 
 export const GLOWS = [["amber", "Amber"], ["copper", "Copper"], ["cream", "Cream"], ["green", "Green"]];
 export const NIGHTS = [["midnight", "Midnight"], ["verdigris", "Verdigris"], ["ink", "Ink"]];
@@ -28,11 +29,12 @@ function stored(key) {
   try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch { return {}; }     // broken value: defaults
 }
 const volume = (v) => (Number.isFinite(v) ? Math.min(Math.max(v, 0), 1) : 0.5);
-// How the Terminal is set: { glow, on (sound), vol, kit (the keyboard heard), room (the fan) }
+// How the Terminal is set: { glow, on (sound), vol, kit (the keyboard heard), room (the fan), screen (its kind, seen with gentle motion on) }
 export function loadTerminal() {
   const t = stored("diary.terminal");
   return { glow: GLOWS.some(([g]) => g === t.glow) ? t.glow : "amber", on: t.on === true, room: t.room === true,
-    vol: volume(t.vol), kit: typeof t.kit === "string" ? t.kit : "clack" };
+    vol: volume(t.vol), kit: typeof t.kit === "string" ? t.kit : "clack",
+    screen: SCREENS.some(([s]) => s === t.screen) ? t.screen : "shelter" };
 }
 // How the Almanac is set: { edge (what runs round it), night (its colours in the dark), on (sound), vol }
 export function loadAlmanac() {

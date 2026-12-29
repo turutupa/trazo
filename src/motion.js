@@ -26,7 +26,8 @@ export const MOTION_KEY = "diary.motion";
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
 // host: what the page lends it. { entry(view) → the card record of a view, current() → the card record being written in,
-// landing(el, where) → where the page will rest for el, setPref(key, value) }
+// landing(el, where) → where the page will rest for el, setPref(key, value), screen() → the Terminal's kind of screen,
+// screens({ calm, runs, away }) → its picker and its small picture in Settings, shown again }
 export function motion(host) {
   const root = document.documentElement, D = root.dataset, made = new WeakMap();
   // the page's card record → the entry the scenes know, one object per card
@@ -34,15 +35,17 @@ export function motion(host) {
   const current = () => wrap(host.current());
   const on = () => localStorage.getItem(MOTION_KEY) === "on", tune = {};
   const ctx = { current, kin: (e) => (host.entry(e.view)?.day.entries || []).map(wrap), on, tune,
-    get style() { return D.style; }, get tone() { return D.tone; }, get glow() { return D.glow; }, get dye() { return D.dye; } };
+    get style() { return D.style; }, get tone() { return D.tone; }, get glow() { return D.glow; }, get dye() { return D.dye; }, get screen() { return host.screen(); } };
   let run = null, day = null, key = "", timer = 0, away = false, watching = false;
-  const wanted = () => (on() && !still.matches && !document.hidden && !(away && !run?.rest) && SCENES[D.style] ? [D.style, D.tone, D.glow, D.night, D.dusk, D.dye, innerWidth, innerHeight].join() : "");
+  // (the Terminal's kinds of screen are held while another window is in use, all but the soft one, which has nothing to hold)
+  const tube = () => D.style === "terminal", holds = () => (tube() ? host.screen() !== "soft" : !!run?.rest);
+  const wanted = () => (on() && !still.matches && !document.hidden && !(away && !holds()) && SCENES[D.style] ? [D.style, D.tone, D.glow, D.night, D.dusk, D.dye, innerWidth, innerHeight, ...(tube() ? [host.screen(), devicePixelRatio] : [])].join() : "");
   function update() {
     watch(on());
     const k = wanted();
     if (k !== key) {
       run?.stop(); day?.stop(); run = day = null; key = k; clearTimeout(timer); timer = 0;
-      if (k) { run = SCENES[D.style](ctx); day = days(ctx); }
+      if (k) { run = SCENES[D.style](ctx); day = days(ctx); if (away) run.rest?.(true); }
       root.toggleAttribute("data-motion", !!run);
     }
     show();
@@ -73,6 +76,7 @@ export function motion(host) {
     if (before && title.previousElementSibling !== before) before.after(title, sw.parentElement);
     sw.setAttribute("aria-checked", String(on() && !calm)); sw.disabled = calm;
     why.textContent = calm ? "Off: your system asks for less motion" : "Off unless you like it";
+    host.screens({ calm, runs: !!run, away });
   }
   sw.onclick = () => { if (still.matches) return; host.setPref(MOTION_KEY, on() ? "off" : "on"); update(); show(); };
   // what the tests read: which scene runs (its key, "" for none), whether writing has quieted it, and the tune its scene may read

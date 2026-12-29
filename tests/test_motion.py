@@ -90,7 +90,7 @@ STYLES = ["modern", "terminal", "almanac", "upland", "loom"]
 LOOKS = [("terminal", "light"), ("terminal", "dark"), ("modern", "light"), ("modern", "dark"), ("loom", "light"), ("loom", "dark"),
          ("almanac", "light"), ("almanac", "dark"), ("upland", "light")]
 GESTURE = {"terminal", "modern", "loom", "almanac"}          # (Upland has no gesture at the date)
-HOLDS = {"almanac", "upland"}                                        # scenes with rest(on): held still while another window is in use
+HOLDS = {"terminal", "almanac", "upland"}                            # scenes with rest(on): held still while another window is in use (Terminal: its default kind of screen)
 
 
 @needs_browser
@@ -156,8 +156,8 @@ class Motion(unittest.TestCase):
                 self.assertEqual(r["shown"]["running"], r["first"]["running"])
 
     def test_another_window_in_use_holds_it_still(self):
-        # (a scene that keeps a picture to hold is held still and kept: test_motion_almanac.py, test_motion_upland.py; the
-        # others are stopped, and start again with the focus)
+        # (a scene that keeps a picture to hold is held still and kept: test_motion_almanac.py, test_motion_upland.py, and
+        # for Terminal's kinds of screen test_screens.py; the others are stopped, and start again with the focus)
         for look, r in self.on.items():
             with self.subTest(look):
                 if look.split()[0] in HOLDS:

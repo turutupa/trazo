@@ -1,6 +1,10 @@
-// What gentle motion costs at rest, and on each key: node cost.mjs <browser> <address> [style] [tone] [width] [seconds] [dpr] [rounds] [view]
+// What gentle motion costs at rest, and on each key: node cost.mjs <browser> <address> [style] [tone] [width] [seconds] [dpr] [rounds] [view] [screen]
 // e.g. node tests/cost.mjs "$(which chromium)" http://127.0.0.1:8000 terminal dark 980 10 2 10
-// (view: Upland's, pines moor coast valley or tarn; rounds 0: only at rest)
+// (view: Upland's, pines moor coast valley or tarn, "" for none; rounds 0: only at rest)
+// screen: Terminal's kind of screen (retro, shelter, monitor). Motion is then on throughout: "off" is the soft screen and
+// "on" the kind, so that extra is what the kind itself costs. Without it the Terminal is measured with the soft screen.
+// A headless browser draws without the graphics chip, so whole-window changes cost far more here than in the app's window. With it, on Linux:
+//   BROWSER_ARGS="--enable-gpu --ignore-gpu-blocklist --use-gl=angle --use-angle=vulkan" node tests/cost.mjs …
 // It opens the diary (a running one: point it at a test server, never at your own diary) in vim mode, and in that one page:
 //  - at rest, for `seconds` each with motion off and on (0: not measured):
 //      main: the share of the page's main thread that was busy (Performance.getMetrics: TaskDuration over the wall time),
@@ -30,12 +34,12 @@ import { spawn } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
-const [exe, address, style = "terminal", tone = "light", width = "980", seconds = "10", dpr = "2", rounds = "10", view = ""] = process.argv.slice(2);
+const [exe, address, style = "terminal", tone = "light", width = "980", seconds = "10", dpr = "2", rounds = "10", view = "", screen = ""] = process.argv.slice(2);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), TICK = 100;   // (Linux counts process time in 1/100 s)
 const GAP = 120, WINDOW = 120, SETTLE = 1000;   // ms: from one key to the next; how long after a key its cost is counted at most; after the text is set
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "candlewick-cost-"));
 const browser = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--password-store=basic",
-  ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore", detached: process.platform !== "win32" });
+  ...(process.platform === "linux" ? ["--no-sandbox"] : []), ...(process.env.BROWSER_ARGS || "").split(" ").filter(Boolean), "about:blank"], { stdio: "ignore", detached: process.platform !== "win32" });
 async function stop(failed) {
   try { if (process.platform === "win32") browser.kill(); else process.kill(-browser.pid, "SIGKILL"); } catch { /* gone already */ }
   await wait(300);
@@ -106,14 +110,28 @@ try {
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await send("Emulation.setDeviceMetricsOverride", { width: +width, height: 900, deviceScaleFactor: +dpr, mobile: false });
 
-  const prefs = { "diary.style": style, "diary.theme": tone, "diary.keys": "vim", "diary.motion": "off", ...(view && { "diary.upland": JSON.stringify({ view, night: "northern" }) }) };
+  // (without a kind of screen asked for, the Terminal is measured with the soft one: the afterglow alone)
+  const prefs = { "diary.style": style, "diary.theme": tone, "diary.keys": "vim", "diary.motion": "off", "diary.terminal": JSON.stringify({ screen: "soft" }), ...(view && { "diary.upland": JSON.stringify({ view, night: "northern" }) }) };
   await fetch(`${address}/api/prefs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(prefs) });
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `for (const [k, v] of Object.entries(${JSON.stringify(prefs)})) localStorage.setItem(k, v); window.__cwStart = Date.now() - 6000;` });   // (and no opening scene)
   await send("Page.navigate", { url: `${address}/?cost` });
   for (let i = 0; i < 100; i++) { await wait(100); if (await run(() => !document.querySelector("#opening") && !!document.querySelector(".day.today .cm-content")).catch(() => false)) break; }
   await press("Esc"); await wait(3000);      // (the page settles: fonts, pictures)
   // motion on or off with the switch in Settings, as he would; it answers at once
+  // With a kind of screen asked for, motion stays on and "off" is the soft screen: the kind is written where the page
+  // keeps it, and the switch turned off and on again starts the scene anew with it.
   const motion = async (on) => {
+    if (screen) {
+      const kind = on ? screen : "soft";
+      await run((kind) => {
+        const sw = document.getElementById("motion-on"), runs = () => document.documentElement.hasAttribute("data-motion"), t = JSON.parse(localStorage.getItem("diary.terminal") || "{}");
+        if (t.screen !== kind) { localStorage.setItem("diary.terminal", JSON.stringify({ ...t, screen: kind })); if (runs()) sw.click(); }
+        if (!runs()) sw.click();
+      }, kind);
+      const now = await run(() => window.__cwMotion.running());
+      if (!now.split(",").includes(kind)) throw new Error(`the screen did not turn ${kind}: ${now}`);
+      return;
+    }
     await run((want) => { if (document.documentElement.hasAttribute("data-motion") !== want) document.getElementById("motion-on").click(); }, on);
     const now = await run(() => window.__cwMotion.running());
     if (!!now !== on) throw new Error(`motion did not turn ${on ? "on" : "off"}`);
@@ -224,7 +242,7 @@ try {
   for (const k of MOVES) result.keys[k] = sum((x) => x === "move " + k);
   result.keys.space = sum((x) => x === "type  ");
   }
-  Object.assign(result, { style, tone, width: +width, dpr: +dpr, seconds: +seconds, rounds: +rounds, gap: GAP, window: WINDOW, ...(view && { view }) });
+  Object.assign(result, { style, tone, width: +width, dpr: +dpr, seconds: +seconds, rounds: +rounds, gap: GAP, window: WINDOW, ...(view && { view }), ...(screen && { screen }) });
   await send("Browser.close").catch(() => {});
 } catch (e) { failed = e; }
 await stop(failed);

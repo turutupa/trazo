@@ -253,6 +253,13 @@ moon, Upland its birds and Loom its rings until you choose something else, and M
 you do. Nothing is the plain date. Whatever you choose, the words of a day stay where they are, and all of it is worked
 out on this PC, from the date and from what you wrote.
 
+In Terminal you also choose, beside that switch, what kind of old screen it is; picking one turns gentle motion on. Soft
+is the quiet tube with a flaw now and then. Retro has fine rows and letters that glow a little. Shelter, which you get
+unless you choose, is a set that has been on since 1957: static behind the words, a swell of light that rolls down it
+twice a minute, a line that slips. Monitor is the screen beside a hospital bed: a sweep crosses it from left to right, and
+a heart beats in the bar below. All of it lies behind your words, which keep their font, size and place, and it holds
+still while you write or use another window.
+
 The small ember at the bottom right shows whether the AI is awake. Click it to put the model to sleep at once (its
 memory is freed, and it stays asleep until you wake it or open the diary again).
 
