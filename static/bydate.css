@@ -69,7 +69,7 @@ html[data-style="loom"] .day h2 .bd-ct { font: 400 16px/1 var(--serif); }
    the sign is measured against the room it gets (a container of its own) and steps aside where there is not enough. */
 html[data-style="terminal"]:is([data-bydate="moon"], [data-bydate="count"]) .day h2 .bd { order: 1; flex: 1 0 0px; min-width: 0; gap: 12px; margin-left: -4px;
   container: bd / inline-size; color: var(--accent); fill: var(--accent); }
-html[data-style="terminal"] .day h2 .bd::before { content: ""; flex: 1 1 0px; min-width: 0; height: 1.5px; margin-bottom: .5px; background: var(--fr); }
+html[data-style="terminal"] .day h2 .bd::before { content: ""; flex: 1 1 0px; min-width: 0; box-sizing: border-box; height: 2px; border-top: 1.5px solid var(--fr); }        /* (a border, as the corners are: as thick as theirs wherever the line falls) */
 html[data-style="terminal"] .day h2 .bd > :last-child { margin-right: 12px; }
 html[data-style="terminal"]:is([data-bydate="moon"], [data-bydate="count"]) .day h2::after { flex: none; width: 12px; margin-left: -12px; }
 @container bd (max-width: 150px) { html[data-style="terminal"] .day h2 .bd-ph { display: none; } }
@@ -122,3 +122,22 @@ html[data-style="terminal"][data-tone="dark"] .set-picture .bd svg { filter: dro
 .mod-picture .bd { display: inline-flex; margin-left: 10px; vertical-align: middle; }        /* (no height: its middle is the text's middle) */
 .mod-picture .bd-ct { font: 400 15px/1 var(--sans); }
 @media (max-width: 560px) { :is(.set-picture, .alm-picture, .upl-picture, .lm-picture, .mod-picture) :is(.bd-ct, .bd-ph) { display: none; } }
+
+/* ---------------- Words, and the Terminal's Size: where the day of the year stands, drawn as it is ---------------- */
+html[data-style="almanac"][data-bydate="words"] .day h2 .bd, html[data-style="loom"][data-bydate="words"] :is(.day h2, .lm-picture) .bd { order: 2; }
+html[data-style="almanac"][data-bydate="words"] .alm-picture .bd { margin-left: auto; }
+html[data-style="loom"][data-bydate="words"] .day h2::before { right: calc(100% + 9px); width: calc(var(--side) + var(--in-l) - var(--lm-gap) - 9px); }
+html[data-style="modern"][data-bydate="words"] .day h2 { container-type: inline-size; }
+html[data-style="terminal"]:is([data-bydate="words"], [data-bydate="size"]) .day h2 .bd { order: 1; flex: 1 0 0px; min-width: 0; gap: 12px; margin-left: -4px;
+  container: bd / inline-size; color: var(--accent); fill: var(--accent); }
+html[data-style="terminal"]:is([data-bydate="words"], [data-bydate="size"]) .day h2::after { flex: none; width: 12px; margin-left: -12px; }
+/* (a day with nothing written: the frame's edge runs on to its corner, which this span draws) */
+html[data-style="terminal"]:is([data-bydate="words"], [data-bydate="size"]) .day h2 .bd:empty { display: flex !important; }
+/* (longer than the day of the year from a thousand words on) */
+@container bd (max-width: 112px) { html[data-style="terminal"] .day h2 .bd-w { display: none; } }
+/* Settings: with these the choices take the width of the pane, so what the chosen one means has a line of its own under
+   them, in every style and also when there is nothing to say: whatever is picked, the rows below stay where they are */
+.bd-row .why { flex: 0 0 100%; min-height: 1.4em; }
+.rows .bd-lbl { align-self: start; line-height: 40px; }
+/* (five of them side by side in a narrow window: each as wide as its name asks for) */
+@media (max-width: 560px) { .rows .bd-lbl { line-height: inherit; } .rows .bd-seg { flex: 1 1 100%; grid-auto-columns: auto; } }

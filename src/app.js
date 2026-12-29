@@ -13,6 +13,7 @@ import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, 
 import { smoothCaret } from "./caret.js";
 import { terminal, almanac, framed, edges, applyLook, themeChoice, styleChoice, loadTerminal, loadAlmanac, GLOWS, NIGHTS } from "./look.js";
 import { EDGES, ALMANAC_TILE, almanacPicture, dressDate, setMark } from "./almanac.js";
+import { showWritten, stoppedWriting, wordsSaid, writtenHost, wrote } from "./written.js";
 import { upland, loadUpland, loom, loadLoom } from "./look.js";
 import { VIEWS, DUSKS, UPLAND_TILE, uplandPicture, setDay } from "./upland.js";
 import { modernPicture, terminalPicture } from "./pictures.js";
@@ -170,6 +171,7 @@ function watchVim(view) {
     cm.on("dialog", () => $("#bar").classList.toggle("vim-line", !!cm.state.dialog));      // (a class: a :has() rule would cost on every key)
     cm.on("vim-mode-change", (e) => {
     if (view.hasFocus) setMode(e.mode, e.subMode);
+    if (!["insert", "replace"].includes(e.mode)) stoppedWriting(cardOf(view));
     if (view.hasFocus && ["insert", "replace"].includes(e.mode)) followLine(view);
     if (e.mode === "visual") queueMicrotask(() => view.dispatch({}));   // V on a blank line selects nothing, but it must show
   }); }
@@ -348,7 +350,7 @@ function removeEntry(entry, focusPrev) {
   entry.view.destroy(); entry.el.remove();
   if (focusPrev) putCursor(day.entries[i - 1].view, "end", insert);
   day.el.classList.toggle("several", day.entries.length > 1); showNewEntryLink(day);
-  save(day.date); buildRail();
+  save(day.date); buildRail(); showWritten(day);
   return true;
 }
 // A task line (`- [ ] …` / `- [x] …`) shows a real checkbox in place of its markdown; a click ticks it in the file.
@@ -1893,6 +1895,7 @@ function makeCard(date, text, labels) {
   cards.set(date, day);
   splitDay(text).forEach((p, i) => addEntry(day, p.text, p.time, i === 0 ? labels : null));
   day.saved = dayText(day);
+  showWritten(day);
   if (date === today) addNewEntryLink(day);
   return el;
 }
@@ -2033,6 +2036,7 @@ function addEntry(day, text, time, labels) {
                 setTimeout(offerEmptyStarter, EMPTY_STARTER_MS);
               }
             }
+            if (!u.view.hasFocus) stoppedWriting(day);
             editingLabel();
             // a new card left without words goes away again once the writer moves on inside the diary
             // (not when the window is just hidden: they may come back to it)
@@ -2044,7 +2048,7 @@ function addEntry(day, text, time, labels) {
           if (!u.docChanged) return;
           if (atCaret(u)) followLine(u.view);
           keySound();
-          showNewEntryLink(day);
+          showNewEntryLink(day); wrote(day);
           clearTimeout(day.saveTimer);
           day.saveTimer = setTimeout(() => save(date), SAVE_MS);
           clearTimeout(day.timer);
@@ -2292,12 +2296,12 @@ function editingLabel() {
   whereText = c && c.date !== today ? `editing ${compactDate(c.date)}` : "";
   if (!modeTimerActive) $("#toast").textContent = whereText;
 }
-function words() {
-  const c = cards.get(today);
-  if (!c) return 0;
-  const body = c.entries.map((e) => e.view.state.doc.toString()).join("\n").split("\n").map(shownText).join("\n");
-  return (body.match(/[\p{L}\p{N}']+/gu) || []).length;
+// The diary's one way of counting words: the footer's, and a day's by its date (By the date, src/written.js)
+function countWords(text) {
+  return (text.split("\n").map(shownText).join("\n").match(/[\p{L}\p{N}']+/gu) || []).length;
 }
+const wordsOf = (day) => (day ? countWords(day.entries.map((e) => e.view.state.doc.toString()).join("\n")) : 0);
+writtenHost({ day: (date) => cards.get(date), words: wordsOf, count: countWords, text: dayText, show: dressSign });
 // A line as the reader sees it: without the markup the page hides (callout and list markers, a memory's date,
 // heading hashes, bold and code marks), so word counts and the Settings sample only hold the writer's own words.
 function shownText(line) {
@@ -2309,7 +2313,7 @@ function shownText(line) {
   return unmarked(t, linkSpans(t)).replace(/\*\*|__|~~|`/g, "").replace(/(^|[^\w*])[*_](?=\S)|(?<=\S)[*_](?![\w*])/g, "$1");
 }
 // the AI's state has its own ember in the footer; the status names it only when there is no ember to show
-const wordsToday = () => { const n = words(); return `${n} word${n === 1 ? "" : "s"} today`; };
+const wordsToday = () => `${wordsSaid(wordsOf(cards.get(today)))} today`;
 function status(msg) {
   $("#status").textContent = msg || ($("#ai-chip").hidden && ai !== undefined ? `${wordsToday()} · ${aiState().chip}` : wordsToday());
 }
