@@ -10,6 +10,7 @@ import { EditorView, Decoration, WidgetType } from "@codemirror/view";
 import { Vim, getCM } from "@replit/codemirror-vim";
 import { deleteCharBackward, isolateHistory } from "@codemirror/commands";
 import { openAtCaret } from "./blocks.js";
+import { merge } from "./merge.js";        // (two windows: each save names the page it was based on; see there)
 
 const SAVE_MS = 700;            // as a day: 0.7 s after the writing stops
 const LINK = /\[([^\]]+)\]\((\d{4}-\d\d-\d\d)\.md\)/;
@@ -22,52 +23,6 @@ const plain = (t) => /^\|[\s:|-]+$/.test(t) || /^@ ?\d{1,2}:\d{2}\s*$/.test(t) |
   : t.startsWith("|") ? t.replace(/^\||\|$/g, "").split("|").map((s) => s.trim()).join(", ")
   : (t.match(/^!\[(.*)\]\(.*\)$/)?.[1] ?? t.replace(/^\s*(- \[[ xX]\] |[-*+] |\d{1,3}[.)] |> \[!\w+\] ?|> |~ |#{1,3} )/, "")).trim();
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-
-// ---- two windows: each save names the page it was based on; when another window saved since, the two are joined here,
-// line by line: what either added stays, what either took away goes, and the same addition made on both sides comes once.
-// For each line of a: where it is in b (-1: not there), by their longest common run of lines.
-function matchLines(a, b) {
-  const map = new Array(a.length).fill(-1);
-  let s = 0, e = 0;
-  while (s < a.length && s < b.length && a[s] === b[s]) { map[s] = s; s++; }
-  while (e < a.length - s && e < b.length - s && a[a.length - 1 - e] === b[b.length - 1 - e]) { map[a.length - 1 - e] = b.length - 1 - e; e++; }
-  const A = a.slice(s, a.length - e), B = b.slice(s, b.length - e), n = A.length, m = B.length, w = m + 1;
-  if (!n || !m) return map;
-  if (n * m > 4e6) {        // (a page far longer than anyone keeps: equal lines in order are enough)
-    for (let i = 0, j = 0; i < n; i++) { const k = B.indexOf(A[i], j); if (k >= 0) { map[s + i] = s + k; j = k + 1; } }
-    return map;
-  }
-  const L = new Uint32Array((n + 1) * w);
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i * w + j] = A[i] === B[j] ? L[(i + 1) * w + j + 1] + 1 : Math.max(L[(i + 1) * w + j], L[i * w + j + 1]);
-  for (let i = 0, j = 0; i < n && j < m;) {
-    if (A[i] === B[j]) { map[s + i] = s + j; i++; j++; } else if (L[(i + 1) * w + j] >= L[i * w + j + 1]) i++; else j++;
-  }
-  return map;
-}
-export function merge(base, mine, theirs) {
-  if (mine === base || theirs === mine) return theirs;
-  if (theirs === base) return mine;
-  const B = base.split("\n"), M = mine.split("\n"), T = theirs.split("\n"), mm = matchLines(B, M), tm = matchLines(B, T), out = [];
-  const same = (x, y) => x.length === y.length && x.every((l, i) => l === y[i]);
-  let pb = 0, pm = 0, pt = 0;
-  // the name of the list a line is in (the heading above it on its own side): the same point added under two different
-  // names is two points, not one made twice
-  const under = (X, i) => { while (i >= 0 && !/^#{1,3} /.test(X[i])) i--; return i < 0 ? "" : X[i]; };
-  // the lines between two that are still where they were on both sides
-  const part = (b, m, t) => {
-    const Bs = B.slice(pb, b), Ms = M.slice(pm, m), Ts = T.slice(pt, t);
-    if (same(Ms, Bs)) out.push(...Ts);
-    else if (same(Ts, Bs) || same(Ms, Ts)) out.push(...Ms);
-    else out.push(...Ts.filter((l) => !Bs.includes(l) || Ms.includes(l)), ...Ms.filter((l, k) => !Bs.includes(l) && !Ts.some((x, j) => x === l && under(T, pt + j) === under(M, pm + k))));
-  };
-  for (let i = 0; i < B.length; i++) {
-    if (mm[i] < 0 || tm[i] < 0) continue;
-    part(i, mm[i], tm[i]); out.push(B[i]);
-    pb = i + 1; pm = mm[i] + 1; pt = tm[i] + 1;
-  }
-  part(B.length, M.length, T.length);
-  return out.join("\n");
-}
 
 // host: what the page gives it (src/app.js): extensions() (the days' own editor, for Kept's view), keysMode(),
 // day() ({ view, date } of the day being written, or null), go(date), say(text), toast(text), showMode(view),
@@ -140,9 +95,13 @@ export function kept(host) {
   // saved (flush), joined with what is on disk now.
   function need() {
     return loading ||= fetch("/api/kept").then((r) => (r.ok ? r.json() : Promise.reject())).then((r) => {
-      base = { text: r.text, version: r.version };
-      let doc = r.text; const left = leftovers();
-      if (left.length === 1 && left[0].version === r.version) doc = left[0].text; else for (const l of left) doc = merge(l.base ?? r.text, l.text, doc);
+      base = { text: r.text, version: r.version }; diary = r.diary || "";
+      // (what was put aside in another diary served at this address stays where it is, for that diary)
+      let doc = r.text; const left = leftovers().filter(ours);
+      // A copy put aside while a save was on its way (sent) is based on that save only if the file is exactly what it
+      // sent: it arrived. Refused or lost, the copy is based on the page the server last confirmed
+      const from = (l) => (l.sent != null && r.text === l.sent ? l.sent : l.base ?? r.text);
+      if (left.length === 1 && left[0].version === r.version) doc = left[0].text; else for (const l of left) doc = merge(from(l), l.text, doc);
       took = left.map((l) => l.id);
       build(doc);
       if (doc !== base.text) save(); else forget(doc);
@@ -173,31 +132,46 @@ export function kept(host) {
     const text = now();
     if (text === base.text) return forget(text);
     busy = true; sent = text;
-    let again = 0, failed = false;
+    let again = 0, failed = false, saved = false;
     try {
       const r = await put(text, base.version, leaving), j = await r.json();
       if (r.status === 409) { join(j); again = ++refused > 5 ? 1000 : 1; }        // (another window saved: join, then save that)
       else if (!r.ok) throw new Error();
-      else { refused = 0; base = { text, version: j.version }; forget(text); }
+      else { refused = 0; base = { text, version: j.version }; saved = true; }
     } catch { failed = true; again = 3000; }
     busy = false; sent = null;
+    if (saved) done(text);
     // (the words are put aside at once, not only when the window is left: a window that dies now still leaves them)
     if (failed) host.say(aside() ? "Lists not saved, will retry" : "Lists not saved, will retry; no copy could be put aside");
     if (again || now() !== base.text) saveTimer = setTimeout(save, again || SAVE_MS);
   }
   // What windows that were left had not saved yet (flush): one entry for each window, so that two of them closing one
-  // after the other each leave their words. `took`: the entries this window has read into its page (need).
+  // after the other each leave their words. `took`: the entries this window has read into its page (need). `diary`: which
+  // diary the server serves (the storage belongs to the address, and another diary may be served there another time);
+  // entries from before it was written down are taken as this one's.
   const ME = Math.random().toString(36).slice(2);
-  let took = [];
+  let took = [], diary = "";
+  const ours = (x) => !x.diary || !diary || x.diary === diary;
   function leftovers() { try { const l = JSON.parse(localStorage.getItem(UNSAVED)); return (Array.isArray(l) ? l : l ? [l] : []).filter((x) => x && typeof x.text === "string"); } catch { return []; } }
   // (false: the storage is full or refused)
   function leave(list) { try { if (list.length) localStorage.setItem(UNSAVED, JSON.stringify(list)); else localStorage.removeItem(UNSAVED); return true; } catch { return false; } }
-  // this window's words, put aside as its entry (the entries it read in are in its text: its own stands for them). With a
-  // save on its way, the page they are based on is what that save will most likely have made of the file.
+  // this window's words, put aside as its entry (the entries it read in are in its text: its own stands for them), with
+  // the page the server last confirmed, and the save on its way if there is one (sent): which of the two the file is
+  // when the copy is read in again tells whether that save arrived (need)
   const aside = () => leave(leftovers().filter((x) => x.id !== ME && !took.includes(x.id))
-    .concat({ id: ME, text: now(), base: busy ? sent : base.text, version: busy ? "" : base.version }));
-  // `text` is on disk now: this window's entry, those it read in and any other that says the same are done with
-  function forget(text) { const all = leftovers(), rest = all.filter((x) => x.text !== text && x.id !== ME && !took.includes(x.id)); took = []; if (rest.length !== all.length) leave(rest); }
+    .concat({ id: ME, text: now(), base: base.text, version: base.version, ...(busy ? { sent } : {}), diary }));
+  // `text` is on disk now: those this window read in, and any other of this diary that says the same, are done with.
+  // So is this window's own, when the page says no more than that; if it has moved on since the save was sent, its words
+  // stay put aside, now based on what was saved (left as it was, it could bring back lines taken away since)
+  function forget(text) {
+    const all = leftovers(), rest = all.filter((x) => !(ours(x) && x.text === text) && x.id !== ME && !took.includes(x.id));
+    took = [];
+    if (rest.length !== all.length) leave(rest);
+  }
+  function done(text) {
+    if (now() === text || !leftovers().some((x) => x.id === ME)) return forget(text);
+    aside(); took = [];
+  }
   // what another window saved, joined with what is written here; the cursor stays on its words
   function join(theirs) {
     const merged = merge(base.text, now(), theirs.text);
@@ -338,10 +312,11 @@ export function kept(host) {
   async function show(on, focus = true) {
     if (on && !view) {
       if (typedEarly) return;
-      typedEarly = [];                 // keys pressed while the page is read the first time are written in after
+      const early = typedEarly = [];   // keys pressed while the page is read the first time are written in after
       if (focus) document.activeElement?.blur?.();
       await need();
-      const early = typedEarly; typedEarly = null;
+      if (typedEarly !== early) return;            // (given up meanwhile: see giveUp)
+      typedEarly = null;
       // (it could not be read: what he typed meanwhile was meant for the lists, and is let go. Played into the day it could
       // do there what it never meant to: vim's dd would take away a line of the day)
       if (!view) return host.focusDay();
@@ -351,8 +326,12 @@ export function kept(host) {
     }
     set(on, focus);
   }
+  // A way back to the day while the page is read the first time (Ctrl+L, Ctrl+K again, a click in the day): the opening
+  // is given up. Nothing typed for it is played, it does not open when the page comes, and the day has the focus at once
+  function giveUp() { typedEarly = null; host.focusDay(); }
   // (keep: Ctrl+L going back to the day, which may be done in the middle of writing and come back to with Ctrl+H, as a day
-  // is. Closed any other way, the page is left in vim's normal mode, so that the next opening is not already writing)
+  // is. Closed any other way, the page is left in vim's normal mode, so that the next opening is not already writing, nor
+  // has lines selected that the next key would act on)
   function set(on, focus, keep = false) {
     if (on !== open) {
       if (!on) restY = scroller.scrollTop;
@@ -362,7 +341,7 @@ export function kept(host) {
       else { box.classList.add("leave"); ending = setTimeout(() => { box.classList.remove("leave"); if (!open) delete D.kp; }, 340); }
     }
     if (on && focus) view.focus();
-    if (!on) { close(); if (view) settle(true); if (!keep && vim()?.insertMode) Vim.handleKey(getCM(view), "<Esc>", "user"); if (focus) host.focusDay(); }
+    if (!on) { close(); if (view) settle(true); if (!keep && (vim()?.insertMode || vim()?.visualMode)) Vim.handleKey(getCM(view), "<Esc>", "user"); if (focus) host.focusDay(); }
   }
   function replay(keys, to = view) {
     if (!keys?.length || !to) return;
@@ -377,7 +356,9 @@ export function kept(host) {
   }
   const inside = () => !!view?.hasFocus, focusedDay = () => !!document.activeElement?.closest?.("#days");
   const toggle = () => (open && (inside() || !focusedDay()) ? show(false) : show(true));
-  function back(iso) { if (!beside) show(false, false); host.go(iso); }
+  // (over the page, it closes for the day: the day it lay over has the focus while the other is fetched, as when it is
+  // closed any other way, so that what is typed meanwhile has somewhere to go)
+  function back(iso) { if (!beside) show(false); host.go(iso); }
   word.onmousedown = head.onmousedown = shut.onmousedown = first.onmousedown = (e) => e.preventDefault();
   word.onclick = () => show(!open);
   shut.onclick = () => show(false);
@@ -408,6 +389,7 @@ export function kept(host) {
   addEventListener("pointerdown", (e) => {
     if (menu && !pop.contains(e.target) && !head.contains(e.target)) close();
     if (open && !beside && e.target.closest?.("#days")) show(false, false);
+    if (typedEarly && e.target.closest?.("#days")) giveUp();
   }, true);
   addEventListener("wheel", (e) => { if (menu && !pop.contains(e.target)) close(); }, { capture: true, passive: true });
   // the wheel over the sheet moves the sheet, never the days under it
@@ -455,14 +437,16 @@ export function kept(host) {
 
   // ---- 2. keep something: the words selected, or the line one stands on. The day is only read, never changed.
   // (from the slash menu, a line left with no words of its own keeps the line above it: what was just written)
+  // (the words, their day and their place are read at once: the lists may come late, and by then the cursor gone on)
   async function keep(d = host.day(), above = false) {
-    if (!d || !(await need())) return;
+    if (!d) return;
     const { view: v, date: iso } = d, s = v.state.selection.main, doc = v.state.doc, cm = getCM(v);
     const sel = !s.empty && (cm?.state.vim?.visualMode || s.to - s.from > 1);
     let n = doc.lineAt(s.head).number, raw = sel ? doc.sliceString(s.from, s.to) : doc.line(n).text;
     while (!sel && above && !plain(raw) && n > 1) raw = doc.line(--n).text;
     const text = raw.split("\n").map(plain).filter(Boolean).join(" ").trim();
     const q = v.coordsAtPos(sel ? s.from : doc.line(n).from) || v.dom.getBoundingClientRect(), z = v.coordsAtPos(sel ? s.to : s.head) || q;
+    if (!(await need())) return;
     into(text, iso, { left: q.left, top: q.top, bottom: z.bottom }, () => {
       if (cm?.state.vim?.visualMode) { Vim.handleKey(cm, "<Esc>", "user"); v.dispatch({ selection: { anchor: s.from } }); }
     });
@@ -511,7 +495,11 @@ export function kept(host) {
     const eat = () => { e.preventDefault(); e.stopPropagation(); };
     // (a key held with Ctrl, Alt or Meta is a command, not its letter: Ctrl+V is no "v". Ctrl and Alt together are AltGr,
     // which writes a letter of its own)
-    if (typedEarly) { if (!e.metaKey && e.ctrlKey === e.altKey && (e.key.length === 1 || /^(Enter|Escape|Backspace)$/.test(e.key))) typedEarly.push(e.key); return eat(); }
+    if (typedEarly) {
+      if (host.keysMode() !== "emacs" && e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && /^[kl]$/i.test(e.key)) { giveUp(); return eat(); }
+      if (!e.metaKey && e.ctrlKey === e.altKey && (e.key.length === 1 || /^(Enter|Escape|Backspace)$/.test(e.key))) typedEarly.push(e.key);
+      return eat();
+    }
     if (host.blocked()) return;
     const mode = host.keysMode(), k = e.key.toLowerCase(), ctrl = e.ctrlKey && !e.altKey && !e.metaKey;
     if (mode !== "emacs" && ctrl && !e.shiftKey && k === "k") { close(); toggle(); return eat(); }
@@ -586,7 +574,7 @@ export function kept(host) {
   return {
     hop, scroll, page, owns, keepFromSlash, keepLine, merge, rekey,
     show: (on = true) => show(on), keep: () => keep(),
-    names: async () => { await show(true); names(); },
+    names: async () => { await show(true); if (open) names(); },
     get view() { return view; }, get open() { return open; }, get beside() { return beside; },
     get menu() { return menu && { kind: menu.kind, items: menu.items, i: menu.i }; },
     text: () => view && now(), lists: () => view && lists(), save,

@@ -80,6 +80,9 @@ def write_day(d: str, text: str) -> None:
 # joins the two and saves again. One lock keeps each read-compare-write whole (as _prefs_lock does for prefs.json).
 KEPT_FILE = DIARY / "kept.md"
 _kept_lock = threading.Lock()
+# Which diary this is, told to the page with the lists: words a window put aside (in the browser's storage, which belongs
+# to the address, not the diary) are only ever brought back into the diary they were written in
+KEPT_DIARY = hashlib.sha256(str(DIARY.resolve()).encode("utf-8")).hexdigest()[:12]
 
 
 def kept_version(data: bytes | None) -> str:
@@ -1109,7 +1112,7 @@ class H(BaseHTTPRequestHandler):
             return self.tag_get()
         if path == "/api/kept":
             text, version = read_kept()
-            return self.send(200, {"text": text, "version": version})
+            return self.send(200, {"text": text, "version": version, "diary": KEPT_DIARY})
         if path == "/" or path == "/index.html":
             path = "/index.html"
         f = (STATIC / path.lstrip("/")).resolve()
