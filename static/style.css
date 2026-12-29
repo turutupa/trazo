@@ -492,7 +492,7 @@ html.cw-tagmode #days, html.cw-tagmode #rail { display: none !important; }
 /* Motion: one ease and a few durations for the whole app (fast 120, base 200, slow 320 ms) */
 :root { --ease: cubic-bezier(.22, .61, .36, 1); --t-fast: 120ms; --t-base: 200ms; --t-slow: 320ms; }
 dialog#settings { border: 0; padding: 0; background: transparent; width: min(980px, calc(100% - 48px)); max-width: none;
-  height: min(720px, calc(100vh - 48px)); max-height: none; color: var(--ink); overflow: visible; }
+  height: min(960px, calc(100vh - 48px)); max-height: none;        /* (as tall as the window lets it, as in the preview: in a tall window every row of Look is seen) */ color: var(--ink); overflow: visible; }
 /* Settings is one clear layer: the page behind softens and steps back, so the sheet never reads as a second card
    stacked on today's. (No CSS variables in ::backdrop: older WebKit doesn't pass them down.) */
 dialog#settings::backdrop { background: rgba(28, 24, 20, .30); -webkit-backdrop-filter: blur(6px) saturate(.85); backdrop-filter: blur(6px) saturate(.85); }

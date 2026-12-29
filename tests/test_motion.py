@@ -222,6 +222,8 @@ class Motion(unittest.TestCase):
                     if r["sound"]:                                       # directly above the Sound row
                         self.assertGreater(r["sound"][1], r["title"][3])
                         self.assertLess(r["sound"][1] - r["title"][3], 60)
+                        if width >= 760:                                 # (a window 900 high: the whole row is seen, clear of the foot)
+                            self.assertLessEqual(r["sound"][3], r["seen"], style)
 
     def test_a_card_taken_away_takes_its_glow_with_it(self):
         # (the Terminal's scene kept the layers of its glow, and with them the card's editor, until it stopped)

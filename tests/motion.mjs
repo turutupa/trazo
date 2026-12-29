@@ -178,7 +178,9 @@ try {
           const sound = [...document.querySelectorAll("#pane-look .lbl")].find((n) => n.textContent.trim() === "Sound" && n.getBoundingClientRect().height && !n.closest(".away, [inert]"));
           const why = document.querySelector("#motion-why");
           return { title: box(document.querySelector("#motion-title")), sw: box(document.querySelector("#motion-on")), why: box(why), size: parseFloat(getComputedStyle(why).fontSize),
-            sound: sound ? box(sound) : null, pane: box(document.querySelector("#pane-look")), role: document.querySelector("#motion-on").getAttribute("role") };
+            sound: sound ? box(sound) : null, pane: box(document.querySelector("#pane-look")), role: document.querySelector("#motion-on").getAttribute("role"),
+            // (how far down the pane is seen clear of the sheet's soft foot, 34px)
+            seen: Math.round(document.querySelector(".panes").getBoundingClientRect().bottom - 34 - top) };
         });
       }
       return r;
