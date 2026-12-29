@@ -157,7 +157,8 @@ html[data-cursor="line"] .cm-fat-cursor { background: transparent !important; co
 /* where there is no letter (an empty line, past the last word) it is a block all the same, not a sliver that reads as the
    writing cursor */
 .cm-editor.cw-no-letter .cm-fat-cursor.cm-cursor-primary { min-width: .5em; }
-.cm-editor:not(.cm-focused) .cm-fat-cursor, .cm-editor:not(.cm-focused) .cm-cursor { display: none !important; }
+/* (:focus-within goes at once; the editor takes its class away a frame later, and for that frame two cards had a cursor) */
+.cm-editor:not(.cm-focused) :is(.cm-fat-cursor, .cm-cursor), .cm-editor:not(:focus-within) :is(.cm-fat-cursor, .cm-cursor) { display: none !important; }
 /* the resting (normal-mode) cursor stays put: no blinking, so it is always where the eye left it */
 .cm-cursorLayer:has(.cm-fat-cursor) { animation: none !important; }
 /* evening: a little more weight on both cursors, so they don't sink into the dark page */

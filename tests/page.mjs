@@ -69,6 +69,8 @@ try {
       if (height?.menu) { await wait(700); out[mode].at(-1).push(await run(() => { const v = card(), c = v.coordsAtPos(v.state.selection.main.head), p = document.querySelector(".pop.slash"), r = p.getBoundingClientRect(); return [p.classList.contains("up") ? "up" : "down", (r.top >= c.bottom || r.bottom <= c.top) && r.top >= 0 && r.bottom <= innerHeight, p.querySelector(".slash-list").clientHeight >= 96]; })); continue; }
       // (asked for its height: how far down the window the cursor's line rests, in %, and whether the page is still)
       // (or for a box ticked away from the cursor: how far the page moved)
+      // (or for its cursor as the card is left: there before, and gone at once, not a frame later)
+      if (height === "left") { out[mode].at(-1).push(await run(() => { const v = card(), shown = () => getComputedStyle(v.dom.querySelector(".cm-fat-cursor")).display !== "none", was = shown(); v.contentDOM.blur(); return [was, shown()]; })); continue; }
       if (height === "tick") {
         await wait(700);
         out[mode].at(-1).push(await run(() => { scrollBy({ top: document.querySelector(".day.today .cm-content").getBoundingClientRect().top - 200, behavior: "instant" }); window.was = scrollY; const box = document.querySelector(".day.today .task-box"); box.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })); return card().state.doc.line(1).text; }));

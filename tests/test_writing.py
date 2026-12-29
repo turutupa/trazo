@@ -111,7 +111,7 @@ PLAIN = {
 }
 
 DAY = "\n".join(f"Line {i} of a long day." for i in range(40))
-LINE = {"vim": [(DAY + "|", "ix", True)], "plain": [(DAY + "|", "x", True), (DAY + "|", "<CR><CR>x", True), (DAY + "|\n" + DAY, "x", "moved"), ("- [ ] bread\n" + DAY + "|", "x", "tick"),
+LINE = {"vim": [(DAY + "|", "ix", True), ("|one two", "<Esc>", "left")], "plain": [(DAY + "|", "x", True), (DAY + "|", "<CR><CR>x", True), (DAY + "|\n" + DAY, "x", "moved"), ("- [ ] bread\n" + DAY + "|", "x", "tick"),
                                                                                        (DAY + "|", "<CR><CR>/", {"menu": 712}), (DAY + "|", "<CR><CR>/", {"menu": 440})]}
 
 
@@ -157,6 +157,9 @@ class Writing(unittest.TestCase):
     def test_the_line_being_written_rests_in_the_middle(self):
         for where, in (self.line["vim"][0], *self.line["plain"][:2]):
             self.assertAlmostEqual(where, 50, delta=3)
+
+    def test_two_cards_never_show_a_cursor_at_once(self):
+        self.assertEqual(self.line["vim"][1], [[True, False]])  # (the editor's own class goes a frame after the focus)
 
     def test_moving_the_cursor_takes_no_page_along(self):
         self.assertGreater(self.line["plain"][2][0], 57)       # (three lines on from a line on its way to the middle)
