@@ -93,6 +93,25 @@ class Bodies(Base):
             self.assertEqual(code, 400, n)
             self.assertEqual(self.day(), TEXT, n)
 
+    def test_two_lengths_that_differ_do_not_remove_the_day(self):
+        code, _ = self.send("PUT", f"/api/day/{DAY}", [("Content-Length", 0), ("Content-Length", 5)], b"hello")
+        self.assertEqual(code, 400)
+        self.assertEqual(self.day(), TEXT)
+        code, _ = self.send("PUT", f"/api/day/{DAY}", [("Content-Length", 5), ("Content-Length", 0)], b"hello")
+        self.assertEqual(code, 400)
+        self.assertEqual(self.day(), TEXT)
+
+    def test_a_length_must_be_plain_digits(self):
+        for n in ("-0", "+5", "0x5", "5_0", "5.0"):
+            code, _ = self.send("PUT", f"/api/day/{DAY}", [("Content-Length", n)], b"hello")
+            self.assertEqual(code, 400, n)
+            self.assertEqual(self.day(), TEXT, n)
+
+    def test_a_body_sent_in_chunks_is_refused_whole(self):
+        code, _ = self.send("PUT", f"/api/day/{DAY}", [("Content-Length", 0), ("Transfer-Encoding", "chunked")], b"5\r\nhello\r\n0\r\n\r\n")
+        self.assertEqual(code, 400)
+        self.assertEqual(self.day(), TEXT)
+
     def test_an_emptied_day_sent_whole_is_removed(self):
         self.assertEqual(self.send("PUT", f"/api/day/{DAY}", [("Content-Length", 0)])[0], 200)
         self.assertIsNone(self.day())
@@ -151,6 +170,16 @@ class Dates(Base):
         code, _ = self.send("PUT", "/api/day/2026-02-31", [("Content-Length", len(body))], body)
         self.assertEqual(code, 400)
         self.assertFalse((self.diary / "2026" / "2026-02-31.md").exists())
+
+    def test_a_far_date_asks_for_no_more_labels_than_the_diary_spans(self):
+        asked = []
+        real = self.s.labels_for
+        self.s.labels_for = lambda d, table: (asked.append(d), real(d, table))[1]
+        self.addCleanup(setattr, self.s, "labels_for", real)
+        code, r = self.get("/api/days?before=9999-12-31&limit=1")
+        self.assertEqual(code, 200)
+        self.assertEqual([d["date"] for d in r["days"]], [DAY])
+        self.assertLess(len(asked), 1500, "a label was looked up for each day up to the year 9999")
 
     def test_real_dates_still_answer(self):
         code, r = self.get(f"/api/days?around={DAY}&limit=9")

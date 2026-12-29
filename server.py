@@ -1056,11 +1056,16 @@ class H(BaseHTTPRequestHandler):
         number, is negative (read(-1) would read to the end, past any limit) or over `most`, and a body that ends
         before its stated length (a connection cut in the middle: its beginning is not what was sent). `stated`: the
         length must be given, for a request whose empty body means something (an emptied day is removed)."""
-        raw = self.headers.get("content-length")
-        try:
-            n = int(raw) if raw is not None or stated else 0
-        except (TypeError, ValueError):
-            n = -1
+        # (one length, in plain digits, and no other way of framing the body: of two lengths that differ the first
+        # might be 0 while the words follow, and int() also takes "-0", "+5" and "5_0")
+        given = self.headers.get_all("content-length") or []
+        raw = given[0].strip() if given else None
+        if len(given) > 1 or self.headers.get("transfer-encoding"):
+            raw = "more than one"
+        if raw is None:
+            n = -1 if stated else 0
+        else:
+            n = int(raw) if raw.isascii() and raw.isdigit() else -1
         if n < 0:
             self.close_connection = True
             raise BadBody(411 if raw is None else 400, "the length of the body is missing or wrong")
@@ -1148,7 +1153,9 @@ class H(BaseHTTPRequestHandler):
         span = {}
         if days:
             cur = date.fromisoformat(prev) + timedelta(days=1) if prev else date.fromisoformat(days[0])
-            end = date.fromisoformat(nxt) - timedelta(days=1) if nxt else max(date.fromisoformat(before) - timedelta(days=1), date.today())
+            # (no further than a year from now, whatever `before` says: a date in the year 9999 asked for millions)
+            end = date.fromisoformat(nxt) - timedelta(days=1) if nxt else max(
+                min(date.fromisoformat(before) - timedelta(days=1), date.today() + timedelta(days=366)), date.today())
             while cur <= end:
                 ls = labels_for(cur.isoformat(), table)
                 if ls:
