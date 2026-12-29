@@ -1664,7 +1664,7 @@ function scrollLineTo(y, where = "center", least = 0) {
   if (top > max) { const room = pageRoom(); room.style.height = `${room.offsetHeight + Math.ceil(top - max)}px`; }
   scrollTo({ top, behavior: "instant" });
 }
-// While writing, the line being written never sinks below the height picked in Settings → Keys → "Writing line": once it
+// While writing, the line being written never sinks below the height picked in Settings → Text → "Writing line": once it
 // would, the page moves up with it. A line higher up stays where it is, so a click or a small correction near the top
 // moves nothing. The way there is measured from the line itself in every frame, so a font change, a photo arriving or
 // CodeMirror's own scrolling on the way can't lead it astray.
@@ -2930,9 +2930,18 @@ function renderText() {
   }
   segRadios($("#ink"), [["soft", "Soft"], ["regular", "Regular"], ["strong", "Strong"]], text.ink, "k", (v) => setText({ ink: v }));
   segRadios($("#align"), [["left", "Left"], ["justify", "Justified"]], text.align, "a", (v) => setText({ align: v }));
+  renderWriting();
   $("#text-reset").disabled = isDefaultText();
   renderSample();
   renderKeys();
+}
+// "While writing", at the foot of Text: how the cursor moves, and how far down the window the line may get
+function renderWriting() {
+  segRadios($("#caret"), [["smooth", "Smooth"], ["instant", "Instant"]], text.caret, "w", (v) => setText({ caret: v }));
+  const line = $("#line"), out = $("#line-out");
+  const show = () => { out.textContent = lineLabel(text.line); line.setAttribute("aria-valuetext", out.textContent); line.style.setProperty("--f", String((text.line - LINE_HIGHEST) / (LINE_OFF - LINE_HIGHEST))); };
+  line.value = text.line; show();
+  line.oninput = () => { setText({ line: +line.value }); show(); $("#text-reset").disabled = isDefaultText(); };
 }
 // (the same gap is another number of lines with another line height, or in the other style)
 function gapLabel() {
@@ -2963,12 +2972,7 @@ function renderKeys() {
   // (Terminal has one block, always solid: Soft and Block are the same there)
   segRadios($("#cursor"), terminal() ? [["block", "Block"], ["line", "Line"]] : [["soft", "Soft"], ["block", "Block"], ["line", "Line"]],
     terminal() && text.cursor === "soft" ? "block" : text.cursor, "c", (v) => setText({ cursor: v }));
-  $("#cursor").hidden = $("#cursor-title").hidden = mode !== "vim";
-  segRadios($("#caret"), [["smooth", "Smooth"], ["instant", "Instant"]], text.caret, "w", (v) => setText({ caret: v }));
-  const line = $("#line"), out = $("#line-out");
-  const show = () => { out.textContent = lineLabel(text.line); line.setAttribute("aria-valuetext", out.textContent); line.style.setProperty("--f", String((text.line - LINE_HIGHEST) / (LINE_OFF - LINE_HIGHEST))); };
-  line.value = text.line; show();
-  line.oninput = () => { setText({ line: +line.value }); show(); };
+  $("#cursor-box").hidden = mode !== "vim";
   renderAdaptive(mode);
   $("#keys-note").textContent = mode === "vim"
     ? "{ and } go to the previous and next card. :font, :size and :weight also work from the command line. While you write or select, Ctrl+B is bold and Ctrl+I italic. g? opens a question or asks for one; Ctrl+Y keeps it, Ctrl+E lets it go."
@@ -3798,7 +3802,7 @@ $("#mono-fold").onclick = () => {
 };
 $("#mono-reset").onclick = () => { setAdapt(MONO_MATCH); renderAdaptive(keysMode()); $("#mono-fold").focus({ preventScroll: true }); };
 
-// ---------------- the writing cursor, gliding unless asked not to (Settings → Keys → "Cursor while writing") ----------------
+// ---------------- the writing cursor, gliding unless asked not to (Settings → Text → "Cursor while writing") ----------------
 const smoothCursor = smoothCaret({
   on: () => text.caret === "smooth" && !reducedMotion(),
   mode: (view) => { const k = keysMode(); return k === "emacs" || (k === "vim" && !getCM(view)?.state.vim?.insertMode) ? "block" : "line"; },

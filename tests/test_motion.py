@@ -276,8 +276,14 @@ class Motion(unittest.TestCase):
                             self.assertLessEqual(abs(a - b), 0 if width <= 600 else 1)
                     # (Text: the sample of your words is as wide as the font tiles and the rows under it, as Look's picture is)
                     if pane == "text":
-                        self.assertEqual([s[0] for s in r["sides"]], ["sample", "fonts", "sliders"])
+                        self.assertEqual([s[0] for s in r["sides"]], ["sample", "fonts", "sliders", "writing"])
                         self.assertEqual({tuple(s[1:]) for s in r["sides"]}, {tuple(r["sides"][1][1:])}, r["sides"])
+
+    def test_while_writing_is_in_text_with_what_was_saved(self):
+        for width, panes in self.topics.items():
+            with self.subTest(width=width):
+                self.assertEqual(panes["text"]["writing"], {"seen": ["35", "35% down", "Instant"], "cut": 0,
+                    "resets": [False, True, False], "after": ["50", "Smooth", True], "saved": 50})
 
     def test_off_is_said_only_while_it_is_off(self):
         # on, nothing beside the switch says "off" (the Terminal names its kind of screen there), and nothing moves

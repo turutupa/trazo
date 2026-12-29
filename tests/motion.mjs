@@ -261,7 +261,7 @@ try {
     // Settings' topics at one width, each topic open in turn: whether the row has more than it shows (and a bar to scroll
     // it), where each tab and the close chip stand, the tabs' names as read out, and which one has the focus
     async topics({ width }) {
-      await open({}, { width, height: 800 });
+      await open({ "diary.text": JSON.stringify({ line: 35, caret: "instant" }) }, { width, height: 800 });
       await run(() => document.querySelector("#open-settings").click()); await wait(400);
       const r = {};
       for (const pane of ["look", "text", "keys", "ai"]) {
@@ -272,7 +272,15 @@ try {
             tabs: [...document.querySelectorAll("#topics [role=tab]")].map(b), close: b(document.querySelector("#settings-close")), sheet: b(document.querySelector("#settings .sheet")),
             names: [...document.querySelectorAll("#topics [role=tab]")].map((t) => t.textContent.trim()), focus: document.activeElement?.id, chosen: document.querySelector("#topics [aria-selected=true]")?.id,
             // (Text: the sample of your words, and the font tiles and the rows under it, by their left and right sides)
-            sides: [...document.querySelectorAll("#pane-text:not([hidden]) :is(#sample, #fonts, #sliders)")].map((n) => { const q = n.getBoundingClientRect(); return [n.id, Math.round(q.left), Math.round(q.right)]; }) };
+            sides: [...document.querySelectorAll("#pane-text:not([hidden]) :is(#sample, #fonts, #sliders, #writing)")].map((n) => { const q = n.getBoundingClientRect(); return [n.id, Math.round(q.left), Math.round(q.right)]; }) };
+        });
+        // ("While writing": what was saved shows, all of it fits, and moving the line back leaves only the cursor to reset)
+        if (pane === "text") r.text.writing = await run(() => {
+          const q = (s) => document.querySelector(`#pane-text ${s}`), line = q("#line"), on = () => q("#caret [aria-checked=true]").textContent, off = () => q("#text-reset").disabled;
+          const seen = [line.value, q("#line-out").textContent, on()], cut = [...document.querySelectorAll("#writing, #writing *")].filter((n) => n.scrollWidth > n.clientWidth + 1 && n.clientWidth).length;
+          const move = (v) => { line.value = v; line.dispatchEvent(new Event("input")); return off(); };
+          q('[data-key="w-smooth"]').click(); const resets = [off(), move(50), move(60)]; q("#text-reset").click();
+          return { seen, cut, resets, after: [line.value, on(), off()], saved: JSON.parse(localStorage.getItem("diary.text")).line };
         });
       }
       return r;

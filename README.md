@@ -182,11 +182,11 @@ Size (14 to 28 px), Line spacing (1.2 to 2.2) and Letter spacing (-0.05 to +0.1 
 above, and goes back to it with its own button, or all at once with "Match everything". With a size or spacing of its
 own the text can wrap differently in the mono; the line you are on still stays where it is on screen.
 
-"Writing line" (Settings → Keys) is how far down the window the line being written may get: the middle by default. From
+"Writing line" (Settings → Text, under "While writing") is how far down the window the line being written may get: the middle by default. From
 there the page moves up with it, also at the end of the page. A line higher up stays where it is, and in vim only insert
 mode moves the page. "Off", at the right end, lets the line go down to the window's edge.
 
-"Cursor while writing" (Settings → Keys, with any keys) is Smooth, the default, or Instant. Smooth: the cursor glides
+"Cursor while writing" (Settings → Text, with any keys) is Smooth, the default, or Instant. Smooth: the cursor glides
 to its place as you type, delete, move or click, in every vim mode too, in about a tenth of a second (a little longer
 across the card), and keeps up with a held key. Scrolling and changes of font stay instant, and so does everything with
 reduced motion set in the system.
