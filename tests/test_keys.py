@@ -205,8 +205,8 @@ class Keys(unittest.TestCase):
         # ---- review 2
         days = cls.days
         # A day's words undone while the save that held them is slow: the undo is saved when that save ends (vim: o, a
-        # word, Esc, u; plain: a word, Ctrl+Z)
-        for keys, d, write, undo in (("vim", days[-2], "<Esc>oRegret<Esc>", "u"), ("plain", days[-3], " Regret", "<C-z>")):
+        # word, Esc, uu (o's new line is an undo of its own); plain: a word, Ctrl+Z)
+        for keys, d, write, undo in (("vim", days[-2], "<Esc>oRegret<Esc>", "uu"), ("plain", days[-3], " Regret", "<C-z>")):
             run(f"undo while saving {keys}", keys, [
                 {"js": disk(d), "name": "before"}, {"js": f"put('{d}', {'false' if keys == 'vim' else 'true'})"},
                 {"keys": write, "after": 50}, {"hold": DAY_PUT}, {"wait": 1000},
@@ -380,6 +380,7 @@ class Keys(unittest.TestCase):
             with self.subTest(keys):
                 self.assertIn("the river was high", got["before"])
                 self.assertNotIn("Regret", got["page"])
+                self.assertIn("high.\n\nA second", got["page"])     # (undone whole, its new line too)
                 self.assertGreaterEqual(got["held"], 1)          # (the save of "Regret" was on its way)
                 self.assertIsNotNone(got["after"])
                 self.assertNotIn("Regret", got["after"])
