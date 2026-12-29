@@ -18,6 +18,7 @@ import { VIEWS, DUSKS, UPLAND_TILE, uplandPicture, setDay } from "./upland.js";
 import { modernPicture, terminalPicture } from "./pictures.js";
 import { DYES, LOOM_TILE, loomPicture, dressDay } from "./loom.js";
 import { setSound, play, lift, phrase, kitOf, TERMINAL_KITS } from "./sound.js";
+import { kept } from "./kept.js";
 
 // ---------------- settings ----------------
 const PAUSE_MS = 15000;         // stillness after a finished thought before a question may come
@@ -155,6 +156,7 @@ function applyKeys() {
     v.dispatch({ effects: [vimKeys.reconfigure(keyExt()), baseKeys.reconfigure(baseKeymap())] });
     if (on) watchVim(v);
   }
+  keptPage.rekey([vimKeys.reconfigure(keyExt()), baseKeys.reconfigure(baseKeymap())]);
   const f = focusedEntry();
   if (f) showMode(f.view); else setMode(on ? "normal" : "plain");
   adaptiveRefresh();
@@ -603,6 +605,8 @@ const slash = createSlash({
   inVimNormal: (view) => inVimNormal(view),
   newEntryFromSlash: (view, f, to) => slashNewEntry(view, f, to),
   askFromSlash: (view, f, to) => { view.dispatch({ changes: { from: f, to }, userEvent: "delete" }); askNow(view); },
+  inKept: (view) => keptPage.owns(view),
+  keepFromSlash: (view, f, to) => keptPage.keepFromSlash(view, f, to),
 });
 // "/new" takes its own line away (and the line itself, when that leaves it empty) and opens a new card.
 function slashNewEntry(view, f, to) {
@@ -1366,6 +1370,7 @@ async function loadAndHop(w) {
 // either while older days load.
 let hopped;
 Vim.defineAction("cardHop", (cm, args) => {
+  if (keptPage.hop(cm.cm6, args.forward ? 1 : -1)) { hopped = undefined; return; }      // (in Kept: from list to list)
   hopped = hopCards(cm.cm6, args.forward ? 1 : -1, args.repeat);
   if (!hopped && hopWait?.view === cm.cm6) hopped = hopWait.done;
   // while a macro is recorded, its "recording @a" line sits in the card where that began, and closing it (q) would
@@ -1646,7 +1651,7 @@ function viewAtY(y, dir) {
 }
 Vim.defineAction("qdScroll", (cm, args) => {
   const view = cm.cm6, y = caretMid(view);
-  if (y == null) return;
+  if (y == null || keptPage.scroll(view, args.where)) return;      // (Kept scrolls its own sheet)
   // (in a frame a day's first line keeps its date in sight, also for zt and in a low window)
   const least = framed() ? cursorRoom(view).top + view.defaultLineHeight / 2 : 0;
   scrollLineTo(y, args.where, least);
@@ -1661,6 +1666,7 @@ Vim.mapCommand("zb", "action", "qdScroll", { where: "bottom" });
 // an operator (d Ctrl-d) stay inside their card.
 const pageMove = (cm, head, args, vim) => {
   const view = cm.cm6, off = cm.indexFromPos(head), at = view.coordsAtPos(off);
+  if (keptPage.owns(view)) return keptPage.page(cm, head, args);      // (Kept moves through its own sheet)
   if (!at) return head;
   const x = vim.qdGoalX != null && vim.lastMotion === pageMove ? vim.qdGoalX : at.left;
   vim.qdGoalX = x;
@@ -3484,6 +3490,45 @@ const smoothCursor = smoothCaret({
   on: () => text.caret === "smooth" && !reducedMotion(),
   mode: (view) => { const k = keysMode(); return k === "emacs" || (k === "vim" && !getCM(view)?.state.vim?.insertMode) ? "block" : "line"; },
   look: (view) => adaptState.get(view)?.paint || null,
+});
+
+// ---------------- Kept: one page for what stays (src/kept.js) ----------------
+// It is written in the days' own editor (addEntry), without what belongs to a day: the questions, "New entry", a card
+// taken away when emptied, the adaptive font, and the room a day keeps on the page around the cursor.
+let keptSaid = 0;
+const keptDay = () => focusedEntry() || (lastView?.dom.isConnected && entryOf(lastView)) || cards.get(today)?.entries.at(-1) || null;
+const keptPage = kept({
+  extensions: () => [
+    blockKeys, slashKeys, formatKeys, blockExtensions(),
+    Prec.highest(keymap.of([
+      { key: "Enter", run: listEnter },
+      { key: "Tab", run: (v) => shiftItems(v, 1) },
+      { key: "Shift-Tab", run: (v) => shiftItems(v, -1) },
+      { key: "Backspace", run: listBackspace },
+      { key: "ArrowDown", run: screenMove(true) },
+      { key: "ArrowUp", run: screenMove(false) },
+      { key: "Shift-ArrowDown", run: screenMove(true, true) },
+      { key: "Shift-ArrowUp", run: screenMove(false, true) },
+      { key: "Ctrl-n", run: emacsLine(true) },
+      { key: "Ctrl-p", run: emacsLine(false) },
+    ])),
+    vimKeys.of(keyExt()), drawSelection({ cursorBlinkRate: 1100 }), fullSelection, history(), baseKeys.of(baseKeymap()), EditorView.lineWrapping,
+    EditorView.theme({      // (as a day's card)
+      "&": { backgroundColor: "transparent", fontSize: "var(--size)" },
+      ".cm-scroller": { fontFamily: "var(--text)", lineHeight: "var(--lh)", overflow: "visible" },
+      "&.cm-focused": { outline: "none" },
+      ".cm-cursor, .cm-dropCursor": { borderLeft: "2.5px solid var(--accent)", marginLeft: "-1px" },
+    }),
+    tables, listCursor, preview, smoothCursor, slashMenu,
+  ],
+  keysMode, showMode, toast, reduced: reducedMotion, today: () => today || localToday(), typed: keySound,
+  day: () => { const e = keptDay(); return e && { view: e.view, date: e.day.date }; },
+  go: (date) => openDay(date),
+  say: (t) => { status(t); clearTimeout(keptSaid); keptSaid = setTimeout(() => status(), 2600); },
+  focusDay: () => { const e = keptDay(); if (e) { e.view.focus(); showMode(e.view); } },
+  left: () => (cards.get(today)?.entries.at(-1).el || daysEl).getBoundingClientRect().left,
+  size: () => text.size,
+  blocked: () => dlg.open || daysEl.hidden,
 });
 
 // ---------------- start ----------------
