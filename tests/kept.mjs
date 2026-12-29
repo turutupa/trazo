@@ -1,0 +1,279 @@
+// node kept.mjs <browser> <address> <diary folder> <{today, before} as JSON>: Kept in the real page, headless, with real
+// keys, in each key mode. Prints {check: [ok, what was seen…]} for test_kept.py. The diary it is given has today (a line
+// and a task), a day two days before, and a kept.md with three lists (Quotes, Films to see, For the cottage).
+import { spawn } from "child_process";
+import fs from "fs";
+import os from "os";
+import path from "path";
+const [exe, address, diary, datesJson] = process.argv.slice(2), dates = JSON.parse(datesJson), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "candlewick-kept-"));
+const browser = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run",
+  "--password-store=basic", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore", detached: process.platform !== "win32" });
+async function stop(failed) {
+  try { if (process.platform === "win32") browser.kill(); else process.kill(-browser.pid, "SIGKILL"); } catch { /* gone already */ }
+  await wait(300);
+  try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* the browser still has it */ }
+  if (failed) { console.error(failed); console.log(JSON.stringify(out)); process.exit(1); }
+}
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop(signal));
+browser.on("error", stop);
+setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.CANDLEWICK_PAGE_SECONDS || 160));
+const out = {}, dayFile = path.join(diary, dates.today.slice(0, 4), `${dates.today}.md`);
+const onDisk = async () => (await (await fetch(`${address}/api/kept`)).json()).text;
+const fileState = () => { const s = fs.statSync(dayFile); return [fs.readFileSync(dayFile, "utf8"), s.mtimeMs]; };
+let port;
+
+// One tab: its own connection, evaluate, and keys pressed as a person would (<C-h>, <C-S-K>, <CR>, <Esc>)
+async function tab(target) {
+  const ws = new WebSocket(target.webSocketDebuggerUrl), asked = new Map(), errors = [];
+  await new Promise((r, no) => { ws.onopen = r; ws.onerror = no; });
+  // (an editor's own failures are only written to the console: those count too)
+  ws.onmessage = ({ data }) => {
+    const m = JSON.parse(data);
+    if (m.id) asked.get(m.id)?.(m);
+    else if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+    else if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") errors.push(m.params.args.map((a) => a.description || a.value).join(" "));
+  };
+  let id = 0;
+  const send = (method, params = {}) => new Promise((r, no) => { asked.set(++id, (m) => (m.error ? no(new Error(m.error.message)) : r(m.result))); ws.send(JSON.stringify({ id, method, params })); });
+  const run = async (f, ...args) => { const r = await send("Runtime.evaluate", { expression: `(${f})(...${JSON.stringify(args)})`, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+  const VK = { Esc: ["Escape", 27], CR: ["Enter", 13, "\r"], BS: ["Backspace", 8], Down: ["ArrowDown", 40], Up: ["ArrowUp", 38], Tab: ["Tab", 9] };
+  const press = async (keys) => {
+    for (const k of keys.match(/<[\w-]+>|[^]/gu)) {
+      const [, ctrl, shift, name] = /^<(C-)?(S-)?(\w+)>$/.exec(k) || [, , , k], [key, code, text] = VK[name] || [name, /^[a-z0-9]$/i.test(name) ? name.toUpperCase().charCodeAt(0) : 0, ctrl ? undefined : name];
+      const e = { key, code: /^[a-z]$/i.test(name) ? "Key" + name.toUpperCase() : key, windowsVirtualKeyCode: code, modifiers: (ctrl ? 2 : 0) + (shift ? 8 : 0), text };      // (emacs reads the code)
+      await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...e });
+      await send("Input.dispatchKeyEvent", { type: "keyUp", ...e, text: undefined });
+    }
+  };
+  await send("Runtime.enable"); await send("Page.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1300, height: 900, deviceScaleFactor: 1, mobile: false });
+  // every request the page makes, and the helpers the checks share
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__cwStart = Date.now() - 6000; if (!window.__req) { window.__req = []; const f = window.fetch; window.fetch = (u, o) => { __req.push((o?.method || "GET") + " " + u); return f(u, o); }; }
+    window.viewOf = (c) => c && (c.cmTile?.view || c.cmView?.view || c.cmTile?.root?.view);
+    window.dayV = () => viewOf(document.querySelector(".day.today .cm-content"));
+    window.keptV = () => viewOf(document.querySelector(".kp-sheet .cm-content"));
+    window.keptText = () => keptV()?.state.doc.toString() ?? null;
+    window.where = () => document.activeElement?.closest?.(".kp-sheet") ? "kept" : document.activeElement?.closest?.("section.entries")?.dataset.date || "none";
+    window.isOpen = () => !!document.querySelector(".kp-sheet")?.classList.contains("on");
+    window.curLine = () => { const v = keptV(); return v.state.doc.lineAt(v.state.selection.main.head).text; };
+    window.toLine = (v, text) => { const d = v.state.doc; for (let n = 1; n <= d.lines; n++) if (d.line(n).text === text || d.line(n).text.endsWith(text.slice(2))) { v.focus(); v.dispatch({ selection: { anchor: d.line(n).from + (/^- \\[[ x]\\] /.test(text) ? 6 : /^- /.test(text) ? 2 : 0) } }); return true; } return false; };
+    window.cursors = () => [...document.querySelectorAll(".cm-editor")].filter((e) => [...e.querySelectorAll(".cm-cursor, .cm-fat-cursor")].some((c) => c.checkVisibility() && getComputedStyle(c).display !== "none")).length;` });
+  const load = async (mode) => {
+    await fetch(`${address}/api/prefs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ "diary.keys": mode }) });
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("diary.keys", ${JSON.stringify(mode)});` });
+    await send("Page.navigate", { url: `${address}/?${mode}${Math.random()}` });
+    await settle();
+  };
+  const settle = async () => {
+    for (let i = 0; i < 100; i++) { await wait(100); if (await run(() => !document.querySelector("#opening") && !!window.dayV?.() && !!document.querySelector(".kp-word")).catch(() => false)) break; }
+    await wait(300);
+  };
+  // the cursor at the end of today's first line, in the day
+  const inDay = (line = 1) => run((n) => { const v = dayV(); v.focus(); v.dispatch({ selection: { anchor: v.state.doc.line(n).to } }); }, line);
+  const until = async (f, ms = 3000) => { for (let t = 0; t < ms; t += 50) { if (await run(f).catch(() => false)) return true; await wait(50); } return false; };
+  return { send, run, press, load, settle, inDay, until, errors, ws };
+}
+
+async function check(name, f) {
+  try { out[name] = await f(); } catch (e) { out[name] = [false, String(e?.stack || e)]; }
+}
+
+let failed = null;
+try {
+  for (let i = 0; i < 150 && !port; i++) { await wait(100); try { port = fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch { /* not up yet */ } }
+  const first = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === "page");
+  const A = await tab(first);
+  let [dayBefore, mtimeBefore] = fileState();
+
+  // ---- plain keys first, on a page where Kept has never been opened
+  await A.load("plain");
+  await check("closed", async () => {
+    const seen = await A.run(() => [!document.querySelector(".kp-sheet .cm-editor"), !__req.some((r) => r.includes("/api/kept")),
+      getComputedStyle(document.querySelector("#bar .kp-word")).color, document.querySelector(".kp-word").getAttribute("aria-expanded"), document.querySelector(".kp-word").hasAttribute("title")]);
+    return [seen[0] && seen[1] && seen[2] === "rgba(0, 0, 0, 0)" && seen[3] === "false" && !seen[4], ...seen];
+  });
+  await check("not-counted", async () => {
+    const before = await A.run(() => document.querySelector("#status").textContent);
+    await A.inDay(); await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept");
+    await A.run(() => { const v = keptV(); v.dispatch({ selection: { anchor: v.state.doc.length } }); });
+    await A.press("<CR>one two three four"); await wait(1000);
+    const after = await A.run(() => document.querySelector("#status").textContent);
+    const disk = await onDisk();
+    return [before === after && /\d+ words? today/.test(after) && disk.includes("one two three four"), before, after];
+  });
+  await check("hl-plain", async () => {
+    const seen = [];
+    await A.inDay(); await A.press("<C-h>"); await wait(150); seen.push(await A.run(() => [where(), isOpen()]));
+    await A.press("<C-l>"); await wait(150); seen.push(await A.run(() => where()));
+    await A.press("<C-k>"); await wait(400); seen.push(await A.run(() => isOpen()));
+    await A.press("<C-k>"); await wait(150); seen.push(await A.run(() => [where(), isOpen()]));
+    // Ctrl+Shift+K is still CodeMirror's "delete the line" in a day
+    await A.run(() => { const v = dayV(); v.focus(); v.dispatch({ changes: { from: v.state.doc.length, insert: "\nscratch" }, selection: { anchor: v.state.doc.length + 8 } }); });
+    await A.press("<C-S-K>"); await wait(150);
+    seen.push(await A.run(() => [dayV().state.doc.toString().includes("scratch"), !!document.querySelector(".kp-pop.on")]));
+    await A.run(() => { const v = dayV(); v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.doc.toString().replace(/\n?scratch$/, "") } }); });
+    const ok = seen[0][0] === "kept" && seen[0][1] && seen[1] === dates.today && seen[2] === true && seen[3][0] === dates.today && !seen[3][1] && !seen[4][0] && !seen[4][1];
+    return [ok, ...seen];
+  });
+  // typed right after opening, and right before the page goes: both are there after a reload
+  await check("quick", async () => {
+    await A.load("plain");
+    await A.inDay(); await A.press("<C-k>Hello ");
+    await A.until(() => isOpen());
+    await A.press("now"); await A.send("Page.reload"); await A.settle();
+    await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept");
+    const t = await A.run(() => keptText()), disk = await onDisk();
+    return [t.includes("Hello now") && disk.includes("Hello now"), t.split("\n").slice(0, 3)];
+  });
+
+  // ---- emacs keeps its Ctrl+K (kill line), Ctrl+L and Ctrl+H
+  await A.load("emacs");
+  await check("hl-emacs", async () => {
+    // Kept takes none of the three: each goes on through the day's editor to the window (what Emacs then does with
+    // it is its own business), and Kept stays shut
+    const was = await A.run(() => { window.__through = []; addEventListener("keydown", (e) => { if (e.ctrlKey) __through.push(e.key); }); return dayV().state.doc.toString(); });
+    await A.inDay();
+    await A.press("<C-h>"); await A.press("<C-l>"); await A.press("<C-k>"); await wait(400);
+    const seen = await A.run(() => [where(), isOpen(), __through]);
+    await A.run((t) => { const v = dayV(); if (v.state.doc.toString() !== t) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t } }); }, was);
+    return [seen[0] === dates.today && !seen[1] && seen[2].join() === "h,l,k", ...seen];
+  });
+
+  // ---- vim
+  await A.load("vim");
+  await check("open-close", async () => {
+    const seen = [];
+    await A.inDay(); await A.press("<Esc><C-k>"); await A.until(() => isOpen() && where() === "kept"); seen.push(await A.run(() => [isOpen(), where(), keptText().split("\n")[0]]));
+    await A.press("<Esc>"); await wait(400); seen.push(await A.run(() => [isOpen(), where(), document.documentElement.dataset.kp ?? null]));
+    await A.run(() => document.querySelector(".kp-word").click()); await wait(300); seen.push(await A.run(() => [isOpen(), document.querySelector(".kp-word").getAttribute("aria-expanded")]));
+    await A.run(() => document.querySelector(".kp-word").click()); await wait(400); seen.push(await A.run(() => [isOpen(), document.querySelector(".kp-word").getAttribute("aria-expanded")]));
+    const ok = seen[0][0] && seen[0][1] === "kept" && seen[0][2] === "# Quotes" && !seen[1][0] && seen[1][1] === dates.today && seen[1][2] === null && seen[2][0] && seen[2][1] === "true" && !seen[3][0] && seen[3][1] === "false";
+    return [ok, ...seen];
+  });
+  await check("hl-vim", async () => {
+    const seen = [];
+    await A.inDay(); await A.press("<Esc><C-h>"); await wait(200); seen.push(await A.run(() => [where(), isOpen(), document.documentElement.dataset.kp]));
+    await A.press("<C-l>"); await wait(200); seen.push(await A.run(() => where()));
+    await A.press("i"); await A.press("<C-h>"); await wait(200); seen.push(await A.run(() => where()));        // (in the middle of writing)
+    await A.press("<C-l>"); await wait(200); seen.push(await A.run(() => [where(), document.querySelector("#mode").textContent]));
+    await A.press("<Esc><C-h>"); await wait(150); await A.press("<C-h>"); await wait(200); seen.push(await A.run(() => document.querySelector(".kp-pop.on [aria-selected=true]")?.textContent ?? null));
+    await A.press("<Esc>"); await wait(100); seen.push(await A.run(() => [!!document.querySelector(".kp-pop.on"), where()]));
+    await A.press("<C-l>"); await wait(200);
+    const ok = seen[0][0] === "kept" && seen[0][1] && seen[1] === dates.today && seen[2] === "kept" && seen[3][0] === dates.today && seen[3][1] === "INSERT" && seen[4] === "Quotes" && !seen[5][0] && seen[5][1] === "kept";
+    return [ok, ...seen];
+  });
+  await check("picker", async () => {
+    const seen = [];
+    await A.inDay(); await A.press("<C-h>"); await wait(150);
+    await A.run(() => toLine(keptV(), "- It was the right blue all along."));
+    await A.press("<C-h>"); await wait(100); seen.push(await A.run(() => [...document.querySelectorAll(".kp-pop.on [data-i]")].map((n) => n.textContent)));
+    await A.press("j<C-n>k<Down>"); seen.push(await A.run(() => document.querySelector(".kp-pop.on [aria-selected=true]")?.textContent));
+    await A.press("<CR>"); await wait(500); seen.push(await A.run(() => [!!document.querySelector(".kp-pop.on"), where(), curLine(), document.querySelector(".kp-head").textContent]));
+    // k on a list's name offers the lists; Tab takes one too
+    await A.run(() => toLine(keptV(), "# Films to see")); await A.press("k"); await wait(100); seen.push(await A.run(() => document.querySelector(".kp-pop.on [aria-selected=true]")?.textContent ?? null));
+    await A.press("<Up><Tab>"); await wait(500); seen.push(await A.run(() => curLine()));
+    const ok = seen[0].join() === "Quotes,Films to see,For the cottage" && seen[1] === "For the cottage" && !seen[2][0] && seen[2][1] === "kept" && seen[2][2].startsWith("- Oil for the hinge")
+      && seen[3] === "Films to see" && seen[4].endsWith("It was the right blue all along.");
+    return [ok, ...seen];
+  });
+  await check("braces", async () => {
+    await A.run(() => toLine(keptV(), "- It was the right blue all along."));
+    const seen = [];
+    for (const k of ["}", "}", "{", "{", "{"]) { await A.press(k); await wait(450); seen.push(await A.run(() => curLine())); }
+    const ok = seen[0] === "- [ ] Paterson" && seen[1].startsWith("- Oil") && seen[2] === "- [ ] Paterson" && seen[3].endsWith("It was the right blue all along.") && seen[4] === seen[3];
+    return [ok, ...seen];
+  });
+  await check("tick", async () => {
+    await A.run(() => toLine(keptV(), "- [ ] Paterson")); await A.press("<C-CR>"); await wait(100);
+    const a = await A.run(() => curLine());
+    await A.run(() => { const all = [...document.querySelectorAll(".kp-sheet .task-box")], b = all.find((x) => x.closest(".cm-line")?.textContent.includes("Columbus"));
+      if (!b) throw new Error("no box: " + isOpen() + " " + [...document.querySelectorAll(".kp-sheet .cm-line")].map((x) => x.outerHTML).join("|").slice(0, 1500)); b.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })); });
+    await wait(900);
+    const t = await A.run(() => keptText()), disk = await onDisk();
+    return [a === "- [x] Paterson" && t.includes("- [ ] Columbus") && disk.includes("- [x] Paterson\n- [ ] Columbus"), a];
+  });
+  await check("gx", async () => {
+    await A.run(() => toLine(keptV(), keptText().split("\n").find((l) => l.startsWith("- Oil"))));
+    await A.press("gx"); await wait(1200);
+    const w = await A.run(() => [where(), isOpen(), document.documentElement.dataset.kp ?? null]);
+    return [w[0] === dates.before, ...w];
+  });
+  await A.press("<Esc>");
+  await check("one-cursor", async () => {
+    const seen = [];
+    await A.inDay(); await A.press("<Esc>"); await wait(100);
+    seen.push(await A.run(() => cursors()));
+    await A.press("<C-h>"); seen.push(await A.run(() => [where(), cursors()]));
+    await wait(200); seen.push(await A.run(() => cursors()));
+    await A.press("<C-l>"); seen.push(await A.run(() => [where(), cursors()]));
+    await wait(200); seen.push(await A.run(() => cursors()));
+    await A.press("i"); await A.press("<C-h>"); await wait(200); seen.push(await A.run(() => [where(), cursors()]));
+    await A.press("<C-l>"); await wait(200); seen.push(await A.run(() => cursors())); await A.press("<Esc>");
+    return [seen[0] === 1 && seen[1][1] <= 1 && seen[2] === 1 && seen[3][1] <= 1 && seen[4] === 1 && seen[5][0] === "kept" && seen[5][1] === 1 && seen[6] === 1, ...seen];
+  });
+  // keeping: the line one stands on, the words selected, and from the slash menu. The day is only read.
+  await A.press("<C-k>"); await wait(1500);
+  [dayBefore, mtimeBefore] = fileState();
+  await A.run(() => { __req.length = 0; });
+  await check("keep-line", async () => {
+    await A.inDay(); await A.press("<Esc>0"); await A.press("<C-S-K>"); await wait(400);
+    const menu = await A.run(() => [document.querySelector(".kp-pop.on p")?.textContent, [...document.querySelectorAll(".kp-pop.on [data-i]")].map((n) => n.textContent)]);
+    await A.press("<CR>"); await wait(1000);
+    const disk = await onDisk(), re = new RegExp(`^- .*It was the right blue all along\\.\\n- The house is quiet\\. \\[\\d+ \\w+\\]\\(${dates.today}\\.md\\)$`, "m");
+    return [menu[0] === "Keep in" && menu[1].length === 3 && re.test(disk) && (await A.run(() => where())) === dates.today, menu, disk.split("\n").slice(0, 5)];
+  });
+  await check("keep-words", async () => {
+    await A.run(() => { const v = dayV(); v.focus(); v.dispatch({ selection: { anchor: v.state.doc.toString().indexOf("quiet") } }); });
+    await A.press("ve<C-S-K>"); await wait(400);
+    const first = await A.run(() => document.querySelector(".kp-pop.on [data-i]")?.textContent);
+    await A.press("j"); await A.press("<CR>"); await wait(1000);
+    const disk = await onDisk(), mode = await A.run(() => document.querySelector("#mode").textContent);
+    return [first === "Quotes" && new RegExp(`^- \\[ \\] quiet \\[\\d+ \\w+\\]\\(${dates.today}\\.md\\)$`, "m").test(disk) && mode === "NORMAL", first, mode];
+  });
+  await check("keep-slash", async () => {
+    await A.inDay(2); await A.press("<Esc>"); await A.run(() => { const v = dayV(); v.dispatch({ selection: { anchor: v.state.doc.line(2).from } }); });
+    await A.press("i/keep"); await wait(250);
+    const offered = await A.run(() => document.querySelector(".pop.slash")?.textContent.includes("Keep this"));
+    await A.press("<CR>"); await wait(500);
+    const menu = await A.run(() => document.querySelector(".kp-pop.on p")?.textContent ?? null);
+    await A.press("<CR>"); await wait(1000); await A.press("<Esc>");
+    const disk = await onDisk(), day = await A.run(() => dayV().state.doc.toString());
+    return [offered && menu === "Keep in" && (disk.match(/The house is quiet\./g) || []).length === 2 && day === dayBefore.replace(/\r\n/g, "\n").replace(/\n$/, ""), offered, menu, day];
+  });
+  await check("day-untouched", async () => {
+    await wait(1200);
+    const [now, mtime] = fileState(), puts = await A.run(() => __req.filter((r) => r.startsWith("PUT /api/day")));
+    return [now === dayBefore && mtime === mtimeBefore && !puts.length, puts, mtime - mtimeBefore];
+  });
+
+  // ---- two windows: what each writes is kept, and a window closed unsaved loses nothing
+  const made = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json();
+  const B = await tab(made);
+  await check("two", async () => {
+    await A.load("plain"); await B.load("plain");
+    for (const T of [A, B]) { await T.inDay(); await T.press("<C-k>"); await T.until(() => isOpen() && where() === "kept"); }
+    await A.run(() => { const v = keptV(); v.focus(); v.dispatch({ selection: { anchor: v.state.doc.line(2).to } }); });
+    await B.run(() => { const v = keptV(), d = v.state.doc; for (let n = 1; n <= d.lines; n++) if (d.line(n).text.includes("Columbus")) { v.focus(); v.dispatch({ selection: { anchor: d.line(n).to } }); } });
+    await A.press("<CR>Alpha line"); await B.press("<CR>Beta line");
+    await wait(2500);
+    const disk = await onDisk(), b = await B.run(() => keptText());
+    await A.run(() => dispatchEvent(new Event("focus"))); await wait(600);
+    const a = await A.run(() => keptText());
+    const both = (t) => /^- Alpha line$/m.test(t) && /^- \[ \] Beta line$/m.test(t);
+    return [both(disk) && both(b) && both(a) && a === disk && b === disk, disk.split("\n")];
+  });
+  await check("close-window", async () => {
+    await B.run(() => { const v = keptV(); v.focus(); v.dispatch({ selection: { anchor: v.state.doc.length } }); });
+    await B.press("<CR>zebra crossing");
+    await fetch(`http://127.0.0.1:${port}/json/close/${made.id}`);
+    await wait(1200);
+    const disk = await onDisk();
+    return [disk.includes("zebra crossing"), disk.split("\n").slice(-3)];
+  });
+  if (A.errors.length || B.errors.length) out.errors = [false, ...A.errors, ...B.errors];
+  await A.send("Browser.close").catch(() => {});
+} catch (e) { failed = e; }
+await stop(failed);
+console.log(JSON.stringify(out));
+process.exit(0);
