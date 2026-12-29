@@ -34,6 +34,12 @@
 :is(html, .upl-pv)[data-style="upland"][data-tone="dark"][data-dusk="umber"] {
   --ember: #8D5729; --desk: #201915; --s1: #1B1613; --s2: #241C17; --s3: #452E1F; --glow: #57391F; --line: #44352A; --line-strong: #73593F; --tint: #30251C; --chosen: #3B2D22; --leaf: #2B211B;
   --f1: #33241A; --f1b: #45301F; --f2: #201711; --f2b: #2C1F16; --f3: #0F0A07; --f3b: #090604; }
+/* the birds that fly over the landscape (the gentle motion's flock): in the colour of the birds by the dates by day, and at
+   night dark against the sky, in the colour of the nearest hill's foot in that night. The birds by the dates stay light. */
+:is(html, .upl-pv)[data-style="upland"] { --mo-bird: var(--bird); }
+:is(html, .upl-pv)[data-style="upland"][data-tone="dark"] { --mo-bird: var(--f3b); }
+html[data-style="upland"] #bezel .mo-upland-wing { fill: var(--mo-bird); stroke: var(--mo-bird); stroke-width: .5; }
+
 /* granite, in the two mountain views: the plane in the light, the one between, the one in the shade, and its cracks.
    A little of the season, or of the night, is in all of them */
 :is(html, .upl-pv)[data-style="upland"] { --ra: color-mix(in srgb, #E9D2B6 88%, var(--f1)); --rm: color-mix(in srgb, #CDB8A6 82%, var(--f1)); --rb: color-mix(in srgb, #A99790 78%, var(--f2)); --rc: color-mix(in srgb, #75635F 80%, var(--f3)); --rl: #FBE9D0; --snow: #FBF5EC; --fall: #FFFAF0; }

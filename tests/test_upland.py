@@ -352,6 +352,23 @@ class UplandInThePage(unittest.TestCase):
             # at the end of the page the last words stand above where the page begins to fade out before the land
             self.assertGreaterEqual(end["gap"], walls if mountain else hills, at)
 
+    def test_the_flying_birds_are_dark_at_night_and_the_birds_by_the_dates_light(self):
+        birds = self.got["birds"]
+        self.assertEqual(len(birds), 4 + 4 * 4)
+        for at, b in birds.items():
+            if at.startswith("light"):
+                # by day the flying birds are the birds by the dates
+                self.assertEqual(b["flying"], b["bird"], at)
+            else:
+                # at night they are the darkest of the land in that night and season, darker than any of the sky
+                self.assertEqual(b["flying"], b["f3b"], at)
+                self.assertLess(contrast(rgb(b["flying"]), "#000000"), contrast(rgb(b["sky"]), "#000000"), at)
+            # and the birds by the dates keep their own colour, light at night
+            self.assertEqual(b["dates"], b["bird"], at)
+            if at.startswith("dark"):
+                self.assertGreater(contrast(rgb(b["dates"]), rgb(b["sky"])), 4.5, at)
+        self.assertEqual({b["dates"] for at, b in birds.items() if at.startswith("dark")}, {"rgb(194, 170, 144)"})
+
     def test_the_five_views_fit_in_their_row_in_settings(self):
         for w, row in self.got["settings"].items():
             self.assertTrue(row["shown"], w)
