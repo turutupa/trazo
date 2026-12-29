@@ -90,8 +90,8 @@ try {
   await A.load("plain");
   await check("closed", async () => {
     const seen = await A.run(() => [!document.querySelector(".kp-sheet .cm-editor"), !__req.some((r) => r.includes("/api/kept")),
-      getComputedStyle(document.querySelector("#bar .kp-word")).color, document.querySelector(".kp-word").getAttribute("aria-expanded"), document.querySelector(".kp-word").hasAttribute("title")]);
-    return [seen[0] && seen[1] && seen[2] === "rgba(0, 0, 0, 0)" && seen[3] === "false" && !seen[4], ...seen];
+      getComputedStyle(document.querySelector("#bar .kp-word")).opacity, document.querySelector(".kp-word").getAttribute("aria-expanded"), document.querySelector(".kp-word").hasAttribute("title")]);
+    return [seen[0] && seen[1] && seen[2] === "0" && seen[3] === "false" && !seen[4], ...seen];
   });
   await check("not-counted", async () => {
     const before = await A.run(() => document.querySelector("#status").textContent);

@@ -36,10 +36,12 @@ html[data-style="upland"] .kp-sheet .cm-editor .cm-content .cm-line:is(.cm-h, .c
 .kp-src { color: var(--muted); }
 .kp-from { all: unset; cursor: pointer; font: 400 14px/1 var(--sans); color: var(--muted); white-space: nowrap; display: inline-block; }
 .kp-from:hover { color: var(--accent); }
-/* the word at the foot: there for the pointer, and while Kept is open */
-#bar .kp-word { all: unset; flex: none; cursor: pointer; margin: 0 auto 0 10px; font: inherit; color: inherit; transition: color .18s cubic-bezier(.22, .61, .36, 1); }
+/* the word at the foot: there for the pointer, and while Kept is open. (Unseen by opacity, not by a transparent colour:
+   letters that are drawn, even in no colour, changed how the browser smooths the gear's edge beside them in Loom) */
+#bar .kp-word { all: unset; flex: none; cursor: pointer; margin: 0 auto 0 10px; font: inherit; color: inherit; transition: opacity .18s cubic-bezier(.22, .61, .36, 1); }
 #bar .kp-word:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-#bar:not(:hover) .kp-word:not(:focus-visible, [aria-expanded=true]) { color: transparent; }.kp-live { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#bar:not(:hover) .kp-word:not(:focus-visible, [aria-expanded=true]) { opacity: 0; }
+.kp-live { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* the small menu: which list to keep in, which list to go to */
 .kp-pop { position: fixed; z-index: 12; left: 0; top: 0; min-width: 190px; max-width: 320px; padding: 6px; background: var(--kp-pop, var(--card-today)); color: var(--ink);
   border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 14px 34px -14px var(--shadow); font: 400 15px/32px var(--sans); display: none; user-select: none; }

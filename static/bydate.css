@@ -100,7 +100,7 @@ html:not([data-style="modern"]) #mod-rows, html[data-style="modern"] #tube-box {
 html[data-style="modern"] #mod-picture { grid-area: 2 / 1; }
 #mod-rows .bd-none { display: flex; align-items: center; min-height: 40px; font-size: 14px; color: var(--muted); }
 .bd-row .why { flex: 1 1 0px; min-width: 0; line-height: 1.4; }
-@media (max-width: 560px) { .bd-row .why { flex-basis: 100%; min-height: 1.4em; } #mod-rows .bd-none { min-height: 0; margin-bottom: 8px; } }
+@media (max-width: 560px) { .bd-row .why { flex-basis: 100%; min-height: 1.4em; } #mod-rows .bd-none { margin-bottom: 8px; } }        /* (as tall as the other styles' first row, so the rows after it stand where theirs do) */
 
 /* the larger pictures: the sign of today's date, as on the page */
 :is(.set-picture, .alm-picture, .upl-picture, .lm-picture, .mod-picture) .bd { display: flex; flex: none; align-items: center; height: 0; }

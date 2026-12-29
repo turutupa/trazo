@@ -266,7 +266,7 @@ class ByTheDateInThePage(unittest.TestCase):
                 at = f"{style} {w}"
                 self.assertEqual((row["segs"], row["label"]), (1, "By the date"), at)
                 self.assertEqual(row["before"], OWN[style], at)
-                self.assertIn(row["after"], ("Sound", "Night", None), at)
+                self.assertEqual(row["after"], "Gentle motion", at)     # (the other row every style has follows it)
                 self.assertGreaterEqual(row["room"], 0, at)
                 self.assertEqual(row["names"], [[{"none": "Nothing"}.get(c, c.capitalize()), True] for c in CHOICES[style]], at)
                 self.assertGreaterEqual(row["smallest"], 14, at)
