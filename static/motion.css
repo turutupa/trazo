@@ -1,0 +1,64 @@
+/* Gentle motion (Settings → Look, src/motion.js): what its scenes draw. Every rule here asks for html[data-motion], which is
+   only there while a scene runs, or for a class that only a scene adds and takes away again, so with motion off none of
+   it applies and nothing in the page looks or costs any different. */
+
+/* ============ terminal: the afterglow (src/motion-terminal.js) ============ */
+/* what a letter looks like when it has just been struck; the steps below cool it to its own colour.
+   On the pale tubes a new letter is more vivid, not paler, and the glass round it is lit */
+html[data-motion][data-style="terminal"] { --mo-block: color-mix(in srgb, var(--mo-glow) 92%, transparent); --mo-hot: #97430E; --mo-glow: #FFFCF2; }
+html[data-motion][data-style="terminal"][data-glow="copper"] { --mo-hot: #A5370B; --mo-glow: #FFF6EE; }
+html[data-motion][data-style="terminal"][data-glow="cream"] { --mo-hot: #7D5312; --mo-glow: #FFFEFA; }
+html[data-motion][data-style="terminal"][data-glow="green"] { --mo-hot: #22700F; --mo-glow: #FBFFEE; }
+html[data-motion][data-style="terminal"][data-tone="dark"][data-glow] { --mo-block: color-mix(in srgb, var(--accent) 30%, transparent); --mo-hot: color-mix(in oklab, var(--accent) 62%, #fff); --mo-glow: color-mix(in srgb, var(--accent) 80%, transparent); }
+/* a highlight cannot read the colour under it, so each kind of text says its own (terminal.css) */
+html[data-motion][data-style="terminal"] .day :is(.cm-content, h2) { --mo-own: var(--past-ink); }
+html[data-motion][data-style="terminal"] .day.today :is(.cm-content, h2) { --mo-own: var(--ink); }
+html[data-motion][data-style="terminal"] :is(.cm-line.cm-h, .cm-c-q) { --mo-own: var(--accent); }
+html[data-motion][data-style="terminal"] .cm-h-mark { --mo-own: var(--tick); }
+html[data-motion][data-style="terminal"] .cm-placeholder { --mo-own: var(--muted); }
+html[data-motion][data-style="terminal"] .cm-tbl th { --mo-own: var(--ink); }
+html[data-motion][data-style="terminal"] .tag { --mo-own: var(--on-accent); --mo-hot: var(--on-accent); --mo-glow: transparent; }
+/* only for the diary's own text: said of everything, each of these twenty is worked out again for every element the browser looks at, with every key */
+html[data-motion][data-style="terminal"] :is(.cm-content, .day h2) {
+::highlight(mo-terminal-1) { color: color-mix(in oklab, var(--mo-hot) 5%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 5%, transparent); }
+::highlight(mo-terminal-2) { color: color-mix(in oklab, var(--mo-hot) 9%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 10%, transparent); }
+::highlight(mo-terminal-3) { color: color-mix(in oklab, var(--mo-hot) 14%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 15%, transparent); }
+::highlight(mo-terminal-4) { color: color-mix(in oklab, var(--mo-hot) 18%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 20%, transparent); }
+::highlight(mo-terminal-5) { color: color-mix(in oklab, var(--mo-hot) 23%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 25%, transparent); }
+::highlight(mo-terminal-6) { color: color-mix(in oklab, var(--mo-hot) 28%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 30%, transparent); }
+::highlight(mo-terminal-7) { color: color-mix(in oklab, var(--mo-hot) 32%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 35%, transparent); }
+::highlight(mo-terminal-8) { color: color-mix(in oklab, var(--mo-hot) 37%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 40%, transparent); }
+::highlight(mo-terminal-9) { color: color-mix(in oklab, var(--mo-hot) 41%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 45%, transparent); }
+::highlight(mo-terminal-10) { color: color-mix(in oklab, var(--mo-hot) 46%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 50%, transparent); }
+::highlight(mo-terminal-11) { color: color-mix(in oklab, var(--mo-hot) 51%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 55%, transparent); }
+::highlight(mo-terminal-12) { color: color-mix(in oklab, var(--mo-hot) 55%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 60%, transparent); }
+::highlight(mo-terminal-13) { color: color-mix(in oklab, var(--mo-hot) 60%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 65%, transparent); }
+::highlight(mo-terminal-14) { color: color-mix(in oklab, var(--mo-hot) 64%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 70%, transparent); }
+::highlight(mo-terminal-15) { color: color-mix(in oklab, var(--mo-hot) 69%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 75%, transparent); }
+::highlight(mo-terminal-16) { color: color-mix(in oklab, var(--mo-hot) 74%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 80%, transparent); }
+::highlight(mo-terminal-17) { color: color-mix(in oklab, var(--mo-hot) 78%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 85%, transparent); }
+::highlight(mo-terminal-18) { color: color-mix(in oklab, var(--mo-hot) 83%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 90%, transparent); }
+::highlight(mo-terminal-19) { color: color-mix(in oklab, var(--mo-hot) 87%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 95%, transparent); }
+::highlight(mo-terminal-20) { color: color-mix(in oklab, var(--mo-hot) 92%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 100%, transparent); }
+}
+/* the same letters once more, exactly over the real ones; and the block the cursor left */
+.mo-terminal-spark { position: absolute; z-index: 1; white-space: pre; color: var(--mo-hot); text-shadow: none; pointer-events: none; user-select: none; opacity: 0; }
+html[data-tone="dark"] .mo-terminal-spark { text-shadow: 0 0 9px var(--mo-glow); }
+.cm-scroller > .mo-terminal-heat { position: absolute; left: 0; top: 0; z-index: 1; opacity: 0; pointer-events: none; }
+.cm-scroller > .mo-terminal-ghost { opacity: 0; position: absolute; z-index: -1; background: var(--mo-block); color: transparent !important; text-shadow: none; pointer-events: none; }
+/* a flaw in the picture, now and then, behind the words: a line that is lit where it should not be, and a few dashes of static */
+.mo-terminal-flaw { position: fixed; z-index: -1; display: block; pointer-events: none; --f: color-mix(in srgb, var(--accent) 34%, transparent); }
+html[data-tone="dark"] .mo-terminal-flaw { --f: color-mix(in srgb, var(--accent) 42%, transparent); }
+.mo-terminal-line { left: 0; right: 0; height: 1px; background: var(--f); }
+.mo-terminal-dots svg { display: block; }
+.mo-terminal-dots path { stroke: var(--f); stroke-width: 1; fill: none; }
+
+/* ============ from day to day (src/day.js): what passes at the date for two thirds of a second. Not in the page at any other time ============ */
+.mo-day-way { position: absolute; height: 5px; margin-top: -2.5px; overflow: hidden; pointer-events: none; }
+.mo-day-way.on { -webkit-mask: linear-gradient(90deg, #000 40%, transparent); mask: linear-gradient(90deg, #000 40%, transparent); }
+.mo-day-yarn { position: absolute; left: 0; top: 1.25px; width: 110px; height: 2.5px; border-radius: 1.25px; background: linear-gradient(90deg, transparent, var(--wool) 35%, var(--wool) 65%, transparent); }
+.mo-day-bar { position: absolute; z-index: 1; box-sizing: border-box; font-style: normal; white-space: pre; background: var(--accent); color: var(--on-accent); text-shadow: none; pointer-events: none; }
+.mo-day-under { position: absolute; height: 1.5px; border-radius: 1px; background: var(--accent); pointer-events: none; }
+.mo-day-ink { position: absolute; height: 1.5px; background: linear-gradient(90deg, var(--muted) 70%, transparent); pointer-events: none; }
+.mo-day-star { position: absolute; pointer-events: none; }
+.mo-day-star svg { display: block; overflow: visible; fill: var(--ink); }
