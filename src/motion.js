@@ -16,10 +16,11 @@
 // Its CSS goes in static/motion.css, every rule under html[data-motion] or a class only the scene adds.
 // From one day to another the gesture at the date is day.js's, for every style alike.
 import terminal from "./motion-terminal.js";
+import almanac from "./motion-almanac.js";
 import { days } from "./day.js";
-// (Modern and Loom: nothing at rest, only what happens from day to day. Almanac and Upland: none yet)
+// (Modern and Loom: nothing at rest, only what happens from day to day. Upland: none yet)
 const none = () => ({ stop() {} });
-const SCENES = { terminal, modern: none, loom: none, almanac: none, upland: none }, REST = 4000;
+const SCENES = { terminal, modern: none, loom: none, almanac, upland: none }, REST = 4000;
 export const MOTION_KEY = "diary.motion";
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 

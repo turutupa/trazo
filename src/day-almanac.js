@@ -1,7 +1,7 @@
 // almanac: the line beside the date is ruled once more, as in an old almanac: a small star of ink runs along it and leaves the stroke behind it, and the stroke dries.
 // To a later day it runs away from the date, to an earlier one back towards it. The line itself always stands.
-// the almanac's own four-pointed star (src/almanac.js draws its plate's with the same path)
-const f1 = (x) => x.toFixed(1), STAR = (x, y, r) => `<path d="M${f1(x)} ${f1(y - r)}Q${f1(x + r * .12)} ${f1(y - r * .12)} ${f1(x + r)} ${f1(y)}Q${f1(x + r * .12)} ${f1(y + r * .12)} ${f1(x)} ${f1(y + r)}Q${f1(x - r * .12)} ${f1(y + r * .12)} ${f1(x - r)} ${f1(y)}Q${f1(x - r * .12)} ${f1(y - r * .12)} ${f1(x)} ${f1(y - r)}Z"/>`;
+// the almanac's own four-pointed star, the path its plate's corners are drawn with
+import { star as STAR } from "./almanac.js";
 const RULE = [30, 400], DRY = [420, 640], S = 11;   // ms: it is ruled, it dries; px: the star
 
 export default ({ h, dir, seen, put, run, box }) => {

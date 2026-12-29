@@ -206,6 +206,61 @@ try {
       return r;
     },
   };
+  // the Almanac's sky (src/motion-almanac.js): what of it is there and what moves
+  const sky = () => run(() => {
+    const A = document.getAnimations().filter((a) => a.effect?.target?.closest?.(".mo-almanac")), skies = document.querySelector("#desk .skies");
+    const shown = [...document.querySelectorAll(".mo-almanac-point")].filter((n) => +n.style.opacity > 0);
+    // how near a star that is out stands to a word (the same things motion-words.js keeps clear)
+    const W = []; for (const n of document.querySelectorAll("#days h2, #days .entry-time, #days .cm-line, .rail .date")) { const r = document.createRange(); r.selectNodeContents(n); for (const b of r.getClientRects()) if (b.width > 1 && b.bottom > 0 && b.top < innerHeight) W.push([b.left, b.top, b.right, b.bottom]); }
+    let near = 1e9; for (const n of shown) { const r = n.getBoundingClientRect(); if (r.top > 44 && r.top < innerHeight - 60) for (const b of W) near = Math.min(near, Math.hypot(Math.max(0, b[0] - r.left, r.left - b[2]), Math.max(0, b[1] - r.top, r.top - b[3]))); }
+    return { host: document.querySelectorAll(".mo-almanac").length, points: document.querySelectorAll(".mo-almanac-point").length, shown: shown.length, near: Math.round(near),
+      running: A.filter((a) => a.playState === "running").length, paused: A.filter((a) => a.playState === "paused").length,
+      drift: [...document.querySelectorAll(".mo-almanac-depth")].map((n) => new DOMMatrix(getComputedStyle(n).transform).f + parseFloat(getComputedStyle(n).translate.split(" ")[1] || 0)),
+      skies: skies ? getComputedStyle(skies).visibility : null, intervals: window.__cw.intervals.size, key: window.__cwMotion.running() };
+  });
+  // whether the sky changes by itself within a second and a half: the stars' brightness, and where the depths stand
+  const moving = async () => {
+    const look = () => run(() => [...document.querySelectorAll(".mo-almanac-lit, .mo-almanac-depth")].map((n) => { const s = getComputedStyle(n); return s.opacity + s.transform + s.translate; }).join());
+    const a = await look(); await wait(1500); return a !== await look();
+  };
+  // the printed sky and the frame as they stand, to be found again unchanged (all but where the page has moved the sky to)
+  const printed = () => run(() => ["#desk", "#veil", "#bezel"].map((s) => document.querySelector(s)?.outerHTML.replace(/translate3d\([^)]*\)/g, "").length ?? -1)
+    .concat([...document.querySelectorAll(".skies")].map((n) => [n.getAttribute("style"), getComputedStyle(n).opacity, getComputedStyle(n).visibility].join())));
+  // control: the same steps with the switch never turned on, to tell what the page does by itself
+  SCENARIOS.almanac = async ({ tone = "dark", width = 980, height = 712, dpr = 1, control = false }) => {
+    const r = {}, settle = (ms) => wait(ms), turn = () => (control ? null : run(() => document.querySelector("#motion-on").click()));
+    // first without motion: what the page is, then with the switch turned on, and off again
+    await open({ "diary.style": "almanac", "diary.theme": tone }, { width, height, dpr });
+    // (once round first, without motion: the page's own first-key listeners go, and what it builds the first time it changes
+    // its look, or the switch is turned, stays; see leaks)
+    const flip = async (n) => { for (let i = 0; i < n; i++) { await run((t) => { localStorage.setItem("diary.theme", t); dispatchEvent(new StorageEvent("storage", { key: "diary.theme", newValue: t })); }, i % 2 ? tone : tone === "dark" ? "light" : "dark"); await wait(30); } };
+    await press("ix<Esc>u"); await flip(2); for (let i = 0; i < 2; i++) { await run(() => document.querySelector("#motion-on").click()); await wait(30); }
+    await settle(1500);
+    // (nodes by tag and first class; one without a class by its id, or by its parent's)
+    const hist = () => run(() => { const h = {}, name = (n) => n.tagName + "." + String(n.className?.baseVal ?? n.className).split(" ")[0]; for (const n of document.getElementsByTagName("*")) { let k = name(n); if (k.endsWith(".")) k += n.id ? "#" + n.id : "<" + (n.parentElement ? name(n.parentElement) : ""); h[k] = (h[k] || 0) + 1; } return h; }), was = await hist();
+    r.off = { now: await now(), sky: await sky(), printed: await printed() };
+    await turn(); await settle(2500);
+    r.on = await sky(); r.on.moving = await moving(); await settle(4500); r.later = await sky();      // (the far stars drift a fifth of a pixel a second)
+    // writing: the sky slows and then holds its breath
+    await press("iabc"); await settle(1500); r.writing = { quiet: await run(() => window.__cwMotion.quiet()), sky: await sky(), moving: await moving() };
+    await press("<Esc>u"); await settle(4600); r.written = await sky(); r.written.moving = await moving();
+    // another window in use: it is held still, with nothing looking at the page
+    await run(() => { document.hasFocus = () => false; window.dispatchEvent(new Event("blur")); }); await settle(300);
+    r.away = await sky(); r.away.moving = await moving(); r.stillAway = await sky();
+    await run(() => { delete document.hasFocus; window.dispatchEvent(new Event("focus")); }); await settle(300); r.again = await sky(); r.again.moving = await moving();
+    // a hidden window: stopped, and the printed sky is back
+    await run(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); }); await settle(700);
+    r.hidden = await sky();
+    await run(() => { delete document.hidden; document.dispatchEvent(new Event("visibilitychange")); }); await settle(300); r.shown = await sky();
+    // fifty changes of tone, back where it began
+    await flip(50); await settle(1500); r.tones = await sky();
+    // the switch off: the page is as it was before it was turned on
+    await turn(); await settle(1500);
+    const is = await hist();
+    r.stopped = { now: await now(), sky: await sky(), printed: await printed(), grew: Object.fromEntries(Object.keys({ ...was, ...is }).filter((k) => was[k] !== is[k]).map((k) => [k, (is[k] || 0) - (was[k] || 0)])) };
+    r.errors = errors.splice(0);
+    return r;
+  };
   for (const [name, args] of cases) out.push(await SCENARIOS[name](args || {}));
   await send("Browser.close").catch(() => {});
 } catch (e) { failed = e; }

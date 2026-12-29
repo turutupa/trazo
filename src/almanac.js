@@ -11,7 +11,7 @@ export const EDGES = [["year", "The year"], ["month", "The month"], ["moon", "Th
 // the same stars every time
 const dice = (a) => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const pathOf = (d) => { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); return p; };
-const star = (x, y, r, c) => `<path class="${c}" d="M${f1(x)} ${f1(y - r)}Q${f1(x + r * .12)} ${f1(y - r * .12)} ${f1(x + r)} ${f1(y)}Q${f1(x + r * .12)} ${f1(y + r * .12)} ${f1(x)} ${f1(y + r)}Q${f1(x - r * .12)} ${f1(y + r * .12)} ${f1(x - r)} ${f1(y)}Q${f1(x - r * .12)} ${f1(y - r * .12)} ${f1(x)} ${f1(y - r)}Z"/>`;
+export const star = (x, y, r, c = "") => `<path class="${c}" d="M${f1(x)} ${f1(y - r)}Q${f1(x + r * .12)} ${f1(y - r * .12)} ${f1(x + r)} ${f1(y)}Q${f1(x + r * .12)} ${f1(y + r * .12)} ${f1(x)} ${f1(y + r)}Q${f1(x - r * .12)} ${f1(y + r * .12)} ${f1(x - r)} ${f1(y)}Q${f1(x - r * .12)} ${f1(y - r * .12)} ${f1(x)} ${f1(y - r)}Z"/>`;
 
 // ---------------- the moon ----------------
 // Sun and moon as they stood at a moment (degrees), by the usual short series
@@ -66,27 +66,29 @@ function figure(name, cx, cy, size, room) {
   let P = stars.map(([h, d]) => { const D = h * 15 - a0, k = 2 / (1 + sn(d0) * sn(d) + cs(d0) * cs(d) * cs(D)), x = -k * cs(d) * sn(D), y = -k * (cs(d0) * sn(d) - sn(d0) * cs(d) * cs(D)); return [x * cs(turn) - y * sn(turn), x * sn(turn) + y * cs(turn)]; });
   const [[x0, x1], [y0, y1]] = [0, 1].map((i) => { const q = P.map((p) => p[i]); return [Math.min(...q), Math.max(...q)]; }), z = Math.min(size / Math.max(x1 - x0, y1 - y0), room / (x1 - x0));
   P = P.map(([x, y]) => [cx + (x - (x0 + x1) / 2) * z, cy + (y - (y0 + y1) / 2) * z]);
-  const R = stars.map((s) => Math.max(2.4, 6.6 - s[2] * 1.05));
-  const svg = lines.split(" ").map(([a, b]) => { const A = P[a], B = P[b], l = Math.hypot(B[0] - A[0], B[1] - A[1]), e = (r) => Math.min(.36, (r + 3) / l), u = e(R[a]), w = e(R[b]); return l * (1 - u - w) < 7 ? "" : `<path class="cl" d="M${f1(A[0] + (B[0] - A[0]) * u)} ${f1(A[1] + (B[1] - A[1]) * u)}L${f1(B[0] - (B[0] - A[0]) * w)} ${f1(B[1] - (B[1] - A[1]) * w)}"/>`; }).join("") + P.map((p, i) => star(p[0], p[1], R[i], "sg")).join("");
+  // the figure's own stars are small round points too, the brightest hardly larger, and the lines stop well short of them
+  const R = stars.map((s) => Math.max(1.05, 2.3 - s[2] * .34));
+  const svg = lines.split(" ").map(([a, b]) => { const A = P[a], B = P[b], l = Math.hypot(B[0] - A[0], B[1] - A[1]), e = (r) => Math.min(.36, (r + 5) / l), u = e(R[a]), w = e(R[b]); return l * (1 - u - w) < 7 ? "" : `<path class="cl" d="M${f1(A[0] + (B[0] - A[0]) * u)} ${f1(A[1] + (B[1] - A[1]) * u)}L${f1(B[0] - (B[0] - A[0]) * w)} ${f1(B[1] - (B[1] - A[1]) * w)}"/>`; }).join("") + P.map((p, i) => `<circle class="sg" cx="${f1(p[0])}" cy="${f1(p[1])}" r="${R[i].toFixed(2)}"/>`).join("");
   // no other star so near that it would look like one of the figure's own (a bright one keeps further off)
   const box = [0, 1].map((i) => { const q = P.map((p) => p[i]); return [Math.min(...q), Math.max(...q)]; });
   const free = (x, y, big) => (big ? x < box[0][0] - 34 || x > box[0][1] + 34 || y < box[1][0] - 34 || y > box[1][1] + 34
     : lines.split(" ").every(([a, b]) => { const A = P[a], u = P[b][0] - A[0], v = P[b][1] - A[1], t = Math.min(1, Math.max(0, ((x - A[0]) * u + (y - A[1]) * v) / (u * u + v * v))); return Math.hypot(x - A[0] - u * t, y - A[1] - v * t) > 11; }));
   return { svg, free };
 }
-const speck = (x, y, b, o, wide) => { const big = b > .9; return `<g class="st${big && wide ? " big" : ""}" opacity="${o.toFixed(2)}">${big ? star(x, y, 3.4, "") : `<circle cx="${f1(x)}" cy="${f1(y)}" r="${(.45 + b * .75).toFixed(2)}"/>`}</g>`; };
+// a star is a small round point, the brighter ones hardly larger: they are there when looked for, and never ask to be
+const speck = (x, y, b, o, wide) => `<g class="st${b > .9 && wide ? " big" : ""}" opacity="${o.toFixed(2)}"><circle cx="${f1(x)}" cy="${f1(y)}" r="${(.4 + b * .7 + (b > .9 ? .25 : 0)).toFixed(2)}"/></g>`;
 // The whole year's sky is one long strip, winter to autumn, that joins its own beginning. The page goes over it: further
 // back in the diary, further back in the year. The stars keep to the margins, so none ever stands behind a word; the
 // figures only show where there is room for them.
 const STEP = 330, LONG = STEP * 8, PACE = .42;
-function strip(w, col) {
+export function strip(w, col) {
   const R = dice(11), g = Math.max(0, (w - col) / 2), l = g + 50, r = w - g - Math.max(52, 100 - g) + 10, wide = g > 180;
   const figs = wide ? SEASONS.flatMap((two, q) => two.map(([name, side, size], k) => figure(name, side === "l" ? (l + 41) / 2 : (r + 55 + w - 41) / 2, (q * 2 + k + .5) * STEP, size, g - 80))) : [];
   let s = "";
   for (let i = 0; i < Math.round(w * LONG / 5200); i++) {
     const x = R() * w, y = 6 + R() * (LONG - 12), b = R(), big = b > .9;
     if ((x > l && x < r + 50) || x < 48 || x > w - 48 || !figs.every((f) => f.free(x, y, big))) continue;
-    s += speck(big ? Math.min(Math.max(x, 57), w - 57) : x, y, b, .25 + b * .6, wide);        // (a bright one is wide enough to touch the frame)
+    s += speck(x, y, b, .2 + b * .4, wide);
   }
   for (const f of figs) s += f.svg;
   const one = `<svg viewBox="0 0 ${w} ${LONG}" style="height:${LONG}px">${s}</svg>`;
@@ -264,7 +266,7 @@ export function almanacPicture(box, kind, tone, dateText) {
   box.dataset.key = key;
   const h = 460, R = dice(11), [[name, , size]] = SEASONS[season(day)], fig = w > 420 && figure(name, w * .82, 122, Math.min(size, 118), 118);
   let s = "";
-  for (let i = 0; i < 90; i++) { const x = R() * w, y = R() * 200, b = R(); if (y > 48 && x > w * .72 && x < w - 48 && (!fig || fig.free(x, y, b > .9))) s += speck(x, y, b, .3 + b * .55, true); }
+  for (let i = 0; i < 90; i++) { const x = R() * w, y = R() * 200, b = R(); if (y > 48 && x > w * .72 && x < w - 48 && (!fig || fig.free(x, y, b > .9))) s += speck(x, y, b, (.22 + b * .4) * (1 - y / h * .75), true); }
   if (fig) s += fig.svg;
   box.innerHTML = `<div class="gr"><svg viewBox="0 0 ${w} ${h}">${s}</svg></div><div class="words"><b>${moonOn(day)}<span>${dateText}</span><i>Today</i></b><p>The house is quiet.</p><p>Bread in the oven, stars out early.</p></div><div class="bez">${plate(w, h, kind, day)}</div>`;
 }
