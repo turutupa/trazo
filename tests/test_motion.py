@@ -121,6 +121,7 @@ class Motion(unittest.TestCase):
         cls.said = {(s, w): got.pop(0) for s in STYLES for w in (420, 760)}
         cls.released = real.run([["released"]])[0]
         cls.measured = dict(zip(("almanac", "upland"), real.run([["measured", {"style": s}] for s in ("almanac", "upland")])))
+        cls.hidden = dict(zip(("almanac", "upland"), real.run([["measured", {"style": s, "tag": True}] for s in ("almanac", "upland")])))
         cls.scheme = dict(zip(("almanac", "terminal", "upland"), real.run([["scheme", {"style": s}] for s in ("almanac", "terminal", "upland")])))
         cls.topics = dict(zip((420, 520, 760, 1300), real.run([["topics", {"width": w}] for w in (420, 520, 760, 1300)])))
 
@@ -234,6 +235,13 @@ class Motion(unittest.TestCase):
                 self.assertGreater(r["farOff"], 10)                   # (there are days far from the window)
                 self.assertGreater(r["near"], 0)                      # (and the words near it are measured)
                 self.assertEqual(r["far"], 0)
+
+    def test_at_rest_the_days_not_shown_are_not_measured(self):
+        # (a tag page stands in place of the days, which are not shown: the scene does not look into them at all)
+        for style, r in self.hidden.items():
+            with self.subTest(style):
+                self.assertEqual(r["errors"], [])
+                self.assertEqual([r["near"], r["far"]], [0, 0])
 
     def test_a_card_taken_away_takes_its_glow_with_it(self):
         # (the Terminal's scene kept the layers of its glow, and with them the card's editor, until it stopped)
