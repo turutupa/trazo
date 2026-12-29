@@ -1060,7 +1060,9 @@ function flushAll() {
     const t = dayText(c);
     if (t === c.saved) continue;
     clearTimeout(c.saveTimer);
-    fetch(`/api/day/${date}`, { method: "PUT", body: t, keepalive: t.length < 60000 })
+    // (the browser lets no more than 64 KiB outlive the page, counted in bytes: a longer day asked for so would not be
+    // sent at all, so it goes as an ordinary save)
+    fetch(`/api/day/${date}`, { method: "PUT", body: t, keepalive: new Blob([t]).size < 60000 })
       .then((r) => { if (r.ok) c.saved = t; }).catch(() => { c.saveTimer = setTimeout(() => save(date), 3000); });
   }
 }

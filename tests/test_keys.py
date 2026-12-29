@@ -169,6 +169,13 @@ class Keys(unittest.TestCase):
             {"js": "put(list.at(-1), true)"}, {"keys": "<CR>- one<CR>- [ ] kettle", "after": 200}, {"js": f"textOf('{TODAY}')", "name": "day"},
             {"keys": "<C-k>"}, {"until": OPEN},
             {"js": at("Walden", end=True)}, {"keys": "<CR>- [ ] kettle", "after": 200}, {"js": f"{KV}.state.doc.toString()", "name": "lists"}])
+        # a day longer than 64 KiB in bytes (not in letters) when the window is left: it is saved at once all the same
+        # (the last run: it leaves today long)
+        run("long day left", "plain", [
+            {"js": f"(v => (v.focus(), v.dispatch({{ changes: {{ from: v.state.doc.length, insert: '界'.repeat(25000) }}, userEvent: 'input' }}), "
+                   f"dispatchEvent(new Event('blur')), 1))({day_view(TODAY)})"},
+            {"wait": 1500},
+            {"js": f"fetch('/api/days?around={TODAY}&limit=1').then((r) => r.json()).then((r) => r.days[0].text.length)", "name": "on disk"}])
         return runs
 
     def test_nothing_waited_for_ran_out(self):
@@ -249,6 +256,9 @@ class Keys(unittest.TestCase):
         self.assertRegex(got["day"], r"- one\n *- \[ \] kettle$")      # (indented as the line above it, if it was)
         self.assertIn("- Walden\n- [ ] kettle", got["lists"])
         self.assertNotIn("- - ", got["day"] + got["lists"])
+
+    def test_a_long_day_is_saved_at_once_when_the_window_is_left(self):
+        self.assertGreater(self.got["long day left"]["on disk"], 25000)
 
 
 if __name__ == "__main__":
