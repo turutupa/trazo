@@ -3735,7 +3735,10 @@ const keptPage = kept({
     tables, listCursor, preview, smoothCursor, slashMenu,
     EditorView.editorAttributes.of(({ state }) => (noLetter(state) ? { class: "cw-no-letter" } : null)),
   ],
-  keysMode, showMode, toast, reduced: reducedMotion, today: () => today || localToday(), typed: keySound,
+  keysMode, showMode, toast, reduced: reducedMotion, today: () => today || localToday(),
+  // a key's sound, and writing in the lists quiets a scene as writing in a day does (the Terminal's screen hears the keys
+  // itself, and its afterglow is for the days)
+  typed: (u) => { keySound(); if (!move.running().startsWith("terminal")) move.edited(u, null); },
   day: () => { const e = keptDay(); return e && { view: e.view, date: e.day.date }; },
   go: (date) => openDay(date),
   say: (t) => { status(t); clearTimeout(keptSaid); keptSaid = setTimeout(() => status(), 2600); },

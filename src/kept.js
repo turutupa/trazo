@@ -50,12 +50,15 @@ export function merge(base, mine, theirs) {
   const B = base.split("\n"), M = mine.split("\n"), T = theirs.split("\n"), mm = matchLines(B, M), tm = matchLines(B, T), out = [];
   const same = (x, y) => x.length === y.length && x.every((l, i) => l === y[i]);
   let pb = 0, pm = 0, pt = 0;
+  // the name of the list a line is in (the heading above it on its own side): the same point added under two different
+  // names is two points, not one made twice
+  const under = (X, i) => { while (i >= 0 && !/^#{1,3} /.test(X[i])) i--; return i < 0 ? "" : X[i]; };
   // the lines between two that are still where they were on both sides
   const part = (b, m, t) => {
     const Bs = B.slice(pb, b), Ms = M.slice(pm, m), Ts = T.slice(pt, t);
     if (same(Ms, Bs)) out.push(...Ts);
     else if (same(Ts, Bs) || same(Ms, Ts)) out.push(...Ms);
-    else out.push(...Ts.filter((l) => !Bs.includes(l) || Ms.includes(l)), ...Ms.filter((l) => !Bs.includes(l) && !Ts.includes(l)));
+    else out.push(...Ts.filter((l) => !Bs.includes(l) || Ms.includes(l)), ...Ms.filter((l, k) => !Bs.includes(l) && !Ts.some((x, j) => x === l && under(T, pt + j) === under(M, pm + k))));
   };
   for (let i = 0; i < B.length; i++) {
     if (mm[i] < 0 || tm[i] < 0) continue;
@@ -69,7 +72,7 @@ export function merge(base, mine, theirs) {
 // host: what the page gives it (src/app.js): extensions() (the days' own editor, for Kept's view), keysMode(),
 // day() ({ view, date } of the day being written, or null), go(date), say(text), toast(text), showMode(view),
 // focusDay(), left() (where the page begins), size() (the text's size), today(), reduced(), blocked() (Settings or the
-// tag page is open: no keys of Kept), typed() (a key's sound).
+// tag page is open: no keys of Kept), typed(update) (a key's sound, and the writing a scene in motion hears).
 export function kept(host) {
   const D = document.documentElement.dataset, style = () => D.style || "modern";
   const box = el("aside", "kp-sheet"), pop = el("div", "kp-pop"), live = el("div", "kp-live"), word = el("button", "kp-word", "Lists");
@@ -77,7 +80,7 @@ export function kept(host) {
     <button class="kp-head" type="button" tabindex="-1" aria-haspopup="listbox" aria-expanded="false"><span></span><i class="kp-mark"></i></button><button class="kp-x" type="button" tabindex="-1" aria-label="Close the lists"></button>`;
   box.setAttribute("aria-label", "Lists"); box.inert = true;
   pop.setAttribute("role", "listbox"); live.setAttribute("aria-live", "polite");
-  word.type = "button"; word.setAttribute("aria-expanded", "false"); word.setAttribute("aria-keyshortcuts", "Control+K");
+  word.type = "button"; word.setAttribute("aria-expanded", "false");          // (its aria-keyshortcuts: see rekey)
   document.body.append(box, pop, live); document.querySelector("#mode").after(word);
   const scroller = box.querySelector(".kp-scroll"), head = box.querySelector(".kp-head"), name = head.firstChild, shut = box.querySelector(".kp-x"), first = box.querySelector(".kp-first");
   let view = null, loading = null, open = false, beside = false, menu = null, used = [];
@@ -125,7 +128,7 @@ export function kept(host) {
         }
         if (!u.docChanged) return;
         blank();
-        if (!u.transactions.some((tr) => tr.annotation(Transaction.remote))) host.typed();
+        if (!u.transactions.some((tr) => tr.annotation(Transaction.remote))) host.typed(u);
         clearTimeout(saveTimer); saveTimer = setTimeout(save, SAVE_MS);
         requestAnimationFrame(title);
       }),
@@ -152,23 +155,34 @@ export function kept(host) {
   const tick = (pos) => { const L = view.state.doc.lineAt(pos), m = L.text.match(/^(\s*)- \[([ xX])\]/); if (m) view.dispatch({ changes: { from: L.from + m[1].length + 3, to: L.from + m[1].length + 4, insert: m[2] === " " ? "x" : " " }, userEvent: "input" }); return !!m; };
 
   // ---- saving, as safely as a day: a moment after the writing stops, at once when the window is left, again after a failure
-  let saveTimer = 0, busy = false, refused = 0;
+  let saveTimer = 0, busy = false, refused = 0, sent = null;      // sent: the text of the save on its way, while busy
   // (a list just begun is no part of the page until it has a name: see begin)
   const now = () => { const t = view.state.doc.toString(); return unnamed() ? t.slice(0, begun.from) + t.slice(begun.to) : t; };
-  async function save() {
+  // Something here is not on disk: it differs from what the server last had, or from a save still on its way (undone back
+  // to the server's text while that save goes, it is the undo that must be written next)
+  const unsaved = () => now() !== base.text || (busy && now() !== sent);
+  // A save sent as the window is left must be allowed to outlive it (keepalive), but the browser takes no more than 64 KiB
+  // of such: a longer page is left to the copy put aside (aside), and read in at the next opening
+  const put = (text, ver, leaving) => {
+    const body = JSON.stringify({ text, base: ver });
+    return fetch("/api/kept", { method: "PUT", body, keepalive: leaving && new Blob([body]).size < 60000 });
+  };
+  async function save(leaving = false) {
     clearTimeout(saveTimer);
     if (!view || busy) return;
     const text = now();
     if (text === base.text) return forget(text);
-    busy = true;
-    let again = 0;
+    busy = true; sent = text;
+    let again = 0, failed = false;
     try {
-      const r = await fetch("/api/kept", { method: "PUT", body: JSON.stringify({ text, base: base.version }), keepalive: text.length < 60000 }), j = await r.json();
+      const r = await put(text, base.version, leaving), j = await r.json();
       if (r.status === 409) { join(j); again = ++refused > 5 ? 1000 : 1; }        // (another window saved: join, then save that)
       else if (!r.ok) throw new Error();
       else { refused = 0; base = { text, version: j.version }; forget(text); }
-    } catch { host.say("Lists not saved, will retry"); again = 3000; }
-    busy = false;
+    } catch { failed = true; again = 3000; }
+    busy = false; sent = null;
+    // (the words are put aside at once, not only when the window is left: a window that dies now still leaves them)
+    if (failed) host.say(aside() ? "Lists not saved, will retry" : "Lists not saved, will retry; no copy could be put aside");
     if (again || now() !== base.text) saveTimer = setTimeout(save, again || SAVE_MS);
   }
   // What windows that were left had not saved yet (flush): one entry for each window, so that two of them closing one
@@ -176,7 +190,12 @@ export function kept(host) {
   const ME = Math.random().toString(36).slice(2);
   let took = [];
   function leftovers() { try { const l = JSON.parse(localStorage.getItem(UNSAVED)); return (Array.isArray(l) ? l : l ? [l] : []).filter((x) => x && typeof x.text === "string"); } catch { return []; } }
-  function leave(list) { try { if (list.length) localStorage.setItem(UNSAVED, JSON.stringify(list)); else localStorage.removeItem(UNSAVED); } catch { /* full */ } }
+  // (false: the storage is full or refused)
+  function leave(list) { try { if (list.length) localStorage.setItem(UNSAVED, JSON.stringify(list)); else localStorage.removeItem(UNSAVED); return true; } catch { return false; } }
+  // this window's words, put aside as its entry (the entries it read in are in its text: its own stands for them). With a
+  // save on its way, the page they are based on is what that save will most likely have made of the file.
+  const aside = () => leave(leftovers().filter((x) => x.id !== ME && !took.includes(x.id))
+    .concat({ id: ME, text: now(), base: busy ? sent : base.text, version: busy ? "" : base.version }));
   // `text` is on disk now: this window's entry, those it read in and any other that says the same are done with
   function forget(text) { const all = leftovers(), rest = all.filter((x) => x.text !== text && x.id !== ME && !took.includes(x.id)); took = []; if (rest.length !== all.length) leave(rest); }
   // what another window saved, joined with what is written here; the cursor stays on its words
@@ -196,14 +215,13 @@ export function kept(host) {
   // The window is left, hidden or closed: what is not saved goes at once (keepalive lets it finish after a close), and is
   // written down here too, in case it is refused while nobody is left to join it: the next opening of Kept brings it in.
   function flush(leaving) {
-    if (!view || now() === base.text) return;
+    if (!view || !unsaved()) return;
     if (leaving) {
-      // (the entries this window read in are in its text: its own entry stands for them)
-      leave(leftovers().filter((x) => x.id !== ME && !took.includes(x.id)).concat({ id: ME, text: now(), base: base.text, version: base.version }));
+      aside();
       // (a save already on its way may not hold the last words: these go too, and a refusal is joined at the next opening)
-      if (busy) { fetch("/api/kept", { method: "PUT", body: JSON.stringify({ text: now(), base: base.version }), keepalive: now().length < 60000 }).catch(() => {}); return; }
+      if (busy) { put(now(), base.version, true).catch(() => {}); return; }
     }
-    save();
+    save(leaving);
   }
   addEventListener("blur", () => flush(false));
   addEventListener("pagehide", () => flush(true));
@@ -235,7 +253,9 @@ export function kept(host) {
   const top0 = () => over() + view.documentTop - box.getBoundingClientRect().top - (scroller.offsetTop ? scroller.offsetTop - name.offsetHeight : head.offsetTop + parseFloat(getComputedStyle(head).paddingTop) || 0);
   function title() {
     if (!view || !open) return;
-    const b = top0(), A = lists().map((l) => ({ ...l, y: b + view.lineBlockAt(l.from).top })), h = name.offsetHeight, i = A.findLastIndex((l) => l.y <= 0.5), next = A[i + 1];
+    // (while a new list waits for its name, the head is in no list: it says "Lists", not the name of the one left)
+    const naming = unnamed(), b = top0(), A = lists().map((l) => ({ ...l, y: b + view.lineBlockAt(l.from).top })), h = name.offsetHeight;
+    const i = naming ? -1 : A.findLastIndex((l) => l.y <= 0.5), next = naming ? null : A[i + 1];
     const t = i < 0 ? "Lists" : A[i].name;
     if (name.textContent !== t) name.textContent = t;
     head.classList.toggle("top", i < 0); head.setAttribute("aria-label", i < 0 ? "All lists" : t + ": all lists");
@@ -322,15 +342,18 @@ export function kept(host) {
       if (focus) document.activeElement?.blur?.();
       await need();
       const early = typedEarly; typedEarly = null;
-      // (it could not be read: what he typed meanwhile is not thrown away, it goes into the day he was in)
-      if (!view) { host.focusDay(); const c = document.activeElement?.closest?.(".cm-editor"); return replay(early, c && EditorView.findFromDOM(c)); }
+      // (it could not be read: what he typed meanwhile was meant for the lists, and is let go. Played into the day it could
+      // do there what it never meant to: vim's dd would take away a line of the day)
+      if (!view) return host.focusDay();
       if (!open) set(true, focus);
       replay(early);
       return;
     }
     set(on, focus);
   }
-  function set(on, focus) {
+  // (keep: Ctrl+L going back to the day, which may be done in the middle of writing and come back to with Ctrl+H, as a day
+  // is. Closed any other way, the page is left in vim's normal mode, so that the next opening is not already writing)
+  function set(on, focus, keep = false) {
     if (on !== open) {
       if (!on) restY = scroller.scrollTop;
       open = on; box.inert = !on; word.setAttribute("aria-expanded", String(on)); clearTimeout(ending); box.classList.remove("leave"); box.classList.toggle("on", on);
@@ -339,7 +362,7 @@ export function kept(host) {
       else { box.classList.add("leave"); ending = setTimeout(() => { box.classList.remove("leave"); if (!open) delete D.kp; }, 340); }
     }
     if (on && focus) view.focus();
-    if (!on) { close(); if (view) settle(true); if (focus) host.focusDay(); }
+    if (!on) { close(); if (view) settle(true); if (!keep && vim()?.insertMode) Vim.handleKey(getCM(view), "<Esc>", "user"); if (focus) host.focusDay(); }
   }
   function replay(keys, to = view) {
     if (!keys?.length || !to) return;
@@ -449,14 +472,15 @@ export function kept(host) {
     if (!text) return host.say("Nothing on this line to keep");
     settle(true);
     const L = lists(), order = [...L].sort((a, b) => ((used.indexOf(a.name) + 99) % 99) - ((used.indexOf(b.name) + 99) % 99));
-    const put = (list) => { add(list, text, iso); then?.(); host.say("Kept" + (list ? " in " + list : "")); };
+      // (two lists may have the same name: the one chosen is told apart by how many of that name come before it)
+    const put = (list, i) => { add(list, text, iso, i == null ? 0 : L.filter((l) => l.name === list && l.from < order[i].from).length); then?.(); host.say("Kept" + (list ? " in " + list : "")); };
     if (!L.length) return put("");
     choose("keep", "Keep in", order.map((l) => l.name), where, put);
   }
   // "Keep this" in the ⋯ of a table (the row) or a photo (its caption): that line of the day, from beside the ⋯
   async function keepLine(line, iso, where) { if (await need()) into(plain(line), iso, where); }
-  function add(list, text, iso) {
-    const l = lists().find((x) => x.name === list);
+  function add(list, text, iso, nth = 0) {
+    const l = lists().filter((x) => x.name === list)[nth];
     // (a point begun with nothing in it, as a new list's first one may be, is the one written in)
     const last = l && view.state.doc.lineAt(l.end), empty = last?.text.match(/^(- \[[ xX]\]|-|>)\s*$/);
     if (empty) { view.dispatch({ changes: { from: last.from, to: last.to, insert: `${empty[1]} ${text} [${short(iso, host.today())}](${iso}.md)` }, userEvent: "input.keep" }); used = [list, ...used.filter((x) => x !== list)]; return; }
@@ -476,7 +500,7 @@ export function kept(host) {
     if (left && menu?.kind === "names") return;
     const was = inside(); close();
     if (left) return was ? names() : show(true);
-    if (was) beside ? host.focusDay() : show(false);
+    if (was) beside ? host.focusDay() : set(false, true, true);
   }
   // the cursor stands on the first line of a list, on its name
   const onName = () => { const p = view.state.selection.main.head, l = lists()[at()]; return !!l && view.state.doc.lineAt(p).from === l.from; };
@@ -485,7 +509,9 @@ export function kept(host) {
   function keys(e) {
     if (e.defaultPrevented || e.isComposing || /^(Shift|Alt|AltGraph|Control|Meta)$/.test(e.key)) return;
     const eat = () => { e.preventDefault(); e.stopPropagation(); };
-    if (typedEarly) { if (e.key.length === 1 || /^(Enter|Escape|Backspace)$/.test(e.key)) typedEarly.push(e.key); return eat(); }
+    // (a key held with Ctrl, Alt or Meta is a command, not its letter: Ctrl+V is no "v". Ctrl and Alt together are AltGr,
+    // which writes a letter of its own)
+    if (typedEarly) { if (!e.metaKey && e.ctrlKey === e.altKey && (e.key.length === 1 || /^(Enter|Escape|Backspace)$/.test(e.key))) typedEarly.push(e.key); return eat(); }
     if (host.blocked()) return;
     const mode = host.keysMode(), k = e.key.toLowerCase(), ctrl = e.ctrlKey && !e.altKey && !e.metaKey;
     if (mode !== "emacs" && ctrl && !e.shiftKey && k === "k") { close(); toggle(); return eat(); }
@@ -548,12 +574,15 @@ export function kept(host) {
 
   // the key mode chosen in Settings: Kept's editor takes it as the days do (watched for vim's modes once it has them)
   function rekey(effects) {
+    // (the word at the foot names its key only where it has one: Emacs keeps Ctrl+K for itself, to kill a line)
+    if (host.keysMode() === "emacs") word.removeAttribute("aria-keyshortcuts"); else word.setAttribute("aria-keyshortcuts", "Control+K");
     if (!view) return;
     view.dispatch({ effects });
     const cm = getCM(view);
     if (cm && !cm.__kpWatched) { cm.__kpWatched = true; cm.on("vim-mode-change", (e) => { if (view.hasFocus) host.showMode(view); if (e.mode === "visual") queueMicrotask(() => view.dispatch({})); if (begun) setTimeout(settle); }); }
   }
 
+  rekey([]);
   return {
     hop, scroll, page, owns, keepFromSlash, keepLine, merge, rekey,
     show: (on = true) => show(on), keep: () => keep(),

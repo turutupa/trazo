@@ -17,7 +17,7 @@ async function stop(failed) {
 }
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop(signal));
 browser.on("error", stop);
-setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.CANDLEWICK_PAGE_SECONDS || 160));
+setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.CANDLEWICK_PAGE_SECONDS || 280));
 const out = {}, dayFile = path.join(diary, dates.today.slice(0, 4), `${dates.today}.md`);
 const onDisk = async () => (await (await fetch(`${address}/api/kept`)).json()).text;
 const fileState = () => { const s = fs.statSync(dayFile); return [fs.readFileSync(dayFile, "utf8"), s.mtimeMs]; };
@@ -138,6 +138,11 @@ try {
     const seen = await A.run(() => [where(), isOpen(), __through]);
     await A.run((t) => { const v = dayV(); if (v.state.doc.toString() !== t) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t } }); }, was);
     return [seen[0] === dates.today && !seen[1] && seen[2].join() === "h,l,k", ...seen];
+  });
+  // the word at the foot does not name Ctrl+K to assistive technology where Ctrl+K kills a line
+  await check("emacs-word", async () => {
+    const seen = await A.run(() => document.querySelector(".kp-word").getAttribute("aria-keyshortcuts"));
+    return [seen === null, seen];
   });
 
   // ---- vim
@@ -287,13 +292,153 @@ try {
     const once = (t, s) => t.split(s).length === 2;
     return [stored.includes("Hotel line") && stored.includes("Golf line") && once(disk, "- Hotel line") && once(disk, "- Golf line") && left === null, stored, disk.split("\n").slice(-4), left];
   });
-  // Kept cannot be read: what was typed while it was being read goes into the day, not nowhere
+  // Kept cannot be read: what was typed for it while it was being read is let go, never played into the day (vim's dd
+  // there would take a line of the day away), and the cursor is back in the day
   await check("read-fails", async () => {
+    const seen = [];
+    for (const [mode, keys] of [["plain", " early words"], ["vim", "dd"]]) {
+      await A.load(mode); await A.inDay(); if (mode === "vim") await A.press("<Esc>");
+      const was = await A.run(() => dayV().state.doc.toString());
+      await A.run(() => { const f = window.fetch; window.__f = f; window.fetch = (u, o) => (String(u).includes("/api/kept") && !o?.method ? new Promise((ok, no) => setTimeout(no, 800)) : f(u, o)); });
+      await A.press("<C-k>"); await A.press(keys); await wait(1500);
+      const day = await A.run(() => { window.fetch = window.__f; return [dayV().state.doc.toString(), where(), isOpen()]; });
+      seen.push([day[0] === was, ...day]);
+    }
+    return [seen.every((s) => s[0] && s[2] === dates.today && !s[3]), ...seen];
+  });
+  // keys held with Ctrl while the page is read the first time are no letters: Ctrl+V is not written as "v"
+  await check("early-ctrl", async () => {
     await A.load("plain"); await A.inDay();
-    await A.run(() => { const f = window.fetch; window.__f = f; window.fetch = (u, o) => (String(u).includes("/api/kept") && !o?.method ? new Promise((ok, no) => setTimeout(no, 800)) : f(u, o)); });
-    await A.press("<C-k>"); await A.press(" early words"); await wait(1500);
-    const day = await A.run(() => { window.fetch = window.__f; return [dayV().state.doc.toString(), where(), isOpen()]; });
-    return [day[0].includes(" early words") && day[1] !== "kept" && !day[2], ...day];
+    await A.run(() => { const f = window.fetch; window.fetch = (u, o) => (String(u).includes("/api/kept") && !o?.method ? new Promise((ok) => setTimeout(ok, 700)).then(() => f(u, o)) : f(u, o)); });
+    await A.press("<C-k>"); await A.press("<C-v>"); await A.press("q"); await A.until(() => isOpen() && where() === "kept"); await wait(300);
+    const line = await A.run(() => curLine());
+    await A.press("<BS>"); await wait(1000);
+    return [line.includes("q") && !line.includes("vq"), line];
+  });
+  // two windows: the same point added under two different names is two points, and both stay (code 3)
+  await check("merge-names", async () => {
+    await A.load("plain"); await A.inDay(); await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept"); await wait(800);
+    const k = await (await fetch(`${address}/api/kept`)).json();
+    await fetch(`${address}/api/kept`, { method: "PUT", body: JSON.stringify({ text: k.text.replace(/\n*$/, "\n\n# Books\n- Dune"), base: k.version }) });
+    await A.run(() => { const v = keptV(); v.dispatch({ changes: { from: v.state.doc.length, insert: (v.state.doc.toString().endsWith("\n") ? "\n" : "\n\n") + "# Films\n- Dune" } }); });
+    await wait(2500);
+    const disk = await onDisk(), here = await A.run(() => keptText());
+    const both = (t) => /^# Books\n- Dune$/m.test(t) && /^# Films\n- Dune$/m.test(t);
+    return [both(disk) && here === disk, disk.split("\n").slice(-6)];
+  });
+  // undone back to what the server had while a save of the deletion is still on its way, then the window is left: the
+  // undo is what stays (code 4)
+  await check("undo-leaving", async () => {
+    await A.load("plain"); await A.inDay(); await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept"); await wait(800);
+    const line = await A.run(() => {
+      const f = window.fetch; window.fetch = (u, o) => (String(u).includes("/api/kept") && o?.method === "PUT" ? f(u, o).then((r) => new Promise((ok) => setTimeout(() => ok(r), 6000))) : f(u, o));
+      const v = keptV(), L = v.state.doc.line(2); v.focus(); v.dispatch({ changes: { from: L.from, to: L.to + 1 }, userEvent: "delete" }); return L.text;
+    });
+    await wait(1200);
+    const sent = await onDisk();
+    await A.press("<C-z>"); await wait(50);
+    const undone = await A.run(() => keptText());
+    await A.load("plain"); await A.inDay(); await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept"); await wait(1500);
+    const disk = await onDisk(), here = await A.run(() => keptText());
+    return [!sent.includes(line) && undone.includes(line) && disk.includes(line) && here.includes(line), line, sent.includes(line), disk.split("\n").slice(0, 4)];
+  });
+  // a page above 64 KiB as sent (25,000 wide letters are 75,000 bytes) is saved all the same (code 7)
+  await check("big-page", async () => {
+    const big = "界".repeat(25000);
+    await A.run((b) => { const v = keptV(); v.dispatch({ changes: { from: v.state.doc.length, insert: "\n- " + b } }); }, big);
+    await wait(2500);
+    const disk = await onDisk();
+    await A.run((b) => { const v = keptV(), t = v.state.doc.toString(), i = t.indexOf("\n- " + b); v.dispatch({ changes: { from: i, to: i + b.length + 3 } }); }, big);
+    await wait(2000);
+    const after = await onDisk();
+    return [disk.includes(big) && !after.includes(big), disk.length, after.length];
+  });
+  // a save that fails puts the words aside at once, not only when the window is left; once saved they are let go (code 8)
+  await check("failed-aside", async () => {
+    await A.run(() => {
+      const f = window.fetch; window.__f = f; window.fetch = (u, o) => (String(u).includes("/api/kept") && o?.method === "PUT" ? Promise.resolve(new Response("{}", { status: 500 })) : f(u, o));
+      const v = keptV(); v.dispatch({ changes: { from: v.state.doc.length, insert: "\n- Kilo line" } });
+    });
+    await wait(1500);
+    const aside = await A.run(() => [localStorage.getItem("diary.keptUnsaved"), document.querySelector("#status").textContent]);
+    await A.run(() => { window.fetch = window.__f; });
+    await wait(4000);
+    const disk = await onDisk(), left = await A.run(() => localStorage.getItem("diary.keptUnsaved"));
+    return [!!aside[0]?.includes("Kilo line") && /not saved/.test(aside[1]) && disk.includes("- Kilo line") && left === null, ...aside, left];
+  });
+  // an unknown word after a slash in the lists stays words: no hint for a piece they do not have, one menu, and Escape
+  // closes it, then the lists (code 14, use 2)
+  await check("slash-unknown", async () => {
+    const errs = A.errors.length;
+    const was = await A.run(() => { const v = keptV(), t = v.state.doc.toString(); v.focus(); v.dispatch({ changes: { from: t.length, insert: "\n\n" }, selection: { anchor: t.length + 2 } }); return t; });
+    for (const c of "/zzzzzz") { await A.press(c); await wait(60); }
+    await wait(200);
+    const seen = [await A.run(() => [document.querySelectorAll(".pop.slash").length, document.querySelector(".pop.slash")?.textContent ?? null])];
+    await A.press("<Esc>"); await wait(200); seen.push(await A.run(() => [document.querySelectorAll(".pop.slash").length, isOpen()]));
+    await A.press("<Esc>"); await wait(500); seen.push(await A.run(() => isOpen()));
+    await A.run((t) => { const v = keptV(); v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t } }); }, was);
+    await wait(1000);
+    return [seen[0][0] === 1 && A.errors.length === errs && seen[1][0] === 0 && seen[1][1] && !seen[2], ...seen, A.errors.slice(errs)];
+  });
+  // "Keep this" on an indented line of a day: the day keeps its indentation, only "/keep" goes (code 10)
+  await check("keep-indent", async () => {
+    await A.load("plain");
+    const was = await A.run(() => { const v = dayV(), t = v.state.doc.toString(); v.focus(); v.dispatch({ changes: { from: t.length, insert: "\n    Dune" }, selection: { anchor: t.length + 5 } }); return t; });
+    await A.press("/keep"); await wait(300); await A.press("<CR>"); await wait(600); await A.press("<CR>"); await wait(1000);
+    const day = await A.run(() => dayV().state.doc.toString()), disk = await onDisk();
+    await A.run((t) => { const v = dayV(); v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t } }); }, was);
+    return [day === was + "\n    Dune" && /^- Dune \[/m.test(disk), day.split("\n").slice(-2)];
+  });
+  // closed while writing in it, the lists open again in vim's normal mode; to the day and back with Ctrl+L and Ctrl+H
+  // the writing goes on (use 4)
+  await check("insert-closed", async () => {
+    await A.load("vim"); await A.inDay(); await A.press("<Esc><C-k>"); await A.until(() => isOpen() && where() === "kept");
+    const seen = [];
+    await A.press("i"); await wait(100); seen.push(await A.run(() => document.querySelector("#mode").textContent));
+    await A.press("<C-k>"); await wait(500); await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept"); await wait(200);
+    seen.push(await A.run(() => document.querySelector("#mode").textContent));
+    await A.press("i<C-l>"); await wait(300); await A.press("<C-h>"); await wait(300);
+    seen.push(await A.run(() => [where(), document.querySelector("#mode").textContent]));
+    await A.press("<Esc>");
+    return [seen[0] === "INSERT" && seen[1] === "NORMAL" && seen[2][0] === "kept" && seen[2][1] === "INSERT", ...seen];
+  });
+  // two lists with the same name: the second chosen is the one written in (code 16)
+  await check("same-name", async () => {
+    await A.run(() => { const v = keptV(), t = v.state.doc.toString(); v.dispatch({ changes: { from: t.length, insert: (t.endsWith("\n") ? "\n" : "\n\n") + "# Twin\n- one\n\n# Twin\n- two" } }); });
+    await wait(1200);
+    await A.inDay(); await A.press("<Esc>0<C-S-K>"); await wait(400);
+    const items = await A.run(() => [...document.querySelectorAll(".kp-pop.on [data-i]")].map((n) => n.textContent)), n = items.lastIndexOf("Twin");
+    for (let i = 0; i < n; i++) await A.press("j");
+    await A.press("<CR>"); await wait(1200);
+    const disk = await onDisk();
+    return [n > 0 && /^# Twin\n- one\n\n# Twin\n- two\n- The house is quiet\. \[/m.test(disk), items, disk.split("\n").slice(-6)];
+  });
+  // a new list waiting for its name is in no list yet: the head says "Lists", not the name of the list before it
+  await check("new-head", async () => {
+    await A.press("<C-h>"); await A.until(() => where() === "kept");
+    const was = await A.run(() => keptText());
+    await A.press("<C-h>"); await wait(200); await A.press("k"); await wait(100);
+    const row = await A.run(() => document.querySelector(".kp-pop.on [aria-selected=true]")?.textContent);
+    await A.press("<CR>"); await wait(1200);
+    const head = await A.run(() => document.querySelector(".kp-head span").textContent);
+    await A.press("<Esc>"); await wait(300);
+    const after = await A.run(() => keptText());
+    return [row === "New list" && head === "Lists" && after === was, row, head];
+  });
+  // writing in the lists quiets a scene in motion as writing in a day does (code 21). (Last: the page keeps Almanac)
+  await check("quiet-scene", async () => {
+    const look = { "diary.style": "almanac", "diary.motion": "on" };
+    await fetch(`${address}/api/prefs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(look) });
+    await A.send("Page.addScriptToEvaluateOnNewDocument", { source: `for (const [k, v] of Object.entries(${JSON.stringify(look)})) localStorage.setItem(k, v);` });
+    await A.load("vim"); await A.inDay(); await A.press("<Esc>");
+    const running = await A.until(() => window.__cwMotion?.running().startsWith("almanac"), 4000);
+    await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept");
+    await A.run(() => toLine(keptV(), "- It was the right blue all along."));
+    const before = await A.run(() => __cwMotion.quiet());
+    await A.press("A z"); await wait(150);
+    const quiet = await A.run(() => __cwMotion.quiet());
+    await A.press("<BS><BS><Esc>"); await wait(1000);
+    return [running && !before && quiet, running, before, quiet];
   });
   if (A.errors.length || B.errors.length) out.errors = [false, ...A.errors, ...B.errors];
   await A.send("Browser.close").catch(() => {});
