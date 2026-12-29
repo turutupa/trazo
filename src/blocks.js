@@ -7,7 +7,7 @@
 import { EditorView, Decoration, ViewPlugin, WidgetType, keymap } from "@codemirror/view";
 import { StateField, Prec, EditorState } from "@codemirror/state";
 import { Vim, getCM } from "@replit/codemirror-vim";
-import { openMenu, moreButton, addBlockMenu } from "./popover.js";
+import { openMenu, moreButton, addBlockMenu, keepRow } from "./popover.js";
 import { edges } from "./look.js";
 
 // The app fills this in at start: dateOf(view), toast(msg), openDayAt(date, lineText), shownText(line),
@@ -255,6 +255,7 @@ export function photoMenu(view, g, i) {
     }) },
     { icon: ICON.copy, label: "Copy image", action: () => copyImage(it.path) },
     { icon: ICON.folder, label: "Show in folder", action: () => revealPhoto(it.path) },
+    ...keepRow(view, it.alt?.trim(), () => figOf()?.querySelector(".block-more")),
     "sep",
     { icon: ICON.trash, label: "Remove photo", key: "Del", hot: ["Delete", "Backspace"], muted: true, action: () => removePhoto(view, g, i) },
   ], {

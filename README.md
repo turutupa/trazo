@@ -101,17 +101,25 @@ Markdown, Edit as Markdown (back with Esc or "Show as table"), add or remove a r
 Ctrl+Z undoes any of it. On disk the table stays plain markdown, re-padded on every change so it reads well in any
 editor, and a column of numbers gets `----:` (right-aligned) by itself.
 
-**Kept.** Beside the days there is one page for what stays: films to see, quotes, things for the cottage. It is a
-single file, `DIARY_DIR/kept.md`, made the first time something goes into it. Every heading on it starts a list; under
-it go points, tasks or quotes, written as in a day. The page stays shut until you call for it, and then lies on the
-left: beside the day when the window has room, over it when not. "Kept" at the foot of the window opens and closes
-it (the word shows when the pointer is over the footer), and so does `Ctrl+K`. `Ctrl+H` goes to it and `Ctrl+L` back to
-the day, where you were, even in the middle of a word; `Ctrl+H` again, or the list's name at the top, offers all the
-lists to go to (↑ ↓ or `j` `k`, `Enter`). To keep a line of a day, type `/keep` at the start of the empty line under it (or,
-with vim keys, put the cursor on it, or select some words, and press `Ctrl+Shift+K`), and pick the list: it goes at
-the end of that list with a small date after it, and the day itself is left exactly as it was. Click that date (vim:
-`gx` on the line) to go back to the day it came from. A click on a task's box, or `Ctrl+Enter` on its line, ticks it.
-Kept saves as a day does, and two windows open at once each keep what the other wrote. It is never part of the
+**Lists.** Beside the days there is one page for what stays: films to see, quotes, things for the cottage. Click
+"Lists" at the foot of the window (or press `Ctrl+K`) to open it, and again to close it; the small cross in its corner
+closes it too. It lies on the left: beside the day when the window has room, over it when not, and the day never moves.
+
+- **To look through your lists,** click the name at the top of the page, the one with a small mark after it: a menu
+  offers them all. With keys, `Ctrl+H` goes to the page and `Ctrl+H` again opens the menu (↑ ↓ or `j` `k`, `Enter`);
+  `Ctrl+L` goes back to the day, where you were, even in the middle of a word.
+- **To start one,** pick "New list", the last row of that menu. The cursor waits at the end of the page for its name;
+  `Enter` goes on to the first point. `Esc` before you have typed a name takes it away again, as if nothing had been
+  there. With no lists yet, the page offers "New list" by itself (`Enter` does it too).
+- **To keep a line of a day,** type `/keep` at the start of the empty line under it, or, with vim keys, put the cursor
+  on it, or select some words, and press `Ctrl+Shift+K`. The ⋯ of a table or a photo has "Keep this" too: it keeps that
+  row, or the photo's caption. Pick the list, and it goes at the end of it with a small date after it, while the day
+  itself is left exactly as it was. Click that date (vim: `gx` on the line) to go back to the day it came from.
+
+Under a list's name go points, tasks or quotes, written as in a day; a click on a task's box, or `Ctrl+Enter` on its
+line, ticks it. In a very small window the word count at the foot makes room for "Lists". All of it is a single file,
+`DIARY_DIR/kept.md`, in which every heading starts a list, made the first time you write something there. It saves as a
+day does, and two windows open at once each keep what the other wrote. It is never part of the
 diary's days: it is not counted, not tagged, not searched, and the AI never reads it.
 
 Known dates go in `DIARY_DIR/dates.txt`, one per line: `12-03 your birthday` (every year) or
@@ -271,10 +279,10 @@ editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
 | `Ctrl+Shift+L` | change the list under the cursor: bullets, numbers, letters or tasks |
 | `Ctrl+.` | the ⋯ menu of the block under the caret (a table or a photo); vim: `g.` too |
 | `Ctrl+Enter` | open the link or the tag under the caret; vim: `gx` |
-| `Ctrl+K` | open or close Kept (with Emacs keys `Ctrl+K` stays kill-line: click "Kept" at the foot instead) |
-| `Ctrl+H` / `Ctrl+L` | go to Kept / back to the day; `Ctrl+H` once more offers the lists. With Emacs keys both stay Emacs's |
-| `Esc` in Kept | close it and go back to the day |
-| `/keep` at a line start | keep the line in a list in Kept (on an empty line, the line above) |
+| `Ctrl+K` | open or close your lists (with Emacs keys `Ctrl+K` stays kill-line: click "Lists" at the foot instead) |
+| `Ctrl+H` / `Ctrl+L` | go to the lists / back to the day; `Ctrl+H` once more offers all of them, and "New list". With Emacs keys both stay Emacs's |
+| `Esc` in the lists | close them and go back to the day |
+| `/keep` at a line start | keep the line in one of your lists (on an empty line, the line above) |
 | `Ctrl+G` (vim: `gt` too) | the timeline: the whole diary up the right side, to go to any day (see above). Not with Emacs keys, where `Ctrl+G` stays "quit": rest the pointer on the dates instead |
 
 With vim on, also:
@@ -293,9 +301,9 @@ With vim on, also:
 | `:weight 450`, `:size 20` | set the text weight or size (no number: show it) |
 | `:w` | save now (it also saves by itself) |
 | `:entry` | start another entry today, in a card of its own |
-| `Ctrl+Shift+K` | keep the line, or the selected words, in a list in Kept |
-| `{` / `}` in Kept | the previous / next list; `k` on a list's name, or `gO`, offers all the lists |
-| `gx` in Kept | on a kept line, go back to the day it came from |
+| `Ctrl+Shift+K` | keep the line, or the selected words, in one of your lists |
+| `{` / `}` in the lists | the previous / next list; `k` on a list's name, or `gO`, offers all of them |
+| `gx` in the lists | on a kept line, go back to the day it came from |
 
 ## The AI
 

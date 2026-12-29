@@ -107,9 +107,9 @@ export function createSlash(ctx) {
       icon: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
       words: "lock secret hide callout", say: "The local AI never reads this day." },
     // Kept (src/kept.js): the line (or the words selected) goes to a list there, with a link back; the day stays as it is
-    { key: "keep", group: "This day", label: "Keep this", hint: "to Kept", run: ctx.keepFromSlash, isNew: true, cmd: "keep", try: "a line kept in a list",
+    { key: "keep", group: "This day", label: "Keep this", hint: "to a list", run: ctx.keepFromSlash, isNew: true, cmd: "keep", try: "a line kept in a list",
       icon: '<path d="M7 4.5h10v15l-5-3.5-5 3.5z"/>',
-      words: "kept list lists save bookmark remember", say: "Keeps this line in one of your lists in Kept." },
+      words: "kept list lists save bookmark remember", say: "Keeps this line in one of your lists." },
   ];
   // Kept's own page has only the pieces for writing lists: nothing of a day's
   const NOT_IN_KEPT = new Set(["feel", "memory", "note", "ask", "photo", "entry", "private", "keep"]);

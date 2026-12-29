@@ -16,6 +16,13 @@ import { edges, framed } from "./look.js";
 
 let current = null;     // the open menu: { el, close }
 
+// "Keep this", the same row in every block's menu; how it is done (src/kept.js) is filled in by app.js. `words` are what
+// the block has to keep ("" for none: the row is there, but off). No row where there is no day to keep from.
+let keeper = null;
+export function keepHost(h) { keeper = h; }
+export const keepRow = (view, words, anchor) => (keeper?.can(view) ? [{ label: "Keep this", disabled: !words, action: () => keeper.keep(view, words, anchor()),
+  icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5h10v15l-5-3.5-5 3.5z"/></svg>' }] : []);
+
 export const menuOpen = () => !!current;
 export function closeMenu() { current?.close(); }
 

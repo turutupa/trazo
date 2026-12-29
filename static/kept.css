@@ -1,5 +1,5 @@
-/* Kept: one page for what stays (src/kept.js), on the left of the days, in each style's own material. Nothing of it shows
-   while it is closed but the word "Kept" at the foot, and that only while the pointer is over the footer.
+/* Lists: one page for what stays (src/kept.js), on the left of the days, in each style's own material. Nothing of it shows
+   while it is closed but the word "Lists" at the foot.
    kept.js sets where it lies (--kp-x, --kp-w) and its type (--kp-fs, --kp-L), and data-kp (beside or over) while it is open.
    The text inside is the days' own editor: its lists, tasks, headings and quotes take the rules in style.css and each
    style's sheet, at a tenth smaller. Text pairs are at least 4.5:1. */
@@ -17,10 +17,28 @@
 .kp-head { all: unset; box-sizing: border-box; cursor: pointer; position: absolute; left: 0; right: 0; top: 0; padding: var(--kp-py) var(--kp-px) 2px;
   font: 600 calc(var(--size) * 1.12)/var(--L) var(--text); color: var(--ink); background: linear-gradient(var(--kp-bg) calc(100% - 2px), transparent);
   transform: translateY(var(--push, 0)); border-radius: inherit; }
-.kp-head span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kp-head:hover span { color: var(--accent); }
-.kp-head.top span { color: var(--muted); font-weight: 500; }
-.kp-head.top:hover span { color: var(--accent); }
+.kp-head { display: flex; align-items: center; padding-right: calc(var(--kp-px) + 30px); }
+/* (pushed away by the next list's name, it goes in under the sheet's edge, not out over it) */
+html:not([data-style="terminal"]) .kp-head { clip-path: inset(calc(-1 * var(--push, 0px)) 0 0); }
+html[data-style="almanac"] .kp-scroll { clip-path: inset(7px 0 0); }
+.kp-head span { display: block; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kp-head.top { color: var(--muted); font-weight: 500; }
+.kp-head:is(:hover, [aria-expanded=true]) { color: var(--accent); }
+/* the mark after the name says that it opens, and the one in the corner closes the page: each style draws its own */
+.kp-sheet { --kp-open: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.2 6 8.200 10 4.200"/></svg>');
+  --kp-shut: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" fill="none" stroke="black" stroke-width="1.4" stroke-linecap="round"><path d="M2 2 10 10M10 2 2 10"/></svg>'); }
+.kp-mark { flex: none; width: 12px; height: 12px; margin-left: 8px; background: currentColor; -webkit-mask: var(--kp-open) center / 12px 12px no-repeat; mask: var(--kp-open) center / 12px 12px no-repeat; }
+.kp-x { all: unset; position: absolute; right: calc(var(--kp-px) - 9px); top: calc(var(--kp-py) + (var(--L) - 30px) / 2); width: 30px; height: 30px; cursor: pointer; color: var(--muted); }
+.kp-x::before { content: ""; position: absolute; inset: 0; background: currentColor; -webkit-mask: var(--kp-shut) center / 12px 12px no-repeat; mask: var(--kp-shut) center / 12px 12px no-repeat; }
+.kp-x:hover { color: var(--accent); }
+/* nothing on the page yet: what it is for, under the line the cursor waits on, and a first list to begin */
+.kp-first { display: none; position: absolute; left: var(--kp-px); right: var(--kp-px); padding-top: calc(var(--L) + 6px); font: 400 var(--size)/var(--L) var(--text); font-weight: var(--w); color: var(--muted); }
+.kp-sheet.blank .kp-first { display: block; z-index: 1; }
+.kp-sheet.blank .kp-head { pointer-events: none; } .kp-sheet.blank .kp-mark { display: none; }
+.kp-first p { margin: 0 0 calc(var(--L) * .5); text-wrap: pretty; }
+.kp-first button { all: unset; cursor: pointer; color: var(--accent); }
+.kp-first button:hover { text-decoration: underline 1px; text-underline-offset: 4px; }
+.kp-nameless { position: absolute; font-weight: 400; color: var(--muted); pointer-events: none; }
 /* a list's name, its lines, a box to tick: the day's own, a little smaller and closer */
 /* (html and :is() so a list's name stays this size over each style's own headings, # ## and ### alike) */
 html .kp-sheet .cm-editor .cm-content .cm-line.cm-h:is(.cm-h, .cm-h1, .cm-h2, .cm-h3) { font: 600 calc(var(--size) * 1.12)/var(--L) var(--text); letter-spacing: 0; color: var(--ink); padding: 0 0 5px; text-indent: 0; text-transform: none; }
@@ -36,10 +54,42 @@ html[data-style="upland"] .kp-sheet .cm-editor .cm-content .cm-line:is(.cm-h, .c
 .kp-src { color: var(--muted); }
 .kp-from { all: unset; cursor: pointer; font: 400 14px/1 var(--sans); color: var(--muted); white-space: nowrap; display: inline-block; }
 .kp-from:hover { color: var(--accent); }
-/* the word at the foot: there for the pointer, and while Kept is open */
-#bar .kp-word { all: unset; flex: none; cursor: pointer; margin: 0 auto 0 10px; font: inherit; color: inherit; transition: color .18s cubic-bezier(.22, .61, .36, 1); }
-#bar .kp-word:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-#bar:not(:hover) .kp-word:not(:focus-visible, [aria-expanded=true]) { color: transparent; }.kp-live { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* the word at the foot, as quiet as what stands beside it, and lit while the page is open. It keeps its place whatever
+   vim's mode is called (the longest, VISUAL BLOCK, still ends before it), and with no mode to show it stands where the
+   mode would. */
+#bar #mode { box-sizing: border-box; width: 84px; flex: none; white-space: nowrap; }
+#bar .kp-word { all: unset; position: relative; flex: none; cursor: pointer; margin: 0 0 0 24px; font: inherit; color: inherit; transition: color .18s cubic-bezier(.22, .61, .36, 1); }
+#bar .kp-word::before { content: ""; position: absolute; inset: -8px -10px; }      /* (easier to hit) */
+#bar #mode:empty + .kp-word { margin: 0 100px 0 -100px; }
+#bar #toast { box-sizing: border-box; padding-right: 14px; }        /* (what it says stays in the middle of the room it had) */
+#bar .kp-word:hover { color: var(--ink); }
+#bar .kp-word[aria-expanded=true] { color: var(--accent); }
+#bar .kp-word:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 3px; }
+html[data-style="terminal"] #bar .kp-word { color: inherit; }
+html[data-style="terminal"] #bar .kp-word::before { inset: -4px -10px; }        /* (inside the bar: past it, the bar's letters were smoothed another way) */
+html[data-style="terminal"] #bar .kp-word:hover { text-decoration: underline; text-underline-offset: 3px; }
+html[data-style="terminal"] #bar .kp-word[aria-expanded=true] { color: var(--accent); background: var(--desk); box-shadow: 0 0 0 7px var(--desk); clip-path: inset(-3px -7px); text-decoration: none; }
+html[data-style="upland"] #bar .kp-word { color: var(--foot-ink); }
+html[data-style="upland"] #bar .kp-word:hover { text-decoration: underline; text-underline-offset: 3px; }
+html[data-style="upland"] #bar .kp-word[aria-expanded=true] { color: var(--sunA); }
+/* vim's ":" line lies over the bar in all styles but Modern: the word would look out from behind it */
+html:not([data-style="modern"]) #bar.vim-line .kp-word { visibility: hidden; }
+/* a small window has no room for everything: first the word count gives way to a passing message; smaller still, the count
+   gives way to "Lists" for good, and a passing message has the bar to itself */
+@media (max-width: 900px) { #bar:has(#toast.now) #status.count { display: none; } }
+@media (max-width: 560px) {
+  #bar { gap: 10px; }
+  #bar #mode { letter-spacing: 0; }
+  #bar .kp-word { margin-left: 14px; }
+  #bar #mode:empty + .kp-word { margin: 0 94px 0 -94px; }
+  #bar #toast { padding: 0; }
+  #bar #status.count { display: none; }
+  #bar .right { margin-left: auto; }
+  #bar #toast { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bar:has(#toast.now) :is(#mode, #status, .kp-word) { display: none; }
+}
+.kp-tip { white-space: nowrap; } .cw-tip.kp-tip kbd { margin: 0 0 0 10px; }
+.kp-live { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* the small menu: which list to keep in, which list to go to */
 .kp-pop { position: fixed; z-index: 12; left: 0; top: 0; min-width: 190px; max-width: 320px; padding: 6px; background: var(--kp-pop, var(--card-today)); color: var(--ink);
   border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 14px 34px -14px var(--shadow); font: 400 15px/32px var(--sans); display: none; user-select: none; }
@@ -47,6 +97,11 @@ html[data-style="upland"] .kp-sheet .cm-editor .cm-content .cm-line:is(.cm-h, .c
 @keyframes kp-pop { from { opacity: 0; } }
 .kp-pop p { margin: 0; padding: 0 12px; font-size: 14px; color: var(--muted); }
 .kp-pop [data-i] { padding: 0 12px; border-radius: 7px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kp-pop { box-sizing: border-box; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+/* the last row begins a list: it stays in sight when there are more lists than room */
+.kp-pop .kp-new { position: sticky; bottom: -6px; margin-top: 13px; color: var(--muted); background: var(--kp-pop, var(--card-today)); box-shadow: 0 6px 0 var(--kp-pop, var(--card-today)); overflow: visible; }
+.kp-pop .kp-new:first-child { margin-top: 0; }
+.kp-pop .kp-new:not(:first-child)::before { content: ""; position: absolute; left: 12px; right: 12px; top: -7px; height: 1px; background: var(--line-strong); }
 .kp-pop [aria-selected=true] { background: var(--tint); color: var(--accent); }
 .kp-sheet.on { animation: kp-in .2s var(--kp-ease); }
 .kp-sheet.leave { animation: kp-in .16s ease-in reverse both; }
@@ -66,10 +121,17 @@ html[data-style="terminal"] .kp-sheet:focus-within .kp-back { border-color: var(
 html[data-style="terminal"][data-kp="over"] .kp-back { box-shadow: 0 0 0 12px var(--desk); }
 html[data-style="terminal"] .kp-scroll { inset: calc(var(--L) + 6px) 1.5px 1.5px; padding: 8px 16px 0;
   -webkit-mask: linear-gradient(transparent, #000 3px, #000 calc(100% - 30px), transparent); mask: linear-gradient(transparent, #000 3px, #000 calc(100% - 30px), transparent); }
-html[data-style="terminal"] .kp-head { right: auto; left: 12px; max-width: calc(100% - 24px); padding: 0; transform: none; background: var(--desk); }
+html[data-style="terminal"] .kp-head { right: auto; left: 12px; max-width: calc(100% - 66px); padding: 0; transform: none; background: var(--desk); }
 html[data-style="terminal"] .kp-head span { padding: 0 6px; }
-html[data-style="terminal"] .kp-head span, html[data-style="terminal"] .kp-head.top span { color: var(--ink); font-weight: 600; }
-html[data-style="terminal"] .kp-head:hover span { background: var(--accent); color: var(--on-accent); }
+html[data-style="terminal"] .kp-head, html[data-style="terminal"] .kp-head.top { color: var(--ink); font-weight: 600; }
+html[data-style="terminal"] .kp-head:is(:hover, [aria-expanded=true]) { background: var(--accent); color: var(--on-accent); }
+/* (both marks in whole pixels, set into the frame's top line as the name is) */
+html[data-style="terminal"] .kp-sheet { --kp-open: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" shape-rendering="crispEdges"><path d="M1 3H11V5H9V7H7V9H5V7H3V5H1Z"/></svg>');
+  --kp-shut: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" shape-rendering="crispEdges"><path d="M1 1H3V3H5V5H7V3H9V1H11V3H9V5H7V7H9V9H11V11H9V9H7V7H5V9H3V11H1V9H3V7H5V5H3V3H1Z"/></svg>'); }
+html[data-style="terminal"] .kp-mark { margin: 0 7px 0 1px; }
+html[data-style="terminal"] .kp-x { right: 12px; top: calc(var(--L) / 2 - 11px); width: 26px; height: 24px; background: var(--desk); }
+html[data-style="terminal"] .kp-x:hover { background: var(--accent); color: var(--on-accent); }
+html[data-style="terminal"] .kp-first { left: 16px; right: 16px; }
 html[data-style="terminal"] .kp-sheet.on { animation: kp-scan .2s steps(12); }
 html[data-style="terminal"] .kp-sheet.leave { animation: kp-scan .14s steps(9) reverse both; }
 @keyframes kp-scan { from { clip-path: inset(-20px -20px 100% -20px); } to { clip-path: inset(-20px); } }
@@ -90,6 +152,9 @@ html[data-style="almanac"] .kp-back::before, html[data-style="almanac"] .kp-back
 html[data-style="almanac"] .kp-back::after { inset: 6px 6px 6px 0; background: var(--eng); opacity: .7;
   -webkit-mask-box-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><path d="M0 .5H35.500A12 12 0 0 0 47.500 12.500V35.500A12 12 0 0 0 35.500 47.500H0" fill="none" stroke="black"/></svg>') 16 / 16px stretch; }
 html[data-style="almanac"] .kp-head { top: 7px; right: 20px; padding-top: 17px; }
+/* (a pointer like the ones on the plate's scales, and two engraved strokes) */
+html[data-style="almanac"] .kp-sheet { --kp-open: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" fill="none" stroke="black" stroke-width="1.1" stroke-linejoin="round"><path d="M2 3.500H10L6 9.500Z"/></svg>');
+  --kp-shut: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M1 1 6.700 5.300 11 11 5.300 6.700ZM11 1 6.700 6.700 1 11 5.300 5.300Z"/></svg>'); }
 html[data-style="almanac"] .kp-sheet:is(.on, .leave) { animation-name: kp-slip; animation-duration: .3s; }
 html[data-style="almanac"] .kp-sheet.leave { animation-duration: .24s; }
 @keyframes kp-slip { from { transform: translateX(-100%); } }
@@ -102,7 +167,10 @@ html[data-style="upland"][data-tone="dark"][data-dusk="spruce"] { --kp-pop: #222
 html[data-style="upland"][data-tone="dark"][data-dusk="umber"] { --kp-pop: #2E231B; }
 html[data-style="upland"] .kp-sheet { --kp-bg: var(--kp-pop); --kp-px: 24px; z-index: 5; top: 26px; bottom: 58px; }
 html[data-style="upland"] .kp-scroll { left: 20px; bottom: 82px; }
-html[data-style="upland"] .kp-head { left: 26px; right: 14px; padding: var(--kp-py) 18px 0; background: var(--kp-bg); }
+html[data-style="upland"] .kp-head { left: 26px; right: 14px; padding: var(--kp-py) 46px 0 18px; background: var(--kp-bg); }
+/* (a bird, and two strokes of a pencil) */
+html[data-style="upland"] .kp-sheet { --kp-open: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4.200C3.300 3.700 5.200 5.300 6 8.200 6.800 5.300 8.700 3.700 11 4.200"/></svg>');
+  --kp-shut: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" fill="none" stroke="black" stroke-width="1.3" stroke-linecap="round"><path d="M2 2.300C5 4.600 7.500 7.200 9.800 10.200M10 1.800C7 4.400 4.600 7 2.300 10"/></svg>'); }
 html[data-style="upland"] .kp-back { background: repeating-linear-gradient(color-mix(in srgb, var(--kp-bg) 60%, transparent) 0 11px, transparent 11px 30px) 8px 9px / 1.3px 100% no-repeat,
   linear-gradient(90deg, var(--kp-cloth) 14px, rgb(0 0 0 / .22) 14px, transparent 24px), var(--kp-bg);
   border-radius: 0 12px 12px 0; box-shadow: 0 0 0 1px color-mix(in srgb, var(--line-strong) 55%, transparent), 0 14px 34px -12px var(--shadow); }
@@ -121,13 +189,18 @@ html[data-style="loom"] .kp-back { --w: var(--wool); --b: var(--kp-bg);
   box-shadow: 0 0 0 1px rgb(var(--under) / .22), 0 2px 3px rgb(var(--under) / .25), 0 12px 26px -10px rgb(var(--under) / .5); }
 html[data-style="loom"] .kp-back::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 18px; background: repeating-linear-gradient(90deg, var(--line-strong) 0 1.5px, transparent 1.5px 5px);
   -webkit-mask: linear-gradient(#000 40%, transparent); mask: linear-gradient(#000 40%, transparent); }
-html[data-style="loom"] .kp-head { left: 14px; right: 14px; padding-inline: 20px; }
+html[data-style="loom"] .kp-head { left: 14px; right: 14px; padding-inline: 20px 50px; }
+/* (four picks of a weft, each shorter than the last, and two crossed threads) */
+html[data-style="loom"] .kp-sheet { --kp-open: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" stroke="black" stroke-width="1.2"><path d="M1 3H11M2.700 5H9.300M4 7H8M5.300 9H6.700"/></svg>');
+  --kp-shut: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" fill="none" stroke="black" stroke-width="1.100"><path d="M1.500 2.500 9.500 10.500M2.500 1.500 10.500 9.500M10.500 2.500 7.500 5.500M9.500 1.500 6.500 4.500M5.500 7.500 2.500 10.500M4.500 6.500 1.500 9.500"/></svg>'); }
 html[data-style="loom"] .kp-sheet:is(.on, .leave) { animation-name: kp-unroll; animation-duration: .34s; }
 html[data-style="loom"] .kp-sheet.leave { animation-duration: .24s; }
 @keyframes kp-unroll { from { clip-path: inset(0 -30px 100% -30px); } to { clip-path: inset(0 -30px -40px -30px); } }
 
 /* the three framed styles */
 html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .kp-head.top span { font-style: italic; font-weight: 400; }
+html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .kp-first { font-style: italic; }
+html[data-style="upland"] .kp-first { left: 24px; }
 html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .kp-pop { border-radius: 6px; }
 html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .kp-from { font: italic 400 15px/1 var(--serif); }
 

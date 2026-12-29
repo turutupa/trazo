@@ -90,8 +90,8 @@ try {
   await A.load("plain");
   await check("closed", async () => {
     const seen = await A.run(() => [!document.querySelector(".kp-sheet .cm-editor"), !__req.some((r) => r.includes("/api/kept")),
-      getComputedStyle(document.querySelector("#bar .kp-word")).color, document.querySelector(".kp-word").getAttribute("aria-expanded"), document.querySelector(".kp-word").hasAttribute("title")]);
-    return [seen[0] && seen[1] && seen[2] === "rgba(0, 0, 0, 0)" && seen[3] === "false" && !seen[4], ...seen];
+      document.querySelector("#bar .kp-word").textContent, document.querySelector(".kp-word").getAttribute("aria-expanded"), document.querySelector(".kp-word").hasAttribute("title")]);
+    return [seen[0] && seen[1] && seen[2] === "Lists" && seen[3] === "false" && !seen[4], ...seen];
   });
   await check("not-counted", async () => {
     const before = await A.run(() => document.querySelector("#status").textContent);
@@ -173,7 +173,7 @@ try {
     // k on a list's name offers the lists; Tab takes one too
     await A.run(() => toLine(keptV(), "# Films to see")); await A.press("k"); await wait(100); seen.push(await A.run(() => document.querySelector(".kp-pop.on [aria-selected=true]")?.textContent ?? null));
     await A.press("<Up><Tab>"); await wait(500); seen.push(await A.run(() => curLine()));
-    const ok = seen[0].join() === "Quotes,Films to see,For the cottage" && seen[1] === "For the cottage" && !seen[2][0] && seen[2][1] === "kept" && seen[2][2].startsWith("- Oil for the hinge")
+    const ok = seen[0].join() === "Quotes,Films to see,For the cottage,New list" && seen[1] === "For the cottage" && !seen[2][0] && seen[2][1] === "kept" && seen[2][2].startsWith("- Oil for the hinge")
       && seen[3] === "Films to see" && seen[4].endsWith("It was the right blue all along.");
     return [ok, ...seen];
   });

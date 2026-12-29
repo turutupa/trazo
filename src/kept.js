@@ -1,13 +1,14 @@
-// Kept: one page for what stays. One plain file beside the days (DIARY/kept.md, read and written through /api/kept),
+// Lists: one page for what stays. One plain file beside the days (DIARY/kept.md, read and written through /api/kept),
 // closed unless called for. It lies on the left: beside the page when the window has the room, over it when not.
-// Ctrl+H goes to it (opening it if need be) and Ctrl+L back to the day; Ctrl+H once more, or k from the top line of a
-// list, offers all lists. Ctrl+K (or the word "Kept" at the foot) opens and closes it. "Keep this" (Ctrl+Shift+K in vim,
-// or the slash menu) keeps the words selected, or the line the cursor is on, in a list, with a plain link back to the day.
+// Ctrl+H goes to it (opening it if need be) and Ctrl+L back to the day; Ctrl+H once more, k from the top line of a list,
+// or a click on the list's name at the top offers all lists, and "New list" after them. Ctrl+K (or the word "Lists" at the
+// foot) opens and closes it. "Keep this" (Ctrl+Shift+K in vim, the slash menu, or the ⋯ of a table or a photo) keeps the
+// words selected, or the line the cursor is on, in a list, with a plain link back to the day.
 // Every heading starts a list. Nothing of it is built until it is first opened or something is kept.
 import { EditorState, StateField, RangeSetBuilder, Transaction } from "@codemirror/state";
 import { EditorView, Decoration, WidgetType } from "@codemirror/view";
 import { Vim, getCM } from "@replit/codemirror-vim";
-import { deleteCharBackward } from "@codemirror/commands";
+import { deleteCharBackward, isolateHistory } from "@codemirror/commands";
 import { openAtCaret } from "./blocks.js";
 
 const SAVE_MS = 700;            // as a day: 0.7 s after the writing stops
@@ -71,13 +72,14 @@ export function merge(base, mine, theirs) {
 // tag page is open: no keys of Kept), typed() (a key's sound).
 export function kept(host) {
   const D = document.documentElement.dataset, style = () => D.style || "modern";
-  const box = el("aside", "kp-sheet"), pop = el("div", "kp-pop"), live = el("div", "kp-live"), word = el("button", "kp-word", "Kept");
-  box.innerHTML = `<div class="kp-back"></div><div class="kp-scroll"><div class="kp-ed"></div></div><button class="kp-head" type="button" tabindex="-1" aria-haspopup="listbox"><span></span></button>`;
-  box.setAttribute("aria-label", "Kept"); box.inert = true;
+  const box = el("aside", "kp-sheet"), pop = el("div", "kp-pop"), live = el("div", "kp-live"), word = el("button", "kp-word", "Lists");
+  box.innerHTML = `<div class="kp-back"></div><div class="kp-scroll"><div class="kp-first"><p>For what stays: films, quotes, things to get.</p><button type="button" tabindex="-1">New list</button></div><div class="kp-ed"></div></div>
+    <button class="kp-head" type="button" tabindex="-1" aria-haspopup="listbox" aria-expanded="false"><span></span><i class="kp-mark"></i></button><button class="kp-x" type="button" tabindex="-1" aria-label="Close the lists"></button>`;
+  box.setAttribute("aria-label", "Lists"); box.inert = true;
   pop.setAttribute("role", "listbox"); live.setAttribute("aria-live", "polite");
-  word.type = "button"; word.setAttribute("aria-expanded", "false"); word.setAttribute("aria-label", "Kept, your lists");
+  word.type = "button"; word.setAttribute("aria-expanded", "false"); word.setAttribute("aria-keyshortcuts", "Control+K");
   document.body.append(box, pop, live); document.querySelector("#mode").after(word);
-  const scroller = box.querySelector(".kp-scroll"), head = box.querySelector(".kp-head"), name = head.firstChild;
+  const scroller = box.querySelector(".kp-scroll"), head = box.querySelector(".kp-head"), name = head.firstChild, shut = box.querySelector(".kp-x"), first = box.querySelector(".kp-first");
   let view = null, loading = null, open = false, beside = false, menu = null, used = [];
   let base = { text: "", version: "" };          // the page as the server last had it
 
@@ -88,11 +90,18 @@ export function kept(host) {
     ignoreEvent() { return true; }
     toDOM() { const b = el("button", "kp-from", this.t); b.type = "button"; b.tabIndex = -1; b.setAttribute("aria-label", "Go to " + long(this.iso)); b.onmousedown = (e) => e.preventDefault(); b.onclick = () => back(this.iso); return b; }
   }
+  // a list that has no name yet says so, quietly, after the cursor
+  class Nameless extends WidgetType {
+    eq() { return true; }
+    toDOM() { const s = el("span", "kp-nameless", "New list"); s.setAttribute("aria-hidden", "true"); return s; }
+  }
+  const nameless = Decoration.widget({ widget: new Nameless(), side: 1 });
   // " — who said it" is quieter than the words, and a kept line's day is a small link at its end
   const marks = (state) => {
     const b = new RangeSetBuilder();
     for (let n = 1; n <= state.doc.lines; n++) {
       const L = state.doc.line(n), m = L.text.match(LINK), s = L.text.indexOf(" — ");
+      if (/^#{1,3} +$/.test(L.text)) b.add(L.to, L.to, nameless);
       if (s > 0 && (!m || s < m.index)) { b.add(L.from + s, m ? L.from + m.index : L.to, Decoration.mark({ class: "kp-src" })); b.add(L.from + s + 1, L.from + s + L.text.slice(s).match(/^ — \S*/)[0].length, Decoration.mark({ class: "kp-nb" })); }
       if (m && L.text[m.index - 1] === " ") b.add(L.from + m.index - 1, L.from + m.index, Decoration.mark({ class: "kp-gap" }));
       if (m) b.add(L.from + m.index, L.from + m.index + m[0].length, Decoration.replace({ widget: new Back(m[1], m[2]) }));
@@ -107,16 +116,21 @@ export function kept(host) {
       ...host.extensions(), days,
       // the cursor's line keeps clear of the list's name at the top and of the fade at the foot
       EditorView.scrollMargins.of(() => ({ top: scroller.offsetTop ? 0 : head.offsetTop + head.offsetHeight - 6, bottom: 26 })),
-      EditorView.contentAttributes.of({ "aria-label": "Kept: your lists" }),
+      EditorView.contentAttributes.of({ "aria-label": "Your lists" }),
       EditorView.updateListener.of((u) => {
         if (u.focusChanged && u.view.hasFocus) host.showMode(u.view);
+        if (begun) {
+          if (u.docChanged) { begun.from = u.changes.mapPos(begun.from, 1); begun.to = u.changes.mapPos(begun.to, 1); }
+          setTimeout(settle);
+        }
         if (!u.docChanged) return;
+        blank();
         if (!u.transactions.some((tr) => tr.annotation(Transaction.remote))) host.typed();
         clearTimeout(saveTimer); saveTimer = setTimeout(save, SAVE_MS);
         requestAnimationFrame(title);
       }),
     ] }) });
-    rekey([]);
+    rekey([]); blank();
     view.dispatch({ selection: { anchor: lists()[0]?.first ?? 0 } });
   }
   // Reads the page once, at the first opening (or the first line kept). Also brings in what a window that closed had not
@@ -130,14 +144,17 @@ export function kept(host) {
       build(doc);
       if (doc !== base.text) save(); else localStorage.removeItem(UNSAVED);
       return view;
-    }, () => { loading = null; host.toast("Kept could not be read"); return null; });
+    }, () => { loading = null; host.toast("The lists could not be read"); return null; });
   }
+  // with nothing on the page, it says what it is for, and offers a first list (.kp-first)
+  const blank = () => box.classList.toggle("blank", !view.state.doc.toString().trim());
   const vim = () => getCM(view)?.state.vim;
   const tick = (pos) => { const L = view.state.doc.lineAt(pos), m = L.text.match(/^(\s*)- \[([ xX])\]/); if (m) view.dispatch({ changes: { from: L.from + m[1].length + 3, to: L.from + m[1].length + 4, insert: m[2] === " " ? "x" : " " }, userEvent: "input" }); return !!m; };
 
   // ---- saving, as safely as a day: a moment after the writing stops, at once when the window is left, again after a failure
   let saveTimer = 0, busy = false, refused = 0;
-  const now = () => view.state.doc.toString();
+  // (a list just begun is no part of the page until it has a name: see begin)
+  const now = () => { const t = view.state.doc.toString(); return unnamed() ? t.slice(0, begun.from) + t.slice(begun.to) : t; };
   async function save() {
     clearTimeout(saveTimer);
     if (!view || busy) return;
@@ -150,7 +167,7 @@ export function kept(host) {
       if (r.status === 409) { join(j); again = ++refused > 5 ? 1000 : 1; }        // (another window saved: join, then save that)
       else if (!r.ok) throw new Error();
       else { refused = 0; base = { text, version: j.version }; forget(text); }
-    } catch { host.say("Kept not saved, will retry"); again = 3000; }
+    } catch { host.say("Lists not saved, will retry"); again = 3000; }
     busy = false;
     if (again || now() !== base.text) saveTimer = setTimeout(save, again || SAVE_MS);
   }
@@ -204,13 +221,16 @@ export function kept(host) {
     return out;
   }
   // the name of the list being read stays at the top; the next one pushes it away
-  const top0 = () => view.documentTop - box.getBoundingClientRect().top - (scroller.offsetTop ? scroller.offsetTop - name.offsetHeight : head.offsetTop + parseFloat(getComputedStyle(head).paddingTop) || 0);
+  // (over: the air some styles leave above a name in the page, so that the one at the top comes to lie right on it)
+  let air = 0;
+  const over = () => { const h = view.contentDOM.querySelector(".cm-h"); if (h) air = parseFloat(getComputedStyle(h).paddingTop) || 0; return air; };
+  const top0 = () => over() + view.documentTop - box.getBoundingClientRect().top - (scroller.offsetTop ? scroller.offsetTop - name.offsetHeight : head.offsetTop + parseFloat(getComputedStyle(head).paddingTop) || 0);
   function title() {
     if (!view || !open) return;
     const b = top0(), A = lists().map((l) => ({ ...l, y: b + view.lineBlockAt(l.from).top })), h = name.offsetHeight, i = A.findLastIndex((l) => l.y <= 0.5), next = A[i + 1];
-    const t = i < 0 ? "Kept" : A[i].name;
+    const t = i < 0 ? "Lists" : A[i].name;
     if (name.textContent !== t) name.textContent = t;
-    head.classList.toggle("top", i < 0); head.setAttribute("aria-label", t + ": all lists");
+    head.classList.toggle("top", i < 0); head.setAttribute("aria-label", i < 0 ? "All lists" : t + ": all lists");
     box.style.setProperty("--push", (next && next.y < h ? Math.round(next.y - h) : 0) + "px");
   }
   scroller.addEventListener("scroll", title, { passive: true });
@@ -222,6 +242,52 @@ export function kept(host) {
     scroller.scrollBy({ top: y, behavior: host.reduced() ? "instant" : "smooth" });
   }
   const at = () => { const p = view.state.selection.main.head; return lists().findLastIndex((l) => l.from <= p); };
+
+  // ---- a new list: an empty heading at the end of the page, with the cursor in it. Until it has a name it is not saved
+  // (now), and it goes again, leaving the page as it was, with Escape or Backspace, or when the cursor leaves it.
+  let begun = null;            // { from, to: what was put in; lead: the line breaks before the heading; sel, top: where one was }
+  const unnamed = () => !!begun && /^[\s#]*$/.test(view.state.sliceDoc(begun.from, begun.to));
+  const writing = () => { const s = vim(); return !s || s.insertMode; };
+  function begin() {
+    if (!view || !open) return;
+    settle(true); close(); view.focus();
+    const cm = getCM(view), sel = view.state.selection.main.head, top = scroller.scrollTop;
+    if (vim()?.visualMode) Vim.handleKey(cm, "<Esc>", "user");
+    if (vim() && !vim().insertMode) Vim.handleKey(cm, "i", "mapping");
+    const doc = view.state.doc, text = doc.toString(), from = doc.length, lead = !text || text === "\n" || text.endsWith("\n\n") ? 0 : text.endsWith("\n") ? 1 : 2;
+    const insert = "\n".repeat(lead) + (text.match(/^#{1,3} (?=.)/m)?.[0] || "# ");       // (as large as the first list's name)
+    view.dispatch({ changes: { from, insert }, selection: { anchor: from + insert.length }, annotations: isolateHistory.of("full"), userEvent: "input.list" });
+    begun = { from, to: from + insert.length, lead, sel, top };
+    view.measure();
+    // brought into sight when it is not, or low down: under the whole of the list before it when that is short, else a
+    // third of the way down, with a line (never half of one) at the top
+    const b = view.lineBlockAt(from + lead), y = top0() + b.top, high = scroller.clientHeight, last = lists().at(-1);
+    if (y > high * 0.6 || y < name.offsetHeight) {
+      const before = last && view.lineBlockAt(last.from), at = before && b.top - before.top < high * 0.6 ? before : view.lineBlockAtHeight(Math.max(0, b.top - high * 0.3));
+      scroller.scrollBy({ top: top0() + at.top - (at === before ? 0 : air), behavior: host.reduced() ? "instant" : "smooth" });
+    }
+    live.textContent = "New list: write its name";
+  }
+  function settle(leaving = false) {
+    if (!begun) return;
+    const gone = leaving || view.state.selection.main.head < begun.from + begun.lead || (!view.hasFocus && document.hasFocus());
+    if (unnamed()) { if (gone || !writing()) drop(!gone); } else if (gone) begun = null;
+  }
+  // back: Escape, not a click somewhere else: the cursor and the page go back to where they were
+  function drop(back) {
+    const { from, to, sel, top } = begun, cm = getCM(view);
+    begun = null;
+    if (vim()?.insertMode) Vim.handleKey(cm, "<Esc>", "user");
+    view.dispatch({ changes: { from, to }, ...(back ? { selection: { anchor: Math.min(sel, from) } } : {}), annotations: [Transaction.addToHistory.of(false), Transaction.remote.of(true)] });
+    if (back) scroller.scrollTo({ top, behavior: host.reduced() ? "instant" : "smooth" });
+    live.textContent = "";
+  }
+  // Enter goes on from the name to the first point
+  function firstPoint() {
+    const L = view.state.doc.lineAt(view.state.selection.main.head);
+    begun = null;
+    view.dispatch({ changes: { from: L.to, insert: "\n- " }, selection: { anchor: L.to + 3 }, scrollIntoView: true, userEvent: "input" });
+  }
 
   // ---- where it lies: in the room beside the page if there is any, else over it. The page is never touched
   const EDGE = { terminal: 40, modern: 22, almanac: 26, upland: 0, loom: 22 };
@@ -264,7 +330,7 @@ export function kept(host) {
       else { box.classList.add("leave"); ending = setTimeout(() => { box.classList.remove("leave"); if (!open) delete D.kp; }, 340); }
     }
     if (on && focus) view.focus();
-    if (!on) { close(); if (focus) host.focusDay(); }
+    if (!on) { close(); if (view) settle(true); if (focus) host.focusDay(); }
   }
   function replay(keys) {
     if (!keys?.length || !view) return;
@@ -280,9 +346,33 @@ export function kept(host) {
   const inside = () => !!view?.hasFocus, focusedDay = () => !!document.activeElement?.closest?.("#days");
   const toggle = () => (open && (inside() || !focusedDay()) ? show(false) : show(true));
   function back(iso) { if (!beside) show(false, false); host.go(iso); }
-  word.onmousedown = head.onmousedown = (e) => e.preventDefault();
+  word.onmousedown = head.onmousedown = shut.onmousedown = first.onmousedown = (e) => e.preventDefault();
   word.onclick = () => show(!open);
+  shut.onclick = () => show(false);
+  first.onclick = (e) => (e.target.closest("button") ? begin() : view.focus());
   head.onclick = () => (menu?.kind === "names" ? close() : names());
+  // What a word or a mark does, and its key, a moment after the pointer rests on it (as a link's address does)
+  let tip = null, tipTimer = 0;
+  const untip = () => { clearTimeout(tipTimer); tip?.remove(); tip = null; };
+  function tipped(on, says, key) {
+    on.addEventListener("pointerenter", (e) => {
+      if (e.pointerType === "touch") return;
+      untip();
+      tipTimer = setTimeout(() => {
+        const k = key(), r = on.getBoundingClientRect();
+        tip = el("div", "cw-tip kp-tip", says()); tip.setAttribute("role", "tooltip");
+        if (k) tip.append(el("kbd", "", k));
+        document.body.append(tip);
+        const up = r.bottom + 8 + tip.offsetHeight > innerHeight - 40;
+        tip.style.left = Math.round(Math.max(14, Math.min(r.left - 12, innerWidth - tip.offsetWidth - 14))) + "px";
+        tip.style.top = Math.round(up ? r.top - tip.offsetHeight - 8 : r.bottom + 8) + "px";
+      }, 400);
+    });
+    on.addEventListener("pointerleave", untip);
+  }
+  tipped(word, () => (open ? "Close your lists" : "Open your lists"), () => (host.keysMode() === "emacs" ? "" : "Ctrl+K"));
+  tipped(shut, () => "Close", () => "Esc");
+  for (const type of ["pointerdown", "keydown", "wheel"]) addEventListener(type, () => { if (tipTimer) untip(); }, { capture: true, passive: true });
   addEventListener("pointerdown", (e) => {
     if (menu && !pop.contains(e.target) && !head.contains(e.target)) close();
     if (open && !beside && e.target.closest?.("#days")) show(false, false);
@@ -296,26 +386,38 @@ export function kept(host) {
   }, { passive: false });
 
   // ---- one small menu, for each choice there is: which list to keep in, and which list to go to
-  function choose(kind, label, items, where, pick, i = 0) { if (!items.length) return close(); menu = { kind, label, items, pick, i, where }; draw(); }
+  // (the lists by name have "New list" after them, as the last row)
+  function choose(kind, label, items, where, pick, i = 0) { if (!items.length) return close(); menu = { kind, label, items, pick, i, where }; pop.scrollTop = 0; draw(); }
   function draw() {
     const { label, items, i, where } = menu;
     pop.setAttribute("aria-label", label || "Lists");
     pop.innerHTML = `${label ? "<p></p>" : ""}${items.map((t, k) => `<div role="option" aria-selected="${k === i}" data-i="${k}"></div>`).join("")}`;
     if (label) pop.firstChild.textContent = label;
     pop.querySelectorAll("[data-i]").forEach((n, k) => { n.textContent = items[k]; });
+    if (menu.kind === "names") { pop.lastChild.classList.add("kp-new"); head.setAttribute("aria-expanded", "true"); }
     pop.classList.add("on");
-    const up = where.bottom + 8 + pop.offsetHeight > innerHeight - 84;
+    // more lists than there is room for: the menu scrolls, with the row chosen in sight
+    pop.style.maxHeight = "";
+    const below = innerHeight - 84 - where.bottom - 8, above = where.top - 8 - 14, up = pop.offsetHeight > below && above > below;
+    pop.style.maxHeight = Math.max(120, up ? above : below) + "px";
+    const row = pop.querySelector("[aria-selected=true]"), foot = row.classList.contains("kp-new") ? 0 : pop.querySelector(".kp-new")?.offsetHeight || 0;
+    pop.scrollTop = Math.max(row.offsetTop + row.offsetHeight + 6 + foot - pop.clientHeight, Math.min(pop.scrollTop, row.offsetTop - 6));
     pop.style.left = Math.round(Math.max(14, Math.min(where.left, innerWidth - pop.offsetWidth - 40))) + "px";
     pop.style.top = Math.round(up ? where.top - 8 - pop.offsetHeight : where.bottom + 8) + "px";
     live.textContent = `${label || "Lists"}: ${items[i]}, ${i + 1} of ${items.length}`;
   }
-  const close = () => { if (!menu) return; menu = null; pop.classList.remove("on"); live.textContent = ""; };
+  const close = () => { if (!menu) return; menu = null; pop.classList.remove("on"); head.setAttribute("aria-expanded", "false"); live.textContent = ""; };
   const take = (i = menu.i) => { const m = menu; close(); m.pick(m.items[i], i); };
   pop.onmousedown = (e) => e.preventDefault();
   pop.onclick = (e) => { const n = e.target.closest("[data-i]"); if (n) take(+n.dataset.i); };
   pop.onmousemove = (e) => { const n = e.target.closest("[data-i]"); if (n && menu && +n.dataset.i !== menu.i) { menu.i = +n.dataset.i; pop.querySelectorAll("[data-i]").forEach((x, k) => x.setAttribute("aria-selected", String(k === menu.i))); } };
   const under = () => { const r = name.getBoundingClientRect(), p = parseFloat(getComputedStyle(name).paddingLeft); return { left: r.left + p - 19, top: r.top, bottom: r.bottom }; };
-  function names() { if (!view) return; const L = lists(); choose("names", "", L.map((l) => l.name), under(), (t, i) => jump(lists()[i]), Math.max(0, at())); }
+  function names() {
+    if (!view) return;
+    settle(true);
+    const L = lists();
+    choose("names", "", [...L.map((l) => l.name), "New list"], under(), (t, i) => (i < L.length ? jump(lists()[i]) : begin()), Math.max(0, at()));
+  }
 
   // ---- 2. keep something: the words selected, or the line one stands on. The day is only read, never changed.
   // (from the slash menu, a line left with no words of its own keeps the line above it: what was just written)
@@ -326,19 +428,28 @@ export function kept(host) {
     let n = doc.lineAt(s.head).number, raw = sel ? doc.sliceString(s.from, s.to) : doc.line(n).text;
     while (!sel && above && !plain(raw) && n > 1) raw = doc.line(--n).text;
     const text = raw.split("\n").map(plain).filter(Boolean).join(" ").trim();
-    if (!text) return host.say("Nothing on this line to keep");
-    const L = lists(), order = [...L].sort((a, b) => ((used.indexOf(a.name) + 99) % 99) - ((used.indexOf(b.name) + 99) % 99));
     const q = v.coordsAtPos(sel ? s.from : doc.line(n).from) || v.dom.getBoundingClientRect(), z = v.coordsAtPos(sel ? s.to : s.head) || q;
-    const put = (list) => {
-      add(list, text, iso);
+    into(text, iso, { left: q.left, top: q.top, bottom: z.bottom }, () => {
       if (cm?.state.vim?.visualMode) { Vim.handleKey(cm, "<Esc>", "user"); v.dispatch({ selection: { anchor: s.from } }); }
-      host.say("Kept" + (list ? " in " + list : ""));
-    };
-    if (!L.length) return put("");
-    choose("keep", "Keep in", order.map((l) => l.name), { left: q.left, top: q.top, bottom: z.bottom }, put);
+    });
   }
+  // the words, and where on the screen they are: asks which list, when there is any
+  function into(text, iso, where, then) {
+    if (!text) return host.say("Nothing on this line to keep");
+    settle(true);
+    const L = lists(), order = [...L].sort((a, b) => ((used.indexOf(a.name) + 99) % 99) - ((used.indexOf(b.name) + 99) % 99));
+    const put = (list) => { add(list, text, iso); then?.(); host.say("Kept" + (list ? " in " + list : "")); };
+    if (!L.length) return put("");
+    choose("keep", "Keep in", order.map((l) => l.name), where, put);
+  }
+  // "Keep this" in the ⋯ of a table (the row) or a photo (its caption): that line of the day, from beside the ⋯
+  async function keepLine(line, iso, where) { if (await need()) into(plain(line), iso, where); }
   function add(list, text, iso) {
-    const l = lists().find((x) => x.name === list), pre = l?.last.match(/^- \[[ xX]\] /) ? "- [ ] " : l?.last.match(/^(- |> )/)?.[0] || "- ", at = l ? l.end : view.state.doc.length;
+    const l = lists().find((x) => x.name === list);
+    // (a point begun with nothing in it, as a new list's first one may be, is the one written in)
+    const last = l && view.state.doc.lineAt(l.end), empty = last?.text.match(/^(- \[[ xX]\]|-|>)\s*$/);
+    if (empty) { view.dispatch({ changes: { from: last.from, to: last.to, insert: `${empty[1]} ${text} [${short(iso, host.today())}](${iso}.md)` }, userEvent: "input.keep" }); used = [list, ...used.filter((x) => x !== list)]; return; }
+    const pre = l?.last.match(/^- \[[ xX]\] /) ? "- [ ] " : l?.last.match(/^(- |> )/)?.[0] || "- ", at = l ? l.end : view.state.doc.length;
     view.dispatch({ changes: { from: at, insert: `${l && !l.last ? "\n" : ""}${view.state.doc.length ? "\n" : ""}${pre}${text} [${short(iso, host.today())}](${iso}.md)` }, userEvent: "input.keep" });
     if (list) used = [list, ...used.filter((x) => x !== list)];
   }
@@ -377,6 +488,13 @@ export function kept(host) {
       return eat();
     }
     if (!inside()) return;
+    // the name of a list just begun: Escape (or Backspace) with none typed takes it away again, Enter goes on to its first point
+    const plainKey = !e.ctrlKey && !e.altKey && !e.metaKey;
+    if (begun && writing()) {
+      const none = unnamed();
+      if (none && (k === "escape" || (k === "backspace" && !e.altKey && !e.metaKey) || (mode === "emacs" && ctrl && k === "g"))) { drop(true); return eat(); }
+      if (k === "enter" && plainKey && view.state.doc.lineAt(view.state.selection.main.head).from === begun.from + begun.lead) { if (!none) firstPoint(); return eat(); }
+    } else if (k === "enter" && plainKey && !e.shiftKey && box.classList.contains("blank")) { begin(); return eat(); }
     const s = vim(), still = !s || (!s.insertMode && !s.visualMode && !s.inputState.operator && !s.inputState.keyBuffer?.length);
     if (k === "escape" && still && view.state.selection.main.empty && !document.querySelector(".pop.slash")) { show(false); return eat(); }
     if (s && (k === "k" || k === "arrowup") && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && !e.repeat && still && onName()) { names(); return eat(); }   // (held, k goes on up through the lists)
@@ -422,11 +540,11 @@ export function kept(host) {
     if (!view) return;
     view.dispatch({ effects });
     const cm = getCM(view);
-    if (cm && !cm.__kpWatched) { cm.__kpWatched = true; cm.on("vim-mode-change", (e) => { if (view.hasFocus) host.showMode(view); if (e.mode === "visual") queueMicrotask(() => view.dispatch({})); }); }
+    if (cm && !cm.__kpWatched) { cm.__kpWatched = true; cm.on("vim-mode-change", (e) => { if (view.hasFocus) host.showMode(view); if (e.mode === "visual") queueMicrotask(() => view.dispatch({})); if (begun) setTimeout(settle); }); }
   }
 
   return {
-    hop, scroll, page, owns, keepFromSlash, merge, rekey,
+    hop, scroll, page, owns, keepFromSlash, keepLine, merge, rekey,
     show: (on = true) => show(on), keep: () => keep(),
     names: async () => { await show(true); names(); },
     get view() { return view; }, get open() { return open; }, get beside() { return beside; },
