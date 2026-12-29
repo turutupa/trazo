@@ -10,7 +10,10 @@
 // drawn again for each. While the writer writes, and while another window is in use, all of it holds still; the rows and
 // the glow stay. Nothing flashes: no change of the whole screen's light is larger than a few hundredths. How it looks,
 // and when each thing is where, is in static/screens.css.
-const BEAT = { retro: 1200 / 9, shelter: 1200 / 9, monitor: 12000 / 144 };      // ms: a place of the static (mo-ns); two steps of the sweep
+// (Each beat costs the same, about a third of a percent of one core for one a second, whatever moves in it. Shelter's is
+// longer than a place of its static, to stay under four percent; Monitor's is two steps of the sweep, whose edge would hop
+// if there were fewer, and costs about five.)
+const BEAT = { retro: 133, shelter: 180, monitor: 12000 / 144 };        // ms
 export const SCREENS = [["soft", "Soft"], ["retro", "Retro"], ["shelter", "Shelter"], ["monitor", "Monitor"]];
 export const SCREEN_WHY = { soft: "A flaw at times", retro: "Rows and a glow", shelter: "On since 1957", monitor: "Heart and sweep" };
 const REST = 4000;                                // ms without a key before it goes on, as in motion.js
@@ -62,11 +65,11 @@ export function screen(ctx) {
   tube.append(glass);
   // (first in the body: over the tube's glow, which is the body's ::before, and under everything else)
   if (LIGHT[kind]) { const n = layer("mo-light", LIGHT[kind], kind, ctx.tone); document.body.prepend(n); all.push(n); }
-  let seen = null;
-  if (kind === "monitor") { const n = layer("mo-heart", HEART, kind, ctx.tone); bar.append(n); all.push(n); seen = heartPlace(n, bar); }
+  let room = null;
+  if (kind === "monitor") { const n = layer("mo-heart", HEART, kind, ctx.tone); bar.append(n); all.push(n); room = heartPlace(n, bar); }
   // the beat: each animation is held, and put on by whole beats (so a late timer makes no uneven step; they begin a
   // quarter in, away from the edges of the steps)
-  const beats = moving(all), beat = BEAT[kind]; let clock = 0, last = 0;
+  const beat = BEAT[kind], beats = moving(all); let clock = 0, last = 0;
   for (const a of beats) { a.pause(); a.currentTime = shown === kind && phase[a.animationName] || beat / 4; }
   const tick = () => { const n = Math.round((performance.now() - last) / beat); if (n < 1) return; last += n * beat; for (const a of beats) a.currentTime += n * beat; };
   const run = (on) => { if (on === !!clock) return; clearInterval(clock); clock = 0; if (on) { last = performance.now(); clock = setInterval(tick, beat); } };
@@ -85,7 +88,7 @@ export function screen(ctx) {
     quiet(on) { writes = on; show(); },
     rest(on) { away = on; show(); },
     stop() {
-      document.removeEventListener("input", struck, true); settings.removeEventListener("toggle", show); clearTimeout(timer); run(false); seen?.disconnect();
+      document.removeEventListener("input", struck, true); settings.removeEventListener("toggle", show); clearTimeout(timer); run(false); room?.disconnect();
       phase = Object.fromEntries(beats.map((a) => [a.animationName, a.currentTime]));
       wake?.remove(); wake = null; for (const n of all) n.remove();
       delete root.dataset.screen; root.style.removeProperty("--row");

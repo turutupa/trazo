@@ -39,7 +39,7 @@ body > .mo-light { position: fixed; z-index: -1; }
 /* a swell of light that rolls down behind the letters, with no edge: fourteen seconds, then away for sixteen */
 .mo-screen .roll { left: 0; right: 0; top: 0; height: 60%; background: linear-gradient(transparent, color-mix(in srgb, var(--beam) calc(var(--b2) * .35), transparent) 28%, color-mix(in srgb, var(--beam) var(--b2), transparent) 58%, color-mix(in srgb, var(--beam) calc(var(--b2) * .35), transparent) 82%, transparent); animation: mo-roll 30s infinite; }
 @keyframes mo-roll { 0% { transform: translateY(-101%); animation-timing-function: steps(336); } 47%, 100% { transform: translateY(168%); } }
-/* static: one tile, moved about ten times a second */
+/* static: one tile, moved about (on the page, on each beat of motion-screen.js) */
 .mo-screen .ns { inset: -180px; background: var(--ns); opacity: .035; animation: mo-ns 1.2s step-end infinite; will-change: transform; }
 [data-tone="dark"] > .mo-screen .ns, [data-tone="dark"] > body > .mo-screen .ns { opacity: .04; }
 @keyframes mo-ns { 0% { transform: translate(0, 0); } 11% { transform: translate(-71px, 43px); } 22% { transform: translate(38px, -92px); } 33% { transform: translate(-120px, -31px); } 44% { transform: translate(97px, 66px); }
