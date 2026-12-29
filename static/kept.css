@@ -22,11 +22,12 @@
 .kp-head.top span { color: var(--muted); font-weight: 500; }
 .kp-head.top:hover span { color: var(--accent); }
 /* a list's name, its lines, a box to tick: the day's own, a little smaller and closer */
-.kp-sheet .cm-editor .cm-content .cm-line.cm-h { font: 600 calc(var(--size) * 1.12)/var(--L) var(--text); letter-spacing: 0; color: var(--ink); padding: 0 0 5px !important; text-indent: 0; text-transform: none; }
+/* (html and :is() so a list's name stays this size over each style's own headings, # ## and ### alike) */
+html .kp-sheet .cm-editor .cm-content .cm-line.cm-h:is(.cm-h, .cm-h1, .cm-h2, .cm-h3) { font: 600 calc(var(--size) * 1.12)/var(--L) var(--text); letter-spacing: 0; color: var(--ink); padding: 0 0 5px; text-indent: 0; text-transform: none; }
 .kp-sheet .cm-editor .cm-content .cm-line.cm-li { padding-left: calc(var(--lvl, 0) * 1.35em + 1.35em) !important; padding-bottom: 4px; }
 .kp-sheet .cm-editor .cm-content .cm-line.cm-task { padding-left: calc(var(--lvl, 0) * 1.35em) !important; padding-bottom: 4px; }
 .kp-sheet .li-mark { width: 1.35em; margin-left: -1.35em; }
-.kp-sheet .cm-task .task-box { margin-right: calc(1.35em - 1.02em); }
+html .kp-sheet .cm-editor:not(.cw-mono) .cm-task .task-box { margin-right: calc(var(--size) * 1.35 - var(--box, 1.02em)); }
 .kp-sheet .cm-editor .cm-content .cm-line.cm-blank { line-height: var(--L); padding: 0; font-size: 1em; }
 .kp-sheet .cm-editor .cm-content .cm-line.cm-para { padding-top: 0; }
 html[data-style="upland"] .kp-sheet .cm-editor .cm-content .cm-line:is(.cm-h, .cm-li, .cm-task) { padding-bottom: 0 !important; }
@@ -127,9 +128,9 @@ html[data-style="loom"] .kp-sheet:is(.on, .leave) { animation-name: kp-unroll; a
 html[data-style="loom"] .kp-sheet.leave { animation-duration: .24s; }
 @keyframes kp-unroll { from { clip-path: inset(0 -30px 100% -30px); } to { clip-path: inset(0 -30px -40px -30px); } }
 
-html:not([data-style="modern"]) .kp-head.top span { font-style: italic; font-weight: 400; }
-html:not([data-style="modern"]) .kp-pop { border-radius: 6px; }
-html:not([data-style="modern"]) .kp-from { font: italic 400 15px/1 var(--serif); }
-html[data-style="terminal"] .kp-pop { border-radius: 0; }
+/* the three framed styles */
+html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .kp-head.top span { font-style: italic; font-weight: 400; }
+html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .kp-pop { border-radius: 6px; }
+html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .kp-from { font: italic 400 15px/1 var(--serif); }
 
 @media (prefers-reduced-motion: reduce) { .kp-sheet.kp-sheet { animation: none !important; } #bar .kp-word { transition: none; } .kp-pop.on { animation: none; } }
