@@ -154,7 +154,7 @@ try {
     // the heart in the bar, clear of the words on both sides, or away; and away while the bar says something in the middle
     async heart({ width }) {
       await open({ screen: "monitor", width, height: 900 });
-      const r = await run(() => { const h = document.querySelector(".mo-heart"), b = (n) => n.getBoundingClientRect(); if (!h.getClientRects().length) return null; return [b(h).left - b(document.querySelector("#mode")).right, b(document.querySelector("#bar .right")).left - b(h).right, b(h).left + b(h).width / 2 - innerWidth / 2]; });
+      const r = await run(() => { const h = document.querySelector(".mo-heart"), b = (n) => n.getBoundingClientRect(); if (!h.getClientRects().length) return null; return [b(h).left - Math.max(b(document.querySelector("#mode")).right, b(document.querySelector("#bar .kp-word")).right), b(document.querySelector("#bar .right")).left - b(h).right, b(h).left + b(h).width / 2 - innerWidth / 2]; });
       const said = await run(() => { document.querySelector("#toast").textContent = "Copied"; const v = getComputedStyle(document.querySelector(".mo-heart")).visibility; document.querySelector("#toast").textContent = ""; return v; });
       return [r, said];
     },
