@@ -57,7 +57,11 @@ export function motion(host) {
     for (const [t, type] of AROUND) (want ? t.addEventListener : t.removeEventListener).call(t, type, type === "focus" || type === "blur" ? look : update);
     if (!want) { clearTimeout(looking); looking = 0; away = false; }
   }
-  const typed = (u, e) => { run.typed?.(u, e); if (!timer) run.quiet?.(true); clearTimeout(timer); const r = run; timer = setTimeout(() => { timer = 0; if (run === r) r.quiet?.(false); }, REST); };
+  // (one timer while he writes, looked at again when it comes, rather than one cleared and set anew for every letter)
+  let wrote = 0;
+  const typed = (u, e) => { run.typed?.(u, e); wrote = performance.now(); if (timer) return; run.quiet?.(true); const r = run;
+    const rest = () => { const left = wrote + REST - performance.now(); if (left > 0) timer = setTimeout(rest, left); else { timer = 0; if (run === r) r.quiet?.(false); } };
+    timer = setTimeout(rest, REST); };
   const arrived = (e, from, way, held) => { run?.arrived?.(e, from, way); day?.arrived(e, from, way, held); };
 
   // Settings → Look → Gentle motion. With reduced motion asked for by the system it says so, and stays off.

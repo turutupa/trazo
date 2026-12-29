@@ -41,11 +41,13 @@ html[data-motion][data-style="terminal"] :is(.cm-content, .day h2) {
 ::highlight(mo-terminal-19) { color: color-mix(in oklab, var(--mo-hot) 87%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 95%, transparent); }
 ::highlight(mo-terminal-20) { color: color-mix(in oklab, var(--mo-hot) 92%, var(--mo-own)); text-shadow: 0 0 9px color-mix(in srgb, var(--mo-glow) 100%, transparent); }
 }
-/* the same letters once more, exactly over the real ones; and the block the cursor left */
+/* the same letters once more, exactly over the real ones; and the block the cursor left. Each kind is held in a layer of
+   its own over the card (the blocks: under the text), and only the layer is animated */
 .mo-terminal-spark { position: absolute; z-index: 1; white-space: pre; color: var(--mo-hot); text-shadow: none; pointer-events: none; user-select: none; opacity: 0; }
 html[data-tone="dark"] .mo-terminal-spark { text-shadow: 0 0 9px var(--mo-glow); }
 .cm-scroller > .mo-terminal-heat { position: absolute; left: 0; top: 0; z-index: 1; opacity: 0; pointer-events: none; }
-.cm-scroller > .mo-terminal-ghost { opacity: 0; position: absolute; z-index: -1; background: var(--mo-block); color: transparent !important; text-shadow: none; pointer-events: none; }
+.cm-scroller > .mo-terminal-ghosts { position: absolute; left: 0; top: 0; z-index: -1; opacity: 0; pointer-events: none; }
+.mo-terminal-ghosts > .mo-terminal-ghost { opacity: 0; position: absolute; background: var(--mo-block); color: transparent !important; text-shadow: none; pointer-events: none; }
 /* a flaw in the picture, now and then, behind the words: a line that is lit where it should not be, and a few dashes of static */
 .mo-terminal-flaw { position: fixed; z-index: -1; display: block; pointer-events: none; --f: color-mix(in srgb, var(--accent) 34%, transparent); }
 html[data-tone="dark"] .mo-terminal-flaw { --f: color-mix(in srgb, var(--accent) 42%, transparent); }

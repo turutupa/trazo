@@ -273,6 +273,69 @@ try {
       const is = await hist(), grew = Object.fromEntries(Object.keys({ ...was, ...is }).filter((k) => was[k] !== is[k]).map((k) => [k, (is[k] || 0) - (was[k] || 0)]));
       return { before, after: await now(), grew, seen, styled: await run(() => document.querySelector("#bezel > svg.hills")?.getAttribute("style") ?? null), errors: errors.splice(0) };
     },
+    // the Terminal's afterglow (src/motion-terminal.js): where its sparks stand, and what a quick writer's keys cost it
+    async glow({ tone = "light" }) {
+      await open({ "diary.style": "terminal", "diary.theme": tone, "diary.motion": "on" }, { dpr: 2 });
+      const r = {};
+      // (a page-side look: every spark, block and layer of the afterglow, how strongly it shows, and where the text it lies over is)
+      await run(() => {
+        const card = () => { const c = document.querySelector(".day.today .cm-content"); return c.cmTile?.view || c.cmView?.view || c.cmTile?.root?.view; };
+        const shown = (n) => { let o = 1; for (let p = n; p && !p.classList.contains("cm-scroller"); p = p.parentElement) o *= +getComputedStyle(p).opacity; return o; };
+        const box = (q) => [Math.round(q.left * 4) / 4, Math.round(q.top * 4) / 4];
+        window.__glow = {
+          card,
+          // the sparks (and blocks) that show now, by their text, where they are; and where those letters are in the text
+          seen: (from, to) => {
+            const v = card(), a = v.domAtPos(from, 1), b = v.domAtPos(to, -1), range = document.createRange(); range.setStart(a.node, a.offset); range.setEnd(b.node, b.offset);
+            const at = [...range.getClientRects()].filter((q) => q.width > 0)[0];
+            const kids = [...v.scrollDOM.querySelectorAll(".mo-terminal-spark, .mo-terminal-ghost")].filter((n) => shown(n) > .05 && n.textContent === range.toString());
+            return { text: range.toString(), letters: at ? box(at) : null, sparks: kids.filter((n) => n.classList.contains("mo-terminal-spark")).map((n) => box(n.getBoundingClientRect())),
+              blocks: kids.filter((n) => n.classList.contains("mo-terminal-ghost")).map((n) => box(n.getBoundingClientRect())) };
+          },
+          running: () => document.getAnimations().filter((a) => a.playState === "running" && /mo-terminal/.test(String(a.effect?.target?.className))).length,
+          // changes to the afterglow's elements made in a key's own task, before the frame it causes (the keys are pressed two
+          // frames apart, so that each key's frame is its own)
+          early: 0, frame: true,
+        };
+        const g = window.__glow;
+        const count = (rs) => { if (!g.frame) g.early += rs.filter((m) => /mo-terminal/.test(String((m.target.nodeType === 1 ? m.target : m.target.parentElement)?.className))).length; };
+        const seen = new MutationObserver(count), v = card(), measure = v.measure.bind(v);
+        seen.observe(v.scrollDOM, { subtree: true, attributes: true, childList: true, characterData: true });
+        // the app asks some keys' positions at once (coordsAtPos), which runs CodeMirror's measure in the key's task; what
+        // is written there is the measure's, not the key's, so it is not counted
+        v.measure = (...a) => { count(seen.takeRecords()); try { return measure(...a); } finally { seen.takeRecords(); } };
+        // the key's task ends where the next frame or timer begins; a frame already asked for before the key may come first
+        addEventListener("keydown", () => { g.frame = false; }, true);
+        const raf = window.requestAnimationFrame, later = window.setTimeout;
+        window.requestAnimationFrame = (f) => raf((t) => { g.frame = true; f(t); });
+        window.setTimeout = (f, ...a) => later(typeof f === "function" ? (...b) => { g.frame = true; f(...b); } : f, ...a);
+      });
+      const frames = () => run(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok()))));
+      const at = (pos) => run((pos) => { const v = window.__glow.card(); v.focus(); v.dispatch({ selection: { anchor: pos } }); }, pos);
+      // w from the start of the first line: the block it left and the letter under it, and the way it swept over ("he " to "house")
+      await at(0); await wait(1200);
+      await press("w"); await frames();
+      r.word = [await run(() => window.__glow.seen(0, 1)), await run(() => window.__glow.seen(1, 4))];
+      // j to the next paragraph: the letter it left
+      await wait(1000); await press("j"); await frames();
+      r.down = await run(() => window.__glow.seen(4, 5));
+      // a letter typed: it glows over itself
+      await wait(1000); await at(9); await wait(1000); await press("ix"); await frames();
+      r.typed = await run(() => window.__glow.seen(9, 10));
+      await press("<Esc>u"); await wait(1200);
+      // twelve quick w's, two frames apart: how many animations the afterglow has running at once
+      await at(0); await wait(1200); await run(() => { window.__glow.early = 0; });
+      for (let i = 0; i < 12; i++) { await press("w"); await frames(); }
+      r.running = await run(() => window.__glow.running());
+      // and some letters typed, the same way
+      await at(9); await wait(1000); await press("i"); await frames();
+      for (const k of "a quick note") { await press(k); await frames(); }
+      await press("<Esc>"); await frames();
+      r.early = await run(() => window.__glow.early);
+      await wait(1500); r.after = await run(() => window.__glow.running());
+      r.errors = errors.splice(0);
+      return r;
+    },
   };
   // the Almanac's sky (src/motion-almanac.js): what of it is there and what moves
   const sky = () => run(() => {
