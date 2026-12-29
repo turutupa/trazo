@@ -105,8 +105,17 @@ export default (ctx) => {
   // rather than one cleared and set anew for every key)
   let sweepAt = 0;
   const swept = () => { const wait = sweepAt - performance.now(); sweep = wait > 0 ? setTimeout(swept, wait) : 0; if (!sweep) out(); };
+  // a card taken away (emptied, or its day gone): its layers and what was lit in it go too, or the editor would be kept
+  function release() {
+    for (const [view, L] of layers) if (!view.dom.isConnected) {
+      for (const l of Object.values(L)) { l.run?.cancel(); l.n.remove(); } layers.delete(view); stale.delete(view);
+      for (const s of sparks) if (s.view === view) s.gone = true;
+      left = left.filter((s) => s.view !== view); away = away.filter((o) => o.l.view !== view);
+      ranges = ranges.filter((s) => { if (s.view !== view) return true; dark(s); return false; });
+    }
+  }
   function tidy() {
-    const t = performance.now(); sparks = sparks.filter((s) => { if (s.gone) return false; if (t < s.end) return true; drop(s); return false; }); while (sparks.length > MOST) drop(sparks.shift());
+    release(); const t = performance.now(); sparks = sparks.filter((s) => { if (s.gone) return false; if (t < s.end) return true; drop(s); return false; }); while (sparks.length > MOST) drop(sparks.shift());
     sweepAt = t + 800; sweep ||= setTimeout(swept, 800);
   }
   // a key that leaves nothing new to show still puts by what has cooled, in the frame it causes
@@ -173,7 +182,7 @@ export default (ctx) => {
   }
   function moved(u) {
     const view = u.view, was = seen; seen = view; tidy(); settle(); for (const s of ranges) if (s.view === view) light(s, s.step);
-    if (was !== view) { if (was) leave(was, was.state.selection.main.head); return; }     // from another day: it only leaves
+    if (was !== view) { if (was?.dom.isConnected) leave(was, was.state.selection.main.head); return; }     // from another day: it only leaves (from a card taken away, nothing)
     const a = u.startState.selection.main, b = u.state.selection.main; if (!a.empty || !b.empty || a.head === b.head || !view.hasFocus) return;
     const it = leave(view, a.head); if (!it) return;
     const from = Math.min(a.head, b.head) + 1, to = Math.max(a.head, b.head); if (to <= from || to - from > LONG) return;

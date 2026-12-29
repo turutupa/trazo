@@ -178,7 +178,88 @@ try {
           const sound = [...document.querySelectorAll("#pane-look .lbl")].find((n) => n.textContent.trim() === "Sound" && n.getBoundingClientRect().height && !n.closest(".away, [inert]"));
           const why = document.querySelector("#motion-why");
           return { title: box(document.querySelector("#motion-title")), sw: box(document.querySelector("#motion-on")), why: box(why), size: parseFloat(getComputedStyle(why).fontSize),
-            sound: sound ? box(sound) : null, pane: box(document.querySelector("#pane-look")), role: document.querySelector("#motion-on").getAttribute("role") };
+            sound: sound ? box(sound) : null, pane: box(document.querySelector("#pane-look")), role: document.querySelector("#motion-on").getAttribute("role"),
+            // (how far down the pane is seen clear of the sheet's soft foot, 34px)
+            seen: Math.round(document.querySelector(".panes").getBoundingClientRect().bottom - 34 - top) };
+        });
+      }
+      return r;
+    },
+    // the words beside the switch, off, on and off again, in one style at one width: [what is seen there (or ""), what the
+    // switch is described by, where the row and the row under it stand]
+    async said({ style, width }) {
+      await open({ "diary.style": style }, { width, height: 900 });
+      await run(() => document.querySelector("#open-settings").click()); await wait(300);
+      await run(() => document.querySelector("#tab-look").click()); await wait(500);
+      const see = () => run(() => {
+        const why = document.querySelector("#motion-why"), sw = document.querySelector("#motion-on"), row = sw.parentElement, b = (n) => { const r = n?.getBoundingClientRect(); return r ? [Math.round(r.top), Math.round(r.bottom)] : null; };
+        const ids = sw.getAttribute("aria-describedby");
+        return { seen: getComputedStyle(why).visibility === "visible" && why.getClientRects().length ? why.textContent : "", told: ids ? document.getElementById(ids).textContent : "",
+          row: b(row), next: b(row.nextElementSibling) };
+      });
+      const r = { off: await see() };
+      await run(() => document.querySelector("#motion-on").click()); await wait(300); r.on = await see();
+      await run(() => document.querySelector("#motion-on").click()); await wait(300); r.back = await see();
+      return r;
+    },
+    // three new cards for today, a letter typed in each and its glow let paint, then erased, and the empty card taken away
+    // with Backspace, then a key or two in the card above: [cards that came and went, those with a glow drawn while they
+    // were there, those whose glow's layers the scene still keeps in them once they are gone]
+    async released({ motion = true } = {}) {
+      await open({ "diary.motion": motion ? "on" : "", "diary.terminal": JSON.stringify({ screen: "soft" }) });
+      await run(() => { window.__gone = []; });
+      const LAYERS = ".mo-terminal-heat, .mo-terminal-ghosts";
+      let made = 0, glowed = 0;
+      for (let i = 0; i < 3; i++) {
+        const before = await run(() => document.querySelectorAll(".day.today .cm-editor").length);
+        await run(() => document.querySelector(".new-entry:not([hidden])")?.click()); await wait(400);
+        made += (await run(() => document.querySelectorAll(".day.today .cm-editor").length)) - before;
+        await run(() => { const all = document.querySelectorAll(".day.today .cm-editor"); window.__gone.push(all[all.length - 1]); });
+        await press("x"); await wait(300);
+        glowed += await run((q) => (window.__gone.at(-1).querySelector(q) ? 1 : 0), LAYERS);
+        await wait(200); await press("<BS>"); await wait(200); await press("<BS>"); await wait(400);
+      }
+      await press("<Esc>"); await wait(100); await press("k"); await wait(300); await press("j"); await wait(900);
+      return { made, glowed, gone: await run(() => window.__gone.filter((e) => !e.isConnected).length), kept: await run((q) => window.__gone.filter((e) => e.querySelector(q)).length, LAYERS), errors: errors.splice(0) };
+    },
+    // a scene at rest for a few seconds, with today at the reading line: [the lines, headings and times far out of the window
+    // (300px and more), how many times the scene measured one of those, how many times one near the window]
+    async measured({ style }) {
+      await open({ "diary.style": style, "diary.motion": "on" });
+      await run(() => {
+        const far = (b) => b.bottom < -300 || b.top > innerHeight + 300, own = Element.prototype.getBoundingClientRect, Q = "#days :is(h2, .entry-time, .cm-line)";
+        window.__measured = { far: 0, near: 0 };
+        Element.prototype.getBoundingClientRect = function () { const b = own.call(this); if (this.matches?.(Q)) window.__measured[far(b) ? "far" : "near"]++; return b; };
+        window.__farOff = () => [...document.querySelectorAll(Q)].filter((n) => far(own.call(n))).length;
+      });
+      await wait(3600);
+      return { farOff: await run(() => window.__farOff()), ...(await run(() => window.__measured)), errors: errors.splice(0) };
+    },
+    // Auto light or dark, the system going from light to dark and back while the scene runs: [the page's tone, the scene that runs]
+    async scheme({ style }) {
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }, { name: "prefers-color-scheme", value: "light" }] });
+      await open({ "diary.style": style, "diary.theme": "auto", "diary.motion": "on" });
+      const see = () => run(() => [document.documentElement.dataset.tone, window.__cwMotion.running()]);
+      const media = (v) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }, { name: "prefers-color-scheme", value: v }] });
+      const r = { light: await see() };
+      await media("dark"); await wait(400); r.dark = await see();
+      await media("light"); await wait(400); r.back = await see();
+      await send("Emulation.setEmulatedMedia", { features: [] });
+      return { ...r, errors: errors.splice(0) };
+    },
+    // Settings' topics at one width, each topic open in turn: whether the row has more than it shows (and a bar to scroll
+    // it), where each tab and the close chip stand, the tabs' names as read out, and which one has the focus
+    async topics({ width }) {
+      await open({}, { width, height: 800 });
+      await run(() => document.querySelector("#open-settings").click()); await wait(400);
+      const r = {};
+      for (const pane of ["look", "text", "keys", "ai"]) {
+        await run((p) => document.querySelector(`#tab-${p}`).click(), pane); await wait(300);
+        r[pane] = await run(() => {
+          const side = document.querySelector("#settings .side"), s = getComputedStyle(side), b = (n) => { const q = n.getBoundingClientRect(); return [Math.round(q.left), Math.round(q.top), Math.round(q.right), Math.round(q.bottom)]; };
+          return { over: side.scrollWidth - side.clientWidth, bar: side.offsetHeight - side.clientHeight - parseFloat(s.borderTopWidth) - parseFloat(s.borderBottomWidth),
+            tabs: [...document.querySelectorAll("#topics [role=tab]")].map(b), close: b(document.querySelector("#settings-close")), sheet: b(document.querySelector("#settings .sheet")),
+            names: [...document.querySelectorAll("#topics [role=tab]")].map((t) => t.textContent.trim()), focus: document.activeElement?.id, chosen: document.querySelector("#topics [aria-selected=true]")?.id };
         });
       }
       return r;

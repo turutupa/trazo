@@ -492,7 +492,7 @@ html.cw-tagmode #days, html.cw-tagmode #rail { display: none !important; }
 /* Motion: one ease and a few durations for the whole app (fast 120, base 200, slow 320 ms) */
 :root { --ease: cubic-bezier(.22, .61, .36, 1); --t-fast: 120ms; --t-base: 200ms; --t-slow: 320ms; }
 dialog#settings { border: 0; padding: 0; background: transparent; width: min(980px, calc(100% - 48px)); max-width: none;
-  height: min(720px, calc(100vh - 48px)); max-height: none; color: var(--ink); overflow: visible; }
+  height: min(960px, calc(100vh - 48px)); max-height: none;        /* (as tall as the window lets it, as in the preview: in a tall window every row of Look is seen) */ color: var(--ink); overflow: visible; }
 /* Settings is one clear layer: the page behind softens and steps back, so the sheet never reads as a second card
    stacked on today's. (No CSS variables in ::backdrop: older WebKit doesn't pass them down.) */
 dialog#settings::backdrop { background: rgba(28, 24, 20, .30); -webkit-backdrop-filter: blur(6px) saturate(.85); backdrop-filter: blur(6px) saturate(.85); }
@@ -569,6 +569,13 @@ kbd { font: 500 12.5px/1 var(--sans); padding: 3px 6px; border: 1px solid var(--
   .side { padding-right: 72px; }
   .pane { padding: 28px 28px 48px; }
   .sheet::before { display: none; } .sheet::after { left: 0; }     /* (at the top the line under the topics ends it) */
+  .side { scrollbar-width: none; } .side::-webkit-scrollbar { display: none; }
+}
+/* narrower, the four names no longer fit beside the close chip: the topics are their signs alone (their names are still
+   read out, and the open topic's name heads its pane) */
+@media (max-width: 600px) {
+  #topics button { padding: 10px 14px; }
+  #topics .tn { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* ---- the quiet AI: awake card, a row of candles, then the picked one's details ---- */
 #awake { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 14px 12px 18px; border-radius: 14px;
@@ -709,6 +716,7 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 #motion-title { white-space: nowrap; }        /* (a little wider than the others' column: it runs on into the gap) */
 .switch-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; min-height: 40px; }
 .switch-row .why { font-size: 14px; color: var(--muted); }
+.switch-row .why.unsaid { visibility: hidden; }        /* (motion is on: "off" is not said, its room is kept) */
 .sw:disabled { opacity: .55; cursor: default; }
 @media (max-width: 560px) {
   /* (the Loom's word on its dye stands beside the row's name, so its first row is as tall as the others') */

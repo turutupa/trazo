@@ -10,7 +10,7 @@
 // depths' places are worked out from it; only what has changed by a visible step is written, and only then is a frame
 // drawn. The stars are no layers of their own (a few hundred layers make each frame dearer still): only the depths are.
 // While he writes the clock slows and stops, and nothing is drawn at all; while another window is in use, nothing runs.
-import { words } from "./motion-words.js";
+import { words, near as nearby } from "./motion-words.js";
 // for each depth: n: stars in 100 000 px², k: share of the scroll, v: px a second by itself, pad: clear room round it,
 // r: smallest and largest radius, fig: clear room round a constellation's stars.
 // (v is slow enough that on a 2x screen a depth moves by at most one of the screen's pixels from one TICK to the next:
@@ -91,7 +91,7 @@ export default (ctx) => {
     const edge = Math.min(document.querySelector(".rail")?.getBoundingClientRect().left ?? w, open ? document.querySelector(".dt")?.getBoundingClientRect().left ?? w : w); rail = open ? [edge - 12, 0, w, h] : null;
     for (const [a, b, c, d] of words(-far, h + far)) { if (a >= edge - 1) rail = open ? rail : rail ? [Math.min(rail[0], a), Math.min(rail[1], b), Math.max(rail[2], c), Math.max(rail[3], d)] : [a, b, c, d]; else out.push([a, b + at, c, d + at]); }
     // the fine lines round a feeling or a quote, and the rule after an entry's time, are part of the words
-    for (const n of document.querySelectorAll("#days .cm-line:is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more, .cw-quote), #days .entry-time")) { const r = n.getBoundingClientRect(); if (r.bottom > -far && r.top < h + far) out.push([r.left, r.top + at, n.matches(".entry-time") ? Math.min(r.right, r.left + 190) : r.right, r.bottom + at]); }
+    for (const n of nearby(-far, h + far).flatMap((d) => [...d.querySelectorAll(".cm-line:is(.cm-c-feel, .cm-c-memory, .cm-c-private, .cm-c-more, .cw-quote), .entry-time")])) { const r = n.getBoundingClientRect(); if (r.bottom > -far && r.top < h + far) out.push([r.left, r.top + at, n.matches(".entry-time") ? Math.min(r.right, r.left + 190) : r.right, r.bottom + at]); }
     const v = ctx.current()?.view, c = v && D.mode === "insert" && v.coordsAtPos(v.state.selection.main.head); if (c) out.push([c.left - 20, c.top + at, c.left + 170, c.bottom + at]);
     const k = document.querySelector(".kp-sheet.on")?.getBoundingClientRect(); if (k?.width) out.push([k.left, k.top + at, k.right, k.bottom + at]);
     W = out;

@@ -112,11 +112,17 @@ class Motion(unittest.TestCase):
         cases += [["rows", {"width": w}] for w in (420, 760, 1300)]
         cases += [["cross", {"style": s}] for s in sorted(GESTURE)]
         cases += [["cross", {"style": "terminal", "keys": "plain", "down": "<Down>"}], ["cross", {"style": "terminal", "keys": "emacs", "down": "<C-n>"}]]
+        cases += [["said", {"style": s, "width": w}] for s in STYLES for w in (420, 760)]
         got = real.run(cases)
         cls.reduced, cls.toggle, cls.leaks = got.pop(0), got.pop(0), got.pop(0)
         cls.rows = {w: got.pop(0) for w in (420, 760, 1300)}
         cls.cross = {s: got.pop(0) for s in sorted(GESTURE)}
         cls.cross["plain"], cls.cross["emacs"] = got.pop(0), got.pop(0)
+        cls.said = {(s, w): got.pop(0) for s in STYLES for w in (420, 760)}
+        cls.released = real.run([["released"]])[0]
+        cls.measured = dict(zip(("almanac", "upland"), real.run([["measured", {"style": s}] for s in ("almanac", "upland")])))
+        cls.scheme = dict(zip(("almanac", "terminal", "upland"), real.run([["scheme", {"style": s}] for s in ("almanac", "terminal", "upland")])))
+        cls.topics = dict(zip((420, 520, 760, 1300), real.run([["topics", {"width": w}] for w in (420, 520, 760, 1300)])))
 
     # ---- off: nothing
     def test_off_unless_chosen(self):
@@ -217,6 +223,62 @@ class Motion(unittest.TestCase):
                     if r["sound"]:                                       # directly above the Sound row
                         self.assertGreater(r["sound"][1], r["title"][3])
                         self.assertLess(r["sound"][1] - r["title"][3], 60)
+                        if width >= 760:                                 # (a window 900 high: the whole row is seen, clear of the foot)
+                            self.assertLessEqual(r["sound"][3], r["seen"], style)
+
+    def test_at_rest_only_what_is_near_the_window_is_measured(self):
+        # (a reader gone back a year has hundreds of days on the page: those far from the window are not looked into)
+        for style, r in self.measured.items():
+            with self.subTest(style):
+                self.assertEqual(r["errors"], [])
+                self.assertGreater(r["farOff"], 10)                   # (there are days far from the window)
+                self.assertGreater(r["near"], 0)                      # (and the words near it are measured)
+                self.assertEqual(r["far"], 0)
+
+    def test_a_card_taken_away_takes_its_glow_with_it(self):
+        # (the Terminal's scene kept the layers of its glow, and with them the card's editor, until it stopped)
+        r = self.released
+        self.assertEqual([r["made"], r["glowed"], r["gone"], r["errors"]], [3, 3, 3, []])
+        self.assertEqual(r["kept"], 0)
+
+    def test_auto_light_or_dark_draws_the_scene_again_in_the_new_tone(self):
+        for style, r in self.scheme.items():
+            with self.subTest(style):
+                self.assertEqual(r["errors"], [])
+                for tone in ("light", "dark"):
+                    when = "back" if tone == "light" else "dark"
+                    self.assertEqual(r[when][0], tone)
+                    self.assertTrue(r[when][1].startswith(f"{style},{tone},"), r[when])
+
+    def test_the_topics_fit_with_no_bar_and_clear_of_the_close_chip(self):
+        for width, panes in self.topics.items():
+            for pane, r in panes.items():
+                with self.subTest(width=width, pane=pane):
+                    self.assertEqual([r["over"], r["bar"]], [0, 0])
+                    self.assertEqual(r["names"], ["Look", "AaText", "Keys", "The quiet AI"])          # (the glyphs are not read out)
+                    self.assertEqual(r["chosen"], f"tab-{pane}")
+                    for tab in r["tabs"]:
+                        self.assertGreaterEqual(tab[0], r["sheet"][0])
+                        self.assertLessEqual(tab[2], r["sheet"][2])
+                        clear = tab[2] <= r["close"][0] or tab[0] >= r["close"][2] or tab[3] <= r["close"][1] or tab[1] >= r["close"][3]
+                        self.assertTrue(clear, (tab, r["close"]))
+                    # (no tab moves as another opens; where their names show, the open one's is a little bolder: 1px)
+                    for tab, first in zip(r["tabs"], panes["look"]["tabs"]):
+                        for a, b in zip(tab, first):
+                            self.assertLessEqual(abs(a - b), 0 if width <= 600 else 1)
+
+    def test_off_is_said_only_while_it_is_off(self):
+        # on, nothing beside the switch says "off" (the Terminal names its kind of screen there), and nothing moves
+        for (style, width), r in self.said.items():
+            with self.subTest(style=style, width=width):
+                for when in ("off", "back"):
+                    self.assertEqual([r[when]["seen"], r[when]["told"]], ["Off unless you like it"] * 2, when)
+                if style == "terminal":
+                    self.assertEqual([r["on"]["seen"], r["on"]["told"]], ["On since 1957"] * 2)
+                else:
+                    self.assertEqual([r["on"]["seen"], r["on"]["told"]], ["", ""])
+                    self.assertEqual([r["on"]["row"], r["on"]["next"]], [r["off"]["row"], r["off"]["next"]])
+                self.assertEqual([r["back"]["row"], r["back"]["next"]], [r["off"]["row"], r["off"]["next"]])
 
 
 if __name__ == "__main__":

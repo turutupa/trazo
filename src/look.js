@@ -15,7 +15,7 @@ import { SCREENS } from "./motion-screen.js";
 export const GLOWS = [["amber", "Amber"], ["copper", "Copper"], ["cream", "Cream"], ["green", "Green"]];
 export const NIGHTS = [["midnight", "Midnight"], ["verdigris", "Verdigris"], ["ink", "Ink"]];
 const root = document.documentElement.dataset;
-const systemDark = matchMedia("(prefers-color-scheme: dark)");
+export const systemDark = matchMedia("(prefers-color-scheme: dark)");
 export const terminal = () => root.style === "terminal";
 export const almanac = () => root.style === "almanac";
 export const upland = () => root.style === "upland";
