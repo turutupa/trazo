@@ -62,15 +62,15 @@ const shape = (x, y, s, turn, parts) => parts.map(([c, ...n]) => {
   for (let i = 0; i < n.length; i += 2) { const a = n[i] * s, b = n[i + 1] * s; o += `${(x + a * cs(turn) - b * sn(turn)).toFixed(2)} ${(y + a * sn(turn) + b * cs(turn)).toFixed(2)} `; }
   return o;
 }).join("");
-// up: how high the wings are, 1 is all the way
-const goose = (x, y, s, up) => shape(x, y, s, 0, [
+// up: how high the wings are, 1 is all the way. (These four are also the gentle motion's, src/motion-upland.js: its flock)
+export const goose = (x, y, s, up) => shape(x, y, s, 0, [
   ["M", -7, .1], ["C", -4.4, -1.2, -1.6, -1.7, 1, -1.2], ["C", 3, -.9, 4.4, -1, 5.7, -1.5], ["C", 6.5, -2, 7.3, -1.7, 8.5, -1], ["C", 7.3, -.7, 6.5, -.6, 5.7, -.4], ["C", 3.6, .3, 1.6, 1.4, -1, 1.3], ["C", -3.5, 1.2, -5, .7, -7, .1], ["Z"],
   ["M", -1.6, -.4], ["C", -1.7, -3.3 * up, -2.8, -6.1 * up, -5.2, -8.9 * up], ["C", -1.3, -7.2 * up, 1.7, -4.1 * up, 2.3, -.4], ["Z"],
   ["M", 1.2, -.5], ["C", 1.8, -2.9 * up, 1.9, -5.2 * up, 1.4, -7.5 * up], ["C", 3.2, -5.5 * up, 3.9, -2.9 * up, 3.3, -.5], ["Z"]]);
-const swallow = (x, y, s, turn) => shape(x, y, s, turn, [
+export const swallow = (x, y, s, turn) => shape(x, y, s, turn, [
   ["M", 6.2, -.1], ["C", 5.4, -1.1, 3.4, -1.2, 1.8, -.9], ["C", 0, -.7, -1.8, -.5, -3, -.4], ["L", -8.8, -1.9], ["L", -4.3, .1], ["L", -8.6, 2.2], ["L", -2.8, .6], ["C", -.5, 1, 3, 1.1, 4.6, .7], ["C", 5.5, .4, 6, .2, 6.2, -.1], ["Z"],
   ["M", 3.6, -.5], ["C", 2.8, -3.2, .8, -6, -4, -8.2], ["C", -1.5, -5, -.7, -2.7, -.7, -.3], ["Z"], ["M", 3.3, .5], ["C", 2.8, 2.8, 1.2, 4.9, -2.6, 6.7], ["C", -.9, 4.2, -.6, 2.2, -.8, .3], ["Z"]]);
-const SKEIN = [[0, 0], [-21, 5], [-35, -6.5], [-42, 9.5], [-63, 13], [-57, -11], [-84, 16]], LOOSE = [[0, 0], [-18, 7], [-24, -8], [-41, 3], [-55, -7], [-62, 10], [-78, 0]];
+export const SKEIN = [[0, 0], [-21, 5], [-35, -6.5], [-42, 9.5], [-63, 13], [-57, -11], [-84, 16]], LOOSE = [[0, 0], [-18, 7], [-24, -8], [-41, 3], [-55, -7], [-62, 10], [-78, 0]];
 const whole = (d) => d.split(/(?=M)/).map((p) => `<path d="${p}"/>`).join("");
 // the n birds of a day, and what they say: [svg, words]
 export function birds(iso, n) {
