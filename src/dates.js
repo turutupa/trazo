@@ -174,8 +174,11 @@ export function dates(host) {
     if (!all) {             // the very first time: the list comes first (a few ms); keys pressed meanwhile wait for it
       if (waiting) return;
       const held = waiting = [];
-      if (how === "key") keys = (k) => { if (!/^(Shift|Alt|AltGraph|Control|Meta)$/.test(k.key)) { k.preventDefault(); k.stopImmediatePropagation(); held.push(k); } };
-      load().then(() => { if (keys && !open) keys = null; waiting = null; if (!all) return; if (how === "key" || spot) { show(how, e); for (const k of held) keys?.(k); } });
+      // (Escape gives the opening up at once: it opens no more when the list comes, and the keys after it go to the page)
+      const off = () => { held.off = true; if (keys === hold) keys = null; if (waiting === held) waiting = null; };
+      const hold = (k) => { if (!/^(Shift|Alt|AltGraph|Control|Meta)$/.test(k.key)) { k.preventDefault(); k.stopImmediatePropagation(); if (k.key === "Escape") off(); else held.push(k); } };
+      if (how === "key") keys = hold;
+      load().then(() => { if (held.off) return; off(); if (!all) return; if (how === "key" || spot) { show(how, e); for (const k of held) keys?.(k); } });
       return;
     }
     load(); if (!box) make();
