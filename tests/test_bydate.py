@@ -277,5 +277,55 @@ class ByTheDateInThePage(unittest.TestCase):
             self.assertEqual(len(lefts), 1, w)
 
 
+# where the words by the date (Words, Day) end, and where the dates beside the page begin, the timeline shut or open
+GAP = """(() => {
+  const vis = (el) => { const s = getComputedStyle(el), q = el.getBoundingClientRect(); return s.display !== 'none' && s.visibility !== 'hidden' && parseFloat(s.opacity) > 0.05 && q.width > 0 && q.bottom > 0 && q.top < innerHeight; };
+  const up = !!document.querySelector('.dt.up');
+  const ct = [...document.querySelectorAll('#days .day h2 .bd > :is(.bd-ct, .bd-ph)')].filter(vis).map((e) => e.getBoundingClientRect());
+  const side = [...document.querySelectorAll(up ? '.dt.up .dt-day > *, .dt.up .dt-day' : '#rail:not([hidden]) .date > :is(.num, .wd, .full)')].filter(vis).map((e) => e.getBoundingClientRect());
+  const r = ct.length ? Math.max(...ct.map((q) => q.right)) : null, l = side.length ? Math.min(...side.map((q) => q.left)) : null;
+  return { up, shown: ct.length, end: r && Math.round(r), gap: r && l ? Math.round(l - r) : null };
+})()"""
+
+
+@unittest.skipUnless(shutil.which("node") and ESBUILD.exists() and browser(), "needs node, npm's packages and a browser")
+class BesideTheDates(unittest.TestCase):
+    """The words by the date end a clear gap before the dates at the side, so that "29 words" never reads on into
+    "28 Mon": in every style, at every width, with the timeline shut and open (tests/timeline.mjs drives the page)."""
+    WIDTHS = (420, 760, 980, 1300)
+
+    @classmethod
+    def setUpClass(cls):
+        from test_motion import Diary
+        cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.addClassCleanup(cls.tmp.cleanup)
+        diary = Diary(cls.tmp.name, "gap")
+        cls.addClassCleanup(diary.stop)
+        runs, cls.tags = [], []
+        for style in CHOICES:
+            for choice in ("words", "count"):
+                for w in cls.WIDTHS:
+                    runs.append({"address": f"http://127.0.0.1:{diary.port}", "keys": "vim", "width": w, "height": 712 if w == 980 else 900,
+                                 "prefs": {"diary.style": style, "diary.bydate": json.dumps({style: choice})},
+                                 "steps": [{"wait": 700}, {"name": "shut", "js": GAP}, {"keys": "<C-g>", "after": 900}, {"name": "open", "js": GAP}]})
+                    cls.tags.append((style, choice, w))
+        done = subprocess.run(["node", str(ROOT / "tests/timeline.mjs"), browser()], input=json.dumps(runs), capture_output=True, text=True,
+                              encoding="utf-8", timeout=600)
+        if done.returncode:
+            raise AssertionError(done.stderr)
+        cls.saw = dict(zip(cls.tags, json.loads(done.stdout)))
+
+    def test_a_clear_gap_before_the_dates(self):
+        for (style, choice, w), saw in self.saw.items():
+            with self.subTest(style=style, choice=choice, width=w):
+                self.assertEqual(saw["missed"], [])
+                self.assertEqual([saw["shut"]["up"], saw["open"]["up"]], [False, True])
+                if w >= 760:
+                    self.assertGreater(saw["shut"]["shown"], 0)
+                for when in ("shut", "open"):
+                    if saw[when]["gap"] is not None:
+                        self.assertGreaterEqual(saw[when]["gap"], 24, when)
+
+
 if __name__ == "__main__":
     unittest.main()

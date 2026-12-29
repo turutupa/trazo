@@ -63,6 +63,9 @@ html[data-style="loom"][data-bydate="moon"] .day h2 .bd { order: -1; }
 html[data-style="loom"][data-bydate="count"] .day h2 .bd { order: 2; }
 html[data-style="loom"] .day h2 .bd-ct { font: 400 16px/1 var(--serif); }
 @container (max-width: 29em) { html[data-style="loom"] .day h2 .bd-ct { display: none; } }
+/* (Almanac, Upland and Loom: what stands at the end of the line ends a clear gap before the column's edge, for the dates
+   beside the page stand close to it, and would read on from it: "29 words 28 Mon". The line and the words stay as they are) */
+html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .day h2 .bd > :is(.bd-ct, .bd-ph) { margin-right: 24px; }
 
 /* Terminal: in the frame's top edge, between the end of its line and the corner. The line and the corner ask for no more
    room together than the frame's edge did alone (12px, after a gap of 12px less 4px), so a heading breaks where it did;
