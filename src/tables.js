@@ -14,7 +14,7 @@ import { EditorView, Decoration, WidgetType, keymap } from "@codemirror/view";
 import { EditorState, StateField, StateEffect, Annotation, Prec } from "@codemirror/state";
 import { undo, redo } from "@codemirror/commands";
 import { Vim, getCM } from "@replit/codemirror-vim";
-import { openMenu, addBlockMenu, openBlockMenu, menuOpen } from "./popover.js";
+import { openMenu, addBlockMenu, openBlockMenu, menuOpen, keepRow } from "./popover.js";
 
 // What the table needs from the rest of the diary (key mode, the footer's mode label, moving on to the next card,
 // the toast, vim's { and } from card to card, and whether the page is gliding to a card); app.js fills these in.
@@ -612,6 +612,8 @@ function rowRemove(dom, g) {
 }
 
 // ---- the ⋯ menu ----
+// a row as words to keep in a list ("Keep this"): its cells, one after the other
+const rowWords = (view, t, g) => (parseTable(view.state.sliceDoc(t.from, t.to)).grid[g] || []).map((c) => c.trim()).filter(Boolean).join(", ");
 function openTableMenu(dom) {
   const view = dom.__view, t = tableOf(dom);
   if (!t) return;
@@ -623,6 +625,7 @@ function openTableMenu(dom) {
   openMenu(dom.__more, [
     { label: "Copy as Markdown", key: "C", icon: ICON.copy, action: () => copyMarkdown(view, from) },
     { label: "Edit as Markdown", key: "M", icon: ICON.md, action: () => editAsMarkdown(view, from, g, c, live().__vim) },
+    ...keepRow(view, rowWords(view, t, g), () => live().__more),
     "sep",
     { label: "Add row below", key: "R", icon: ICON.rowb, action: () => structural(live(), (m) => { newRow(m, g + 1); return [g + 1, 0]; }) },
     { label: "Add column right", key: "L", icon: ICON.colr, action: () => structural(live(), (m) => { addColumn(m, c + 1); return [g, c + 1]; }) },
@@ -647,6 +650,7 @@ function openMdMenu(view) {
   openMenu(bar?.querySelector(".tbl-done") || view.contentDOM, [
     { label: "Copy as Markdown", key: "C", icon: ICON.copy, action: () => copyMarkdown(view, from) },
     { label: "Show as table", key: "M", icon: ICON.table, action: () => showAsTable(view) },
+    ...keepRow(view, rowWords(view, t, g), () => view.contentDOM.querySelector(".tbl-done")),
     "sep",
     { label: "Add row below", key: "R", icon: ICON.rowb, action: () => md((m) => { newRow(m, g + 1); return [g + 1, 0]; }) },
     { label: "Add column right", key: "L", icon: ICON.colr, action: () => md((m) => { addColumn(m, c + 1); return [g, c + 1]; }) },

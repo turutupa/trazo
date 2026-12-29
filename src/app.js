@@ -21,6 +21,7 @@ import { DYES, LOOM_TILE, loomPicture, dressDay, clothPushed } from "./loom.js";
 import { dressSign, renderByDate, signOn } from "./bydate.js";
 import { setSound, play, lift, phrase, kitOf, TERMINAL_KITS } from "./sound.js";
 import { kept } from "./kept.js";
+import { keepHost } from "./popover.js";
 import { dates, firstWords } from "./dates.js";
 import { motion, MOTION_KEY } from "./motion.js";
 import { SCREENS, SCREEN_WHY, screenPicture } from "./motion-screen.js";
@@ -2316,6 +2317,7 @@ function shownText(line) {
 // the AI's state has its own ember in the footer; the status names it only when there is no ember to show
 const wordsToday = () => `${wordsSaid(wordsOf(cards.get(today)))} today`;
 function status(msg) {
+  $("#status").classList.toggle("count", !msg || msg === "saving…");      // (only the word count: it gives way in a small window)
   $("#status").textContent = msg || ($("#ai-chip").hidden && ai !== undefined ? `${wordsToday()} · ${aiState().chip}` : wordsToday());
 }
 let modeTimerActive = false;
@@ -3731,6 +3733,7 @@ const keptPage = kept({
       ".cm-cursor, .cm-dropCursor": { borderLeft: "2.5px solid var(--accent)", marginLeft: "-1px" },
     }),
     tables, listCursor, preview, smoothCursor, slashMenu,
+    EditorView.editorAttributes.of(({ state }) => (noLetter(state) ? { class: "cw-no-letter" } : null)),
   ],
   keysMode, showMode, toast, reduced: reducedMotion, today: () => today || localToday(), typed: keySound,
   day: () => { const e = keptDay(); return e && { view: e.view, date: e.day.date }; },
@@ -3741,6 +3744,8 @@ const keptPage = kept({
   size: () => text.size,
   blocked: () => dlg.open || daysEl.hidden,
 });
+// "Keep this" in the ⋯ of a table or a photo of a day
+keepHost({ can: (view) => !!cardOf(view)?.date, keep: (view, words, by) => keptPage.keepLine(words, cardOf(view).date, (by || view.dom).getBoundingClientRect()) });
 
 // ---------------- start ----------------
 async function start() {
