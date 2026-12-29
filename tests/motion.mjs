@@ -183,6 +183,23 @@ try {
       }
       return r;
     },
+    // the words beside the switch, off, on and off again, in one style at one width: [what is seen there (or ""), what the
+    // switch is described by, where the row and the row under it stand]
+    async said({ style, width }) {
+      await open({ "diary.style": style }, { width, height: 900 });
+      await run(() => document.querySelector("#open-settings").click()); await wait(300);
+      await run(() => document.querySelector("#tab-look").click()); await wait(500);
+      const see = () => run(() => {
+        const why = document.querySelector("#motion-why"), sw = document.querySelector("#motion-on"), row = sw.parentElement, b = (n) => { const r = n?.getBoundingClientRect(); return r ? [Math.round(r.top), Math.round(r.bottom)] : null; };
+        const ids = sw.getAttribute("aria-describedby");
+        return { seen: getComputedStyle(why).visibility === "visible" && why.getClientRects().length ? why.textContent : "", told: ids ? document.getElementById(ids).textContent : "",
+          row: b(row), next: b(row.nextElementSibling) };
+      });
+      const r = { off: await see() };
+      await run(() => document.querySelector("#motion-on").click()); await wait(300); r.on = await see();
+      await run(() => document.querySelector("#motion-on").click()); await wait(300); r.back = await see();
+      return r;
+    },
     // the turn sound of j and k (or the arrows, or Ctrl+N and Ctrl+P) going over a card's edge: [into another day, into the next entry of the same day]
     async sound({ keys, up, down, motion = false }) {
       await open({ "diary.keys": keys, "diary.terminal": JSON.stringify({ on: true }), "diary.motion": motion ? "on" : "" });

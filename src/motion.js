@@ -76,6 +76,11 @@ export function motion(host) {
     if (before && title.previousElementSibling !== before) before.after(title, sw.parentElement);
     sw.setAttribute("aria-checked", String(on() && !calm)); sw.disabled = calm;
     why.textContent = calm ? "Off: your system asks for less motion" : "Off unless you like it";
+    // (on, "off" beside it would say the opposite: it keeps its room, unseen and unread, so that nothing moves; the
+    // Terminal says its kind of screen there instead)
+    const unsaid = on() && !calm && !tube();
+    why.classList.toggle("unsaid", unsaid);
+    if (unsaid) sw.removeAttribute("aria-describedby"); else sw.setAttribute("aria-describedby", "motion-why");
     host.screens({ calm, runs: !!run, away });
   }
   sw.onclick = () => { if (still.matches) return; host.setPref(MOTION_KEY, on() ? "off" : "on"); update(); show(); };

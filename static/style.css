@@ -709,6 +709,7 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 #motion-title { white-space: nowrap; }        /* (a little wider than the others' column: it runs on into the gap) */
 .switch-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; min-height: 40px; }
 .switch-row .why { font-size: 14px; color: var(--muted); }
+.switch-row .why.unsaid { visibility: hidden; }        /* (motion is on: "off" is not said, its room is kept) */
 .sw:disabled { opacity: .55; cursor: default; }
 @media (max-width: 560px) {
   /* (the Loom's word on its dye stands beside the row's name, so its first row is as tall as the others') */

@@ -112,11 +112,13 @@ class Motion(unittest.TestCase):
         cases += [["rows", {"width": w}] for w in (420, 760, 1300)]
         cases += [["cross", {"style": s}] for s in sorted(GESTURE)]
         cases += [["cross", {"style": "terminal", "keys": "plain", "down": "<Down>"}], ["cross", {"style": "terminal", "keys": "emacs", "down": "<C-n>"}]]
+        cases += [["said", {"style": s, "width": w}] for s in STYLES for w in (420, 760)]
         got = real.run(cases)
         cls.reduced, cls.toggle, cls.leaks = got.pop(0), got.pop(0), got.pop(0)
         cls.rows = {w: got.pop(0) for w in (420, 760, 1300)}
         cls.cross = {s: got.pop(0) for s in sorted(GESTURE)}
         cls.cross["plain"], cls.cross["emacs"] = got.pop(0), got.pop(0)
+        cls.said = {(s, w): got.pop(0) for s in STYLES for w in (420, 760)}
 
     # ---- off: nothing
     def test_off_unless_chosen(self):
@@ -217,6 +219,19 @@ class Motion(unittest.TestCase):
                     if r["sound"]:                                       # directly above the Sound row
                         self.assertGreater(r["sound"][1], r["title"][3])
                         self.assertLess(r["sound"][1] - r["title"][3], 60)
+
+    def test_off_is_said_only_while_it_is_off(self):
+        # on, nothing beside the switch says "off" (the Terminal names its kind of screen there), and nothing moves
+        for (style, width), r in self.said.items():
+            with self.subTest(style=style, width=width):
+                for when in ("off", "back"):
+                    self.assertEqual([r[when]["seen"], r[when]["told"]], ["Off unless you like it"] * 2, when)
+                if style == "terminal":
+                    self.assertEqual([r["on"]["seen"], r["on"]["told"]], ["On since 1957"] * 2)
+                else:
+                    self.assertEqual([r["on"]["seen"], r["on"]["told"]], ["", ""])
+                    self.assertEqual([r["on"]["row"], r["on"]["next"]], [r["off"]["row"], r["off"]["next"]])
+                self.assertEqual([r["back"]["row"], r["back"]["next"]], [r["off"]["row"], r["off"]["next"]])
 
 
 if __name__ == "__main__":
