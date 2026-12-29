@@ -169,9 +169,11 @@ switches when the reading font is already monospaced. The mono never goes below 
 font Settings says that some lines will break differently.
 
 Any font installed on this PC can be the writing font too: "Your own…" under the eight in Settings → Text opens a list of
-them, each name in its own letters, or takes a name you type (`:font Georgia` does the same). Its name is kept while you
-use another font, and separately from the mono's own font below. The Weight slider stops only at the weights the font has;
-with a single weight there is nothing to move. If the font is ever removed, Literata stands in and your choice is kept.
+them, each name in its own letters, or takes a name you type (`:font Georgia` does the same). The list keeps the
+monospaced fonts together under a heading, Monospaced, before the others, Regular; the arrow keys pass over the
+headings. The font's name is kept while you use another font, and separately from the mono's own font below. The Weight
+slider stops only at the weights the font has; with a single weight there is nothing to move. If the font is ever
+removed, Literata stands in and your choice is kept.
 
 The mono can also look the way you want. "Your own…" takes any font installed on this PC, from a list of its
 monospaced ones or by name (if the font is ever removed, IBM Plex Mono stands in and your choice is kept). Weight is

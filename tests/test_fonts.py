@@ -2,6 +2,7 @@
 import importlib
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -15,7 +16,9 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+
+from test_writing import browser  # noqa: E402
 
 
 def sfnt(names, fixed=False, panose_mono=False, base=0, weight=400, width=5, style=0, kind=2, cmap=None, axis=None):
@@ -214,6 +217,30 @@ class Fonts(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{srv.server_port}/api/fonts") as r:
                 self.assertEqual(json.load(r), {"fonts": [{"name": "<b>Serif", "mono": False, "weights": [400]},
                                                           {"name": 'Say "Hi" Mono', "mono": True, "weights": [400]}]})
+
+
+@unittest.skipUnless(shutil.which("node") and browser(), "needs node and a browser")
+class Picker(unittest.TestCase):
+    """The list itself, in a page of its own (tests/picker.mjs): the monospaced fonts stand together."""
+
+    def test_monospaced_fonts_stand_together_and_the_keys_pass_over_headings(self):
+        done = subprocess.run(["node", str(ROOT / "tests/picker.mjs"), browser()], capture_output=True, text=True, encoding="utf-8", timeout=90)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        got, typed = json.loads(done.stdout), "Use \u201c%s\u201d"
+        self.assertEqual(got["all"], ["# Monospaced", "Beta Mono", "Zed Mono", "# Regular", "Alto Serif", "> Beta Sans", "Monaco Text"])
+        self.assertEqual(got["counts"], ["1/5 Monospaced", "2/5 Monospaced", "3/5 Regular", "4/5 Regular", "5/5 Regular"])
+        order = ["Beta Mono", "Zed Mono", "Alto Serif", "Beta Sans", "Monaco Text"]
+        self.assertEqual(got["down"], [*order, "Beta Mono"])
+        self.assertEqual(got["up"], [*order[::-1]])
+        self.assertEqual((got["end"], got["start"]), ("Monaco Text", "Beta Mono"))
+        # the best match is lit wherever it stands, and a heading with nothing under it is left out
+        self.assertEqual(got["search"], ["# Monospaced", "Beta Mono", "Zed Mono", "# Regular", "> Monaco Text", typed % "mon"])
+        self.assertEqual(got["one"], ["# Regular", "> Alto Serif", typed % "alto"])
+        self.assertEqual(got["none"], ["> " + typed % "nothing here"])
+        self.assertEqual(got["picked"], "Beta Mono")
+        self.assertEqual(got["mono"], ["> Beta Mono", "Zed Mono"])
+        self.assertEqual(got["gone"], ["# Regular", "Alto Serif", "Beta Sans", "Monaco Text"])
+        self.assertEqual((got["long"], got["longTop"]), ("Aa 25", ["Aa 10", True]))
 
 
 if __name__ == "__main__":
