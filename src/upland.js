@@ -52,8 +52,9 @@ export const season = (iso) => ["winter", "spring", "summer", "autumn"][(Math.fl
 // half, scattered.
 const DAY = 864e5, monday = (iso) => { const t = Date.parse(iso + "T12:00Z"); return t - ((new Date(t).getUTCDay() + 6) % 7) * DAY; };
 // how many birds each of these days has (the days in order, oldest first). before: the days already written in the week of
-// the first one, which the page may not have loaded yet (it stands on #days), so no flock ever changes in sight.
-export const flocks = (dates, before = 0) => { let was = dates.length ? monday(dates[0]) : 0, n = before; return dates.map((d) => { const m = monday(d); n = m === was ? n + 1 : 1; was = m; return n; }); };
+// the first one, which the page may not have loaded yet (it stands on #days), so no flock ever changes in sight. starts: the
+// same count for a day that begins a stretch of its own after a jump far back (src/app.js putDays), by its place in dates.
+export const flocks = (dates, before = 0, starts = []) => { let was = dates.length ? monday(dates[0]) : 0, n = before; return dates.map((d, i) => { const m = monday(d); n = starts[i] != null ? +starts[i] + 1 : m === was ? n + 1 : 1; was = m; return n; }); };
 const shape = (x, y, s, turn, parts) => parts.map(([c, ...n]) => {
   let o = c;
   for (let i = 0; i < n.length; i += 2) { const a = n[i] * s, b = n[i + 1] * s; o += `${(x + a * cs(turn) - b * sn(turn)).toFixed(2)} ${(y + a * sn(turn) + b * cs(turn)).toFixed(2)} `; }
@@ -220,7 +221,7 @@ const later = () => { if (performance.now() - typedAt > 30000) light(); };
 const typed = () => { typedAt = performance.now(); if (turning && writes()) turned(); };
 // the birds beside every date
 function dress() {
-  const secs = [...document.querySelectorAll("#days > .entries")], n = flocks(secs.map((s) => s.dataset.date), +document.getElementById("days").dataset.weekBefore || 0);
+  const secs = [...document.querySelectorAll("#days > .entries")], n = flocks(secs.map((s) => s.dataset.date), +document.getElementById("days").dataset.weekBefore || 0, secs.map((s) => s.dataset.weekBefore));
   secs.forEach((s, i) => {
     const h = s.querySelector("h2");
     let b = h.querySelector(".ubirds");

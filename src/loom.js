@@ -151,6 +151,12 @@ function older() {
   first = now; firstY = now.getBoundingClientRect().top + scrollY;
 }
 const grown = new MutationObserver(older);
+// Days put in between others above the window (a stretch of days reached from below, src/app.js putDays) push the
+// words under them down by dy, and the page is scrolled by as much: the cloth goes with the words in sight.
+export function clothPushed(dy) {
+  if (!parts) return;
+  shift = (shift + dy) % tile; parts[0].style.setProperty("--lm-y", `${shift.toFixed(2)}px`); follow();
+}
 // (the scale is another one after Ctrl + or on another screen)
 const onResize = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { weaveAll(); follow(); }); };
 
