@@ -39,8 +39,8 @@ async function dayAppend(mode, s) {
 }
 // a whole line taken away: vim dd; plain, the line selected (End, Shift+Home) and deleted, and the line break with it
 async function deleteLine(mode, which, n) {
-  const lines = await T.run((w, k) => cursorTo(w, k, true) && (w === "day" ? dayV() : keptV()).state.doc.lines, which, n);
-  if (mode === "vim") { await T.normal(); await T.press("dd"); } else await T.press("<End><S-Home><BS>" + (n > 1 ? "<BS>" : lines > 1 ? "<Del>" : ""));
+  const [at, lines] = await T.run((w, k) => { cursorTo(w, k, true); const { doc, selection } = (w === "day" ? dayV() : keptV()).state; return [doc.lineAt(selection.main.head).number, doc.lines]; }, which, n);
+  if (mode === "vim") { await T.normal(); await T.press("dd"); } else await T.press("<End><S-Home><BS>" + (at > 1 ? "<BS>" : lines > 1 ? "<Del>" : ""));
 }
 async function undo(mode, which) {
   await T.run((w) => (w === "day" ? dayV() : keptV()).focus(), which);
@@ -48,7 +48,7 @@ async function undo(mode, which) {
 }
 // a line written after the last line of Lists with words (vim o; plain End and Enter, which carries a list's "- " on)
 async function keptAfterLast(mode, vimKeys, plainKeys) {
-  await T.run(() => { const d = keptV().state.doc; let n = d.lines; while (n > 1 && !d.line(n).text.trim()) n--; return cursorTo("kept", n, true); });
+  await T.run(() => { const L = keptText().split("\n"); let n = L.length; while (n > 1 && !L[n - 1].trim()) n--; return cursorTo("kept", n, true); });
   if (mode === "vim") { await T.normal(); await T.press(vimKeys); } else await T.press(plainKeys);
 }
 const blurAndBack = () => T.run(() => { dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); });
@@ -142,7 +142,7 @@ try {
       const c = await fresh(mode, { kept: "# Home\n- milk", lists: true }), { px } = c;
       const want = "# Home\n- milk\n\n# Work\n- file\n- call";
       px.next("kept", "drop");
-      await keptAfterLast(mode, "o<CR># Work<CR>- file<Esc>", "<End><CR><CR><CR># Work<CR>- file");
+      await T.press(mode === "vim" ? "oWork<CR>file<Esc>" : "oWork<CR>file");        // (New list, its name, its first point)
       const typed = await T.run(() => keptText());
       const lost = await until(() => px.log.some((e) => e.state === "lost"), 2500);
       const onDisk = readKept(c.diary);

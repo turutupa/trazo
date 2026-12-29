@@ -27,13 +27,14 @@ from test_writing import ESBUILD, ROOT, browser
 TODAY = date.today().isoformat()
 TEXT = "@ 21:40\nOn {d} the river was high.\n\nA second paragraph, long enough to take a few lines on the page, so that the cards have some height as real days do.\n"
 TABLE = "Before the table.\n\n| Fruit | Count |\n| --- | --- |\n| pears | 2 |\n| plums | 3 |\n\nAfter the table.\n"
-KEPT = "# Books\n- Dune\n- Emma\n- Ulysses\n- Walden\n"      # (a word for each run that writes in Lists)
+KEPT = "# Books\n- Dune\n- Emma\n- Ulysses\n- Walden\n"      # (one list, which Enter opens; a word for each run that writes in Lists)
 STYLES = ("terminal", "modern", "almanac", "upland", "loom")
 WIDTHS = (420, 760, 980, 1300)
 DT = "document.documentElement.hasAttribute('data-dt')"
 KV = "viewOf(document.querySelector('.kp-sheet'))"
 OPEN = "!!document.querySelector('.kp-sheet.on') && !!document.activeElement?.closest?.('.kp-sheet')"
 WHERE = "(document.activeElement?.closest?.('.kp-sheet') ? 'lists' : onDay() || 'none')"
+INTO = {"keys": "<CR>", "after": 200}         # (from all lists into the first)
 DISK = "fetch('/api/kept').then((r) => r.json()).then((r) => r.text)"
 # the mode's word at the foot and "Lists" beside it: [the mode, where its letters end, where "Lists" starts and ends, whether
 # "Lists" is seen, where the right side of the bar starts]
@@ -74,7 +75,7 @@ MIDNIGHT = ("(() => { const R = window.__R = Date; window.Date = class extends R
 LISTENERS = ("(() => { const on = new Set(), a = window.addEventListener, r = window.removeEventListener; window.watches = () => on.size; "
              "window.addEventListener = function (t, f, ...x) { if (t === 'touchstart') on.add(f); return a.call(this, t, f, ...x); }; "
              "window.removeEventListener = function (t, f, ...x) { if (t === 'touchstart') on.delete(f); return r.call(this, t, f, ...x); }; return 1; })()")
-SHOPPING = "\n# Shopping\n\n| Fruit | Count |\n| --- | --- |\n| pears | 2 |\n"
+SHOPPING = "\n## Shopping\n\n| Fruit | Count |\n| --- | --- |\n| pears | 2 |\n"
 TOMORROW = (date.today() + timedelta(days=1)).isoformat()
 
 
@@ -138,12 +139,12 @@ class Keys(unittest.TestCase):
 
         def at(word, k=2, end=False):
             """The cursor in Lists k letters into a word, or at the end of its line; gives where it is."""
-            pos = f"(s => s.indexOf('\\n', s.indexOf('{word}')))(v.state.doc.toString())" if end else f"v.state.doc.toString().indexOf('{word}') + {k}"
+            pos = f"(s => (s + '\\n').indexOf('\\n', s.indexOf('{word}')))(v.state.doc.toString())" if end else f"v.state.doc.toString().indexOf('{word}') + {k}"
             return f"(v => (v.focus(), v.dispatch({{ selection: {{ anchor: {pos} }} }}), v.state.selection.main.head))({KV})"
         dune = at("Dune")
         # Settings opened and closed while writing in Lists: the cursor comes back to Lists, where it was
         run("settings over lists", "plain", [
-            {"js": "put(list.at(-1), true)"}, {"keys": "<C-k>"}, {"until": OPEN, "name": "opened"}, {"js": dune, "name": "at"},
+            {"js": "put(list.at(-1), true)"}, {"keys": "<C-k>"}, {"until": OPEN, "name": "opened"}, INTO, {"js": dune, "name": "at"},
             {"keys": "<C-,>", "after": 600}, {"js": "document.querySelector('#settings').open", "name": "settings"},
             {"keys": "<Esc>", "after": 900},
             {"js": f"[{WHERE}, {KV}.state.selection.main.head, !!document.querySelector('.kp-sheet.on')]", "name": "back"},
@@ -158,8 +159,7 @@ class Keys(unittest.TestCase):
             {"until": "onDay() === list[list.indexOf(first) - 1]", "ms": 5000, "name": "moved"}])
         # vim's day commands in Lists: :w saves at once, ]d [d ]D and g? leave the cursor in Lists
         run("vim in lists", "vim", [
-            # (Lists opens in normal mode here; Escape there would close it)
-            {"js": "put(list.at(-1), true)"}, {"keys": "<Esc><C-k>"}, {"until": OPEN, "name": "opened"},
+            {"js": "put(list.at(-1), true)"}, {"keys": "<Esc><C-k>"}, {"until": OPEN, "name": "opened"}, INTO,
             {"js": at("Emma")}, {"keys": "x", "after": 30}, {"js": f"[{KV}.state.doc.toString(), document.querySelector('#mode').textContent]", "name": "x"},
             {"keys": ":w<CR>", "after": 150}, {"js": DISK, "name": "saved"},
             *[s for k in ("]d", "[d", "]D", "g?") for s in ({"keys": k, "after": 500}, {"js": f"[{WHERE}, !!document.querySelector('.kp-sheet.on')]", "name": k})]])
@@ -195,12 +195,12 @@ class Keys(unittest.TestCase):
         # Emacs: Ctrl+H deletes backwards, in a day and in Lists
         run("emacs ctrl-h", "emacs", [
             {"js": "put(list.at(-1), true)"}, {"keys": " abc<C-h>", "after": 200}, {"js": f"textOf('{TODAY}')", "name": "day"},
-            {"js": "document.querySelector('#bar .kp-word').click(), 1"}, {"until": "!!document.querySelector('.kp-sheet.on')"},
+            {"js": "document.querySelector('#bar .kp-word').click(), 1"}, {"until": OPEN}, INTO,
             {"js": at("Ulysses", end=True)}, {"keys": "abc<C-h>", "after": 200}, {"js": f"{KV}.state.doc.toString()", "name": "lists"}])
         # "- [ ] " typed into a point Enter has just begun is a task, in a day and in Lists
         run("mark typed", "plain", [
             {"js": "put(list.at(-1), true)"}, {"keys": "<CR>- one<CR>- [ ] kettle", "after": 200}, {"js": f"textOf('{TODAY}')", "name": "day"},
-            {"keys": "<C-k>"}, {"until": OPEN},
+            {"keys": "<C-k>"}, {"until": OPEN}, INTO,
             {"js": at("Walden", end=True)}, {"keys": "<CR>- [ ] kettle", "after": 200}, {"js": f"{KV}.state.doc.toString()", "name": "lists"}])
         # ---- review 2
         days = cls.days
@@ -228,7 +228,7 @@ class Keys(unittest.TestCase):
         # A space after a mark written before (not one Enter has just begun) is only a space, in a day and in Lists; in a
         # point Enter has just begun "- " is the point's mark, "[ ] " in a task one task
         marks = ("- [x] -", "- [ ] -", "- -")
-        # (in Lists vim's Escape in normal mode would close it: there the space is typed from normal mode, as it opens)
+        # (in Lists the space is typed from normal mode, as a list opens)
         for keys, space, there in (("plain", " ", " "), ("vim", "<Esc>A <Esc>", "A <Esc>")):
             steps = [{"js": "put(list.at(-1), true)"}]
             for m in marks:
@@ -237,16 +237,16 @@ class Keys(unittest.TestCase):
             if keys == "plain":
                 steps += [{"js": add_line(day_view(TODAY), "1. one")}, {"keys": "<CR>- six<CR><CR>- [ ] one<CR>[ ] two", "after": 200},
                           {"js": f"textOf('{TODAY}')", "name": "fresh"}]
-            steps += [{"keys": "<C-k>" if keys == "plain" else "<Esc><C-k>"}, {"until": OPEN}]
+            steps += [{"keys": "<C-k>" if keys == "plain" else "<Esc><C-k>"}, {"until": OPEN}, INTO]
             for m in marks:
                 steps += [{"js": add_line(KV, m)}, {"keys": there, "after": 100}]
             steps += [{"js": f"{KV}.state.doc.toString()", "name": "lists"}]
             run(f"marks written before {keys}", keys, steps)
         # vim ]D in a table in Lists over the page: the cursor stays in Lists, and the dd after it deletes there, not in today
         run("table in lists", "vim", [
-            {"js": "put(list.at(-1), true)"}, {"js": f"textOf('{TODAY}')", "name": "today"}, {"keys": "<Esc><C-k>"}, {"until": OPEN, "name": "opened"},
+            {"js": "put(list.at(-1), true)"}, {"js": f"textOf('{TODAY}')", "name": "today"}, {"keys": "<Esc><C-k>"}, {"until": OPEN, "name": "opened"}, INTO,
             {"js": f"(v => {{ v.dispatch({{ changes: {{ from: v.state.doc.length, insert: {json.dumps(SHOPPING)} }} }}); v.focus(); "
-                   f"v.dispatch({{ selection: {{ anchor: v.state.doc.toString().indexOf('# Shopping') }} }}); return 1; }})({KV})"},
+                   f"v.dispatch({{ selection: {{ anchor: v.state.doc.toString().indexOf('## Shopping') }} }}); return 1; }})({KV})"},
             {"keys": "jj", "after": 300}, {"js": "[!!document.activeElement?.closest?.('.c'), !!document.activeElement?.closest?.('.kp-sheet')]", "name": "in table"},
             {"keys": "]D", "after": 500}, {"js": WHERE, "name": "]D"},
             {"keys": "dd", "after": 300}, {"js": f"[textOf('{TODAY}'), {WHERE}, !!document.querySelector('.kp-sheet.on')]", "name": "dd"}], width=980, height=712)

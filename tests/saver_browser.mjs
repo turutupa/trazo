@@ -128,10 +128,10 @@ async function oneRun(W, seed) {
     async deleteLine() {
       const was = await before("delete a line"), where = r() < 0.5 ? "day" : "kept", lines = deletable(was[where]);
       if (!lines.length) { steps.push(`(nothing to delete in ${where})`); return; }
-      const [text, k] = r.pick(lines), count = (was[where] || "").split("\n").length;
+      const [text, k] = r.pick(lines);
       steps.push(`delete line ${k} of ${where} ("${text}")`); lastEdited = where;
-      await T.run((w, m) => cursorTo(w, m, true), where, k);
-      if (mode === "vim") { await normal(); await T.press("dd"); } else await T.press("<End><S-Home><BS>" + (k > 1 ? "<BS>" : count > 1 ? "<Del>" : ""));
+      const [at, count] = await T.run((w, m) => { cursorTo(w, m, true); const { doc, selection } = (w === "day" ? dayV() : keptV()).state; return [doc.lineAt(selection.main.head).number, doc.lines]; }, where, k);
+      if (mode === "vim") { await normal(); await T.press("dd"); } else await T.press("<End><S-Home><BS>" + (at > 1 ? "<BS>" : count > 1 ? "<Del>" : ""));
       await after(was);
     },
     async undo() {

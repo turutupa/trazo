@@ -319,6 +319,12 @@ _kept_lock = threading.Lock()
 # Which diary this is, told to the page with the lists: words a window put aside (in the browser's storage, which belongs
 # to the address, not the diary) are only ever brought back into the diary they were written in
 KEPT_DIARY = DIARY_ID
+# A list's name is a "# " line; "## " inside a list is a small heading of that list. Before 2026-12-29 every heading
+# ("## " and "### " too) started a list: a page from before then is changed once, those headings to "# ", when it is first
+# read. Only after the page as it was is kept (earlier/<diary>/kept): where it cannot be, it is read as it is and tried
+# again. This file beside the earlier versions says that it was done, for this diary.
+KEPT_NAMED = EARLIER / DIARY_ID / "lists-named"
+_OLD_NAME_RE = re.compile(rb"^#{2,3}(?= +\S)", re.M)
 
 
 def kept_version(data: bytes | None) -> str:
@@ -331,9 +337,34 @@ def _kept_now() -> tuple[str, str]:
 
 
 def read_kept() -> tuple[str, str]:
-    """(text, version). Reading never writes."""
+    """(text, version). Reading never writes, but for the names of an older page, once (see KEPT_NAMED)."""
     with _kept_lock:
+        name_kept()
         return _kept_now()
+
+
+def name_kept() -> None:
+    try:
+        if KEPT_NAMED.exists():
+            return
+        data = KEPT_FILE.read_bytes() if KEPT_FILE.exists() else b""
+        if _OLD_NAME_RE.search(data):
+            if not keep_earlier("kept", data.decode("utf-8")):
+                return
+            _put_kept_file(_OLD_NAME_RE.sub(b"#", data))
+        for f in (EARLIER.parent, EARLIER, KEPT_NAMED.parent):
+            if not f.is_dir():
+                f.mkdir(parents=True, exist_ok=True, mode=0o700)
+        KEPT_NAMED.write_text("The lists in kept.md have their names as # headings since this file was made.\n", encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        sys.stderr.write(f"the lists' names could not be brought up to date: {e}\n")
+
+
+def _put_kept_file(data: bytes) -> None:
+    DIARY.mkdir(parents=True, exist_ok=True)
+    tmp = KEPT_FILE.with_name("kept.md.tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, KEPT_FILE)
 
 
 def write_kept(text: str, base: str, seq: int | None = None) -> tuple[bool | None, str, str | int]:
@@ -355,10 +386,7 @@ def write_kept(text: str, base: str, seq: int | None = None) -> tuple[bool | Non
         if kept_version(data) != version:             # (the same words again: the file is left as it is)
             if version != "":
                 earlier_before("kept", now, text)
-            DIARY.mkdir(parents=True, exist_ok=True)
-            tmp = KEPT_FILE.with_name("kept.md.tmp")
-            tmp.write_bytes(data)
-            os.replace(tmp, KEPT_FILE)
+            _put_kept_file(data)
         return True, text, kept_version(data)
 
 
