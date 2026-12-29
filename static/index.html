@@ -25,6 +25,7 @@
 <link rel="stylesheet" href="/almanac.css">
 <link rel="stylesheet" href="/upland.css">
 <link rel="stylesheet" href="/loom.css">
+<link rel="stylesheet" href="/bydate.css">
 </head>
 <body>
 <!-- opening: the same block is in static/index.html, so the window looks the same from its first moment until the
@@ -275,6 +276,7 @@
         <div class="rows" id="tube-box" role="group" aria-label="Terminal">
           <span class="lbl" id="glow-title">Glow</span><div class="seg" id="glow" role="radiogroup" aria-labelledby="glow-title"></div>
           <span class="lbl" id="edge-title" title="Fills as it goes by" hidden>The edge</span><div class="seg" id="edge" role="radiogroup" aria-labelledby="edge-title" hidden></div>
+          <span class="lbl bd-lbl" id="bd-title">By the date</span><div class="night bd-row"><div class="seg bd-seg" id="bd" role="radiogroup" aria-labelledby="bd-title" aria-describedby="bd-why"></div><span class="why" id="bd-why"></span></div>
           <span class="lbl">Sound</span><div class="snd"><button type="button" class="sw" id="sound-on" role="switch" aria-label="Sound"></button><input type="range" id="volume" min="0" max="100" aria-label="Volume"><button type="button" class="link" id="hear">Hear it</button>
             <span class="fan"><span class="lbl" id="fan-title" title="The quiet fan of the set">Room tone</span><button type="button" class="sw" id="fan-on" role="switch" aria-labelledby="fan-title"></button></span></div>
           <span class="lbl" id="kit-title">Key sound</span><div class="seg" id="kit" role="radiogroup" aria-labelledby="kit-title"></div>
@@ -282,9 +284,14 @@
           <span class="lbl" id="view-title" title="In the season's colours" hidden>The view</span><div class="seg" id="view" role="radiogroup" aria-labelledby="view-title" hidden></div>
           <span class="lbl" id="dusk-title" hidden>Night</span><div class="night" id="dusk-box" hidden><div class="seg" id="dusk" role="radiogroup" aria-labelledby="dusk-title" aria-describedby="dusk-why"></div><span class="why" id="dusk-why">Shows in the dark</span></div>
         </div>
+        <div class="rows" id="mod-rows" role="group" aria-label="Modern">
+          <span class="lbl">Detail</span><span class="why bd-none">Nothing to choose: the page as it is</span>
+          <span class="lbl bd-lbl" id="bd-title-modern">By the date</span><div class="night bd-row"><div class="seg bd-seg" id="bd-modern" role="radiogroup" aria-labelledby="bd-title-modern" aria-describedby="bd-why-modern"></div><span class="why" id="bd-why-modern"></span></div>
+        </div>
         <div class="mod-picture" id="mod-picture" aria-hidden="true" hidden></div>
         <div id="loom-box" role="group" aria-label="Loom" hidden>
-          <div class="rows"><span class="lbl" id="dye-title">Dye</span><div class="dyes"><div class="seg" id="dye" role="radiogroup" aria-labelledby="dye-title" aria-describedby="dye-why"></div><span class="why" id="dye-why">Rings count the day</span></div></div>
+          <div class="rows"><span class="lbl" id="dye-title">Dye</span><div class="dyes"><div class="seg" id="dye" role="radiogroup" aria-labelledby="dye-title" aria-describedby="dye-why"></div><span class="why" id="dye-why">Rings count the day</span></div>
+            <span class="lbl bd-lbl" id="bd-title-loom">By the date</span><div class="night bd-row"><div class="seg bd-seg" id="bd-loom" role="radiogroup" aria-labelledby="bd-title-loom" aria-describedby="bd-why-loom"></div><span class="why" id="bd-why-loom"></span></div></div>
           <div class="lm-pv lm-picture" id="loom-picture" data-style="loom" aria-hidden="true"></div>
         </div>
         </div>
