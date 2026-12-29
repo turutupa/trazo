@@ -90,7 +90,7 @@ STYLES = ["modern", "terminal", "almanac", "upland", "loom"]
 LOOKS = [("terminal", "light"), ("terminal", "dark"), ("modern", "light"), ("modern", "dark"), ("loom", "light"), ("loom", "dark"),
          ("almanac", "light"), ("almanac", "dark"), ("upland", "light")]
 GESTURE = {"terminal", "modern", "loom", "almanac"}          # (Upland has no gesture at the date)
-HOLDS = {"almanac"}                                          # scenes with rest(on): held still while another window is in use
+HOLDS = {"almanac", "upland"}                                        # scenes with rest(on): held still while another window is in use
 
 
 @needs_browser
@@ -156,12 +156,14 @@ class Motion(unittest.TestCase):
                 self.assertEqual(r["shown"]["running"], r["first"]["running"])
 
     def test_another_window_in_use_holds_it_still(self):
-        # (a scene that keeps a picture to hold is held still and kept, test_motion_almanac.py; the others are stopped, and
-        # start again with the focus)
+        # (a scene that keeps a picture to hold is held still and kept: test_motion_almanac.py, test_motion_upland.py; the
+        # others are stopped, and start again with the focus)
         for look, r in self.on.items():
             with self.subTest(look):
                 if look.split()[0] in HOLDS:
                     self.assertEqual(r["away"]["running"], r["first"]["running"])
+                    if look.startswith("upland"):
+                        self.assertGreater(r["away"]["mo"], 0)
                 else:
                     self.assertEqual([r["away"]["running"], r["away"]["mo"], r["away"]["animations"]], ["", 0, 0])
                 self.assertEqual(r["again"]["running"], r["first"]["running"])

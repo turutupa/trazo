@@ -213,7 +213,8 @@ Settings → Look → The view is Pinewood, Moor or Coast, or one of two in the 
 towers across from it and a fall between them; at night the light is a climbers' lantern on the wall. Tarn is one horn
 of rock over a small lake, with a tent on the shore where the hut would be. In a wide window the rock rises beside the
 words, never behind them, and the words end a little higher. In the dark there are four nights: Northern, Last light,
-Spruce and Umber. Nothing in the picture moves, jumps slide as in Terminal, and it has no sounds.
+Spruce and Umber. Nothing in the picture moves unless you turn Gentle motion on (below), jumps slide as in Terminal, and
+it has no sounds.
 
 Loom is one long piece of plain cloth. At each day a dyed thread comes in from the edge and weaves that date's figure:
 five rings, counted from the middle as 1, 2, 4, 8 and 16, and the ones that are dyed add up to the day. At the foot of the
@@ -227,12 +228,19 @@ the bar of light passes over it letter by letter, in Modern a short line slides 
 again and weaves its figure, and in Almanac a star runs along its rule. It happens only at the date, never in the words,
 and only once the date is in sight (going up with `k`, when you have read up to it); never for the wheel or a held key,
 and when you pass several days quickly only the one you stop at has it. Writing, a click or the wheel ends it at once.
-In Terminal the tube is also a little alive: letters you write glow and cool, the cursor leaves a short warm trace, a day
-you come to is brighter for a moment, and now and then a faint flaw crosses the glass. In Almanac the sky has depth: its stars stand at three distances, drift
-very slowly and breathe, the nearer ones pass faster as you scroll, the constellations sway a little, a star that comes
-near a word goes out, and in the dark a shooting star now and then crosses where there are no words. It all goes quiet while you
-write, stops while the window is hidden or another window is in use, and with reduced motion set in the system it stays
-off and says so. Upland stays as it is. Off, nothing of it runs at all.
+
+Three styles are also a little alive at rest while it is on. In Terminal, letters you write glow and cool, the cursor
+leaves a short warm trace, a day you come to is brighter for a moment, and now and then a faint flaw crosses the glass.
+In Almanac the sky has depth: its stars stand at three distances, drift very slowly and breathe, the nearer ones pass
+faster as you scroll, the constellations sway a little, a star that comes near a word goes out, and in the dark a
+shooting star now and then crosses where there are no words. In Upland the land below the words lives: the trees and
+grass sway in a wind that crosses the picture, mist drifts between the ridges, smoke rises from the hut and its lamp
+breathes, the sea glints on the Coast, the fall comes down in the Valley, and now and then birds cross the sky (dark at
+night; the birds by the dates keep their colour). Modern and Loom rest.
+
+All of it goes quiet while you write and stops while the window is hidden. While another window is in use, Terminal
+stops and Almanac and Upland hold still. With reduced motion set in the system it stays off and says so. Off, nothing of
+it runs at all.
 
 What stands beside each date is yours to choose, in every style (Settings → Look → By the date), and each style keeps
 its own choice. The moon is the moon as it stood that day, drawn the style's way: a disc of light in Modern and Upland, a

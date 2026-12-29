@@ -73,6 +73,34 @@ html[data-motion][data-style="almanac"] .skies { opacity: 0; visibility: hidden;
 /* (the timeline of the dates lies over the right side: no star falls behind it) */
 html[data-dt] .mo-almanac-fall { visibility: hidden; }
 
+/* ============ upland: the landscape taken apart into still sheets, moved by src/motion-upland.js ============ */
+/* (the page of sheets is itself a .hills: static/upland.css places it and paints what is on it as in the drawing. The
+   flying birds' colour, --mo-bird and .mo-upland-wing, is upland.css's) */
+html[data-motion][data-style="upland"] { --mo-mist: #FFF8EC; --mo-smoke: color-mix(in srgb, var(--f3) 88%, var(--glow)); }
+html[data-motion][data-style="upland"][data-tone="dark"] { --mo-mist: color-mix(in srgb, color-mix(in srgb, var(--glow) 62%, var(--foot-ink)) 40%, transparent); --mo-smoke: color-mix(in srgb, var(--foot-ink) 62%, transparent); }
+#bezel [class^=mo-upland] { position: absolute; display: block; pointer-events: none; overflow: visible; }
+#bezel :is(.mo-upland-far, .mo-upland-mid, .mo-upland-near, .mo-upland-bank, .mo-upland-lane, .mo-upland-air) { left: 0; top: 0; }
+/* (only what moves has a layer of its own: each one costs a little in every picture the browser puts together) */
+#bezel :is(.mo-upland-stand, .mo-upland-tree) { transform-origin: 50% 100%; will-change: transform; }
+#bezel .mo-upland-mist { left: 0; will-change: transform, opacity; }
+#bezel :is(.mo-upland-glint, .mo-upland-swell) { will-change: transform, opacity; }
+#bezel .mo-upland-puff { left: -16px; top: -16px; width: 32px; height: 32px; opacity: 0; will-change: transform, opacity;
+  background: radial-gradient(closest-side, var(--mo-smoke), color-mix(in srgb, var(--mo-smoke) 74%, transparent) 25%, color-mix(in srgb, var(--mo-smoke) 34%, transparent) 52%, color-mix(in srgb, var(--mo-smoke) 9%, transparent) 78%, transparent); }
+#bezel .mo-upland-lamp { width: 126px; height: 120px; opacity: 0; will-change: opacity;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--lamp) 60%, transparent), color-mix(in srgb, var(--lamp) 26%, transparent) 34%, color-mix(in srgb, var(--lamp) 7%, transparent) 68%, transparent); }
+html[data-lit="0"] #bezel :is(.mo-upland-lamp, .mo-upland-dim) { visibility: hidden; }
+/* Valley and Tarn: water that falls, its spray, and lights that breathe */
+#bezel .mo-upland-fall { overflow: hidden; -webkit-mask-image: linear-gradient(#000 62%, transparent); mask-image: linear-gradient(#000 62%, transparent); }
+#bezel .mo-upland-threads { fill: var(--fall); will-change: transform; }
+#bezel .mo-upland-spray { width: 34px; height: 18px; will-change: transform, opacity; background: radial-gradient(closest-side, color-mix(in srgb, var(--fall) 70%, transparent), color-mix(in srgb, var(--fall) 24%, transparent) 50%, transparent); }
+#bezel .mo-upland-glow { will-change: transform, opacity; }
+#bezel .mo-upland-dim { fill: var(--f3); opacity: 0; will-change: opacity; }
+/* the flock */
+/* (one layer for the whole flock: its birds and their wings are painted again in it, which costs less than a layer each) */
+#bezel .mo-upland-flock { left: 0; will-change: transform; }
+#bezel .mo-upland-swell { fill: var(--glow); opacity: 0; }
+html[data-tone="dark"] #bezel .mo-upland-swell { fill: color-mix(in srgb, var(--day) 45%, transparent); }
+
 /* ============ from day to day (src/day.js): what passes at the date for two thirds of a second. Not in the page at any other time ============ */
 .mo-day-way { position: absolute; height: 5px; margin-top: -2.5px; overflow: hidden; pointer-events: none; }
 .mo-day-way.on { -webkit-mask: linear-gradient(90deg, #000 40%, transparent); mask: linear-gradient(90deg, #000 40%, transparent); }

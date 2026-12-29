@@ -205,6 +205,74 @@ try {
       r.errors = errors.splice(0);
       return r;
     },
+
+    // ---- Upland's scene (src/motion-upland.js) in one view: what moves, the flock, another window, writing, a hidden window
+    async upland({ view, tone = "light", width = 980, height = 712, dpr = 1 }) {
+      await open(upland(view, tone, "on"), { width, height, dpr });
+      // (begun again with its birds hurried: they come at once)
+      await run(() => { window.__cwMotion.tune.haste = 20; const s = document.querySelector("#motion-on"); s.click(); s.click(); });
+      await wait(700);
+      const r = { first: await now() }, a = await looks(); await wait(1500); const b = await looks();
+      r.moved = moved(a, b);
+      r.birds = await run(() => {
+        const probe = (v) => { const s = document.createElement("i"); s.style.color = `var(${v})`; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; }, flock = document.querySelector("#bezel .mo-upland-flock");
+        const wing = flock?.querySelector(".mo-upland-wing path"), fill = (n) => (n ? getComputedStyle(n).fill.replace(/^rgb\((.*)\)$/, "rgb($1)") : null), box = flock?.getBoundingClientRect();
+        // the words it might pass: none of them stands where the flock is
+        const near = box && [...document.querySelectorAll("#days h2, #days .cm-line, .rail .date")].some((n) => { const q = n.getBoundingClientRect(); return q.width > 1 && q.bottom > box.top && q.top < box.bottom && q.right > box.left && q.left < box.right && n.textContent.trim(); });
+        return { flying: !!flock, wing: fill(wing), dates: fill(document.querySelector(".ubirds svg")), bird: probe("--bird"), dark: probe("--f3b"), clear: !near };
+      });
+      // the timeline of dates over the foot (as dates.js marks it): no bird goes by behind it
+      await run(() => { document.documentElement.dataset.dt = ""; }); await wait(300);
+      r.birds.underDates = await run(() => { const f = document.querySelector("#bezel .mo-upland-flock"); return f ? getComputedStyle(f).visibility : null; });
+      await run(() => { delete document.documentElement.dataset.dt; }); await wait(300);
+      r.birds.afterDates = await run(() => { const f = document.querySelector("#bezel .mo-upland-flock"); return f ? getComputedStyle(f).visibility : null; });
+      // another window in use: held where it is, and going on again
+      await run(() => { document.hasFocus = () => false; window.dispatchEvent(new Event("blur")); });
+      await wait(400); const c = await looks(), t = await now(); await wait(1200);
+      r.away = { running: t.running, mo: t.mo, moved: moved(c, await looks()) };
+      await run(() => { delete document.hasFocus; window.dispatchEvent(new Event("focus")); });
+      await wait(400); const d = await looks(); await wait(1200); r.back = moved(d, await looks());
+      // writing: the land holds still, and birds on their way fade out; when he stops for a while it goes on
+      await press("iabc"); await wait(700);
+      const e = await looks(); await wait(1200); r.writing = { quiet: await run(() => window.__cwMotion.quiet()), moved: moved(e, await looks()), flying: await run(() => !!document.querySelector("#bezel .mo-upland-flock")) };
+      await press("<BS><BS><BS><Esc>"); await wait(4600); const f = await looks(); await wait(1200); r.after = moved(f, await looks());
+      // a hidden window: stopped, nothing of it left
+      await run(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
+      await wait(200); r.hidden = await now(); r.hiddenSvg = await run(() => document.querySelector("#bezel > svg.hills")?.getAttribute("style") ?? null);
+      await run(() => { delete document.hidden; document.dispatchEvent(new Event("visibilitychange")); });
+      await wait(200); r.shown = await now();
+      r.errors = errors.splice(0);
+      return r;
+    },
+    // Upland held at its beginning (tune.still) against the same window without motion: the foot of the window, pixel by pixel
+    async upstill({ view, tone = "light", width = 980, height = 712, dpr = 2 }) {
+      await open(upland(view, tone, ""), { width, height, dpr });
+      const shot = async () => { const y = await run(() => scrollY); return (await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: y + height - 250, width, height: 250, scale: 1 } })).data; };
+      const off = await shot();
+      await run(() => { window.__cwMotion.tune.still = true; document.querySelector("#motion-on").click(); });
+      await wait(800);
+      const running = (await now()).running, on = await shot();
+      await run(() => { document.querySelector("#motion-on").click(); delete window.__cwMotion.tune.still; });
+      return { running, ...(await differ(off, on)), errors: errors.splice(0) };
+    },
+    // Upland moving while its view is changed ten times and a flock goes by; then turned off: nothing more than before
+    async upviews() {
+      const views = ["pines", "moor", "coast", "valley", "tarn"];
+      await open(upland("pines", "light", ""));
+      const turn = (v) => run((v) => { const u = JSON.stringify({ view: v, night: "northern" }); localStorage.setItem("diary.upland", u); dispatchEvent(new StorageEvent("storage", { key: "diary.upland", newValue: u })); }, v);
+      // (once round first, without motion: the page builds what it builds the first time, which is its own and stays)
+      for (let i = 1; i <= 5; i++) { await turn(views[i % 5]); await wait(100); }
+      await wait(1500); const before = await now(), was = await hist();
+      await run(() => { window.__cwMotion.tune.haste = 20; document.querySelector("#motion-on").click(); }); await wait(1500);
+      const seen = [];
+      for (let i = 1; i <= 10; i++) {
+        await turn(views[i % 5]);
+        await wait(500); seen.push(await run(() => [document.querySelectorAll("#bezel > svg.hills").length, document.querySelectorAll("#bezel > .mo-upland-page").length, !!document.querySelector("#bezel .mo-upland-flock")]));
+      }
+      await run(() => { document.querySelector("#motion-on").click(); delete window.__cwMotion.tune.haste; }); await wait(1500);
+      const is = await hist(), grew = Object.fromEntries(Object.keys({ ...was, ...is }).filter((k) => was[k] !== is[k]).map((k) => [k, (is[k] || 0) - (was[k] || 0)]));
+      return { before, after: await now(), grew, seen, styled: await run(() => document.querySelector("#bezel > svg.hills")?.getAttribute("style") ?? null), errors: errors.splice(0) };
+    },
   };
   // the Almanac's sky (src/motion-almanac.js): what of it is there and what moves
   const sky = () => run(() => {
@@ -261,6 +329,26 @@ try {
     r.errors = errors.splice(0);
     return r;
   };
+  // Upland's settings
+  function upland(view, tone, motion) { return { "diary.style": "upland", "diary.theme": tone, "diary.upland": JSON.stringify({ view, night: "northern" }), "diary.motion": motion }; }
+  // how every part of Upland's scene stands now: its kind, and its transform and opacity
+  const looks = () => run(() => [...document.querySelectorAll("#bezel [class^=mo-upland]")].map((n) => [String(n.className.baseVal ?? n.className).split(" ")[0].slice(10), n.style.transform, n.style.opacity]));
+  // of each kind: how many there are, and how many have moved from a to b (b is later; a part that has come or gone counts as moved)
+  function moved(a, b) {
+    const out = {}, key = (x) => x.join("|"), A = new Map();
+    for (const x of a) A.set(x[0], [...(A.get(x[0]) || []), key(x)]);
+    for (const x of b) { const o = out[x[0]] ||= [0, 0]; o[0]++; const l = A.get(x[0]) || [], i = l.indexOf(key(x)); if (i >= 0) l.splice(i, 1); else o[1]++; }
+    return out;
+  }
+  // the page's elements by tag and first class
+  const hist = () => run(() => { const h = {}; for (const n of document.getElementsByTagName("*")) { const k = n.tagName + "." + String(n.className?.baseVal ?? n.className).split(" ")[0]; h[k] = (h[k] || 0) + 1; } return h; });
+  // two screenshots compared in the page: how many pixels differ by more than 2 in any channel, and the largest difference
+  const differ = (a, b) => run(async (a, b) => {
+    const load = async (s) => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const g = c.getContext("2d"); g.drawImage(i, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
+    const x = await load(a), y = await load(b); let n = 0, most = 0;
+    for (let i = 0; i < x.length; i += 4) { const d = Math.max(Math.abs(x[i] - y[i]), Math.abs(x[i + 1] - y[i + 1]), Math.abs(x[i + 2] - y[i + 2])); if (d > most) most = d; if (d > 2) n++; }
+    return { pixels: x.length / 4, differ: n, most };
+  }, a, b);
   for (const [name, args] of cases) out.push(await SCENARIOS[name](args || {}));
   await send("Browser.close").catch(() => {});
 } catch (e) { failed = e; }
