@@ -277,6 +277,14 @@ class ByTheDateInThePage(unittest.TestCase):
             self.assertEqual(len(lefts), 1, w)
 
 
+class SaidOnce(unittest.TestCase):
+    def test_the_loom_says_what_its_rings_count_once_under_by_the_date(self):
+        # (as in the preview: Dye has no words of its own beside it, By the date's Rings says "The dyed ones count the day")
+        dye = re.search(r'<span class="why" id="dye-why">([^<]*)</span>', read("static/index.html"))
+        self.assertEqual(dye.group(1), "")
+        self.assertIn('rings: "The dyed ones count the day"', read("src/bydate.js"))
+
+
 # where the words by the date (Words, Day) end, and where the dates beside the page begin, the timeline shut or open
 GAP = """(() => {
   const vis = (el) => { const s = getComputedStyle(el), q = el.getBoundingClientRect(); return s.display !== 'none' && s.visibility !== 'hidden' && parseFloat(s.opacity) > 0.05 && q.width > 0 && q.bottom > 0 && q.top < innerHeight; };
