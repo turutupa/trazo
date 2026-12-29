@@ -59,9 +59,12 @@ export function motion(host) {
   const arrived = (e, from, way, held) => { run?.arrived?.(e, from, way); day?.arrived(e, from, way, held); };
 
   // Settings → Look → Gentle motion. With reduced motion asked for by the system it says so, and stays off.
-  const sw = document.getElementById("motion-on"), why = document.getElementById("motion-why");
+  // Its row is the same one for every style: it stands right after "By the date" in the rows of the style that is on.
+  const sw = document.getElementById("motion-on"), why = document.getElementById("motion-why"), title = document.getElementById("motion-title");
+  const ROWS = { modern: "#mod-rows", loom: "#loom-box" };
   function show() {
-    const calm = still.matches;
+    const calm = still.matches, before = document.querySelector(`${ROWS[D.style] || "#tube-box"} .bd-row`);
+    if (before && title.previousElementSibling !== before) before.after(title, sw.parentElement);
     sw.setAttribute("aria-checked", String(on() && !calm)); sw.disabled = calm;
     why.textContent = calm ? "Off: your system asks for less motion" : "Off unless you like it";
   }

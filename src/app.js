@@ -17,6 +17,7 @@ import { upland, loadUpland, loom, loadLoom } from "./look.js";
 import { VIEWS, DUSKS, UPLAND_TILE, uplandPicture, setDay } from "./upland.js";
 import { modernPicture, terminalPicture } from "./pictures.js";
 import { DYES, LOOM_TILE, loomPicture, dressDay, clothPushed } from "./loom.js";
+import { dressSign, renderByDate, signOn } from "./bydate.js";
 import { setSound, play, lift, phrase, kitOf, TERMINAL_KITS } from "./sound.js";
 import { kept } from "./kept.js";
 import { dates, firstWords } from "./dates.js";
@@ -132,7 +133,7 @@ function applyText() {
 }
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
-const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", MOTION_KEY];
+const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.bydate", MOTION_KEY];
 // Vim or Emacs keys are a choice, off unless picked in Settings → Keys. A compartment swaps them in and out of every
 // open day. The question keys (Ctrl-y, Ctrl-e) only act while a question shows, so Emacs keeps yank and end-of-line.
 const vimKeys = new Compartment();
@@ -1869,6 +1870,7 @@ function header(date, labels, time) {
   if (date === today) { const s = document.createElement("span"); s.className = "now label"; s.textContent = "today"; h.append(s); }
   if (almanac()) dressDate(h);
   if (loom()) dressDay(h);
+  dressSign(h);        // what stands by the date (Settings → Look → By the date)
   return h;
 }
 
@@ -2605,7 +2607,7 @@ function showLook() {
   return true;
 }
 // chosen in another window of the diary: it changes here too
-addEventListener("storage", (e) => { if (["diary.style", "diary.theme", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", MOTION_KEY].includes(e.key)) showLook(); });
+addEventListener("storage", (e) => { if (["diary.style", "diary.theme", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.bydate", MOTION_KEY].includes(e.key)) showLook(); });
 const LINES = "<i style=width:70%></i><i style=width:90%></i><i style=width:55%></i>";
 const PREVIEW = { auto: `<span class=lp>${LINES}</span><span class=dp>${LINES}</span>`, light: `<span class=lp>${LINES}</span>`, dark: `<span class=dp>${LINES}</span>` };
 // The styles' small pictures: a page of cards, and the set in the colours of its glow (.set-pv, static/terminal.css)
@@ -2674,6 +2676,7 @@ function renderLook() {
   vol.value = Math.round(own.vol * 100); vol.style.setProperty("--f", String(own.vol)); vol.setAttribute("aria-valuetext", `${vol.value} %`);
   box.classList.toggle("quiet", !own.on);
   renderLoom(tone);
+  renderByDate(segRadios, (v) => switchLook("diary.bydate", v));        // (its row, and its sign in the larger picture)
   move.show();
 }
 // The Loom's dye and its picture lie where the other styles' rows are (it has no sound).
@@ -3149,9 +3152,8 @@ const timeline = dates({
   focus: () => (lastView?.dom.isConnected ? lastView.focus() : focusCard(today)),
   blocked: () => dlg.open || document.documentElement.classList.contains("cw-tagmode"),
   keysMode,
-  // "By the date" (another part of the work) puts each style's small sign for the chosen day here (the moon of that
-  // day and so on), as HTML; until then nothing shows beside it
-  sign: () => "",
+  // beside the chosen day, the small sign "By the date" gives that day in the style that is on (its moon and so on)
+  sign: signOn,
 });
 
 // ---------------- adaptive font: the card being edited turns monospaced (Settings → Keys, with vim) ----------------

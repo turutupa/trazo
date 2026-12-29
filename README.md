@@ -232,6 +232,14 @@ you come to is brighter for a moment, and now and then a faint flaw crosses the 
 write, stops while the window is hidden or another window is in use, and with reduced motion set in the system it stays
 off and says so. Upland stays as it is. Off, nothing of it runs at all.
 
+What stands beside each date is yours to choose, in every style (Settings → Look → By the date), and each style keeps
+its own choice. The moon is the moon as it stood that day, drawn the style's way: a disc of light in Modern and Upland, a
+moon of a few lit pixels in the Terminal's frame, woven in Loom. The count is the day of the year, Day 60 of 366 on a
+leap day. Almanac can also show the sun at noon over its horizon, low in December and high in June. Almanac keeps its
+moon, Upland its birds and Loom its rings until you choose something else, and Modern and Terminal show nothing until
+you do. Nothing is the plain date. Whatever you choose, the words of a day stay where they are, and all of it is worked
+out from the date, on this PC.
+
 The small ember at the bottom right shows whether the AI is awake. Click it to put the model to sleep at once (its
 memory is freed, and it stays asleep until you wake it or open the diary again).
 

@@ -24,6 +24,8 @@ const sky = (ms) => {
 const phase = (ms) => { const s = sky(ms), p = (s.lon - s.sun) / 360; return p - Math.floor(p); }, noon = (iso) => Date.parse(iso + "T12:00Z");
 // 0 new, .25 first quarter, .5 full, at noon in Greenwich
 export const moonAt = (iso) => phase(noon(iso));
+// where the sun stands on its yearly way at noon, in degrees: 0 at the spring equinox, 90 at midsummer (src/bydate.js)
+export const sunAt = (iso) => sky(noon(iso)).sun;
 // a name only on the very day it happens
 export const phaseName = (iso) => {
   const a = phase(noon(iso) - 432e5), z = phase(noon(iso) + 432e5), b = z < a ? z + 1 : z, hit = (x) => (a <= x && x < b) || (a <= x + 1 && x + 1 < b);

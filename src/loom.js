@@ -95,7 +95,7 @@ function drawFigure(day, Y, k) {
   });
 }
 const drawn = new Map();                 // each of the 31, drawn once for a look
-function figure(iso) {
+export function figure(iso) {
   const day = +iso.slice(8), k = scale(), key = [day, k, dye, tone].join();
   let from = drawn.get(key);
   if (!from) drawn.set(key, from = drawFigure(day, yarns(dye, tone), k));
@@ -103,6 +103,30 @@ function figure(iso) {
   cv.getContext("2d").drawImage(from, 0, 0);
   cv.className = "lm-fig"; cv.style.width = cv.style.height = `${from.width / k}px`; cv.setAttribute("aria-hidden", "true");
   cv.title = `The rings that are dyed count the day: ${ringsOf(day).join(" + ")}`;
+  return cv;
+}
+// The moon of a day in the same threads, where the figure stands (By the date, src/bydate.js): the lit part is dyed, the
+// rest hardly, as the rings that do not count are. p: its phase, 0 new, .5 full.
+function drawMoon(p, Y, k) {
+  const S = Math.round(SIZE * k), Q = 4, r = 11.4, pale = mix(Y.line, Y.wool, Y.dark ? .27 : .24), K = Math.cos(2 * Math.PI * p), way = p < .5 ? 1 : -1;
+  return paint(S, S, (x, y) => {
+    const s = [0, 0, 0]; let a = 0;
+    for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) {
+      const X = Math.floor((x + (i + .5) / Q) / S * SIZE) - R, z = (y + (j + .5) / Q) / S * SIZE, Z = Math.floor(z) - R;
+      if (X * X + Z * Z > r * r) continue;
+      const lit = way * X > K * Math.sqrt(r * r - Z * Z) || K < -.985, f = .93 + .14 * Math.sin(Math.PI * (z % 1)) + (hash(Z + R, 0, 3) - .5) * .08, q = lit && K < .985 ? Y.wool : pale;
+      a++; for (let n = 0; n < 3; n++) s[n] += q[n] * f;
+    }
+    return a ? [...s.map((v) => v / a), a / Q / Q * 255] : null;
+  });
+}
+export function moonFigure(p) {
+  const k = scale(), key = ["moon", p.toFixed(4), k, dye, tone].join();
+  let from = drawn.get(key);
+  if (!from) drawn.set(key, from = drawMoon(p, yarns(dye, tone), k));
+  const cv = canvas(from.width, from.height);
+  cv.getContext("2d").drawImage(from, 0, 0);
+  cv.className = "bd-wm"; cv.style.width = cv.style.height = `${from.width / k}px`; cv.setAttribute("aria-hidden", "true");
   return cv;
 }
 // the thread that brings the wool in, 120 px of it: one px thick, two plies

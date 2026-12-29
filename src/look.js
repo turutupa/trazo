@@ -4,11 +4,12 @@
 // Upland, a landscape at the foot of an open sky (src/upland.js); and Loom, one long piece of plain cloth (src/loom.js).
 // What is chosen stands on <html> as data-theme, data-style, data-tone ("auto" worked out to light or dark), data-glow,
 // data-night, data-dusk and data-dye, first set by the script in index.html before anything is drawn; each style's own
-// sheet (static/terminal.css and so on) reads them.
+// sheet (static/terminal.css and so on) reads them. (And data-bydate, what stands by the dates: src/bydate.js.)
 import { setSound } from "./sound.js";
 import { showAlmanac, EDGES } from "./almanac.js";
 import { showUpland, VIEWS, DUSKS } from "./upland.js";
 import { showLoom, ground, DYES } from "./loom.js";
+import { showByDate } from "./bydate.js";
 
 export const GLOWS = [["amber", "Amber"], ["copper", "Copper"], ["cream", "Cream"], ["green", "Green"]];
 export const NIGHTS = [["midnight", "Midnight"], ["verdigris", "Verdigris"], ["ink", "Ink"]];
@@ -58,6 +59,7 @@ export function applyLook() {
   showAlmanac(almanac(), a.edge);
   showUpland(upland(), u.view);
   showLoom(loom(), l.dye, root.tone);
+  showByDate();
   window.__cwBezel?.();
   document.querySelector('meta[name="theme-color"]').content = {
     terminal: ["#EADFCE", "#40382E"], almanac: ["#EBDFCE", { midnight: "#0A0F1A", verdigris: "#0A1213", ink: "#0D0B0A" }[a.night]], modern: ["#F2EEE6", "#1C1A17"],
