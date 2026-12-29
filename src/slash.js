@@ -106,14 +106,20 @@ export function createSlash(ctx) {
     { key: "private", group: "This day", label: "Private day", hint: "[!private]", insert: "> [!private]\n", cmd: "private", try: "a private day",
       icon: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
       words: "lock secret hide callout", say: "The local AI never reads this day." },
+    // Kept (src/kept.js): the line (or the words selected) goes to a list there, with a link back; the day stays as it is
+    { key: "keep", group: "This day", label: "Keep this", hint: "to Kept", run: ctx.keepFromSlash, isNew: true, cmd: "keep", try: "a line kept in a list",
+      icon: '<path d="M7 4.5h10v15l-5-3.5-5 3.5z"/>',
+      words: "kept list lists save bookmark remember", say: "Keeps this line in one of your lists in Kept." },
   ];
+  // Kept's own page has only the pieces for writing lists: nothing of a day's
+  const NOT_IN_KEPT = new Set(["feel", "memory", "note", "ask", "photo", "entry", "private", "keep"]);
   // On a day that is already private, the last row takes the mark away instead of adding a second one.
   const READABLE = { key: "readable", group: "This day", label: "Make readable again", hint: "[!private]", run: makeReadable, cmd: "private",
     try: "a readable day", icon: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.6-1.8"/>',
     words: "private unlock lock secret readable public", say: "Takes the private mark away. The local AI may read this day again." };
   const PRIVATE_LINE = /^\s*>\s*\[!private\]\s*$/i;
   const isPrivate = (view) => ctx.dayViews(view).some((v) => /^\s*> ?\[!private\]/im.test(v.state.doc.toString()));
-  const piecesFor = (view) => ITEMS.filter((o) => !o.todayOnly || ctx.isToday(view)).map((o) => (o.key === "private" && isPrivate(view) ? READABLE : o));
+  const piecesFor = (view) => ITEMS.filter((o) => (!o.todayOnly || ctx.isToday(view)) && !(ctx.inKept?.(view) && NOT_IN_KEPT.has(o.key))).map((o) => (o.key === "private" && isPrivate(view) ? READABLE : o));
   const val = (x) => (typeof x === "function" ? x() : x);
   const seen = () => { try { return JSON.parse(localStorage.getItem(SEEN) || "[]"); } catch { return []; } };
   function remember(key) {

@@ -1,0 +1,134 @@
+/* Kept: one page for what stays (src/kept.js), on the left of the days, in each style's own material. Nothing of it shows
+   while it is closed but the word "Kept" at the foot, and that only while the pointer is over the footer.
+   kept.js sets where it lies (--kp-x, --kp-w) and its type (--kp-fs, --kp-L), and data-kp (beside or over) while it is open.
+   The text inside is the days' own editor: its lists, tasks, headings and quotes take the rules in style.css and each
+   style's sheet, at a tenth smaller. Text pairs are at least 4.5:1. */
+.kp-sheet { --kp-bg: var(--card-today); --kp-px: 26px; --kp-py: 16px; --kp-ease: cubic-bezier(.22, .61, .36, 1);
+  --size: var(--kp-fs); --L: var(--kp-L); --lh: calc(var(--kp-L) / var(--kp-fs)); --gap: 0px; --blank: var(--L);
+  position: fixed; z-index: 7; left: var(--kp-x); width: var(--kp-w); top: 40px; bottom: 62px; color: var(--past-ink); display: none; }
+.kp-sheet:is(.on, .leave) { display: block; }
+.kp-back { position: absolute; inset: 0; }
+.kp-scroll { position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; padding: calc(var(--kp-py) + var(--L) + 10px) var(--kp-px) 0;
+  -webkit-mask: linear-gradient(#000 calc(100% - 44px), transparent calc(100% - 8px)); mask: linear-gradient(#000 calc(100% - 44px), transparent calc(100% - 8px)); }
+.kp-scroll::-webkit-scrollbar { display: none; }
+.kp-ed { min-height: 100%; padding-bottom: 74vh; }
+.kp-sheet .cm-editor .cm-content { padding: 0; }
+.kp-sheet .cm-editor .cm-line { padding-inline: 0; }
+.kp-head { all: unset; box-sizing: border-box; cursor: pointer; position: absolute; left: 0; right: 0; top: 0; padding: var(--kp-py) var(--kp-px) 2px;
+  font: 600 calc(var(--size) * 1.12)/var(--L) var(--text); color: var(--ink); background: linear-gradient(var(--kp-bg) calc(100% - 2px), transparent);
+  transform: translateY(var(--push, 0)); border-radius: inherit; }
+.kp-head span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kp-head:hover span { color: var(--accent); }
+.kp-head.top span { color: var(--muted); font-weight: 500; }
+.kp-head.top:hover span { color: var(--accent); }
+/* a list's name, its lines, a box to tick: the day's own, a little smaller and closer */
+/* (html and :is() so a list's name stays this size over each style's own headings, # ## and ### alike) */
+html .kp-sheet .cm-editor .cm-content .cm-line.cm-h:is(.cm-h, .cm-h1, .cm-h2, .cm-h3) { font: 600 calc(var(--size) * 1.12)/var(--L) var(--text); letter-spacing: 0; color: var(--ink); padding: 0 0 5px; text-indent: 0; text-transform: none; }
+.kp-sheet .cm-editor .cm-content .cm-line.cm-li { padding-left: calc(var(--lvl, 0) * 1.35em + 1.35em) !important; padding-bottom: 4px; }
+.kp-sheet .cm-editor .cm-content .cm-line.cm-task { padding-left: calc(var(--lvl, 0) * 1.35em) !important; padding-bottom: 4px; }
+.kp-sheet .li-mark { width: 1.35em; margin-left: -1.35em; }
+html .kp-sheet .cm-editor:not(.cw-mono) .cm-task .task-box { margin-right: calc(var(--size) * 1.35 - var(--box, 1.02em)); }
+.kp-sheet .cm-editor .cm-content .cm-line.cm-blank { line-height: var(--L); padding: 0; font-size: 1em; }
+.kp-sheet .cm-editor .cm-content .cm-line.cm-para { padding-top: 0; }
+html[data-style="upland"] .kp-sheet .cm-editor .cm-content .cm-line:is(.cm-h, .cm-li, .cm-task) { padding-bottom: 0 !important; }
+.kp-nb { white-space: nowrap; }
+.kp-gap { letter-spacing: .25em; }
+.kp-src { color: var(--muted); }
+.kp-from { all: unset; cursor: pointer; font: 400 14px/1 var(--sans); color: var(--muted); white-space: nowrap; display: inline-block; }
+.kp-from:hover { color: var(--accent); }
+/* the word at the foot: there for the pointer, and while Kept is open */
+#bar .kp-word { all: unset; flex: none; cursor: pointer; margin: 0 auto 0 10px; font: inherit; color: inherit; transition: color .18s cubic-bezier(.22, .61, .36, 1); }
+#bar .kp-word:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#bar:not(:hover) .kp-word:not(:focus-visible, [aria-expanded=true]) { color: transparent; }.kp-live { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* the small menu: which list to keep in, which list to go to */
+.kp-pop { position: fixed; z-index: 12; left: 0; top: 0; min-width: 190px; max-width: 320px; padding: 6px; background: var(--kp-pop, var(--card-today)); color: var(--ink);
+  border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 14px 34px -14px var(--shadow); font: 400 15px/32px var(--sans); display: none; user-select: none; }
+.kp-pop.on { display: block; animation: kp-pop .12s cubic-bezier(.22, .61, .36, 1); }
+@keyframes kp-pop { from { opacity: 0; } }
+.kp-pop p { margin: 0; padding: 0 12px; font-size: 14px; color: var(--muted); }
+.kp-pop [data-i] { padding: 0 12px; border-radius: 7px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kp-pop [aria-selected=true] { background: var(--tint); color: var(--accent); }
+.kp-sheet.on { animation: kp-in .2s var(--kp-ease); }
+.kp-sheet.leave { animation: kp-in .16s ease-in reverse both; }
+@keyframes kp-in { from { opacity: 0; transform: translateX(-10px); } }
+
+/* modern: a plain sheet */
+html[data-style="modern"] .kp-sheet { --kp-bg: var(--card-today); }
+html[data-style="modern"] .kp-back { background: var(--card-today); border-radius: 18px; box-shadow: var(--lift); }
+html[data-style="modern"][data-kp="over"] .kp-back { box-shadow: 0 0 0 1px var(--line-strong), 0 18px 44px -14px var(--shadow); }
+html[data-style="modern"] .kp-head { border-radius: 18px; }
+html[data-style="modern"] .kp-sheet .cm-editor .cm-content .cm-line.cm-blank { line-height: calc(var(--L) * .8); }
+
+/* terminal: a second pane of the tube */
+html[data-style="terminal"] .kp-sheet { --kp-bg: var(--desk); z-index: 6; top: 52px; bottom: 90px; text-shadow: 0 0 7px var(--halo); }
+html[data-style="terminal"] .kp-back { inset: calc(var(--L) / 2) 0 0; background: var(--desk); border: 1.5px solid var(--line-strong); }
+html[data-style="terminal"] .kp-sheet:focus-within .kp-back { border-color: var(--accent); }
+html[data-style="terminal"][data-kp="over"] .kp-back { box-shadow: 0 0 0 12px var(--desk); }
+html[data-style="terminal"] .kp-scroll { inset: calc(var(--L) + 6px) 1.5px 1.5px; padding: 8px 16px 0;
+  -webkit-mask: linear-gradient(transparent, #000 3px, #000 calc(100% - 30px), transparent); mask: linear-gradient(transparent, #000 3px, #000 calc(100% - 30px), transparent); }
+html[data-style="terminal"] .kp-head { right: auto; left: 12px; max-width: calc(100% - 24px); padding: 0; transform: none; background: var(--desk); }
+html[data-style="terminal"] .kp-head span { padding: 0 6px; }
+html[data-style="terminal"] .kp-head span, html[data-style="terminal"] .kp-head.top span { color: var(--ink); font-weight: 600; }
+html[data-style="terminal"] .kp-head:hover span { background: var(--accent); color: var(--on-accent); }
+html[data-style="terminal"] .kp-sheet.on { animation: kp-scan .2s steps(12); }
+html[data-style="terminal"] .kp-sheet.leave { animation: kp-scan .14s steps(9) reverse both; }
+@keyframes kp-scan { from { clip-path: inset(-20px -20px 100% -20px); } to { clip-path: inset(-20px); } }
+html[data-style="terminal"] .kp-pop { z-index: 6; --kp-pop: var(--desk); border: 1.5px solid var(--accent); border-radius: 0; box-shadow: 0 0 0 6px var(--desk); text-shadow: 0 0 7px var(--halo); }
+html[data-style="terminal"] .kp-pop [data-i] { border-radius: 0; }
+html[data-style="terminal"] .kp-pop [aria-selected=true] { background: var(--accent); color: var(--on-accent); text-shadow: none; }
+
+/* almanac: a slip kept behind the plate's edge */
+html[data-style="almanac"] { --kp-pop: #FBF2E4; }
+html[data-style="almanac"][data-tone="dark"] { --kp-pop: #1B263D; }
+html[data-style="almanac"][data-tone="dark"][data-night="verdigris"] { --kp-pop: #1B3031; }
+html[data-style="almanac"][data-tone="dark"][data-night="ink"] { --kp-pop: #221E1A; }
+html[data-style="almanac"] .kp-sheet { --kp-bg: var(--kp-pop); --kp-px: 30px; --kp-py: 24px; top: 64px; bottom: 104px; }
+html[data-style="almanac"] .kp-scroll { bottom: 10px; }
+html[data-style="almanac"] .kp-back { filter: drop-shadow(0 8px 14px var(--shadow)) drop-shadow(0 1px 1px var(--shadow)); }
+html[data-style="almanac"] .kp-back::before, html[data-style="almanac"] .kp-back::after { content: ""; position: absolute; inset: 0; background: var(--kp-bg);
+  -webkit-mask-box-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><path d="M0 0H36A12 12 0 0 0 48 12V36A12 12 0 0 0 36 48H0Z"/></svg>') 16 fill / 16px stretch; }
+html[data-style="almanac"] .kp-back::after { inset: 6px 6px 6px 0; background: var(--eng); opacity: .7;
+  -webkit-mask-box-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><path d="M0 .5H35.500A12 12 0 0 0 47.500 12.500V35.500A12 12 0 0 0 35.500 47.500H0" fill="none" stroke="black"/></svg>') 16 / 16px stretch; }
+html[data-style="almanac"] .kp-head { top: 7px; right: 20px; padding-top: 17px; }
+html[data-style="almanac"] .kp-sheet:is(.on, .leave) { animation-name: kp-slip; animation-duration: .3s; }
+html[data-style="almanac"] .kp-sheet.leave { animation-duration: .24s; }
+@keyframes kp-slip { from { transform: translateX(-100%); } }
+
+/* upland: a field notebook, standing behind the first trees */
+html[data-style="upland"] { --kp-pop: #FAF2E6; --kp-cloth: #6B4A38; }
+html[data-style="upland"][data-tone="dark"] { --kp-pop: #222B2C; --kp-cloth: #4A3A2D; }
+html[data-style="upland"][data-tone="dark"][data-dusk="lastlight"] { --kp-pop: #2D2229; }
+html[data-style="upland"][data-tone="dark"][data-dusk="spruce"] { --kp-pop: #222C28; }
+html[data-style="upland"][data-tone="dark"][data-dusk="umber"] { --kp-pop: #2E231B; }
+html[data-style="upland"] .kp-sheet { --kp-bg: var(--kp-pop); --kp-px: 24px; z-index: 5; top: 26px; bottom: 58px; }
+html[data-style="upland"] .kp-scroll { left: 20px; bottom: 82px; }
+html[data-style="upland"] .kp-head { left: 26px; right: 14px; padding: var(--kp-py) 18px 0; background: var(--kp-bg); }
+html[data-style="upland"] .kp-back { background: repeating-linear-gradient(color-mix(in srgb, var(--kp-bg) 60%, transparent) 0 11px, transparent 11px 30px) 8px 9px / 1.3px 100% no-repeat,
+  linear-gradient(90deg, var(--kp-cloth) 14px, rgb(0 0 0 / .22) 14px, transparent 24px), var(--kp-bg);
+  border-radius: 0 12px 12px 0; box-shadow: 0 0 0 1px color-mix(in srgb, var(--line-strong) 55%, transparent), 0 14px 34px -12px var(--shadow); }
+html[data-style="upland"] .kp-ed { background: linear-gradient(transparent calc(100% - 1px), color-mix(in srgb, var(--line-strong) 34%, transparent) 0) 0 -2px / 100% var(--L); }
+html[data-style="upland"] .kp-sheet:is(.on, .leave) { animation-name: kp-rise; animation-duration: .34s; }
+html[data-style="upland"] .kp-sheet.leave { animation-duration: .26s; }
+@keyframes kp-rise { from { transform: translateY(100%); } }
+
+/* loom: a narrow band, laid over the cloth */
+html[data-style="loom"] { --kp-pop: #F8F0E2; }
+html[data-style="loom"][data-tone="dark"] { --kp-pop: #342B24; }
+html[data-style="loom"] .kp-sheet { --kp-bg: var(--kp-pop); --kp-px: 34px; z-index: 5; top: 0; bottom: 104px; }
+html[data-style="loom"] .kp-back { --w: var(--wool); --b: var(--kp-bg);
+  background: linear-gradient(90deg, transparent 5px, var(--w) 5px 8px, transparent 8px 11px, var(--w) 11px 12px, transparent 12px calc(100% - 12px), var(--w) calc(100% - 12px) calc(100% - 11px), transparent calc(100% - 11px) calc(100% - 8px), var(--w) calc(100% - 8px) calc(100% - 5px), transparent calc(100% - 5px)),
+    linear-gradient(color-mix(in srgb, var(--b) 72%, transparent) 0 0), var(--lm-cloth) 0 0 / calc(var(--lm-cloth-w) * .5) calc(var(--lm-cloth-h) * .5), var(--b);
+  box-shadow: 0 0 0 1px rgb(var(--under) / .22), 0 2px 3px rgb(var(--under) / .25), 0 12px 26px -10px rgb(var(--under) / .5); }
+html[data-style="loom"] .kp-back::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 18px; background: repeating-linear-gradient(90deg, var(--line-strong) 0 1.5px, transparent 1.5px 5px);
+  -webkit-mask: linear-gradient(#000 40%, transparent); mask: linear-gradient(#000 40%, transparent); }
+html[data-style="loom"] .kp-head { left: 14px; right: 14px; padding-inline: 20px; }
+html[data-style="loom"] .kp-sheet:is(.on, .leave) { animation-name: kp-unroll; animation-duration: .34s; }
+html[data-style="loom"] .kp-sheet.leave { animation-duration: .24s; }
+@keyframes kp-unroll { from { clip-path: inset(0 -30px 100% -30px); } to { clip-path: inset(0 -30px -40px -30px); } }
+
+/* the three framed styles */
+html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .kp-head.top span { font-style: italic; font-weight: 400; }
+html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .kp-pop { border-radius: 6px; }
+html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .kp-from { font: italic 400 15px/1 var(--serif); }
+
+@media (prefers-reduced-motion: reduce) { .kp-sheet.kp-sheet { animation: none !important; } #bar .kp-word { transition: none; } .kp-pop.on { animation: none; } }

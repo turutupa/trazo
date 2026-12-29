@@ -1,0 +1,267 @@
+"""Kept, the one page for what stays (DIARY/kept.md, src/kept.js): its routes, its safe and guarded save, and that it is
+never a day. The page itself is driven in a headless browser (tests/kept.mjs), in a throwaway copy of the app with a
+made-up diary; that part is skipped where node, its packages or a browser are missing."""
+import importlib
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+
+TODAY = "2026-12-21"
+KEPT = ("# Words I like\n- zephyrine, the quiet wind over the orchard #lanterns\n- gloaming\n\n"
+        "# Films to see\n- [ ] Paterson\n- [x] Columbus [15 Dec](2026-12-15.md)\n")
+# a day that reads like the page above: any question built on it must not have come from kept.md
+DAY = ("Walked to the orchard after work and stood a long time in the cold, listening to the wind in the trees. "
+       "My sister called about the weekend and we laughed about the old car.")
+
+
+def write(diary: Path, d: str, text: str):
+    p = diary / d[:4] / f"{d}.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.diary = Path(self.tmp.name) / "diary"
+        self.diary.mkdir()
+        os.environ["DIARY_DIR"] = str(self.diary)
+        os.environ["CANDLEWICK_HOME"] = str(Path(self.tmp.name) / "home")
+        os.environ["LLM_URL"] = "http://127.0.0.1:9/v1/chat/completions"     # never called: call_llm is mocked
+        import server
+        self.s = importlib.reload(server)
+        self.s._nudged.clear()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def serve(self):
+        self.s.H.log_message = lambda *a: None       # (a fresh copy of the module each test: nothing else is changed)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), self.s.H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return f"http://127.0.0.1:{srv.server_address[1]}"
+
+    def call(self, url, method="GET", body=None):
+        req = urllib.request.Request(url, method=method, data=None if body is None else json.dumps(body).encode())
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+
+class Routes(Base):
+    def test_nothing_is_there_and_reading_creates_nothing(self):
+        url = self.serve()
+        self.assertEqual(self.call(url + "/api/kept"), (200, {"text": "", "version": ""}))
+        self.assertFalse((self.diary / "kept.md").exists())
+
+    def test_an_empty_page_creates_no_file(self):
+        url = self.serve()
+        self.assertEqual(self.call(url + "/api/kept", "PUT", {"text": "\n", "base": ""})[0], 200)
+        self.assertFalse((self.diary / "kept.md").exists())
+
+    def test_written_and_read_back(self):
+        url = self.serve()
+        code, r = self.call(url + "/api/kept", "PUT", {"text": KEPT, "base": ""})
+        self.assertEqual(code, 200)
+        self.assertEqual((self.diary / "kept.md").read_text(encoding="utf-8"), KEPT)
+        self.assertEqual(self.call(url + "/api/kept"), (200, {"text": KEPT, "version": r["version"]}))
+
+    def test_reading_never_rewrites_the_file(self):
+        url = self.serve()
+        f = self.diary / "kept.md"
+        f.write_bytes(b"# Old\r\n- kept by hand\r\n")
+        os.utime(f, (1_000_000_000, 1_000_000_000))
+        code, r = self.call(url + "/api/kept")
+        self.assertEqual(r["text"], "# Old\n- kept by hand\n")
+        self.assertEqual((f.read_bytes(), f.stat().st_mtime), (b"# Old\r\n- kept by hand\r\n", 1_000_000_000))
+
+    def test_an_emptied_page_stays_as_an_empty_file(self):
+        url = self.serve()
+        v = self.call(url + "/api/kept", "PUT", {"text": KEPT, "base": ""})[1]["version"]
+        code, r = self.call(url + "/api/kept", "PUT", {"text": "", "base": v})
+        self.assertEqual(code, 200)
+        self.assertEqual((self.diary / "kept.md").read_bytes(), b"")
+        self.assertNotEqual(r["version"], "")
+
+    def test_bad_requests(self):
+        url = self.serve()
+        for body in ({"text": "x"}, {"text": 3, "base": ""}, ["x"]):
+            self.assertEqual(self.call(url + "/api/kept", "PUT", body)[0], 400)
+        self.assertFalse((self.diary / "kept.md").exists())
+
+
+class Guard(Base):
+    def test_a_save_on_an_older_version_is_refused_with_what_is_there(self):
+        url = self.serve()
+        v1 = self.call(url + "/api/kept", "PUT", {"text": "# A\n- one\n", "base": ""})[1]["version"]
+        v2 = self.call(url + "/api/kept", "PUT", {"text": "# A\n- one\n- two\n", "base": v1})[1]["version"]
+        code, r = self.call(url + "/api/kept", "PUT", {"text": "# A\n- one\n- three\n", "base": v1})
+        self.assertEqual((code, r), (409, {"text": "# A\n- one\n- two\n", "version": v2}))
+        self.assertEqual((self.diary / "kept.md").read_text(encoding="utf-8"), "# A\n- one\n- two\n")
+
+    def test_a_first_save_finds_a_page_another_window_began(self):
+        url = self.serve()
+        self.call(url + "/api/kept", "PUT", {"text": "- theirs\n", "base": ""})
+        self.assertEqual(self.call(url + "/api/kept", "PUT", {"text": "- mine\n", "base": ""})[0], 409)
+
+    def test_the_file_is_replaced_whole(self):
+        url = self.serve()
+        with mock.patch.object(self.s.os, "replace", wraps=os.replace) as rep:
+            self.call(url + "/api/kept", "PUT", {"text": KEPT, "base": ""})
+        (src, dst), _ = rep.call_args
+        self.assertEqual((Path(src).name, Path(dst)), ("kept.md.tmp", self.diary / "kept.md"))
+        self.assertFalse((self.diary / "kept.md.tmp").exists())
+
+    def test_many_saves_at_once_keep_one_whole_history(self):
+        # every save is based on the version it read: under the lock exactly one of each pair wins, and nothing is torn
+        url = self.serve()
+        v = self.call(url + "/api/kept", "PUT", {"text": "start\n", "base": ""})[1]["version"]
+        out = []
+        def put(i):
+            out.append(self.call(url + "/api/kept", "PUT", {"text": f"start\nline {i}\n" * 2000, "base": v})[0])
+        ts = [threading.Thread(target=put, args=(i,)) for i in range(12)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        self.assertEqual(sorted(out), [200] + [409] * 11)
+        text = (self.diary / "kept.md").read_text(encoding="utf-8")
+        self.assertEqual(len(set(text.splitlines())), 2)
+
+
+class NeverADay(Base):
+    def setUp(self):
+        super().setUp()
+        self.s.write_kept(KEPT * 3, "")
+        write(self.diary, "2026-12-18", "A quiet day at home. #walks")
+
+    def test_never_listed(self):
+        self.assertEqual(self.s.all_days(), ["2026-12-18"])
+
+    def test_never_sent_with_the_days(self):
+        url = self.serve()
+        r = self.call(url + "/api/days?limit=50")[1]
+        self.assertEqual([d["date"] for d in r["days"]], ["2026-12-18"])
+        self.assertNotIn("zephyrine", json.dumps(r))
+
+    def test_never_tagged(self):
+        self.assertEqual(self.s.tagged("lanterns"), [])
+        self.assertEqual([d["date"] for d in self.s.tagged("walks")], ["2026-12-18"])
+
+    def test_never_read_by_the_questions(self):
+        self.assertEqual(self.s.related(TODAY, "zephyrine quiet wind orchard gloaming"), [])
+        self.assertFalse(self.s.circling(TODAY, "zephyrine quiet wind orchard"))
+        with mock.patch.object(self.s, "topics", return_value={"words": ["zephyrine"]}):
+            self.assertEqual(self.s.absent_topic(TODAY, "nothing much"), "words")
+
+    def test_never_sent_to_the_ai(self):
+        sent = []
+        def llm(messages, timeout=75):
+            sent.append(json.dumps(messages))
+            return '{"question": "What did the wind sound like?"}'
+        with mock.patch.object(self.s, "call_llm", side_effect=llm), mock.patch.object(self.s.random, "random", return_value=0.99):
+            for kw in ({}, {"manual": True, "last": "meaning"}, {"manual": True, "last": "distance"}):
+                self.s.ask(TODAY, DAY, DAY, [], **kw)
+        self.assertTrue(sent)
+        for m in sent:
+            self.assertNotIn("zephyrine", m)
+            self.assertNotIn("Paterson", m)
+
+
+ESBUILD = ROOT / "node_modules/esbuild/lib/main.js"
+
+
+def browser():
+    from test_writing import browser as find
+    return find()
+
+
+@unittest.skipUnless(shutil.which("node") and ESBUILD.exists() and browser(), "needs node, npm's packages and a browser")
+class Page(unittest.TestCase):
+    """The page in a headless browser, in every key mode: see tests/kept.mjs for what each check does."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.addClassCleanup(cls.tmp.cleanup)
+        app = Path(cls.tmp.name) / "app"
+        shutil.copytree(ROOT / "static", app / "static", ignore=shutil.ignore_patterns("app.js"))
+        for name in ("server.py", "ai_engine.py", "catalog.json"):
+            shutil.copy(ROOT / name, app)
+        build = {"entryPoints": [str(ROOT / "src/app.js")], "outfile": str(app / "static/app.js"), "bundle": True, "format": "esm", "target": "es2022"}
+        subprocess.run(["node", "--input-type=module", "-"], input=f'import esbuild from "{ESBUILD.as_uri()}"; await esbuild.build({json.dumps(build)});',
+                       text=True, check=True, timeout=60)
+        cls.diary = Path(cls.tmp.name) / "diary"
+        today = time.strftime("%Y-%m-%d")
+        y = time.strftime("%Y-%m-%d", time.localtime(time.time() - 2 * 86400))
+        write(cls.diary, y, "Bread rose well this morning.\n\nSnow, but only the kind that apologises and leaves.")
+        write(cls.diary, today, "The house is quiet.\n\n- [ ] call the plumber")
+        (cls.diary / "kept.md").write_text("# Quotes\n- It was the right blue all along.\n\n# Films to see\n- [ ] Paterson\n- [x] Columbus\n\n"
+                                           f"# For the cottage\n- Oil for the hinge [{y[8:].lstrip('0')} Dec]({y}.md)\n", encoding="utf-8")
+        cls.dates = {"today": today, "before": y}
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        env = {**os.environ, "DIARY_DIR": str(cls.diary), "CANDLEWICK_HOME": f"{cls.tmp.name}/home", "PORT": str(port), "HOST": "127.0.0.1",
+               "LLM_URL": "http://127.0.0.1:9/v1/chat/completions"}
+        server = subprocess.Popen([sys.executable, "-B", "server.py"], cwd=app, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.addClassCleanup(lambda: (server.kill(), server.wait()))
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2).close()
+                break
+            except OSError:
+                time.sleep(.1)
+        done = subprocess.run(["node", str(ROOT / "tests/kept.mjs"), browser(), f"http://127.0.0.1:{port}", str(cls.diary), json.dumps(cls.dates)],
+                              capture_output=True, text=True, encoding="utf-8", timeout=170)
+        if done.returncode:
+            raise AssertionError(done.stderr + done.stdout[-3000:])
+        cls.got = json.loads(done.stdout)
+
+    def check(self, name):
+        self.assertIn(name, self.got, "the driver did not get to it")
+        ok, *more = self.got[name]
+        self.assertTrue(ok, f"{name}: {more}")
+
+    def test_closed_it_costs_nothing(self): self.check("closed")
+    def test_open_and_close(self): self.check("open-close")
+    def test_ctrl_h_and_ctrl_l_in_vim(self): self.check("hl-vim")
+    def test_ctrl_h_and_ctrl_l_without_vim(self): self.check("hl-plain")
+    def test_emacs_keeps_its_keys(self): self.check("hl-emacs")
+    def test_the_lists_by_keyboard(self): self.check("picker")
+    def test_keep_a_line(self): self.check("keep-line")
+    def test_keep_words(self): self.check("keep-words")
+    def test_keep_from_the_slash_menu(self): self.check("keep-slash")
+    def test_the_day_is_not_saved_again(self): self.check("day-untouched")
+    def test_tick_a_task(self): self.check("tick")
+    def test_gx_goes_back_to_the_day(self): self.check("gx")
+    def test_lists_with_braces(self): self.check("braces")
+    def test_nothing_is_lost_at_once(self): self.check("quick")
+    def test_nothing_is_lost_on_closing(self): self.check("close-window")
+    def test_two_windows(self): self.check("two")
+    def test_one_cursor(self): self.check("one-cursor")
+    def test_not_counted(self): self.check("not-counted")
+    def test_no_errors_in_the_page(self): self.assertNotIn("errors", self.got)
+
+
+if __name__ == "__main__":
+    unittest.main()

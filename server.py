@@ -9,6 +9,7 @@ Optional DIARY_DIR/dates.txt lists known dates, one per line:
 The AI only asks questions. It runs against an OpenAI-compatible local model server.
 Standard library only.
 """
+import hashlib
 import json
 import math
 import os
@@ -62,6 +63,49 @@ def write_day(d: str, text: str) -> None:
     tmp.write_text(text, encoding="utf-8")
     tmp.replace(p)
     tidy_photos(d, text)
+
+
+# ---------- kept ----------
+# Kept (src/kept.js) is one plain page for what stays: DIARY/kept.md, beside the year folders. It is never a day:
+# all_days() lists only DIARY/YYYY/YYYY-MM-DD.md, so nothing that reads the days (the questions, the tag page, the AI)
+# ever sees it. Every window edits this one file, so each save names the version it was based on (a hash of the bytes
+# on disk, "" while there is no file). A save based on another version is refused with what is on disk now; the page
+# joins the two and saves again. One lock keeps each read-compare-write whole (as _prefs_lock does for prefs.json).
+KEPT_FILE = DIARY / "kept.md"
+_kept_lock = threading.Lock()
+
+
+def kept_version(data: bytes | None) -> str:
+    return "" if data is None else hashlib.sha256(data).hexdigest()[:20]
+
+
+def _kept_now() -> tuple[str, str]:
+    data = KEPT_FILE.read_bytes() if KEPT_FILE.exists() else None
+    return (data or b"").decode("utf-8").replace("\r\n", "\n"), kept_version(data)
+
+
+def read_kept() -> tuple[str, str]:
+    """(text, version). Reading never writes."""
+    with _kept_lock:
+        return _kept_now()
+
+
+def write_kept(text: str, base: str) -> tuple[bool, str, str]:
+    """(saved, the text on disk now, its version). Written as a day is: a temporary file, then a replace.
+    Nothing is created for an empty page; a page emptied by hand stays on disk as an empty file, never removed."""
+    with _kept_lock:
+        now, version = _kept_now()
+        if base != version:
+            return False, now, version
+        data = text.encode("utf-8")
+        if version == "" and not text.strip():
+            return True, text, version
+        if kept_version(data) != version:             # (the same words again: the file is left as it is)
+            DIARY.mkdir(parents=True, exist_ok=True)
+            tmp = KEPT_FILE.with_name("kept.md.tmp")
+            tmp.write_bytes(data)
+            os.replace(tmp, KEPT_FILE)
+        return True, text, kept_version(data)
 
 
 # ---------- photos ----------
@@ -970,6 +1014,9 @@ class H(BaseHTTPRequestHandler):
             return self.photo_get(path)
         if path == "/api/tag":
             return self.tag_get()
+        if path == "/api/kept":
+            text, version = read_kept()
+            return self.send(200, {"text": text, "version": version})
         if path == "/" or path == "/index.html":
             path = "/index.html"
         f = (STATIC / path.lstrip("/")).resolve()
@@ -1047,7 +1094,23 @@ class H(BaseHTTPRequestHandler):
             return self.send(404, {"error": "not found"})
         self.send(200, {"ok": reveal(p)})
 
+    def kept_put(self):
+        """{text, base}: 200 {version} when saved; 409 {text, version} (what is on disk) when it was based on another."""
+        try:
+            req = json.loads(self.body() or b"{}")
+            text, base = req["text"], req["base"]
+            if not isinstance(text, str) or not isinstance(base, str):
+                raise TypeError
+        except (ValueError, TypeError, KeyError, AttributeError):       # (ValueError: not JSON, or over 2 MB)
+            return self.send(400, {"error": "bad request"})
+        saved, now, version = write_kept(text, base)
+        if not saved:
+            return self.send(409, {"text": now, "version": version})
+        self.send(200, {"version": version})
+
     def do_PUT(self):
+        if self.path == "/api/kept":
+            return self.kept_put()
         m = re.match(r"^/api/day/(\d{4}-\d{2}-\d{2})$", self.path)
         if not m:
             return self.send(404, {"error": "not found"})
