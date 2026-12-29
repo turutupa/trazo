@@ -120,6 +120,7 @@ class Motion(unittest.TestCase):
         cls.cross["plain"], cls.cross["emacs"] = got.pop(0), got.pop(0)
         cls.said = {(s, w): got.pop(0) for s in STYLES for w in (420, 760)}
         cls.released = real.run([["released"]])[0]
+        cls.measured = dict(zip(("almanac", "upland"), real.run([["measured", {"style": s}] for s in ("almanac", "upland")])))
         cls.scheme = dict(zip(("almanac", "terminal", "upland"), real.run([["scheme", {"style": s}] for s in ("almanac", "terminal", "upland")])))
         cls.topics = dict(zip((420, 520, 760, 1300), real.run([["topics", {"width": w}] for w in (420, 520, 760, 1300)])))
 
@@ -224,6 +225,15 @@ class Motion(unittest.TestCase):
                         self.assertLess(r["sound"][1] - r["title"][3], 60)
                         if width >= 760:                                 # (a window 900 high: the whole row is seen, clear of the foot)
                             self.assertLessEqual(r["sound"][3], r["seen"], style)
+
+    def test_at_rest_only_what_is_near_the_window_is_measured(self):
+        # (a reader gone back a year has hundreds of days on the page: those far from the window are not looked into)
+        for style, r in self.measured.items():
+            with self.subTest(style):
+                self.assertEqual(r["errors"], [])
+                self.assertGreater(r["farOff"], 10)                   # (there are days far from the window)
+                self.assertGreater(r["near"], 0)                      # (and the words near it are measured)
+                self.assertEqual(r["far"], 0)
 
     def test_a_card_taken_away_takes_its_glow_with_it(self):
         # (the Terminal's scene kept the layers of its glow, and with them the card's editor, until it stopped)

@@ -222,6 +222,19 @@ try {
       await press("<Esc>"); await wait(100); await press("k"); await wait(300); await press("j"); await wait(900);
       return { made, glowed, gone: await run(() => window.__gone.filter((e) => !e.isConnected).length), kept: await run((q) => window.__gone.filter((e) => e.querySelector(q)).length, LAYERS), errors: errors.splice(0) };
     },
+    // a scene at rest for a few seconds, with today at the reading line: [the lines, headings and times far out of the window
+    // (300px and more), how many times the scene measured one of those, how many times one near the window]
+    async measured({ style }) {
+      await open({ "diary.style": style, "diary.motion": "on" });
+      await run(() => {
+        const far = (b) => b.bottom < -300 || b.top > innerHeight + 300, own = Element.prototype.getBoundingClientRect, Q = "#days :is(h2, .entry-time, .cm-line)";
+        window.__measured = { far: 0, near: 0 };
+        Element.prototype.getBoundingClientRect = function () { const b = own.call(this); if (this.matches?.(Q)) window.__measured[far(b) ? "far" : "near"]++; return b; };
+        window.__farOff = () => [...document.querySelectorAll(Q)].filter((n) => far(own.call(n))).length;
+      });
+      await wait(3600);
+      return { farOff: await run(() => window.__farOff()), ...(await run(() => window.__measured)), errors: errors.splice(0) };
+    },
     // Auto light or dark, the system going from light to dark and back while the scene runs: [the page's tone, the scene that runs]
     async scheme({ style }) {
       await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }, { name: "prefers-color-scheme", value: "light" }] });
