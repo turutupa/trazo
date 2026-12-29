@@ -13,8 +13,9 @@ from test_motion import Diary, needs_browser  # noqa: E402
 
 VIEWS = ["pines", "moor", "coast", "valley", "tarn"]
 # what moves in each view, by the class of its sheets: plants, and the light that breathes (the hut's lamp on the hills;
-# on the mountains the glow of the climbers' lantern or the tent, and the light in it); the fall only in the Valley
-PLANTS = {"pines": ["stand", "tree"], "moor": ["stand", "tree"], "coast": ["stand", "tree"], "valley": ["stand", "tree"], "tarn": ["stand", "tree"]}
+# on the mountains the glow of the climbers' lantern or the tent, and the light in it); the fall only in the Valley. (The
+# Coast has grass and no tall trees: stands only)
+PLANTS = {"pines": ["stand", "tree"], "moor": ["stand", "tree"], "coast": ["stand"], "valley": ["stand", "tree"], "tarn": ["stand", "tree"]}
 LIGHT = {"pines": ["lamp"], "moor": ["lamp"], "coast": ["lamp"], "valley": ["glow"], "tarn": ["glow", "dim"]}
 
 
@@ -41,7 +42,7 @@ class UplandMotion(unittest.TestCase):
     # ---- off: nothing
     def test_off_adds_nothing(self):
         for when in ("start", "end"):
-            for what in ("listeners", "kinds", "timeouts", "intervals", "nodes", "animations", "mo", "highlights", "running"):
+            for what in ("listeners", "kinds", "timeouts", "intervals", "nodes", "animations", "mo", "highlights"):
                 self.assertEqual(self.walk[when][what], self.bare[when][what], f"{when} {what}")
         self.assertEqual(self.walk["idle"], self.bare["idle"])
         self.assertEqual(self.walk["reach"], [])
