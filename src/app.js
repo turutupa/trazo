@@ -1,6 +1,6 @@
 import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder, drawSelection, layer, RectangleMarker } from "@codemirror/view";
 import { EditorState, EditorSelection, Compartment, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
-import { history, defaultKeymap, historyKeymap } from "@codemirror/commands";
+import { history, defaultKeymap, historyKeymap, deleteCharBackward } from "@codemirror/commands";
 import { vim, Vim, getCM, CodeMirror } from "@replit/codemirror-vim";
 import { emacs } from "@replit/codemirror-emacs";
 import { tables, tableHost, inTable } from "./tables.js";
@@ -142,7 +142,8 @@ const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "di
 const vimKeys = new Compartment();
 const keysMode = () => { const k = localStorage.getItem("diary.keys"); return k === "vim" || k === "emacs" ? k : "plain"; };
 const usesVim = () => keysMode() === "vim";
-const keyExt = () => ({ vim: [vim(), blockSelection], emacs: emacs() })[keysMode()] || [];
+// (Emacs' Ctrl+H deletes backwards: the Emacs keys leave it out, and CodeMirror has it on a Mac only)
+const keyExt = () => ({ vim: [vim(), blockSelection], emacs: [emacs(), keymap.of([{ key: "Ctrl-h", run: deleteCharBackward }])] })[keysMode()] || [];
 // The standard shortcuts run before the Emacs keys, so in Emacs mode the ones that clash step aside:
 // Ctrl+A (select all, not line start), Ctrl+Y (redo, not yank) and Ctrl+/ (comment, not undo).
 const baseKeys = new Compartment();
@@ -426,6 +427,16 @@ function listEnter(view) {
   view.dispatch({ changes: { from: sel.head, insert }, selection: { anchor: sel.head + insert.length }, scrollIntoView: true, userEvent: "input" });
   return true;
 }
+// "- " typed into a point that is still empty is the mark already there, not a second one: "- [ ] " typed after Enter
+// makes a task, not a point whose words are "- [ ]" (in a day and in Lists)
+const markTyped = EditorView.inputHandler.of((view, from, to, text) => {
+  if (text !== " " || from !== to) return false;
+  const line = view.state.doc.lineAt(from), m = /^(\s*)(?:[-*+]|- \[[ xX]\]) -$/.exec(line.text);
+  if (!m || from !== line.to) return false;
+  const at = line.from + m[1].length;
+  view.dispatch({ changes: { from: at, to: line.to, insert: "- " }, selection: { anchor: at + 2 }, userEvent: "input.type" });
+  return true;
+});
 // Tab / Shift+Tab move the list lines under the cursor (or selection) one level in or out. Elsewhere Tab is untouched.
 function shiftItems(view, dir) {
   if (inVimNormal(view)) return false;
@@ -1706,6 +1717,18 @@ const pageMove = (cm, head, args, vim) => {
   const y = (at.top + at.bottom) / 2 + dir * amount;
   const stay = vim.visualMode || (vim.inputState && vim.inputState.operator);
   const target = stay ? view : viewAtY(y, dir);
+  // days not loaded yet between here and there (years can lie in a seam): they come first, and the move ends on the first
+  // of them, as j and ]d do
+  const seam = target !== view && seamOnWay(cardOf(view)?.date, cardOf(target)?.date);
+  if (seam) {
+    const w = whileWaiting(), from = dir > 0 ? seam.dataset.after : seam.dataset.before;
+    closeSeam(seam, dir > 0).then((ok) => {
+      w.stop();
+      const ds = sortedDates(), next = ds[ds.indexOf(from) + dir];
+      if (ok && !w.off && focusWithin(view) && next) focusCard(next, dir > 0 ? "start" : "end");
+    });
+    return head;
+  }
   const r = target.contentDOM.getBoundingClientRect();
   const yy = Math.min(Math.max(y, r.top + 1), r.bottom - 1);
   const pos = target.posAtCoords({ x, y: yy }, false);
@@ -1715,6 +1738,7 @@ const pageMove = (cm, head, args, vim) => {
   // (measured at the new position itself: the cursor may not have moved yet when the frame comes)
   const settleMid = (v) => requestAnimationFrame(() => { const cy = caretMid(v, pos); if (cy != null) scrollLineTo(cy); });
   if (target !== view) {
+    if (cardOf(target) !== cardOf(view)) turnSound(keyHeld);        // into another day: its sound, as j and k have
     setTimeout(() => { target.focus(); target.dispatch({ selection: { anchor: pos } }); settleMid(target); }, 0);
     return head;
   }
@@ -1955,7 +1979,7 @@ function crossTo(view, dir, insert = false) {
   return false;
 }
 // tables (tables.js) move on into the next card, show their key mode in the footer and use the toast
-tableHost({ keysMode, setMode, showMode, crossTo, toast, hopCards: hopFromTable, gliding: () => !!glide });
+tableHost({ keysMode, setMode, showMode, crossTo, toast, hopCards: hopFromTable, gliding: () => !!glide, toToday: () => focusCard(today) });
 // The cells take their keys before vim sees them, so a { or } pressed there is added to a macro being recorded here.
 function hopFromTable(view, dir, n) {
   const state = Vim.getVimGlobalState_().macroModeState;
@@ -1986,6 +2010,7 @@ function addEntry(day, text, time, labels) {
         slashKeys,
         formatKeys,
         blockExtensions(),
+        markTyped,
         Prec.highest(keymap.of([
           { key: "Ctrl-y", run: keepQuestion },
           { key: "Ctrl-e", run: dismiss },
@@ -2305,7 +2330,9 @@ let whereText = "";        // "editing Fri 18 Dec" while a past day has focus
 function setMode(mode, sub) {
   const m = (mode || "normal").toLowerCase();
   document.documentElement.dataset.mode = m;  // CSS shows the mode (accent dot in insert, placeholder hint)
-  $("#mode").textContent = m === "plain" ? "" : (sub ? `${m} ${sub}` : m).toUpperCase();   // no vim: no mode to show
+  // no vim: no mode to show. V and Ctrl+V say VISUAL LINE and VISUAL BLOCK, as vim's own line does, short enough to end
+  // before "Lists" beside it (static/kept.css)
+  $("#mode").textContent = m === "plain" ? "" : (sub ? `${m} ${{ linewise: "line", blockwise: "block" }[sub] || sub}` : m).toUpperCase();
 }
 function showMode(view) {
   if (!usesVim()) return setMode("plain");
@@ -3733,7 +3760,7 @@ let keptSaid = 0;
 const keptDay = () => focusedEntry() || (lastView?.dom.isConnected && entryOf(lastView)) || cards.get(today)?.entries.at(-1) || null;
 const keptPage = kept({
   extensions: () => [
-    blockKeys, slashKeys, formatKeys, blockExtensions(),
+    blockKeys, slashKeys, formatKeys, blockExtensions(), markTyped,
     Prec.highest(keymap.of([
       { key: "Enter", run: listEnter },
       { key: "Tab", run: (v) => shiftItems(v, 1) },
