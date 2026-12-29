@@ -131,13 +131,13 @@ try {
     const to = async (keys) => { await press(keys); await wait(60); got.push([keys, await seen(), await run(() => mode())]); };
     await press("<CR>j"); await to("k"); await to("k"); await to("j");        // (from the second line to the first line's last row, and on it)
     await press("gg"); await to("k"); await to("j"); await press("G"); await to("ggk"); await to("i"); await press("<Esc>G"); await to("9k"); await to("l"); await press("G"); await to("<Up><Up><Up><Up><Up><Up><Up>");
-    await to("<CR>"); got.push(await run(() => chosen())); await press("<CR>ggk"); await to("h"); await press("<CR>ggk"); await to("<C-h>"); await press("<CR>ggk"); await to("<Esc>"); await press("ggk"); await to("x");
+    await to("<CR>"); got.push(await run(() => chosen())); await press("<CR>ggk"); await to("h"); await press("<CR>ggk"); await to("<C-h>"); await press("<CR>ggk"); await to("<Esc>"); await press("<CR>ggk"); await to("x");
     const t = await run(() => keptText());
-    await press("<CR>jl"); await press("ggdk"); await wait(60); const dk = [await seen()]; await press("<Esc>u"); dk.push(await run(() => keptText()));          // (an operator is no way there)
+    await press("<CR>jl"); await press("ggdk"); await wait(60); const dk = [await seen()]; await press("u"); dk.push(await run(() => keptText()));          // (an operator is no way there)
     await done(c);
     const want = ["one,text", "one,name", "one,text", "one,name", "one,text", "one,name", "one,text", "one,name", "one,text", "one,name", "all,rows"];
     const states = got.filter(Array.isArray).map((g) => g[1]);
-    return [same(states, [...want, "all,rows", "all,rows", "one,text", "one,name"]) && got[6][2] === "INSERT" && got[11] === "Films" && t.includes("which is a long line") && t.startsWith("# Films\n- [ ] Paterson,") && dk[0] !== "one,name" && dk[1].includes("heron"), got, dk[0]];
+    return [same(states, [...want, "all,rows", "all,rows", "all,rows", "one,name"]) && got[6][2] === "INSERT" && got[11] === "Films" && t.includes("which is a long line") && t.startsWith("# Films\n- [ ] Paterson,") && dk[0] !== "one,name" && dk[1].includes("heron"), got, dk[0]];
   });
   await check("name-plain", async () => {
     const got = [];
@@ -173,10 +173,42 @@ try {
     const w = ["one,name", "all,rows", "# T\n| a | b |\n| --- | --- |\n| c | d |\n"];
     return [same(got, [...w, ...w]), got];
   });
-  // vim inside a list: Escape never leaves it; Enter goes to the next line and cuts none; an entry and exit change nothing
+  // Escape in vim: it ends what is being done first (writing, a selection, a command, a count, a register), pressed again at
+  // once it does nothing, and then it goes one step back at a time; Ctrl+[ is the same key. Held down it is one step
+  await check("escape-vim", async () => {
+    const c = await fresh("vim"), got = [], ESC = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 };
+    for (const begun of ["A!", "v", "V", "d", "2", "\"a", "g"]) for (const esc of ["<Esc>", "<C-[>"]) {
+      const hit = () => (esc === "<Esc>" ? press(esc) : T.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "[", code: "BracketLeft", windowsVirtualKeyCode: 219, modifiers: 2 }));
+      if ((await seen()) !== "all,rows") throw new Error("not on all lists before " + begun);
+      await press("<CR>" + begun); await hit(); await hit(); await hit(); await wait(60); const a = await seen(), m = await run(() => mode());
+      await wait(450); await hit(); await wait(60); got.push([begun, esc, a, m, await seen()]);
+    }
+    const steps = got.every((g) => g[2] === "one,text" && g[3] === "NORMAL" && g[4] === "all,rows");
+    await press("<CR>"); await wait(450); await T.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...ESC });
+    for (let i = 0; i < 3; i++) await T.send("Input.dispatchKeyEvent", { type: "rawKeyDown", autoRepeat: true, ...ESC });
+    await wait(60); const held = await seen(); await T.send("Input.dispatchKeyEvent", { type: "keyUp", ...ESC });
+    await press("<Esc>"); await wait(400); const shut = await seen();
+    await done(c);
+    return [steps && held === "all,rows" && shut === "shut,day", held, shut, ...got];
+  });
+  // a table shown as Markdown: Escape shows the table again, and only the next one leaves
+  await check("escape-table", async () => {
+    const got = [];
+    for (const mode of ["vim", "plain"]) {
+      const c = await fresh(mode, "# T\n- a\n\n| a | b |\n| --- | --- |\n| c | d |\n\n- z\n"); await press("<CR>"); await wait(200);
+      const bar = () => run(() => !!document.querySelector(".kp-sheet .cm-tmd-bar"));
+      const steps = [];
+      for (let i = 0; i < 4 && !(await run(() => !!document.activeElement.closest(".tbl-box"))); i++) { await press(mode === "vim" ? "j" : "<Down>"); await wait(150); steps.push(await run(() => document.activeElement.className)); }
+      await T.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: ".", code: "Period", windowsVirtualKeyCode: 190, modifiers: 2 }); await wait(250); steps.push(await run(() => [...document.querySelectorAll("[class*=pop]")].filter((n) => n.offsetParent).map((n) => n.textContent.slice(0, 80)))); await press("m"); await wait(300);
+      const on = await bar(); await press("<Esc>"); await wait(500); const a = [on, await bar(), (await seen()).split(",")[0]];
+      await press("<Esc>"); await wait(500); if ((await seen()).startsWith("one")) await press("<Esc>"); await wait(100); got.push([mode, ...a, await seen(), steps]); await done(c);
+    }
+    return [got.every((g) => same(g.slice(1, 5), [true, false, "one", "all,rows"])), ...got];
+  });
+  // vim inside a list: Enter goes to the next line and cuts none; an entry and exit change nothing
   await check("vim-inside", async () => {
     const c = await fresh("vim"), got = [];
-    await press("<CR><CR>"); got.push(await run(() => [list(), caret()])); await press("<Esc><Esc><Esc>"); got.push(await seen());
+    await press("<CR><CR>"); got.push(await run(() => [list(), caret()])); got.push(await seen());
     await press("yyp"); await press("ggVd"); await press("u"); await press("ciwAdam<Esc>"); got.push(await run(() => list()));
     await press("gO"); await wait(60); got.push(await seen()); await until(() => c.file().includes("Adam")); got.push(c.file());
     await done(c);

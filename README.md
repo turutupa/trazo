@@ -115,7 +115,7 @@ closes it too. It lies on the left: beside the day when the window has room, ove
   brings it back, and `u` takes back a move or a new name too.
 - **Inside a list** you write as in a day, with all of vim if you use it. From the first line, `k` (or `↑`) goes on up to the
   list's name: `Enter` there goes back to all lists, `j` (or `↓`) returns to the text. `Esc` goes back to all
-  lists too, except in vim, where it only ends what you were doing. `# ` in a list makes a small heading
+  lists too, once there is nothing left for it to end (in vim: from normal mode), and from there to the day. `# ` in a list makes a small heading
   (between two lines of ```` ``` ```` it stays as it is).
 - **To keep a line of a day,** type `/keep` at the start of the empty line under it, or, with vim keys, put the cursor
   on it, or select some words, and press `Ctrl+Shift+K`. The ⋯ of a table or a photo has "Keep this" too: it keeps that
@@ -331,7 +331,7 @@ editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
 | `Ctrl+H` / `Ctrl+L` | go to the lists / back to the day; in a list, `Ctrl+H` goes back to all of them. With Emacs keys both stay Emacs's |
 | on all lists | `Enter` open, `o` new, `r` or `F2` rename, `dd` or `Delete` delete, `u` undo, `J` / `K` or `Alt+↓` / `Alt+↑` move |
 | `↑` on a list's first line | its name; `Enter` there goes back to all lists, `↓` to the text (vim: `k` and `j`) |
-| `Esc` in the lists | from a list back to all of them (not in vim), and from there back to the day |
+| `Esc` in the lists | from a list back to all of them (in vim: from normal mode), and from there back to the day |
 | `/keep` at a line start | keep the line in one of your lists (on an empty line, the line above) |
 | `Ctrl+G` (vim: `gt` too) | the timeline: the whole diary up the right side, to go to any day (see above). Not with Emacs keys, where `Ctrl+G` stays "quit": rest the pointer on the dates instead |
 

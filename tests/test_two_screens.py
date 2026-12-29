@@ -30,6 +30,8 @@ class TwoScreens(unittest.TestCase):
     def test_the_name_in_standard_and_emacs_keys(self): self.check("name-plain")
     def test_the_name_one_is_on_is_seen(self): self.check("name-seen")
     def test_the_name_over_a_table(self): self.check("name-over-table")
+    def test_escape_in_vim(self): self.check("escape-vim")
+    def test_escape_over_a_table_as_markdown(self): self.check("escape-table")
     def test_vim_inside_a_list(self): self.check("vim-inside")
     def test_a_heading_typed_in_a_list_is_a_small_one(self): self.check("small-heading")
     def test_what_is_code_and_what_a_name(self): self.check("fences")

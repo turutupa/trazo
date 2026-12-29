@@ -3,7 +3,7 @@
 // room, over it when not.
 // 1. All lists: a row for each, and "New list" after them. No text cursor: a list is opened, made, renamed, moved or
 //    deleted here, and a deletion can be undone.
-// 2. One list: its lines, in the days' own editor. Its name at the top is the way back (Ctrl+H, a click, or k from the
+// 2. One list: its lines, in the days' own editor. Its name at the top is the way back (Escape, Ctrl+H, a click, or k from the
 //    first line and Enter).
 // Ctrl+K (or the word "Lists" at the foot) opens and closes it; Ctrl+H goes to it from the day and Ctrl+L back. "Keep this"
 // (Ctrl+Shift+K in vim, the slash menu, or the ⋯ of a table or a photo) keeps the words selected, or the line the cursor
@@ -614,7 +614,7 @@ export function kept(host) {
   const emacs = () => host.keysMode() === "emacs";
   tipped(word, () => (open ? "Close your lists" : "Open your lists"), () => (emacs() ? "" : "Ctrl+K"));
   tipped(shut, () => "Close", () => (screen === "all" ? "Esc" : emacs() ? "" : "Ctrl+K"));
-  tipped(head, () => (screen === "one" ? "All lists" : ""), () => (emacs() ? "Esc" : "Ctrl+H"));
+  tipped(head, () => (screen === "one" ? "All lists" : ""), () => "Esc");
   for (const type of ["pointerdown", "keydown", "wheel"]) addEventListener(type, () => { if (tipTimer) untip(); }, { capture: true, passive: true });
   addEventListener("pointerdown", (e) => {
     if (menu && !pop.contains(e.target)) { close(); if (e.target.closest?.(".more")) return; }
@@ -750,8 +750,7 @@ export function kept(host) {
     else if (/^(Delete|d)$/.test(k) && e.repeat);             // (a key held down deletes no more than one list)
     else if (k === "Delete" || (k === "d" && second("d"))) remove(sel);
     else if (k === "u") undo();
-    else if (k === "Escape") show(false);
-    return k.length === 1 || /^(Arrow|Enter|Escape|Home|End|Delete|Backspace|F2)/.test(k);
+    return k.length === 1 || /^(Arrow|Enter|Home|End|Delete|Backspace|F2)/.test(k);
   }
   // on a list's name: the way back
   function nameKeys(e) {
@@ -759,9 +758,9 @@ export function kept(host) {
     if (e.metaKey || (e.ctrlKey && !/^[np]$/i.test(k))) return false;
     const into = () => view.focus();
     if (k === "Enter" || k === "h" || k === "ArrowLeft") leave();
-    else if (/^(j|l|ArrowDown|ArrowRight|Escape)$/.test(k) || (e.ctrlKey && k.toLowerCase() === "n")) into();
+    else if (/^(j|l|ArrowDown|ArrowRight)$/.test(k) || (e.ctrlKey && k.toLowerCase() === "n")) into();
     else if (k === "i") { into(); insert(); }
-    return k.length === 1 || /^(Arrow|Enter|Escape|Backspace|Delete)/.test(k);
+    return k.length === 1 || /^(Arrow|Enter|Backspace|Delete)/.test(k);
   }
   // k (n times) from the text goes past its first row: on to the list's name
   function overTop(n) {
@@ -776,6 +775,7 @@ export function kept(host) {
     scroller.scrollTop = 0; head.focus({ preventScroll: true }); live.textContent = head.getAttribute("aria-label");
     return true;
   }
+  let ended = -1e9;                        // when Escape last ended something in a list
   function keys(e) {
     if (e.defaultPrevented || e.isComposing || /^(Shift|Alt|AltGraph|Control|Meta)$/.test(e.key)) return;
     const eat = () => { e.preventDefault(); e.stopPropagation(); };
@@ -805,14 +805,24 @@ export function kept(host) {
       if (k === "tab" || k === "arrowup" || k === "arrowdown") return eat();
       return;
     }
+    // Escape goes one step back: from a list, or its name, to all lists, and from there to the day (held down, one step)
+    const bare = !e.ctrlKey && !e.altKey && !e.metaKey, esc = (k === "escape" && bare) || (mode === "vim" && ctrl && k === "[");
+    if (esc && (screen === "all" || document.activeElement === head)) { times = ""; if (!e.repeat) { if (screen === "all") show(false); else leave(); } return eat(); }
     if (screen === "all") { if (rowKeys(e)) eat(); return; }
     if (document.activeElement === head) { if (nameKeys(e)) eat(); return; }
-    if (!view.hasFocus) return;                       // (in a table's cell: its own keys)
-    const s = vim(), bare = !e.ctrlKey && !e.altKey && !e.metaKey, empty = !view.state.doc.length;
+    if (!view.hasFocus) { if (esc) ended = e.timeStamp; return; }                       // (in a table's cell: its own keys)
+    const s = vim(), empty = !view.state.doc.length;
     const pending = s ? [].concat(s.inputState.keyBuffer ?? "").join("") : "", still = !s || (!s.insertMode && !s.visualMode && !s.inputState.operator && /^\d*$/.test(pending));       // (a count may stand before k)
     if (empty && still && bare && (k === "enter" || (s && /^[oia]$/.test(k)))) { point(); return eat(); }
-    // (Escape in vim only ends what is being done, also when nothing is: it never leaves the list)
-    if (!s && k === "escape" && bare && view.state.selection.main.empty && !document.querySelector(".pop.slash")) { leave(); return eat(); }
+    // Escape first ends what is being done: writing, a selection, a menu, a table as Markdown, a command or a count begun.
+    // With nothing to end it leaves the list. Many press it twice to be sure they are out of insert mode, so in vim one that
+    // comes right after another that ended something does nothing
+    if (esc) {
+      const busy = !still || pending || s?.inputState.registerName || view.state.selection.ranges.length > 1 || !view.state.selection.main.empty || document.querySelector(".pop.slash") || view.dom.querySelector(".cm-tmd-bar");
+      if (busy) { ended = e.timeStamp; return; }
+      if (e.repeat || (s && e.timeStamp - ended < 400)) { ended = e.timeStamp; return eat(); }
+      leave(); return eat();
+    }
     const up = k === "arrowup" && bare || (s ? k === "k" && bare : mode === "emacs" && ctrl && k === "p");
     if (up && still && !e.shiftKey && view.state.selection.main.empty && !document.querySelector(".pop.slash") && overTop(+pending || 1)) { toName(); return eat(); }
     // (vim's Enter goes to the next line. The editor's own would cut the line in two, and Enter is the key that opened the
