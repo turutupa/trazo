@@ -9,8 +9,11 @@ server.py's module, in a temporary folder that is removed at the end.
   ["kept", which, {text, base, seq, diary}]    put_kept     -> [status, answer]
   ["read", which, date]                        -> [the day's text, the lists' text, their version, whether kept.md is there]
   ["outside", which, text]                     kept.md written by another hand
+  ["earlier", name]                            -> the texts of the earlier versions kept of diary a's file ("kept", a date)
 Rules that can be taken out, to see that the runs find the mistake: "order" (a late write is written), "diary" (another
-diary's write is written), "opening" (a window that opens says no number)."""
+diary's write is written), "opening" (a window that opens says no number), "net" (no earlier version is kept).
+CANDLEWICK_ROOT: another checkout's server.py (an older one keeps no earlier versions: "earlier" answers none).
+In the runs every version is kept (the half minute between two is none): that rule is tested in tests/test_earlier.py."""
 import importlib.util
 import json
 import os
@@ -19,7 +22,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(os.environ.get("CANDLEWICK_ROOT") or Path(__file__).resolve().parent.parent)
 sys.path.insert(0, str(ROOT))
 tmp = Path(tempfile.mkdtemp(prefix="candlewick-saver-", dir="/dev/shm" if os.path.isdir("/dev/shm") else None))
 os.environ["CANDLEWICK_HOME"] = str(tmp / "home")
@@ -36,8 +39,9 @@ def load(which):
 
 
 S = {w: load(w) for w in ("a", "b")}
-REAL = {w: (S[w].overtaken, S[w].other_diary) for w in S}
+REAL = {w: (S[w].overtaken, S[w].other_diary, getattr(S[w], "keep_earlier", None)) for w in S}
 DATE = "2026-12-29"
+NET = all(k for _, _, k in REAL.values())       # (this server.py keeps earlier versions)
 
 
 WITHOUT = []
@@ -48,7 +52,12 @@ def reset(start, without):
     for w, s in S.items():
         s._newest.clear()
         s._floor[0] = 0
-        s.overtaken, s.other_diary = REAL[w]
+        s.overtaken, s.other_diary = REAL[w][:2]
+        if NET:
+            shutil.rmtree(s.EARLIER, ignore_errors=True)
+            s._earlier_at.clear()
+            s.EARLIER_GAP_S = 0
+            s.keep_earlier = (lambda *a, **k: True) if "net" in without else REAL[w][2]
         if "order" in without:
             s.overtaken = lambda name, seq: None
         if "diary" in without:
@@ -80,6 +89,8 @@ def answer(m):
         if "opening" not in WITHOUT:
             S[m[1]].opened(m[2])
         return True
+    if op == "earlier":
+        return [p.read_text(encoding="utf-8") for p in S["a"].earlier(m[1])] if NET else []
     s = S[m[1]]
     if op == "day":
         return s.put_day(m[2], m[3], m[4], m[5])

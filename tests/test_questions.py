@@ -27,6 +27,7 @@ class Base(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.diary = Path(self.tmp.name)
         os.environ["DIARY_DIR"] = str(self.diary)
+        os.environ["CANDLEWICK_HOME"] = str(self.diary / "home")       # (earlier versions are kept there)
         os.environ["LLM_URL"] = "http://127.0.0.1:9/v1/chat/completions"  # never called: call_llm is mocked
         import server
         self.s = importlib.reload(server)

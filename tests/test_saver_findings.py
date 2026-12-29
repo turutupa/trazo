@@ -1,4 +1,4 @@
-"""The findings of review 3 about saving, each played in the real page (tests/saver_findings.mjs) in vim and in plain keys,
+"""The findings of reviews 3 and 4 about saving, each played in the real page (tests/saver_findings.mjs) in vim and in plain keys,
 through a small proxy (tests/saver_proxy.mjs) that holds, refuses, loses or delays the page's writes. Each test judges
 only what a person could see: the words on the page, the file on disk, the word "Saved". So they hold for any way of
 saving. Skipped where node, its packages or a browser are missing.
@@ -89,6 +89,30 @@ class Findings(unittest.TestCase):
 
     # run AS BEFORE 1: a day, dd, written but the answer lost, u: the line is back on disk
     def test_run_ab1_a_day_undo_after_a_lost_answer_is_saved(self): self.check("run-ab1-day-lost-answer-dd-u")
+
+    # ---- REVIEW4-read
+    # 1: yesterday's Tea deleted (the file gone), undone, the window closed at once with its saves held; opened again,
+    # then the saves let through: yesterday is shown with Tea, and its file holds Tea again
+    def test_read4_1_a_past_day_undone_and_closed_is_not_lost(self): self.check("read4-1-missing-past-day")
+
+    # 2: " ", a new line, "@ 09:00", a new line and "Cake" written after today's Tea, the window closed, the saves written
+    # but their answers lost; opened again: the file still reads Tea, then 09:00 and Cake, and the page shows the two cards
+    def test_read4_2_a_day_read_back_in_its_other_form_is_left_as_it_is(self): self.check("read4-2-a-days-other-form")
+
+    # 3: today's Tea deleted, its save refused, undone, and the window killed with no event (its page process crashed);
+    # opened again: Tea on disk and on the page
+    def test_read4_3_a_window_killed_after_an_undo_deletes_nothing(self): self.check("read4-3-killed-after-undo")
+
+    # 4: Lists never opened in diary A, the address then serving diary B; "Keep this" on A's line: B gets no kept.md
+    def test_read4_4_keep_this_never_writes_into_another_diary(self): self.check("read4-4-first-reading-another-diary")
+
+    # ---- the net under the saving: earlier versions (<home>/earlier/<diary>/<day>/), never in the diary's folder
+    # net 1: a day of two lines all deleted, its file removed: one earlier version holds both lines, the diary none
+    def test_net_1_a_removed_day_is_kept_as_an_earlier_version(self): self.check("net-1-a-removed-day-is-kept")
+
+    # net 2: the earlier versions cannot be kept; all of a day deleted: the file stays (500, tried again), the page does
+    # not say it is saved, and after an undo the two lines are on the page and on disk
+    def test_net_2_no_day_is_removed_without_its_earlier_version(self): self.check("net-2-no-removal-without-its-version")
 
     def test_no_errors_in_the_page(self):
         self.assertNotIn("errors", self.got)

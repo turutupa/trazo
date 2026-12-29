@@ -1,12 +1,14 @@
-// node saver_findings.mjs [browser]: the findings of review 3 (REVIEW3-read 1 to 6, the two "as before"), each played in
+// node saver_findings.mjs [browser]: the findings of review 3 (REVIEW3-read 1 to 6, the two "as before") and of review 4
+// (REVIEW4-read 1 to 4), and the earlier versions kept under the saving (net-), each played in
 // the real page in vim and in plain keys, as the reviewer wrote the steps, through tests/saver_proxy.mjs (which holds,
 // refuses, loses or delays the page's writes). Each judges only what a person could see: the words on the page, the file
 // on disk, the word "Saved". Prints {check: [ok, what was seen…]} for test_saver_findings.py. SAVER_ONLY=a,b runs a few.
 // Every check has a diary, a server and an address of its own (so the browser's storage at that address is its own), in
 // one browser; a closing is the tab sent to about:blank (pagehide, keepalive requests go out), an opening the address
 // loaded again in the same profile.
+import fs from "fs";
 import path from "path";
-import { buildApp, startServer, startBrowser, makeDiary, readKept, readDay, writeOutside, cleanup, wait, TMP } from "./saver_page.mjs";
+import { buildApp, startServer, startBrowser, makeDiary, readKept, readDay, dayFile, writeOutside, cleanup, wait, TMP } from "./saver_page.mjs";
 import { startProxy } from "./saver_proxy.mjs";
 
 const out = {}, only = process.env.SAVER_ONLY?.split(",");
@@ -14,10 +16,12 @@ const SHOP = "# Shop\n- tea\n- milk\n", THREE = "One line of the morning.\nTwo s
 let app, B, T, made = 0;
 setTimeout(() => { console.error("the page did not answer in time"); console.log(JSON.stringify(out)); cleanup(); process.exit(1); }, 1000 * (process.env.CANDLEWICK_PAGE_SECONDS || 900));
 
-// a diary of its own, its server, the proxy before it, and the page opened through it (Lists opened when asked)
-async function fresh(mode, { today = "Tea", kept = SHOP, lists = false } = {}) {
+// a diary of its own, its server, the proxy before it, and the page opened through it (Lists opened when asked; `before`
+// is given the diary and its server, before the page opens)
+async function fresh(mode, { today = "Tea", kept = SHOP, lists = false, before = null, home } = {}) {
   const diary = makeDiary(path.join(TMP, `diary-${++made}`), today, kept);
-  const srv = await startServer(app, diary), px = await startProxy(srv.port);
+  const srv = await startServer(app, diary, home), px = await startProxy(srv.port);
+  if (before) await before(diary, srv);
   T.toasts.length = 0;
   await T.open(px.address, mode);
   if (lists && !(await T.lists())) throw new Error("Lists did not open");
@@ -48,6 +52,28 @@ async function keptAfterLast(mode, vimKeys, plainKeys) {
   if (mode === "vim") { await T.normal(); await T.press(vimKeys); } else await T.press(plainKeys);
 }
 const blurAndBack = () => T.run(() => { dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); });
+// another day than today: its cards' words (null when the page does not show it), and the cursor at the end of its first
+const dayOn = (d) => T.run((d) => { const s = document.querySelector(`section.entries[data-date="${d}"]`); return s ? [...s.querySelectorAll(".cm-content")].map((c) => viewOf(c).state.doc.toString()).join("\n\n") : null; }, d);
+const toDayEnd = (d) => T.run((d) => { const v = viewOf(document.querySelector(`section.entries[data-date="${d}"] .cm-content`)); v.focus(); v.dispatch({ selection: { anchor: v.state.doc.length } }); return v.state.doc.toString(); }, d);
+// today's cards as the page shows them: [time or null, words]
+const todayCards = () => T.run(() => [...document.querySelector(".day.today").closest("section.entries").querySelectorAll("article.day")]
+  .map((a) => [a.querySelector(".entry-time")?.textContent ?? null, viewOf(a.querySelector(".cm-content")).state.doc.toString()]));
+// the server's today, and which diary it serves (its 12 signs)
+const serverToday = async (port) => (await (await fetch(`http://127.0.0.1:${port}/api/dates`)).json()).today;
+const serverDiary = async (port) => (await (await fetch(`http://127.0.0.1:${port}/api/days`)).json()).diary;
+// every file under a folder, with its words: [[path, text]]
+const filesUnder = (dir) => { try { return fs.readdirSync(dir, { recursive: true }).map((f) => path.join(dir, String(f))).filter((f) => fs.statSync(f).isFile()).map((f) => [f, fs.readFileSync(f, "utf8")]); } catch { return []; } };
+// all of a day deleted: vim dG from its first line; plain, all selected and deleted
+async function deleteAll(mode) {
+  await T.run(() => cursorTo("day", 1, false));
+  if (mode === "vim") { await T.normal(); await T.press("ggdG"); } else await T.press("<C-a><BS>");
+}
+// the day before the server's today
+async function serverYesterday(port) {
+  const today = await serverToday(port), d = new Date(today + "T12:00");
+  d.setDate(d.getDate() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 async function check(name, f) {
   if (only && !only.some((o) => name.startsWith(o))) return;
@@ -367,6 +393,164 @@ try {
       const page = await T.run(() => dayText()), file = readDay(c.diary);
       await done(c);
       return [lost && undone === THREE && page === THREE && file === THREE, { undone, page, file, writes: states(px) }];
+    });
+
+    // ---- REVIEW4-read
+    // 1. A past day left missing. Yesterday's file holds Tea; the line deleted (vim dd; plain, all selected and deleted),
+    // the deletion written (the file gone); undone, and the window closed at once, the saves sent as it closes held before
+    // the server; opened again, its opening done, then the held saves let through. Yesterday is shown with Tea, and its
+    // file holds Tea again.
+    await check(`read4-1-missing-past-day ${mode}`, async () => {
+      let y;
+      const c = await fresh(mode, { today: null, before: async (diary, srv) => {
+        y = await serverYesterday(srv.port);
+        fs.mkdirSync(path.dirname(dayFile(diary, y)), { recursive: true }); fs.writeFileSync(dayFile(diary, y), "Tea");
+      } }), { px } = c;
+      const shown = await dayOn(y);
+      await toDayEnd(y);
+      if (mode === "vim") { await T.normal(); await T.press("dd"); } else await T.press("<C-a><BS>");
+      const deleted = await dayOn(y);
+      const gone = await until(() => readDay(c.diary, y) === null && !px.pending("day").length && !px.atServer.day, 3000);
+      await wait(150);
+      px.every("day", "hold");
+      await T.run((d) => viewOf(document.querySelector(`section.entries[data-date="${d}"] .cm-content`)).focus(), y);
+      if (mode === "vim") { await T.normal(); await T.press("u"); } else await T.press("<C-z>");
+      const undone = await dayOn(y);
+      await T.close();
+      const held = await until(() => px.held.length >= 1, 2000);
+      await wait(300);
+      px.clear();
+      const closed = readDay(c.diary, y);
+      await T.open(px.address, mode);
+      const opened = await dayOn(y);
+      await px.releaseAll();
+      await px.settle(1500, 8000);
+      const page = await dayOn(y), file = readDay(c.diary, y);
+      await done(c);
+      return [shown === "Tea" && deleted === "" && gone && undone === "Tea" && held && page === "Tea" && file === "Tea",
+        { yesterday: y, deleted, undone, closed, opened, page, file, writes: states(px), answers: px.log.map((e) => e.status) }];
+    });
+
+    // 2. A day's own other form. Today's Tea; in its one card a space, a new line, "@ 09:00", a new line and "Cake"
+    // written after it, and the window closed before the save's 0.7 s; the saves sent as it closes are written, their
+    // answers lost. Opened again: the file still reads Tea, then the 09:00 entry with Cake (no line moved, none twice), and
+    // the page shows Tea in its first card and Cake in the 09:00 one. (The order of the words is judged, not the spaces.)
+    await check(`read4-2-a-days-other-form ${mode}`, async () => {
+      const c = await fresh(mode), { px } = c;
+      px.every("day", "drop");
+      await T.run(() => cursorTo("day", 1, true));
+      if (mode === "vim") { await T.normal(); await T.press("A <CR>@ 09:00<CR>Cake<Esc>"); } else await T.press(" <CR>@ 09:00<CR>Cake");
+      const typed = await T.run(() => dayText());
+      await T.close();
+      const lost = await until(() => px.log.some((e) => e.state === "lost") && !px.atServer.day && !px.pending("day").length, 2000);
+      await wait(300);
+      px.clear();
+      const closed = readDay(c.diary);
+      await T.open(px.address, mode);
+      await px.settle(1500, 8000);
+      const cards = await todayCards(), file = readDay(c.diary);
+      await done(c);
+      const lines = (file || "").split("\n").map((l) => l.trim()).filter(Boolean);
+      const inOrder = lines.length === 3 && lines[0] === "Tea" && /^@ ?09:00$/.test(lines[1]) && lines[2] === "Cake";
+      const onPage = cards.length === 2 && cards[0][0] === null && cards[0][1].trim() === "Tea" && cards[1][0] === "09:00" && cards[1][1].trim() === "Cake";
+      return [typed === "Tea \n@ 09:00\nCake" && lost && closed === typed && inOrder && onPage, { typed, closed, file, cards, writes: states(px) }];
+    });
+
+    // 3. A window killed after an undo. Today's Tea; the line deleted, its save refused (500, the file unchanged); undone,
+    // and the window killed at once: its page process crashed (Page.crash), so no blur, no pagehide, no timer runs, and no
+    // write leaves it (the proxy's log is looked at). Opened again with the server working: Tea on disk and on the page.
+    await check(`read4-3-killed-after-undo ${mode}`, async () => {
+      const c = await fresh(mode), { px } = c;
+      px.next("day", "refuse");
+      await deleteLine(mode, "day", 1);
+      const deleted = await T.run(() => dayText());
+      const refused = await until(() => px.log.some((e) => e.state === "refused"), 2500);
+      await wait(150);
+      await undo(mode, "day");
+      const undone = await T.run(() => dayText());
+      const sentBefore = px.log.length;
+      // (the crash is not answered, and the crashed tab answers nothing until it is sent somewhere: about:blank first)
+      T.send("Page.crash").catch(() => null);
+      await wait(1500);
+      await Promise.race([T.send("Page.navigate", { url: "about:blank" }).catch(() => null), wait(5000)]);
+      await wait(300);
+      const sentAfter = px.log.length, before = readDay(c.diary);
+      await T.open(px.address, mode);
+      await px.settle(1500, 8000);
+      const page = await T.run(() => dayText()), file = readDay(c.diary);
+      await done(c);
+      return [refused && deleted === "" && undone === "Tea" && sentAfter === sentBefore && before === "Tea" && page === "Tea" && file === "Tea",
+        { deleted, undone, writesWhileKilled: sentAfter - sentBefore, before, page, file, writes: states(px) }];
+    });
+
+    // 4. Lists' first reading names another diary. Diary A with today's "Private appointment", Lists never opened; the
+    // server started again at the same address on diary B (no kept.md); "Keep this" on A's line (vim Ctrl+Shift+K;
+    // plain, "/keep" from the slash menu on the line under it, which keeps the line above). B gets no kept.md, A's is
+    // as it was.
+    await check(`read4-4-first-reading-another-diary ${mode}`, async () => {
+      const c = await fresh(mode, { today: "Private appointment" }), { px } = c;
+      const other = makeDiary(path.join(TMP, `diary-${++made}`), null, null), srvB = await startServer(app, other);
+      await c.srv.stop();
+      px.target = srvB.port;
+      await T.run(() => cursorTo("day", 1, true));
+      if (mode === "vim") { await T.normal(); await T.press("<C-S-K>"); } else { await T.press("<CR>/keep"); await wait(250); await T.press("<CR>"); }
+      await wait(2500);
+      await px.settle(1500, 8000);
+      const lists = await T.run(() => keptText()), fileA = readKept(c.diary), fileB = readKept(other);
+      await T.close(); await px.close(); await srvB.stop();
+      return [fileB === null && fileA === SHOP, { lists, fileA, fileB, writes: states(px) }];
+    });
+
+    // ---- the net under the saving: earlier versions, beside the settings (<home>/earlier/<diary>/<day>/), never in the diary
+    // net 1. Today's file holds Tea and Milk; all of it deleted in the page, the file removed by the server. One earlier
+    // version of today is kept, holding both lines, and nothing in the diary's folder holds them.
+    await check(`net-1-a-removed-day-is-kept ${mode}`, async () => {
+      const home = path.join(TMP, `home-net-${made + 1}`);
+      const c = await fresh(mode, { today: "Tea\nMilk", kept: null, home }), { px } = c;
+      const today = await serverToday(c.srv.port), id = await serverDiary(c.srv.port);
+      await deleteAll(mode);
+      const deleted = await T.run(() => dayText());
+      const removed = await until(() => readDay(c.diary) === null, 4000);
+      await px.settle(1500, 8000);
+      const kept = filesUnder(path.join(home, "earlier", String(id), today)).map(([f, t]) => [path.basename(f), t]);
+      const inDiary = filesUnder(c.diary).filter(([, t]) => /Tea|Milk/.test(t)).map(([f]) => path.relative(c.diary, f));
+      await done(c);
+      const both = (t) => t.split("\n").includes("Tea") && t.split("\n").includes("Milk");
+      return [deleted === "" && removed && kept.length === 1 && both(kept[0][1]) && !inDiary.length, { id, today, deleted, removed, kept, inDiary, writes: states(px) }];
+    });
+
+    // net 2. The same, but the earlier versions cannot be kept (a plain file stands where their folder would be made).
+    // All of the day deleted in the page: the server refuses the write (500) and the page tries again; a few seconds
+    // later the file still holds both lines, and the page does not say it is saved (the status says it is not; vim :w
+    // does not say "Saved"). Undone: Tea and Milk on the page and on disk.
+    await check(`net-2-no-removal-without-its-version ${mode}`, async () => {
+      const home = path.join(TMP, `home-net-${made + 1}`), block = path.join(home, "earlier");
+      const c = await fresh(mode, { today: "Tea\nMilk", kept: null, home }), { px } = c;
+      const wasFolder = fs.existsSync(block) && fs.statSync(block).isDirectory();
+      if (wasFolder) { await done(c); return [false, "earlier was a folder already; it was left as it is"]; }
+      fs.mkdirSync(home, { recursive: true }); fs.writeFileSync(block, "not a folder");
+      await deleteAll(mode);
+      const deleted = await T.run(() => dayText());
+      const said = [];
+      for (const end = Date.now() + 4000; Date.now() < end; await wait(200)) said.push(await T.run(() => document.querySelector("#status")?.textContent ?? ""));
+      const meanwhile = readDay(c.diary), refused = px.log.filter((e) => e.kind === "day" && e.status === 500).length;
+      let toast = null;
+      if (mode === "vim") {
+        T.toasts.length = 0;
+        await T.run(() => cursorTo("day", 1, true)); await T.normal();
+        await T.press(":w<CR>");
+        await until(() => T.toasts.length > 0, 3000);
+        toast = T.toasts[0]?.text ?? null;
+      }
+      const notSaved = said.some((s) => /not saved/i.test(s)) && toast !== "Saved";
+      await undo(mode, "day");
+      const undone = await T.run(() => dayText());
+      await wait(3500); await px.settle(1500, 10000);
+      const page = await T.run(() => dayText()), file = readDay(c.diary);
+      await done(c);
+      const statuses = [...new Set(said)];
+      return [deleted === "" && meanwhile === "Tea\nMilk" && refused >= 1 && notSaved && undone === "Tea\nMilk" && page === "Tea\nMilk" && file === "Tea\nMilk",
+        { deleted, meanwhile, refused, statuses, toast, undone, page, file, writes: states(px) }];
     });
   }
   if (T.errors.length) out.errors = [false, ...T.errors];

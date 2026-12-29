@@ -283,6 +283,11 @@ copy of Python, shows the diary in one window titled "Candlewick", colours the t
 opens outside links in your browser, and stops the server and the AI model when the window closes. Only one copy
 runs at a time. Entries stay in `~/diary`; choices made in Settings are kept in `~/.candlewick/prefs.json`.
 
+Earlier versions: before a save takes words out of a day or out of Lists, or removes a day, what was there is kept as
+plain markdown in `~/.candlewick/earlier/<the diary's 12 signs>/<the day, or kept>/<date and time>.md`, never in the diary's
+folder (a save that could not be written is there too, as `... not written.md`). To bring something back, open the
+file and copy from it; they are thinned to everything of the last two days, then the newest of each day for 90 days.
+
 Build (Windows with Visual Studio Build Tools and rustup; x64 or Arm64): `desktop\build.ps1` makes
 `desktop\target\x86_64-pc-windows-msvc\release\candlewick.exe`. Install it next to two folders:
 

@@ -66,7 +66,9 @@ export function merge(base, mine, theirs) {
       seen.set(l, n);
       if (gone.get(l) > 0) return void gone.set(l, gone.get(l) - 1);
       Tk.push(l);
-      if (n > count(Bs, l)) added.push([l, under(T, pt + j)]);
+      // (an addition of theirs only when theirs has more of it than the base in all: a line theirs only moved here is
+      // none, and a point mine added that is equal to it is mine's own, not the same addition made twice)
+      if (n > count(Bs, l) && count(T, l) > count(B, l)) added.push([l, under(T, pt + j)]);
     });
     seen.clear();
     Ms.forEach((l, k) => {

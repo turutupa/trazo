@@ -20,7 +20,9 @@
 //     written from (meet).
 //  7. The copy put aside (in the browser's storage) holds the text shown, the confirmed text and the texts sent and not
 //     confirmed. It is written when a write fails and when the window is left with something unsettled, kept current
-//     while it exists, and removed only when the text shown is confirmed. The next opening reads it by rule 6.
+//     while it exists (with every change of the text), and removed only when the text shown is confirmed. The next
+//     opening reads it by rule 6, in the one form a day's texts are compared in (dayForm); a day that has a copy is
+//     opened also when it has no file (asideDays).
 //  8. "Saved" (save, saved) is said only of a text the server confirmed for the newest write.
 export const SAVE_MS = 700;        // a write, this long after the writing stops
 export const RETRY_MS = 3000;      // a failed write is tried again
@@ -67,11 +69,59 @@ function reached(confirmed, k, file) {
 // show: the text shown as it is when the file is one of ours; else the two joined, from the text the file was written
 // from: the confirmed text, or a text sent since that reached the file (reached), whichever is nearest to the file (of
 // two as near, the one sent last). From a sent text that never arrived, the join would take its words for taken away.
-export function meet(known, shown, file, merge) {
-  if (file === shown || known.includes(file)) return shown;
-  let base = known[0], least = far(base, file);
-  for (const k of known.slice(1)) { const d = far(k, file); if (d <= least && reached(known[0], k, file)) { least = d; base = k; } }
-  return merge(base, shown, file);
+// `form`: the one form texts are compared and joined in (a day: dayForm). A file that is the text shown or a known text
+// in another form is that text, never joined with it.
+export function meet(known, shown, file, merge, form = (t) => t) {
+  const mine = form(shown), theirs = form(file);
+  if (theirs === mine) return file;
+  known = known.map(form);
+  if (known.includes(theirs)) return shown;
+  let base = known[0], least = far(base, theirs);
+  for (const k of known.slice(1)) { const d = far(k, theirs); if (d <= least && reached(known[0], k, theirs)) { least = d; base = k; } }
+  return merge(base, mine, theirs);
+}
+
+// ---- a day's form. A day can hold several entries; on disk it is one file, where a line that is only "@ 21:40" starts
+// the next entry. The page reads a file into its entries (splitDay) and writes them back (joinDay), and the two are
+// not always the same letters (ends trimmed, a blank line between entries, "@ 9:00" as "@ 09:00"): dayForm is a file as
+// the page would write it back, the form in which a day's texts are compared.
+const ENTRY = /^@ ?(\d{1,2}:\d{2})\s*$/;
+// A day's file → its entries: [{ time, text }]. The first has no time unless the file starts with one.
+export function splitDay(text) {
+  const parts = [{ time: null, lines: [] }];
+  for (const l of text.split("\n")) {
+    const m = ENTRY.exec(l);
+    if (m) parts.push({ time: m[1].padStart(5, "0"), lines: [] }); else parts.at(-1).lines.push(l);
+  }
+  if (parts.length === 1) return [{ time: null, text }];
+  const out = parts.map((p) => ({ time: p.time, text: p.lines.join("\n").replace(/^\s*\n/, "").trimEnd() }));
+  if (!out[0].text.trim()) out.shift();   // the file starts with an entry's time
+  return out;
+}
+// …and back: one file, the entries apart by a blank line and their time.
+export function joinDay(es) {
+  if (es.length === 1 && !es[0].time) return es[0].text;
+  return es.map((e) => { const t = e.text.trimEnd(); return e.time ? `@ ${e.time}\n${t}` : t; }).join("\n\n") + "\n";
+}
+// (a day with no words has no file: its text is none)
+export function dayForm(text) {
+  const t = joinDay(splitDay(text.replace(/\r\n?/g, "\n")));
+  return t.trim() ? t : "";
+}
+
+// The days that have a copy put aside in this storage, for this diary: [{ date, words: whether a copy shows words }],
+// oldest first. At opening the page opens them also when they have no file (a day's file is removed with its last
+// word, and the copy may be all that is left of it).
+export function asideDays(store, diary) {
+  let l;
+  try { l = JSON.parse(store.getItem(UNSAVED)); } catch { return []; }
+  if (!Array.isArray(l)) return [];
+  const days = new Map();
+  for (const x of l) {
+    const m = x && typeof x.name === "string" && /^day\/(\d{4}-\d{2}-\d{2})$/.exec(x.name);
+    if (m && typeof x.shown === "string" && (!x.diary || !diary || x.diary === diary)) days.set(m[1], days.get(m[1]) || !!x.shown.trim());
+  }
+  return [...days].sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, words]) => ({ date, words }));
 }
 
 // o: name (the file: "kept", "day/2026-12-29"), text() (the text shown), put(text, { seq, base, diary, leaving }) (one
@@ -82,7 +132,7 @@ export function meet(known, shown, file, merge) {
 // ({ set(f, ms), clear(id) }), on(what, more) (for the page's words: "saving", "saved", "failed" { aside: whether a copy
 // could be put aside }), id (this window).
 export function saver(o) {
-  const { name, clock } = o, merge = o.merge || ((base, mine) => mine);
+  const { name, clock } = o, merge = o.merge || ((base, mine) => mine), form = o.form;
   let confirmed = { text: "", version: "" };
   let newest = { text: "", state: "ok" };       // state: "going" | "ok" | "failed"
   // texts sent and not confirmed, oldest first, each with how many writes of it may still have been or be written (a
@@ -106,9 +156,9 @@ export function saver(o) {
   function park() {
     const l = all(), ok = keep(l.filter((x) => !mine(x)).concat({ id: o.id, name, diary: o.diary(), shown: o.text(), confirmed: confirmed.text, sent: [...unsure.keys()] }));
     if (ok) { parked = true; took = []; }
-    // (the storage takes no more: this window's older copy must not stay as it is, or the next opening would take its
-    // text for newer than the file's)
-    else if (parked && keep(l.filter((x) => !(ours(x) && x.id === o.id)))) parked = false;
+    // (the storage takes no more: this window's older copy, or one it read in, must not stay when it shows another text
+    // than the page does now, or the next opening would take its text for newer than the file's)
+    else if ((parked || took.length) && l.some((x) => mine(x) && x.shown !== o.text()) && keep(l.filter((x) => !mine(x)))) { parked = false; took = []; }
     return ok;
   }
   function drop() {
@@ -154,7 +204,7 @@ export function saver(o) {
       w.state = "ok"; confirmed = { text: w.text, version: r.version || "" }; unsure.clear(); era++; clashes = 0;
     } else if (r?.conflict) {
       // rule 6 (the server remembered this write's number: none sent before it can change the file after this answer)
-      const shown = o.text(), to = meet([confirmed.text, ...unsure.keys()], shown, r.conflict.text, merge);
+      const shown = o.text(), to = meet([confirmed.text, ...unsure.keys()], shown, r.conflict.text, merge, form);
       confirmed = { text: r.conflict.text, version: r.conflict.version }; unsure.clear(); era++;
       newest = { text: confirmed.text, state: "ok" };
       if (to !== shown) o.show(to);
@@ -178,12 +228,13 @@ export function saver(o) {
       const left = all().filter(ours);
       took = left.map((x) => x.id);
       let doc = text;
-      for (const a of left) doc = meet([a.confirmed, ...a.sent], a.shown, doc, merge);
+      for (const a of left) doc = meet([a.confirmed, ...a.sent], a.shown, doc, merge, form);
       return doc;
     },
     begin() { if (needed()) { park(); check(false); } else drop(); },
-    // the text shown changed
-    touch() { wait(SAVE_MS); },
+    // the text shown changed (a copy put aside is brought up to date at once, not only with the next write: after an
+    // undo back to the confirmed text, a window that dies now must not leave a copy that says the words were taken away)
+    touch() { if (parked || took.length) park(); wait(SAVE_MS); },
     // the window is left: hidden, closed or out of focus
     leave() { if (!settled()) park(); check(true); },
     // `:w`: true when the text shown as it was asked is confirmed
@@ -205,7 +256,7 @@ export function saver(o) {
       try { r = await o.get(); } catch { return; }       // (the next write finds out)
       // (written or confirmed here while the reading was on its way: what it brings may be older than the page)
       if (confirmed !== was || newest !== sent || !settled() || r.version === confirmed.version) return;
-      const shown = o.text(), to = meet([confirmed.text], shown, r.text, merge);
+      const shown = o.text(), to = meet([confirmed.text], shown, r.text, merge, form);
       confirmed = { text: r.text, version: r.version }; newest = { text: r.text, state: "ok" };
       if (to !== shown) o.show(to);
       if (needed()) wait(1);

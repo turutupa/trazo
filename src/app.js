@@ -21,7 +21,7 @@ import { DYES, LOOM_TILE, loomPicture, dressDay, clothPushed } from "./loom.js";
 import { dressSign, renderByDate, signOn } from "./bydate.js";
 import { setSound, play, lift, phrase, kitOf, TERMINAL_KITS } from "./sound.js";
 import { kept } from "./kept.js";
-import { saver, numbers } from "./saver.js";
+import { saver, numbers, splitDay, joinDay, dayForm, asideDays } from "./saver.js";
 import { merge } from "./merge.js";
 import { keepHost } from "./popover.js";
 import { dates, firstWords } from "./dates.js";
@@ -302,24 +302,8 @@ class Pause extends WidgetType {
 // "@ 21:40" starts the next entry, so search, the AI and older files work as before.
 const ENTRY = /^@ ?(\d{1,2}:\d{2})\s*$/;
 const clock = () => { const n = new Date(); return `${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`; };
-// A day's file → its entries: [{ time, text }]. The first has no time unless the file starts with one.
-function splitDay(text) {
-  const parts = [{ time: null, lines: [] }];
-  for (const l of text.split("\n")) {
-    const m = ENTRY.exec(l);
-    if (m) parts.push({ time: m[1].padStart(5, "0"), lines: [] }); else parts.at(-1).lines.push(l);
-  }
-  if (parts.length === 1) return [{ time: null, text }];
-  const out = parts.map((p) => ({ time: p.time, text: p.lines.join("\n").replace(/^\s*\n/, "").trimEnd() }));
-  if (!out[0].text.trim()) out.shift();   // the file starts with an entry's time
-  return out;
-}
-// …and back: one file, the entries apart by a blank line and their time.
-function dayText(day) {
-  const es = day.entries;
-  if (es.length === 1 && !es[0].time) return es[0].view.state.doc.toString();
-  return es.map((e) => { const t = e.view.state.doc.toString().trimEnd(); return e.time ? `@ ${e.time}\n${t}` : t; }).join("\n\n") + "\n";
-}
+// A day's file → its entries, and back: splitDay and joinDay (src/saver.js, "a day's form").
+const dayText = (day) => joinDay(day.entries.map((e) => ({ time: e.time, text: e.view.state.doc.toString() })));
 function* allViews() { for (const d of cards.values()) for (const e of d.entries) yield e.view; }
 const focusedEntry = () => { for (const d of cards.values()) for (const e of d.entries) if (e.view.hasFocus) return e; return null; };
 function putCursor(view, where, insert = false) {
@@ -1082,9 +1066,27 @@ async function putDay(date, text, { seq, leaving }) {
 }
 // (a day with no words has no file: its text is none, whatever blank lines the page shows)
 const daySaver = (day) => saver({
-  ...saving, name: "day/" + day.date, text: () => { const t = dayText(day); return t.trim() ? t : ""; }, put: (text, w) => putDay(day.date, text, w), merge, diary: () => diaryId,
+  ...saving, name: "day/" + day.date, text: () => { const t = dayText(day); return t.trim() ? t : ""; }, put: (text, w) => putDay(day.date, text, w), merge, form: dayForm, diary: () => diaryId,
   on: (what, { leaving }) => { if (what === "failed") status("not saved, will retry"); else if (!leaving) status(what === "saving" ? "saving…" : undefined); },
 });
+// A day that has a copy put aside and is not on the page (it lies before the days read at opening, where it may have a
+// file or not): what its copy holds is written from here, with no card; the day shows its words when it is read in.
+const adrift = new Map();
+async function recover(date) {
+  const at = new Date(date + "T12:00:00"), near = (n) => { const d = new Date(at); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  let file = "";
+  try {
+    const r = await (await fetch(`/api/days?after=${near(-1)}&before=${near(1)}&limit=1`)).json();
+    if ((r.diary || "") !== diaryId) return;
+    file = r.days[0]?.date === date ? r.days[0].text : "";
+  } catch { return; }       // (the copy stays for the next opening)
+  if (cards.has(date) || adrift.has(date)) return;
+  let doc = "";
+  const s = saver({ ...saving, name: "day/" + date, text: () => doc, put: (text, w) => putDay(date, text, w), merge, form: dayForm, diary: () => diaryId, show: (to) => { doc = to; } });
+  adrift.set(date, s);
+  doc = dayForm(s.open(dayForm(file)));
+  s.begin();
+}
 // (`:w`, and what must go at once: true when the day as it is shown is on disk)
 async function save(date) {
   const card = cards.get(date);
@@ -1095,6 +1097,7 @@ async function save(date) {
 // when the diary loses focus (Alt+C hides it), is hidden or closes. keepalive lets the request finish after close.
 function flushAll() {
   for (const c of cards.values()) c.saver.leave();
+  for (const s of adrift.values()) s.leave();
 }
 addEventListener("blur", flushAll);
 addEventListener("pagehide", flushAll);
@@ -3832,7 +3835,7 @@ const keptPage = kept({
     tables, listCursor, preview, smoothCursor, slashMenu,
     EditorView.editorAttributes.of(({ state }) => (noLetter(state) ? { class: "cw-no-letter" } : null)),
   ],
-  keysMode, showMode, toast, reduced: reducedMotion, today: () => today || localToday(), saving: () => saving,
+  keysMode, showMode, toast, reduced: reducedMotion, today: () => today || localToday(), saving: () => saving, diary: () => diaryId,
   // a key's sound, and writing in the lists quiets a scene as writing in a day does (the Terminal's screen hears the keys
   // itself, and its afterglow is for the days)
   typed: (u) => { keySound(); if (!move.running().startsWith("terminal")) move.edited(u, null); },
@@ -3855,7 +3858,19 @@ async function start() {
   const [r] = await Promise.all([fetch(`/api/days?limit=10&seq=${saving.numbers.next()}`).then((a) => a.json()), syncPrefs()]);
   loadSettings();
   today = r.today; older = r.older; daysEl.dataset.weekBefore = r.weekBefore || 0; diaryId = r.diary || "";
+  // Days with a copy put aside in this browser that the server did not send: a day of the stretch read here that has
+  // no file (its file went with its last word, or was never written) gets its card, and its words back from the copy;
+  // one further back is written from its copy without a card (recover).
+  const sent = new Set(r.days.map((d) => d.date)), far = [];
+  const first = r.days[0]?.date;
+  for (const { date: d, words } of asideDays(localStorage, diaryId)) {
+    if (sent.has(d) || d === today) continue;
+    if (words && d < today && (!r.older || (first && d > first))) r.days.push({ date: d, text: "", labels: r.spanLabels?.[d] || [] });
+    else far.push(d);
+  }
+  r.days.sort((a, b) => (a.date < b.date ? -1 : 1));
   renderBatch(r.days, r.spanLabels, r.todayLabels, false);
+  far.forEach(recover);
   status();
   requestAnimationFrame(() => {
     focusCard(today, "end", true); buildRail(); editingLabel(); opened(); move.update();

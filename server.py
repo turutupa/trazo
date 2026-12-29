@@ -91,15 +91,195 @@ def other_diary(diary) -> bool:
     return bool(diary) and diary != DIARY_ID
 
 
+# ---------- earlier versions ----------
+# The net under the saving: whatever goes wrong above it, words can be found again. Before a day's file or kept.md is
+# replaced by a text that takes something away, or is removed, what was there is kept; and a write that is not put in the
+# file (overtaken, based on another page, another diary's) is kept when it holds something the file does not. Plain
+# markdown beside the settings, never in the diary's folder:
+#     <CANDLEWICK_HOME>/earlier/<the diary's 12 signs>/<2026-12-29 | kept>/<2026-12-29 09.41.07>.md
+# (a write that was not put in the file: "... not written.md"). Typing adds many small changes, so a version is kept
+# only when words are taken away, and at most one each half minute for a file unless more than a line went or most of
+# the file goes. Never in the way of words that are added: a version that cannot be kept is logged and the write goes
+# on; but a write that removes the file or most of its words does not go ahead without it (NotKept: the page tries
+# again). Thinned as versions are added and at each start: everything of the last two days, then the newest of each day
+# for 90 days, and never the last one left.
+EARLIER = Path(os.environ.get("CANDLEWICK_HOME") or os.environ.get("QD_HOME") or ai_engine.HOME).expanduser() / "earlier"
+EARLIER_GAP_S = 30
+EARLIER_ALL_DAYS, EARLIER_DAYS = 2, 90
+DIARY_ID_RE = re.compile(r"^[0-9a-f]{12}$")
+clock = time.time                  # (the tests have their own)
+_earlier_at: dict[str, float] = {}
+_earlier_lock = threading.Lock()
+
+
+class NotKept(OSError):
+    """The earlier version could not be kept, and the write would have removed the file or most of it."""
+
+
+def _text_lines(text: str) -> list[str]:
+    return [l.strip() for l in text.replace("\r\n", "\n").split("\n") if l.strip()]
+
+
+def taken(old: str, new: str) -> tuple[int, bool]:
+    """(how many lines of `old` are not in `new`, whether their words are most of old's). A line that only grew took
+    nothing away: its words are all there, in their order, in one line that `new` has and `old` had not (the writing
+    of a line is many such writes). Lines in another order took nothing away either."""
+    from collections import Counter
+    was, now = Counter(_text_lines(old)), Counter(_text_lines(new))
+    fresh = [l.split() for l in (now - was).elements()]
+    # (which new lines hold a word: a line is looked for only among those that hold its rarest word, so that two long
+    # texts are compared in the time it takes to read them)
+    holds: dict[str, list[int]] = {}
+    for i, f in enumerate(fresh):
+        for w in set(f):
+            holds.setdefault(w, []).append(i)
+    used: set[int] = set()
+    lines = lost = 0
+    for l in (was - now).elements():
+        words = l.split()
+        for i in min((holds.get(w, ()) for w in words), key=len):
+            if i not in used:
+                rest = iter(fresh[i])
+                if all(w in rest for w in words):
+                    used.add(i)
+                    break
+        else:
+            lines += 1
+            lost += len(words)
+    return lines, lost * 2 > sum(len(l.split()) * n for l, n in was.items())
+
+
+def earlier_folder(name: str, diary: str | None = None) -> Path:
+    return EARLIER / (diary or DIARY_ID) / name
+
+
+def earlier(name: str, diary: str | None = None) -> list[Path]:
+    """The versions kept of a file ("2026-12-29", "kept"), oldest first."""
+    try:
+        return sorted(earlier_folder(name, diary).glob("*.md"), key=lambda p: p.name)
+    except OSError:
+        return []
+
+
+def _newest_earlier(name: str, diary: str | None = None) -> str:
+    try:
+        there = earlier(name, diary)
+        return there[-1].read_bytes().decode("utf-8", "replace") if there else ""
+    except OSError:
+        return ""
+
+
+def thin_earlier(folder: Path) -> None:
+    names = sorted((p.name for p in folder.glob("*.md")), reverse=True)
+    today, seen = date.fromtimestamp(clock()), set()
+    for i, name in enumerate(names):
+        try:
+            d = date.fromisoformat(name[:10])
+        except ValueError:
+            continue
+        age = (today - d).days
+        if age < EARLIER_ALL_DAYS:
+            continue
+        if age <= EARLIER_DAYS and d not in seen:
+            seen.add(d)
+            continue
+        if i:                                          # (never the last one left)
+            (folder / name).unlink(missing_ok=True)
+
+
+def keep_earlier(name: str, text: str, diary: str | None = None, refused: bool = False) -> bool:
+    """Keeps this text as an earlier version of the file. True when it is there (also when the newest version is this
+    very text); False, logged, when it could not be kept."""
+    try:
+        with _earlier_lock:
+            folder = earlier_folder(name, diary)
+            for f in (EARLIER.parent, EARLIER, folder.parent, folder):        # (for the user only, where the system allows)
+                if not f.is_dir():
+                    f.mkdir(parents=True, exist_ok=True, mode=0o700)
+            data = text.encode("utf-8")
+            there = earlier(name, diary)
+            if there and there[-1].read_bytes() == data:
+                return True
+            stamp, end = time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(clock())), " not written" if refused else ""
+            p, n = folder / f"{stamp}{end}.md", 1
+            while p.exists():
+                n += 1
+                p = folder / f"{stamp}-{n}{end}.md"
+            fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(data)
+                    f.flush()
+                    os.fsync(f.fileno())
+            except OSError:
+                p.unlink(missing_ok=True)              # (half a version is none)
+                raise
+            try:
+                thin_earlier(folder)
+            except OSError:
+                pass
+            return True
+    except OSError as e:
+        sys.stderr.write(f"an earlier version of {name} could not be kept: {e}\n")
+        return False
+
+
+def earlier_before(name: str, old: str, new: str) -> None:
+    """Before the file's text `old` is replaced by `new` (no words: the file is removed). NotKept when the version
+    could not be kept and the file or most of it would go."""
+    lines, most = taken(old, new)
+    if not lines:
+        return
+    grave = most or not new.strip()
+    if grave or lines > 1 or clock() - _earlier_at.get(name, -EARLIER_GAP_S) >= EARLIER_GAP_S:
+        if keep_earlier(name, old):
+            _earlier_at[name] = clock()
+        elif grave:
+            raise NotKept(name)
+
+
+def earlier_refused(name: str, text: str, there: str | None = None, diary: str | None = None) -> None:
+    """A write that is not put in the file: kept when it holds something the file (`there`) does not. Another diary's
+    is kept for that diary, when it holds something its newest version there does not."""
+    if diary is not None and not DIARY_ID_RE.match(diary):
+        return
+    if there is None:
+        there = _newest_earlier(name, diary)
+    lines, _ = taken(text, there)
+    key = f"{diary or ''}!{name}"
+    if lines > 1 or lines and clock() - _earlier_at.get(key, -EARLIER_GAP_S) >= EARLIER_GAP_S:
+        if keep_earlier(name, text, diary, refused=True):
+            _earlier_at[key] = clock()
+
+
+def thin_all_earlier() -> None:
+    """At start: every file's versions of this diary are thinned (a file never written again is never thinned else)."""
+    try:
+        for folder in (EARLIER / DIARY_ID).iterdir():
+            if folder.is_dir():
+                thin_earlier(folder)
+    except OSError:
+        pass
+
+
+def _day_now(p: Path) -> str | None:
+    return p.read_bytes().decode("utf-8", "replace") if p.exists() else None
+
+
 def write_day(d: str, text: str, seq: int | None = None) -> int | None:
-    """None when written; the newer number when this write was overtaken (nothing is written then)."""
+    """None when written; the newer number when this write was overtaken (nothing is written then). NotKept when the
+    day or most of it would go and what was there could not be kept (see "earlier versions")."""
     # one write at a time: two windows saving the same day share its temporary file, and each write is whole
     # (which of the two stays is the one sent last: a day has no versions as Kept has)
     with _day_lock:
         top = overtaken("day/" + d, seq)
-        if top is not None:
-            return top
         p = day_path(d)
+        old = _day_now(p)
+        if top is not None:
+            earlier_refused(d, text, old or "")
+            return top
+        if old is not None:
+            earlier_before(d, old, text)
         if not text.strip():
             if p.exists():
                 p.unlink()
@@ -116,8 +296,13 @@ def put_day(d: str, text: str, seq: int | None = None, diary: str | None = None)
     """A day's write as the page sends it: (status, answer). 412 for another diary's, 409 {overtaken} for one a newer
     write of the same file arrived before."""
     if other_diary(diary):
+        if DATE_RE.match(d):
+            earlier_refused(d, text, None, diary)
         return 412, {"error": "another diary"}
-    top = write_day(d, text, seq)
+    try:
+        top = write_day(d, text, seq)
+    except NotKept:
+        return 500, {"error": "the earlier version could not be kept"}
     if top is not None:
         return 409, {"overtaken": top}
     return 200, {"ok": True}
@@ -157,15 +342,19 @@ def write_kept(text: str, base: str, seq: int | None = None) -> tuple[bool | Non
     (None, "", the newer number) when a newer write arrived before this one: nothing is written."""
     with _kept_lock:
         top = overtaken("kept", seq)
-        if top is not None:
-            return None, "", top
         now, version = _kept_now()
+        if top is not None:
+            earlier_refused("kept", text, now)
+            return None, "", top
         if base != version:
+            earlier_refused("kept", text, now)
             return False, now, version
         data = text.encode("utf-8")
         if version == "" and not text.strip():
             return True, text, version
         if kept_version(data) != version:             # (the same words again: the file is left as it is)
+            if version != "":
+                earlier_before("kept", now, text)
             DIARY.mkdir(parents=True, exist_ok=True)
             tmp = KEPT_FILE.with_name("kept.md.tmp")
             tmp.write_bytes(data)
@@ -186,8 +375,12 @@ def put_kept(req) -> tuple[int, dict]:
     except (TypeError, KeyError, AttributeError):
         return 400, {"error": "bad request"}
     if other_diary(diary):
+        earlier_refused("kept", text, None, diary)
         return 412, {"error": "another diary"}
-    saved, now, version = write_kept(text, base, seq)
+    try:
+        saved, now, version = write_kept(text, base, seq)
+    except NotKept:
+        return 500, {"error": "the earlier version could not be kept"}
     if saved is None:
         return 409, {"overtaken": version}
     if not saved:
@@ -1398,6 +1591,7 @@ class H(BaseHTTPRequestHandler):
 
 def main():
     DIARY.mkdir(parents=True, exist_ok=True)
+    thin_all_earlier()
     kept = empty_stage()
     if kept:
         print(f"photos taken out of the diary are kept in {STAGE} (no system trash here): {len(kept)}", flush=True)

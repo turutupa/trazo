@@ -149,10 +149,13 @@ class Runs(unittest.TestCase):
 
     def test_without_any_one_rule_the_runs_fail(self):
         rules, _ = self.sim("--rules")
-        self.assertGreaterEqual(len(rules), 15)
+        self.assertGreaterEqual(len(rules), 21)
         for rule, says in rules.items():
             with self.subTest(rule):
-                got, _ = self.sim("--runs", RUNS, "--quiet", "--without", rule)
+                # (a copy read in that the storage does not let the window replace is rare in the runs, 1 in 100,000:
+                # the one run that has it)
+                runs = ("--from", "64149", "--runs", "1") if rule == "copy-stale" else ("--runs", RUNS)
+                got, _ = self.sim(*runs, "--quiet", "--without", rule)
                 self.assertGreater(got["failed"], 0, f"nothing failed when {says}")
 
     def test_the_join(self):

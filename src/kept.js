@@ -93,7 +93,10 @@ export function kept(host) {
   // Reads the page once, at the first opening (or the first line kept). Also brings in what a window that closed had not
   // saved (flush), joined with what is on disk now.
   function need() {
-    return loading ||= fetch("/api/kept").then((r) => (r.ok ? r.json() : Promise.reject())).then((r) => {
+    // (another diary served at this address since the days were read: its lists are not this page's, and nothing of
+    // this page may be written into them)
+    const mine = (r) => (host.diary?.() && r.diary !== host.diary() ? Promise.reject() : r);
+    return loading ||= fetch("/api/kept").then((r) => (r.ok ? r.json() : Promise.reject())).then(mine).then((r) => {
       diary = r.diary || "";
       // (what was put aside in another diary served at this address stays where it is, for that diary)
       adopt(r.text);
