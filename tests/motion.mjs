@@ -270,7 +270,9 @@ try {
           const side = document.querySelector("#settings .side"), s = getComputedStyle(side), b = (n) => { const q = n.getBoundingClientRect(); return [Math.round(q.left), Math.round(q.top), Math.round(q.right), Math.round(q.bottom)]; };
           return { over: side.scrollWidth - side.clientWidth, bar: side.offsetHeight - side.clientHeight - parseFloat(s.borderTopWidth) - parseFloat(s.borderBottomWidth),
             tabs: [...document.querySelectorAll("#topics [role=tab]")].map(b), close: b(document.querySelector("#settings-close")), sheet: b(document.querySelector("#settings .sheet")),
-            names: [...document.querySelectorAll("#topics [role=tab]")].map((t) => t.textContent.trim()), focus: document.activeElement?.id, chosen: document.querySelector("#topics [aria-selected=true]")?.id };
+            names: [...document.querySelectorAll("#topics [role=tab]")].map((t) => t.textContent.trim()), focus: document.activeElement?.id, chosen: document.querySelector("#topics [aria-selected=true]")?.id,
+            // (Text: the sample of your words, and the font tiles and the rows under it, by their left and right sides)
+            sides: [...document.querySelectorAll("#pane-text:not([hidden]) :is(#sample, #fonts, #sliders)")].map((n) => { const q = n.getBoundingClientRect(); return [n.id, Math.round(q.left), Math.round(q.right)]; }) };
         });
       }
       return r;

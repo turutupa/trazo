@@ -274,6 +274,10 @@ class Motion(unittest.TestCase):
                     for tab, first in zip(r["tabs"], panes["look"]["tabs"]):
                         for a, b in zip(tab, first):
                             self.assertLessEqual(abs(a - b), 0 if width <= 600 else 1)
+                    # (Text: the sample of your words is as wide as the font tiles and the rows under it, as Look's picture is)
+                    if pane == "text":
+                        self.assertEqual([s[0] for s in r["sides"]], ["sample", "fonts", "sliders"])
+                        self.assertEqual({tuple(s[1:]) for s in r["sides"]}, {tuple(r["sides"][1][1:])}, r["sides"])
 
     def test_off_is_said_only_while_it_is_off(self):
         # on, nothing beside the switch says "off" (the Terminal names its kind of screen there), and nothing moves

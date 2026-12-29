@@ -726,8 +726,9 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 /* Settings → Text: a live sample of your own words, then exact controls */
 /* your words, sunk into the paper: the well is recessed so it never reads as another card */
 /* it stays pinned at the top while the controls scroll under it, so every change shows on your own words; the
-   outer shadow is a band of the sheet's colour that hides the controls passing above it */
-.sample { position: sticky; top: 16px; z-index: 2; margin: 0 -14px; padding: 26px 30px 30px; border-radius: 16px;
+   outer shadow is a band of the sheet's colour that hides the controls passing above it. It is as wide as the rows under
+   it, as Look's picture is */
+.sample { position: sticky; top: 16px; z-index: 2; margin: 0; padding: 26px 30px 30px; border-radius: 16px;
   background: var(--well);
   box-shadow: inset 0 1px 3px var(--well-edge), inset 0 0 0 1px var(--well-edge), 0 -16px 0 2px var(--card-today),
     0 10px 14px 0 var(--card-today);
