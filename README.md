@@ -122,6 +122,15 @@ the three roll on as you scroll into another day. Click a date to open that day,
 today, and turn the wheel over them to move a day at a time. In narrow windows they shrink to the day's number and
 weekday, beside the card.
 
+For a day further back, rest the pointer on those dates (or press `Ctrl+G`, or `gt` in vim) and the whole diary opens
+up the right side in their place: one line a month, oldest at the top and today at the foot, with a mark for each day
+you wrote, drawn in the style's own way. Beside it a small page shows that month's days and the first words of the one
+you are on. Move up and down the line (or `j` / `k`, `J` / `K` a month, `g` / `G` the first day and today), or just
+type a date: `14`, `14 mar`, `14 mar 2025`, `14/3/25`, `2025-03`. Enter or a click goes there, Esc closes it. A diary
+younger than a month gets a line a day instead. The day opens where it is, years back if need be, without loading
+everything in between: the days on either side come in as you read on from there. Opened by the pointer, it never
+takes your keys: go on writing and it closes.
+
 Scrolling is ordinary scrolling; cards fade in and rise a few pixels as they come up into view (in browsers that
 have scroll-driven animations). Going to the next or previous card (vim's `{` / `}`), or to a day up to three days away,
 slides the page there; it never fades, and a held `{` or `}` slides on past the cards. A jump to a day further off (the
@@ -253,6 +262,7 @@ editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
 | `Ctrl+H` / `Ctrl+L` | go to Kept / back to the day; `Ctrl+H` once more offers the lists. With Emacs keys both stay Emacs's |
 | `Esc` in Kept | close it and go back to the day |
 | `/keep` at a line start | keep the line in a list in Kept (on an empty line, the line above) |
+| `Ctrl+G` (vim: `gt` too) | the timeline: the whole diary up the right side, to go to any day (see above). Not with Emacs keys, where `Ctrl+G` stays "quit": rest the pointer on the dates instead |
 
 With vim on, also:
 
@@ -262,6 +272,7 @@ With vim on, also:
 | `Ctrl+V` | select a block: the same columns on several lines. `d` `x` `c` `s` `y` `r` `~` `u` `U` `>` `<`, `I` and `A` to write on every line at once, `p` to put a copied block in; `$` takes every line to its end. Tables, photos and pauses inside it are left alone |
 | `[d` / `]d` | previous / next day |
 | `]D` | jump to today |
+| `gt` | the timeline, to go to any day |
 | `:settings`, `:ai` | open Settings |
 | `:ai off` | turn the AI off |
 | `:font`, `:font newsreader`, `:font mono` | next font, or the one whose name starts so |

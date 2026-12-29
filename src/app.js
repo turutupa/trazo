@@ -16,9 +16,10 @@ import { EDGES, ALMANAC_TILE, almanacPicture, dressDate, setMark } from "./alman
 import { upland, loadUpland, loom, loadLoom } from "./look.js";
 import { VIEWS, DUSKS, UPLAND_TILE, uplandPicture, setDay } from "./upland.js";
 import { modernPicture, terminalPicture } from "./pictures.js";
-import { DYES, LOOM_TILE, loomPicture, dressDay } from "./loom.js";
+import { DYES, LOOM_TILE, loomPicture, dressDay, clothPushed } from "./loom.js";
 import { setSound, play, lift, phrase, kitOf, TERMINAL_KITS } from "./sound.js";
 import { kept } from "./kept.js";
+import { dates, firstWords } from "./dates.js";
 
 // ---------------- settings ----------------
 const PAUSE_MS = 15000;         // stillness after a finished thought before a question may come
@@ -1116,7 +1117,8 @@ function glideGoesOn(e) {
 const NEARBY = 3;                                     // days, the same as for the dates rolling beside the page
 function nearby(el) {
   const date = el.closest("section.entries")?.dataset.date, ds = sortedDates();
-  return !date || !shownPos || Math.abs(ds.indexOf(date) - ds.indexOf(shownPos.date)) <= NEARBY;
+  // (a day past a seam is never nearby: years can lie between)
+  return !date || !shownPos || (Math.abs(ds.indexOf(date) - ds.indexOf(shownPos.date)) <= NEARBY && !seamOnWay(shownPos.date, date));
 }
 let keyHeld = false, jumpedAt = -1e9;
 addEventListener("keydown", (e) => { keyHeld = e.repeat; }, true);
@@ -1299,7 +1301,9 @@ function step(fromView, dir) {
   const ds = sortedDates();
   const i = ds.indexOf(cardOf(fromView)?.date);
   const j = i + dir;
-  if (j >= 0 && j < ds.length) focusCard(ds[j], dir < 0 ? "start" : "start");
+  const seam = j >= 0 && j < ds.length && seamOnWay(ds[i], ds[j]);   // days missing between: they come first
+  if (seam) closeSeam(seam, dir > 0).then((ok) => { if (ok && focusWithin(fromView)) step(fromView, dir); });
+  else if (j >= 0 && j < ds.length) focusCard(ds[j], dir < 0 ? "start" : "start");
   else if (dir < 0 && older) loadOlder().then(() => { const d2 = sortedDates(); const k = d2.indexOf(ds[0]) - 1; if (k >= 0) focusCard(d2[k], "start"); });
 }
 Vim.defineAction("prevDay", (cm) => step(cm.cm6, -1));
@@ -1316,6 +1320,8 @@ function hopCards(view, dir, n = 1) {
   const all = sortedDates().flatMap((d) => cards.get(d).entries), i = all.findIndex((e) => e.view === view);
   if (i < 0) return null;
   const to = i + dir * n;
+  const seam = seamOnWay(all[i].day.date, all[Math.min(Math.max(to, 0), all.length - 1)].day.date);
+  if (seam) { hopWhenLoaded(view, n, seam, dir); return null; }        // days missing on the way: they come first
   if (to < 0 && older) { hopWhenLoaded(view, n); return null; }
   const t = all[Math.min(Math.max(to, 0), all.length - 1)];
   if (t.view === view) return null;
@@ -1343,10 +1349,21 @@ function toNormal(view) {
 // another key, clicked or scrolled meanwhile. More presses of { while it waits add up. Resolves to the view it went
 // to, or null.
 let hopWait = null;        // { view, n, off (the writer moved on), done (the promise) }
-function hopWhenLoaded(view, n) {
+// (With a seam on the way, the days missing there are loaded first, from the side the hop comes from: dir.)
+function hopWhenLoaded(view, n, seam, dir) {
   if (hopWait?.view === view && !hopWait.off) { hopWait.n += n; return; }
   const w = hopWait = { view, n, off: false };
-  w.done = loadAndHop(w);
+  w.done = seam ? hopOverSeam(w, seam, dir) : loadAndHop(w);
+}
+async function hopOverSeam(w, seam, dir) {
+  const stopWatch = watchTakeoverFn(performance.now(), (key, e) => { if (!(key && glideGoesOn(e))) w.off = true; });
+  const ok = await closeSeam(seam, dir > 0);
+  stopWatch();
+  const go = ok && hopWait === w && !w.off && focusWithin(w.view) && document.documentElement.dataset.mode === "normal";
+  if (hopWait === w) hopWait = null;
+  if (!go) return null;
+  // (another seam further on: that wait is this one's end)
+  return hopCards(w.view, dir, w.n) ?? (hopWait?.view === w.view ? hopWait.done : null);
 }
 async function loadAndHop(w) {
   const view = w.view;
@@ -1911,6 +1928,8 @@ function crossTo(view, dir, insert = false) {
   const next = e.day.entries[e.day.entries.indexOf(e) + dir];
   if (next) return go(next);
   const ds = sortedDates(), j = ds.indexOf(e.day.date) + dir;
+  const seam = j >= 0 && j < ds.length && seamOnWay(e.day.date, ds[j]);      // days missing between: they come first
+  if (seam) { closeSeam(seam, dir > 0).then((ok) => { if (ok && focusWithin(view)) crossTo(view, dir, insert); }); return true; }
   if (j >= 0 && j < ds.length) { const d = cards.get(ds[j]); return go(dir > 0 ? d.entries[0] : d.entries.at(-1)); }
   if (j < 0 && older) { loadOlder().then(() => { if (view.dom.isConnected) crossTo(view, dir, insert); }); return true; }
   return false;
@@ -2010,8 +2029,8 @@ function addEntry(day, text, time, labels) {
             // a new card left without words goes away again once the writer moves on inside the diary
             // (not when the window is just hidden: they may come back to it)
             if (!u.view.hasFocus) setTimeout(() => {
-              // (Settings opened from the card keeps it: focus comes back to it when Settings closes)
-              if (document.hasFocus() && !dlg.open && !view.hasFocus && view.dom.isConnected && !view.state.doc.toString().trim()) removeEntry(card);
+              // (Settings or the timeline opened from the card keeps it: focus comes back to it when they close)
+              if (document.hasFocus() && !dlg.open && !timeline.isOpen() && !view.hasFocus && view.dom.isConnected && !view.state.doc.toString().trim()) removeEntry(card);
             }, 0);
           }
           if (!u.docChanged) return;
@@ -2053,6 +2072,7 @@ function gapEl(after, before, spanLabels) {
 }
 
 function renderBatch(days, spanLabels, todayLabels, prepend) {
+  Object.assign(labelsSeen, spanLabels);
   const frag = document.createDocumentFragment();
   let prev = null;
   const list = [...days];
@@ -2080,20 +2100,148 @@ function renderBatch(days, spanLabels, todayLabels, prepend) {
 async function loadOlder() {
   if (!older || loadingOlder || !firstDate) return;
   loadingOlder = true;
+  const was = firstDate;
   const r = await (await fetch(`/api/days?before=${firstDate}&limit=10`)).json();
-  older = r.older; daysEl.dataset.weekBefore = r.weekBefore || 0;
-  if (r.days.length) renderBatch(r.days, r.spanLabels, [], true);
+  // (a jump far back may have put older days at the top meanwhile: those load their own)
+  if (firstDate === was) {
+    older = r.older; daysEl.dataset.weekBefore = r.weekBefore || 0;
+    if (r.days.length) renderBatch(r.days, r.spanLabels, [], true);
+  }
   loadingOlder = false;
 }
 
+// ---------------- days far back: stretches and seams ----------------
+// The page holds the days in stretches. At first there is one (the last days, with older ones loaded above as the
+// page is read upwards); a jump to a day far back loads a few days around it as a stretch of their own, with a seam
+// between it and the next stretch (an empty .gap.seam: written days lie there that are not loaded yet). A seam that
+// comes near the window is closed from the side it is reached from: from above, the days after the upper stretch go
+// in over it; from below, the days before the lower stretch go in under it and the page moves by as much, so what is on
+// screen stays where it is. When two stretches meet, the seam gives way to the usual gap between two days. Loaded days
+// are never taken out again, so nothing typed in one can be lost.
+const labelsSeen = {};             // the labels from dates.txt for every day the server has covered
+const seams = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting && !seamsHeld) closeSeam(e.target); }, { rootMargin: "400px 0px" });
+// While the page is on its way to a day far back, the seams it passes are left alone (they would load the days it is
+// leaving); once it is at rest they are looked at afresh, and the ones near the window close.
+let seamsHeld = false;
+function holdSeams() { seamsHeld = true; }
+function freeSeams() {
+  const free = () => {
+    if (glide) return requestAnimationFrame(free);
+    seamsHeld = false;
+    for (const s of daysEl.querySelectorAll(".seam")) { seams.unobserve(s); seams.observe(s); }
+  };
+  requestAnimationFrame(free);
+}
+function seamEl(after, before) {
+  const p = document.createElement("p");
+  p.className = "gap seam"; p.setAttribute("aria-hidden", "true"); p.dataset.after = after; p.dataset.before = before;
+  seams.observe(p);
+  return p;
+}
+// The seam between two loaded days that follow each other on the page, if there is one
+function seamBetween(a, b) {
+  const s = cards.get(a)?.el.nextElementSibling;
+  return s?.classList.contains("seam") && s.dataset.before === b ? s : null;
+}
+// The first seam on the way from one loaded day to another, either way, or null
+function seamOnWay(from, to) {
+  const ds = sortedDates(), i = ds.indexOf(from), j = ds.indexOf(to), dir = Math.sign(j - i);
+  if (i < 0 || j < 0) return null;
+  for (let k = i; k !== j; k += dir) { const s = dir > 0 ? seamBetween(ds[k], ds[k + 1]) : seamBetween(ds[k - 1], ds[k]); if (s) return s; }
+  return null;
+}
+// The loaded days just before and after a date (null where there is none)
+function aroundLoaded(date) {
+  let lo = null, hi = null;
+  for (const d of sortedDates()) { if (d < date) lo = d; else if (d > date) { hi = d; break; } }
+  return [lo, hi];
+}
+// Puts a run of written days from the server (r.days, with r.prev and r.next, the written days just before and after
+// them) into the page between the loaded days lo and hi, which follow each other (lo is null at the top): a gap goes
+// between two days that follow each other in the diary, a seam where days are still missing. `keep` is the element that
+// stays where it is on screen.
+function putDays(r, lo, hi, keep) {
+  Object.assign(labelsSeen, r.spanLabels);
+  const inside = (d) => (!lo || d > lo) && (!hi || d < hi);
+  const days = r.days.filter((d) => inside(d.date) && !cards.has(d.date)), under = r.days.filter((d) => lo && d.date <= lo), over = r.days.filter((d) => hi && d.date >= hi);
+  // the written day just before the first that goes in, and just after the last
+  const prev = under.length ? under.at(-1).date : r.prev, next = over.length ? over[0].date : r.next;
+  const joinAbove = !!lo && (prev == null || prev <= lo), joinBelow = !!hi && (next == null || next >= hi);
+  const loEl = lo ? cards.get(lo).el : $("#top"), hiEl = hi ? cards.get(hi).el : null;
+  const root = document.documentElement, y0 = keep?.isConnected ? keep.getBoundingClientRect().top : null;
+  root.style.overflowAnchor = "none";          // (the page is held below, by hand: the browser's own anchoring would add to it)
+  for (let n = loEl.nextSibling; n && n !== hiEl;) { const x = n.nextSibling; if (n.classList?.contains("gap")) { seams.unobserve(n); n.remove(); } n = x; }
+  const frag = document.createDocumentFragment(), link = (a, b, join) => { const g = join ? gapEl(a, b, labelsSeen) : seamEl(a, b); if (g) frag.append(g); };
+  let at = lo;
+  for (const d of days) { if (at) link(at, d.date, at !== lo || joinAbove); frag.append(makeCard(d.date, d.text, d.labels)); at = d.date; }
+  if (at && hi) link(at, hi, days.length ? joinBelow : joinAbove && joinBelow);
+  // Upland's birds count the days written in each week: a stretch below a seam starts with the count the server gave
+  if (days.length && !lo) {
+    firstDate = days[0].date; older = prev != null;
+    if (hiEl && !joinBelow) hiEl.dataset.weekBefore = daysEl.dataset.weekBefore || 0;
+    daysEl.dataset.weekBefore = r.weekBefore || 0;
+  } else if (days.length && !joinAbove) cards.get(days[0].date).el.dataset.weekBefore = r.weekBefore || 0;
+  if (hiEl && (days.length ? joinBelow : joinAbove && joinBelow)) delete hiEl.dataset.weekBefore;
+  daysEl.insertBefore(frag, loEl.nextSibling);
+  if (y0 != null && keep.isConnected) {
+    const dy = keep.getBoundingClientRect().top - y0;
+    // (Loom's cloth follows days put in at the very top by itself, as it does older days)
+    if (Math.abs(dy) >= 0.5) { scrollBy({ top: dy, behavior: "instant" }); if (lo) clothPushed(dy); }
+  }
+  requestAnimationFrame(() => requestAnimationFrame(() => { root.style.overflowAnchor = ""; }));
+}
+// Closes a seam from one side: from above (the days after the stretch over it) or from below (the days before the stretch
+// under it); by itself, from the side the window is on. Resolves to true when days went in.
+function closeSeam(seam, fromAbove) {
+  if (seam.loading) return seam.loading;
+  if (!seam.isConnected) return Promise.resolve(false);
+  const a = seam.dataset.after, b = seam.dataset.before;
+  if (fromAbove == null) fromAbove = seam.getBoundingClientRect().top > innerHeight / 2;
+  return (seam.loading = (async () => {
+    let r;
+    try { r = await (await fetch(fromAbove ? `/api/days?after=${a}&before=${b}&limit=10` : `/api/days?before=${b}&limit=10`)).json(); }
+    catch { seam.loading = null; return false; }
+    if (!seam.isConnected || !cards.has(a) || !cards.has(b)) return true;    // (another load reached it first)
+    putDays(r, a, b, cards.get(fromAbove ? a : b).el);
+    return true;
+  })());
+}
+// The day's card, loading it first when it isn't on the page: the days around it come as a stretch of their own,
+// however far back it is, and nothing between is loaded. Resolves to the card, or null when the diary has no such day.
+async function reach(date) {
+  if (cards.has(date)) return cards.get(date);
+  let [lo, hi] = aroundLoaded(date);
+  if (!hi || (lo ? !seamBetween(lo, hi) : !older)) return null;     // between two days that follow each other: nothing
+  const r = await (await fetch(`/api/days?around=${date}${lo ? `&after=${lo}` : ""}&before=${hi}&limit=9`)).json();
+  if (!cards.has(date) && r.days.some((d) => d.date === date)) {
+    [lo, hi] = aroundLoaded(date);         // (older days or a seam may have loaded meanwhile)
+    putDays(r, lo, hi, cardInView());
+  }
+  return cards.get(date) || null;
+}
+// The card in the middle of the window, which stays where it is while days go in elsewhere
+function cardInView() {
+  const mid = innerHeight / 2;
+  let best = null, far = Infinity;
+  for (const c of cards.values()) { const r = c.el.getBoundingClientRect(), d = Math.max(r.top - mid, mid - r.bottom, 0); if (d < far) { far = d; best = c.el; } }
+  return best;
+}
+
 async function openDay(date) {
-  for (let i = 0; i < 40 && !cards.has(date) && older; i++) await loadOlder();
-  if (cards.has(date)) focusCard(date, "start");
-  else toast(`${longDate(date)} is not in the diary`);
+  holdSeams();
+  const c = await reach(date).catch(() => null);
+  if (!c) { freeSeams(); toast(`${longDate(date)} is not in the diary`); return; }
+  focusCard(date, "start");
+  freeSeams();
+  // the days around it are still taking their heights (their lines, photos) and seams nearby filling: it stays where it
+  // landed, once the jump is over, until the writer moves on
+  keepPlace(() => (glide || !c.el.isConnected ? null : landing(c.el, "start")), 5000);
 }
 // Opens a day with the cursor on one of its lines (from the tag page), the line in the middle of the window.
 async function openDayAt(date, lineText) {
-  for (let i = 0; i < 40 && !cards.has(date) && older; i++) await loadOlder();
+  holdSeams();
+  await reach(date).catch(() => null);
+  freeSeams();          // (from the next frame, where the page is by then)
   const c = cards.get(date);
   if (!c) { toast(`${longDate(date)} is not in the diary`); return; }
   for (const e of c.entries) {
@@ -2737,6 +2885,7 @@ function openSettings(pane) {
   if (dlg.classList.contains("closing")) { dlg.classList.remove("closing"); clearTimeout(closeTimer); }
   if (pane) showPane(pane);
   if (dlg.open) return;
+  timeline.close();          // (the timeline gives the focus back to the card first)
   returnTo = focusedEntry();
   looking = null;
   showPane(pane || localStorage.getItem("diary.pane") || "look");
@@ -2962,8 +3111,39 @@ rail.addEventListener("wheel", (e) => {
   const dir = Math.sign(wheelSum), ds = sortedDates(), i = ds.indexOf(pin?.date || dateShown) + dir;
   wheelSum = 0;
   if (i < 0) { if (older) loadOlder(); return; }
+  const seam = i < ds.length && seamOnWay(ds[i - dir], ds[i]);           // days missing between: they come first
+  if (seam) { closeSeam(seam, dir > 0); return; }
   if (i < ds.length) jumpTo(cards.get(ds[i]).el, "start", true);
 }, { passive: false });
+
+// ---------------- the timeline: the whole diary up the right side (src/dates.js, static/dates.css) ----------------
+// Where the dates beside the page start, for the timeline that takes their place while it is open: measured on the one
+// being read, or on a stand-in while there are none (a page too short to scroll has no dates). Wide Modern dates read
+// "Sat 19 Dec": the timeline stands where a narrow one's number would.
+function datesLeft() {
+  let b = [...dateEls.values()].find((x) => x.classList.contains("on"));
+  const probe = !b, was = rail.hidden;
+  if (probe) {
+    rail.hidden = false; b = document.createElement("button"); b.className = "date on";
+    b.innerHTML = '<span class="full">Today</span><span class="num">1</span><span class="wd">Today</span>'; rail.append(b);
+  }
+  const r = b.getBoundingClientRect(), x = rail.classList.contains("compact") ? r.left : r.right - 60;
+  if (probe) { b.remove(); rail.hidden = was; }
+  return x;
+}
+const timeline = dates({
+  today: () => today,
+  here: () => pin?.date || (!rail.hidden && dateShown) || focusedEntry()?.day.date || today,
+  go: (date) => openDay(date),
+  words: (date) => (cards.has(date) ? firstWords(dayText(cards.get(date))) : null),
+  left: datesLeft,
+  focus: () => (lastView?.dom.isConnected ? lastView.focus() : focusCard(today)),
+  blocked: () => dlg.open || document.documentElement.classList.contains("cw-tagmode"),
+  keysMode,
+  // "By the date" (another part of the work) puts each style's small sign for the chosen day here (the moon of that
+  // day and so on), as HTML; until then nothing shows beside it
+  sign: () => "",
+});
 
 // ---------------- adaptive font: the card being edited turns monospaced (Settings → Keys, with vim) ----------------
 // With vim keys, the card being edited can show its body in a monospaced font (an even grid for the block cursor,

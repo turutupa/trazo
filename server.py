@@ -9,6 +9,7 @@ Optional DIARY_DIR/dates.txt lists known dates, one per line:
 The AI only asks questions. It runs against an OpenAI-compatible local model server.
 Standard library only.
 """
+import bisect
 import hashlib
 import json
 import math
@@ -362,8 +363,54 @@ def week_before(there: list[str], first: str) -> int:
 def all_days() -> list[str]:
     if not DIARY.exists():
         return []
-    out = [p.stem for p in DIARY.glob("*/*.md") if DATE_RE.match(p.stem)]
+    # a day is YYYY/YYYY-MM-DD.md with a real date: a day file in the wrong year's folder, or "2026-02-31.md", is not one
+    # (read_day would not find it, and the timeline and the page would show a day that isn't there)
+    out = [p.stem for p in DIARY.glob("*/*.md") if DATE_RE.match(p.stem) and p.parent.name == p.stem[:4] and real_date(p.stem)]
     return sorted(out)
+
+
+def real_date(d: str) -> bool:
+    try:
+        date.fromisoformat(d)
+        return True
+    except ValueError:
+        return False
+
+
+# ---------- the timeline: every written day, and a day's first words ----------
+# The list is one walk of the folders (all_days); no day is opened for it (2 ms for 1200 days). A day's first words are
+# read only for the month the timeline shows, from the start of its file (2 ms a month): every day's at once is a file
+# opened per day, 15 ms for 1200 days with the disk cache warm on Linux, and it grows with the years, with a cold disk
+# and with Windows' slower file opening.
+HEAD_BYTES = 4096
+
+
+def first_words(text: str) -> str:
+    """The day's first words as the reader sees them: no markdown marks, no "@ 21:40" entry line, no callout's marker
+    (`> [!private]`, a question, a feeling), no photo, table or rule."""
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or is_entry_line(s) or s.startswith(("|", "![", "---")):
+            continue
+        s = re.sub(r"^(#+\s+|>\s*|~(?!~)\s*|- \[.\]\s*|[-*+]\s+|\d{1,3}[.)]\s+)", "", s)
+        if not s or s.startswith("[!"):
+            continue
+        s = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", s)                  # a photo inside the line
+        s = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)              # a link: its words
+        s = re.sub(r"\*\*|__|~~|`", "", s)
+        s = re.sub(r"(^|[^\w*])[*_](?=\S)|(?<=\S)[*_](?![\w*])", r"\1", s).strip()
+        if s:
+            return s[:200]
+    return ""
+
+
+def day_head(d: str) -> str:
+    """The start of a day's file, enough for its first words (read only; nothing is ever written here)."""
+    try:
+        with open(day_path(d), "rb") as f:
+            return f.read(HEAD_BYTES).decode("utf-8", "ignore")
+    except OSError:
+        return ""
 
 
 def known_dates() -> list[tuple[str, str]]:
@@ -1002,6 +1049,8 @@ class H(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/api/days":
             return self.days()
+        if path == "/api/dates":
+            return self.dates()
         if path == "/api/settings":
             if not ENGINE:
                 return self.send(200, {"external": True, "model": LLM_MODEL})
@@ -1025,29 +1074,57 @@ class H(BaseHTTPRequestHandler):
         self.send(404, {"error": "not found"})
 
     def days(self):
+        """Written days, at most `limit`, from the days strictly between `after` and `before` (both optional): the
+        last ones before `before` (as the page loads older days), the first ones after `after` when that is given, or,
+        with `around`, the ones around that date (a jump to a day far back). `prev` and `next` are the written days just
+        before and after the ones sent, so the page knows whether they join the days it already has."""
         qs = dict(p.split("=", 1) for p in (self.path.split("?", 1)[1:] or [""])[0].split("&") if "=" in p)
+        today = date.today().isoformat()
         before = qs.get("before") or (date.today() + timedelta(days=1)).isoformat()
+        after, around = qs.get("after", ""), qs.get("around", "")
+        if not DATE_RE.match(before) or (after and not DATE_RE.match(after)) or (around and not DATE_RE.match(around)):
+            return self.send(400, {"error": "dates are YYYY-MM-DD"})
         limit = max(1, min(50, int(qs.get("limit", "10"))))
-        there = [d for d in all_days() if d < before]
-        days = there[-limit:]
+        every = all_days()
+        there = every[bisect.bisect_right(every, after) if after else 0:bisect.bisect_left(every, before)]
+        if around:
+            at = bisect.bisect_left(there, around)
+            start = max(0, min(at - (limit - 1) // 2, len(there) - limit))
+            days = there[start:start + limit]
+        else:
+            days = there[:limit] if after else there[-limit:]
         table = known_dates()
         out = []
         for d in days:
             out.append({"date": d, "text": read_day(d), "labels": labels_for(d, table)})
-        # labels for every day in the span, so empty special days can show between cards
+        prev = nxt = None
+        if days:
+            k, j = bisect.bisect_left(every, days[0]), bisect.bisect_right(every, days[-1])
+            prev, nxt = (every[k - 1] if k else None), (every[j] if j < len(every) else None)
+        # labels for every day in the span, so empty special days can show between cards: from the written day before
+        # these to the one after them (or today)
         span = {}
         if days:
-            cur = date.fromisoformat(days[0])
-            end = date.fromisoformat(before) - timedelta(days=1)
+            cur = date.fromisoformat(prev) + timedelta(days=1) if prev else date.fromisoformat(days[0])
+            end = date.fromisoformat(nxt) - timedelta(days=1) if nxt else max(date.fromisoformat(before) - timedelta(days=1), date.today())
             while cur <= end:
                 ls = labels_for(cur.isoformat(), table)
                 if ls:
                     span[cur.isoformat()] = ls
                 cur += timedelta(days=1)
-        today = date.today().isoformat()
-        older = bool(days) and any(d < days[0] for d in all_days())
-        self.send(200, {"today": today, "todayLabels": labels_for(today, table), "days": out,
-                        "spanLabels": span, "older": older, "weekBefore": week_before(there, days[0]) if days else 0})
+        self.send(200, {"today": today, "todayLabels": labels_for(today, table), "days": out, "spanLabels": span,
+                        "older": prev is not None, "prev": prev, "next": nxt,
+                        "weekBefore": week_before(every, days[0]) if days else 0})
+
+    def dates(self):
+        """Every written day, from one walk of the folders, or (?month=YYYY-MM) the first words of that month's days."""
+        qs = dict(p.split("=", 1) for p in (self.path.split("?", 1)[1:] or [""])[0].split("&") if "=" in p)
+        month = qs.get("month", "")
+        if month:
+            if not re.match(r"^\d{4}-\d{2}$", month):
+                return self.send(400, {"error": "a month is YYYY-MM"})
+            return self.send(200, {"words": {d: first_words(day_head(d)) for d in all_days() if d.startswith(month)}})
+        self.send(200, {"today": date.today().isoformat(), "dates": all_days()})
 
     def photo_get(self, path):
         from urllib.parse import unquote
