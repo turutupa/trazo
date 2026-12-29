@@ -124,11 +124,11 @@ export function kept(host) {
   function need() {
     return loading ||= fetch("/api/kept").then((r) => (r.ok ? r.json() : Promise.reject())).then((r) => {
       base = { text: r.text, version: r.version };
-      let doc = r.text, left = null;
-      try { left = JSON.parse(localStorage.getItem(UNSAVED)); } catch { /* none */ }
-      if (left && typeof left.text === "string") doc = left.version === r.version ? left.text : merge(left.base ?? r.text, left.text, r.text);
+      let doc = r.text; const left = leftovers();
+      if (left.length === 1 && left[0].version === r.version) doc = left[0].text; else for (const l of left) doc = merge(l.base ?? r.text, l.text, doc);
+      took = left.map((l) => l.id);
       build(doc);
-      if (doc !== base.text) save(); else localStorage.removeItem(UNSAVED);
+      if (doc !== base.text) save(); else forget(doc);
       return view;
     }, () => { loading = null; host.toast("Kept could not be read"); return null; });
   }
@@ -154,7 +154,14 @@ export function kept(host) {
     busy = false;
     if (again || now() !== base.text) saveTimer = setTimeout(save, again || SAVE_MS);
   }
-  function forget(text) { try { if (JSON.parse(localStorage.getItem(UNSAVED))?.text === text) localStorage.removeItem(UNSAVED); } catch { /* none */ } }
+  // What windows that were left had not saved yet (flush): one entry for each window, so that two of them closing one
+  // after the other each leave their words. `took`: the entries this window has read into its page (need).
+  const ME = Math.random().toString(36).slice(2);
+  let took = [];
+  function leftovers() { try { const l = JSON.parse(localStorage.getItem(UNSAVED)); return (Array.isArray(l) ? l : l ? [l] : []).filter((x) => x && typeof x.text === "string"); } catch { return []; } }
+  function leave(list) { try { if (list.length) localStorage.setItem(UNSAVED, JSON.stringify(list)); else localStorage.removeItem(UNSAVED); } catch { /* full */ } }
+  // `text` is on disk now: this window's entry, those it read in and any other that says the same are done with
+  function forget(text) { const all = leftovers(), rest = all.filter((x) => x.text !== text && x.id !== ME && !took.includes(x.id)); took = []; if (rest.length !== all.length) leave(rest); }
   // what another window saved, joined with what is written here; the cursor stays on its words
   function join(theirs) {
     const merged = merge(base.text, now(), theirs.text);
@@ -174,7 +181,8 @@ export function kept(host) {
   function flush(leaving) {
     if (!view || now() === base.text) return;
     if (leaving) {
-      try { localStorage.setItem(UNSAVED, JSON.stringify({ text: now(), base: base.text, version: base.version })); } catch { /* full */ }
+      // (the entries this window read in are in its text: its own entry stands for them)
+      leave(leftovers().filter((x) => x.id !== ME && !took.includes(x.id)).concat({ id: ME, text: now(), base: base.text, version: base.version }));
       // (a save already on its way may not hold the last words: these go too, and a refusal is joined at the next opening)
       if (busy) { fetch("/api/kept", { method: "PUT", body: JSON.stringify({ text: now(), base: base.version }), keepalive: now().length < 60000 }).catch(() => {}); return; }
     }
@@ -248,7 +256,8 @@ export function kept(host) {
       if (focus) document.activeElement?.blur?.();
       await need();
       const early = typedEarly; typedEarly = null;
-      if (!view) return host.focusDay();
+      // (it could not be read: what he typed meanwhile is not thrown away, it goes into the day he was in)
+      if (!view) { host.focusDay(); const c = document.activeElement?.closest?.(".cm-editor"); return replay(early, c && EditorView.findFromDOM(c)); }
       if (!open) set(true, focus);
       replay(early);
       return;
@@ -266,15 +275,15 @@ export function kept(host) {
     if (on && focus) view.focus();
     if (!on) { close(); if (focus) host.focusDay(); }
   }
-  function replay(keys) {
-    if (!keys?.length || !view) return;
-    view.focus();
+  function replay(keys, to = view) {
+    if (!keys?.length || !to) return;
+    to.focus();
     for (const k of keys) {
-      const cm = getCM(view), v = cm?.state.vim;
+      const cm = getCM(to), v = cm?.state.vim;
       if (v && !v.insertMode) Vim.handleKey(cm, k === "Escape" ? "<Esc>" : k === "Enter" ? "<CR>" : k, "user");
       else if (k === "Escape") { if (v) Vim.handleKey(cm, "<Esc>", "user"); }
-      else if (k === "Backspace") deleteCharBackward(view);
-      else view.dispatch(view.state.replaceSelection(k === "Enter" ? "\n" : k), { userEvent: "input.type" });
+      else if (k === "Backspace") deleteCharBackward(to);
+      else to.dispatch(to.state.replaceSelection(k === "Enter" ? "\n" : k), { userEvent: "input.type" });
     }
   }
   const inside = () => !!view?.hasFocus, focusedDay = () => !!document.activeElement?.closest?.("#days");

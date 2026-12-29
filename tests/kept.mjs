@@ -271,6 +271,30 @@ try {
     const disk = await onDisk();
     return [disk.includes("zebra crossing"), disk.split("\n").slice(-3)];
   });
+  // two windows left one after the other, each with words not saved: the second does not wipe out what the first left
+  await check("left-behind", async () => {
+    const again = async () => { await A.load("plain"); await A.inDay(); await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept"); await wait(1500); };
+    await again();
+    const kept = await (await fetch(`${address}/api/kept`)).json();
+    // (another window's words are put there as it would have left them; then a line is typed here and this window is left)
+    const stored = await A.run((k) => {
+      localStorage.setItem("diary.keptUnsaved", JSON.stringify([{ id: "other", text: k.text + "\n- Hotel line", base: k.text, version: k.version }]));
+      const v = keptV(); v.focus(); v.dispatch({ changes: { from: v.state.doc.length, insert: "\n- Golf line" } }); dispatchEvent(new Event("pagehide"));
+      return localStorage.getItem("diary.keptUnsaved");
+    }, kept);
+    await wait(1500); await again();
+    const disk = await onDisk(), left = await A.run(() => localStorage.getItem("diary.keptUnsaved"));
+    const once = (t, s) => t.split(s).length === 2;
+    return [stored.includes("Hotel line") && stored.includes("Golf line") && once(disk, "- Hotel line") && once(disk, "- Golf line") && left === null, stored, disk.split("\n").slice(-4), left];
+  });
+  // Kept cannot be read: what was typed while it was being read goes into the day, not nowhere
+  await check("read-fails", async () => {
+    await A.load("plain"); await A.inDay();
+    await A.run(() => { const f = window.fetch; window.__f = f; window.fetch = (u, o) => (String(u).includes("/api/kept") && !o?.method ? new Promise((ok, no) => setTimeout(no, 800)) : f(u, o)); });
+    await A.press("<C-k>"); await A.press(" early words"); await wait(1500);
+    const day = await A.run(() => { window.fetch = window.__f; return [dayV().state.doc.toString(), where(), isOpen()]; });
+    return [day[0].includes(" early words") && day[1] !== "kept" && !day[2], ...day];
+  });
   if (A.errors.length || B.errors.length) out.errors = [false, ...A.errors, ...B.errors];
   await A.send("Browser.close").catch(() => {});
 } catch (e) { failed = e; }

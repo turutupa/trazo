@@ -258,6 +258,8 @@ class Page(unittest.TestCase):
     def test_nothing_is_lost_at_once(self): self.check("quick")
     def test_nothing_is_lost_on_closing(self): self.check("close-window")
     def test_two_windows(self): self.check("two")
+    def test_two_windows_left_unsaved_both_keep_their_words(self): self.check("left-behind")
+    def test_keys_typed_while_kept_cannot_be_read_go_to_the_day(self): self.check("read-fails")
     def test_one_cursor(self): self.check("one-cursor")
     def test_not_counted(self): self.check("not-counted")
     def test_no_errors_in_the_page(self): self.assertNotIn("errors", self.got)
