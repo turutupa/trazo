@@ -232,6 +232,13 @@ you come to is brighter for a moment, and now and then a faint flaw crosses the 
 write, stops while the window is hidden or another window is in use, and with reduced motion set in the system it stays
 off and says so. Upland stays as it is. Off, nothing of it runs at all.
 
+In Terminal you also choose, beside that switch, what kind of old screen it is; picking one turns gentle motion on. Soft
+is the quiet tube with a flaw now and then. Retro has fine rows and letters that glow a little. Shelter, which you get
+unless you choose, is a set that has been on since 1957: static behind the words, a swell of light that rolls down it
+twice a minute, a line that slips. Monitor is the screen beside a hospital bed: a sweep crosses it from left to right, and
+a heart beats in the bar below. All of it lies behind your words, which keep their font, size and place, and it holds
+still while you write or use another window.
+
 The small ember at the bottom right shows whether the AI is awake. Click it to put the model to sleep at once (its
 memory is freed, and it stays asleep until you wake it or open the diary again).
 

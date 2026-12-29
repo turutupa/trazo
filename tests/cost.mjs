@@ -1,4 +1,4 @@
-// What gentle motion costs at rest, and on each key: node cost.mjs <browser> <address> [style] [tone] [width] [seconds] [dpr]
+// What gentle motion costs at rest, and on each key: node cost.mjs <browser> <address> [style] [tone] [width] [seconds] [dpr] [screen]
 // e.g. node tests/cost.mjs "$(which chromium)" http://127.0.0.1:8000 terminal dark 1300 20 2
 // It opens the diary (a running one: point it at a test server, never at your own diary) with motion off, then with motion on,
 // and while the page sits still for `seconds` measures
@@ -7,16 +7,19 @@
 // then presses keys that only move the cursor (l and h) and keys that write (a letter and Backspace, in insert mode),
 // and gives the main thread's time for each key, in ms, with motion off and on.
 // Prints JSON: { off: { main, tree, move, type }, on: { … }, extra: { main, tree, move, type } }, shares in % of one core.
+// screen: Terminal's kind of screen (soft, retro, shelter, monitor); "off" is then the soft one with motion on, so that extra is what the kind itself costs.
+// A headless browser draws without the graphics chip, so whole-window changes cost far more here than in the app's window. With it, on Linux:
+//   BROWSER_ARGS="--enable-gpu --ignore-gpu-blocklist --use-gl=angle --use-angle=vulkan" node tests/cost.mjs …
 // Nothing but node and the browser is needed. The settings it opens with are written to that diary's server.
 import { spawn } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
-const [exe, address, style = "terminal", tone = "light", width = "980", seconds = "10", dpr = "2"] = process.argv.slice(2);
+const [exe, address, style = "terminal", tone = "light", width = "980", seconds = "10", dpr = "2", screen = ""] = process.argv.slice(2);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), TICK = 100;   // (Linux counts process time in 1/100 s)
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "candlewick-cost-"));
 const browser = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--password-store=basic",
-  ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore", detached: process.platform !== "win32" });
+  ...(process.platform === "linux" ? ["--no-sandbox"] : []), ...(process.env.BROWSER_ARGS || "").split(" ").filter(Boolean), "about:blank"], { stdio: "ignore", detached: process.platform !== "win32" });
 async function stop(failed) {
   try { if (process.platform === "win32") browser.kill(); else process.kill(-browser.pid, "SIGKILL"); } catch { /* gone already */ }
   await wait(300);
@@ -60,7 +63,7 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: +width, height: 900, deviceScaleFactor: +dpr, mobile: false });
   let opened = 0;
   async function measure(motion, rest = +seconds) {
-    const prefs = { "diary.style": style, "diary.theme": tone, "diary.keys": "vim", "diary.motion": motion ? "on" : "off" };
+    const prefs = { "diary.style": style, "diary.theme": tone, "diary.keys": "vim", "diary.motion": motion || screen ? "on" : "off", ...(screen && { "diary.terminal": JSON.stringify({ screen: motion ? screen : "soft" }) }) };
     await fetch(`${address}/api/prefs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(prefs) });
     const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `for (const [k, v] of Object.entries(${JSON.stringify(prefs)})) localStorage.setItem(k, v); window.__cwStart = Date.now() - 6000;` });
     await send("Page.navigate", { url: `${address}/?cost${++opened}` });
@@ -91,7 +94,7 @@ try {
   result.off = await measure(false);
   result.on = await measure(true);
   result.extra = Object.fromEntries(["main", "tree", "move", "type"].map((k) => [k, result.on[k] == null ? null : +(result.on[k] - result.off[k]).toFixed(3)]));
-  Object.assign(result, { style, tone, width: +width, dpr: +dpr, seconds: +seconds });
+  Object.assign(result, { style, tone, ...(screen && { screen }),width: +width, dpr: +dpr, seconds: +seconds });
   await send("Browser.close").catch(() => {});
 } catch (e) { failed = e; }
 await stop(failed);

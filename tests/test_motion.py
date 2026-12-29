@@ -155,9 +155,13 @@ class Motion(unittest.TestCase):
                 self.assertEqual(r["shown"]["running"], r["first"]["running"])
 
     def test_another_window_in_use_holds_it_still(self):
-        # (none of the scenes built so far keeps a picture to hold: each is stopped, and starts again with the focus)
+        # (Terminal's kinds of screen are held as they are, see test_screens.py; the other scenes keep no picture to hold:
+        # each is stopped, and starts again with the focus)
         for look, r in self.on.items():
             with self.subTest(look):
+                if look.startswith("terminal"):
+                    self.assertEqual([r["away"]["running"], r["again"]["running"]], [r["first"]["running"]] * 2)
+                    continue
                 self.assertEqual([r["away"]["running"], r["away"]["mo"], r["away"]["animations"]], ["", 0, 0])
                 self.assertEqual(r["again"]["running"], r["first"]["running"])
 

@@ -21,6 +21,7 @@ import { setSound, play, lift, phrase, kitOf, TERMINAL_KITS } from "./sound.js";
 import { kept } from "./kept.js";
 import { dates, firstWords } from "./dates.js";
 import { motion, MOTION_KEY } from "./motion.js";
+import { SCREENS, SCREEN_WHY, screenPicture } from "./motion-screen.js";
 
 // ---------------- settings ----------------
 const PAUSE_MS = 15000;         // stillness after a finished thought before a question may come
@@ -1125,7 +1126,7 @@ let keyHeld = false, jumpedAt = -1e9;
 addEventListener("keydown", (e) => { keyHeld = e.repeat; }, true);
 addEventListener("keyup", () => { keyHeld = false; }, true);
 // Gentle motion (src/motion.js, Settings → Look): off unless chosen, and then told of what the writer does
-const move = motion({ entry: entryOf, current: () => focusedEntry() || (lastView && entryOf(lastView)), landing, setPref });
+const move = motion({ entry: entryOf, current: () => focusedEntry() || (lastView && entryOf(lastView)), landing, setPref, screen: () => loadTerminal().screen, screens: showScreens });
 // Keeps the page where place() says while its cards still change height (photos arriving, a new style), each time before
 // it is painted, until the writer moves or types.
 const LONE = ["Shift", "AltGraph", "Control", "Alt", "Meta"];
@@ -2695,6 +2696,17 @@ function uplandRows(tone) {
   return on;
 }
 function setTerminal(patch) { setPref("diary.terminal", JSON.stringify({ ...loadTerminal(), ...patch })); applyLook(); renderLook(); }
+// The Terminal's kinds of screen (src/motion-screen.js), beside the Gentle motion switch, and the kind on the small picture.
+// calm: the system asks for less motion, so there is nothing to choose; runs: it is on the page now; away: another window
+// is in use, and it holds still. Picking one turns gentle motion on.
+function showScreens({ calm, runs, away }) {
+  const box = $("#screen"), { screen } = loadTerminal(), on = localStorage.getItem(MOTION_KEY) === "on";
+  screenPicture($("#set-picture"), dlg.open && runs && terminal() ? screen : "", document.documentElement.dataset.tone, away);
+  box.hidden = !terminal() || calm;
+  if (box.hidden || !dlg.open) return;
+  segRadios(box, SCREENS, on ? screen : "", "c", (v) => { setPref("diary.terminal", JSON.stringify({ ...loadTerminal(), screen: v })); setPref(MOTION_KEY, "on"); move.update(); });
+  if (on) $("#motion-why").textContent = SCREEN_WHY[screen];
+}
 function setAlmanac(patch) { setPref("diary.almanac", JSON.stringify({ ...loadAlmanac(), ...patch })); applyLook(); renderLook(); }
 const setSounds = (patch) => (almanac() ? setAlmanac : setTerminal)(patch);       // (each style has its own)
 $("#sound-on").onclick = () => { const on = !(almanac() ? loadAlmanac() : loadTerminal()).on; if (!on) stopHearing(); setSounds({ on }); };

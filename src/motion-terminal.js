@@ -8,6 +8,7 @@
 //    text itself another colour, in STEPS steps. It makes the browser paint every frame, so it is only used for these.
 // None of these runs when everything has cooled.
 import { words } from "./motion-words.js";
+import { screen } from "./motion-screen.js";
 const STEPS = 20, name = (i) => `mo-terminal-${i + 1}`;
 const LETTER = 165, TRAIL = 190, DAY = 330;       // ms: how slowly each cools (after three times this it is dark)
 const HOLD = 150, RISE = 200, WARM = .5;          // a day warms up while the page still glides, and only if he stays
@@ -51,12 +52,11 @@ function flaws({ current, tune, on, style }) {
   return { hush: (on) => { calm = on; }, stop() { clearTimeout(timer); for (const t of DOES) removeEventListener(t, did, true); gone(); if (!on() || style() !== "terminal") due = 0; } };
 }
 
-// The kind of screen. Soft, the quiet tube, is the only one: its flaws above are all it has. Another kind would be
-// started here instead, set = screen(ctx), and is told of quiet, rest, typed and stop below as this one is.
-const soft = () => ({ quiet() {}, typed() {}, stop() {} });
+// The kind of screen: Soft, the quiet tube, has nothing but its flaws above; the others are in motion-screen.js.
+const soft = { quiet() {}, stop() {} };
 
 export default (ctx) => {
-  const { current } = ctx, tube = flaws({ current, tune: ctx.tune, on: ctx.on, style: () => ctx.style }), set = soft();
+  const { current } = ctx, tube = flaws({ current, tune: ctx.tune, on: ctx.on, style: () => ctx.style }), set = screen(ctx) || soft;
   let sparks = [], ranges = [], paint = null, raf = 0, dead = false, seen = current()?.view, waiting = 0, sweep = 0;
   let edit = Infinity;                                // where the last change to the text began
   let left = [];                                      // blocks the cursor left, to be drawn with the next look at the page
@@ -144,7 +144,6 @@ export default (ctx) => {
 
   // ---- writing: whatever is new in the text (a letter, a pasted line, an undone delete) is warm
   function typed(u) {
-    set.typed();
     const view = u.view, map = (s) => { s.from = u.changes.mapPos(s.from, 1); s.to = u.changes.mapPos(s.to, -1); return s.from < s.to; }; seen = view; tidy();
     for (const s of sparks) if (s.view === view && !s.block && !map(s)) drop(s);
     ranges = ranges.filter((s) => { if (s.view !== view || s.node) return true; if (map(s)) { light(s, s.step); return true; } dark(s); return false; });
@@ -164,6 +163,8 @@ export default (ctx) => {
     cool(); if (from && from.day === e.day) return;
     waiting = setTimeout(() => { const d = { day: true, peak: WARM, rise: RISE, cool: DAY }; for (const x of ctx.kin(e)) warm({ ...d, view: x.view, from: 0, to: x.view.state.doc.length }); const t = e.sec.querySelector("h2 time"); if (t) warm({ ...d, node: t }); }, HOLD);
   }
-  return { typed, moved, arrived, crossed: cool, quiet: (on) => { set.quiet(on); tube.hush(on); if (on) cool(); }, ...(set.rest && { rest: (on) => { set.rest(on); tube.hush(on); } }),
+  let writes = false, away = false;                       // no flaw while he writes, nor while another window is in use
+  const hush = () => tube.hush(writes || away);
+  return { typed, moved, arrived, crossed: cool, quiet: (on) => { writes = on; set.quiet(on); hush(); if (on) cool(); }, ...(set.rest && { rest: (on) => { away = on; set.rest(on); hush(); } }),
     stop() { dead = true; set.stop(); tube.stop(); clearTimeout(waiting); clearTimeout(sweep); cancelAnimationFrame(raf); out(); for (const P of pools.values()) for (const o of P) o.n.remove(); pools.clear(); shut(); sparks = ranges = left = []; } };
 };
