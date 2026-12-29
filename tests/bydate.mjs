@@ -19,7 +19,7 @@ async function stop(failed) {
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop(signal));
 browser.on("error", stop);
 setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.CANDLEWICK_PAGE_SECONDS || 280));
-const CHOICES = { modern: ["moon", "count", "none"], terminal: ["moon", "count", "none"], almanac: ["moon", "sun", "count", "none"], upland: ["birds", "moon", "count", "none"], loom: ["rings", "moon", "count", "none"] };
+const CHOICES = { modern: ["moon", "count", "words", "none"], terminal: ["moon", "count", "words", "size", "none"], almanac: ["moon", "sun", "count", "words", "none"], upland: ["birds", "moon", "count", "words", "none"], loom: ["rings", "moon", "count", "words", "none"] };
 const out = { heads: {}, later: null, picked: null, settings: {} };
 let failed = null;
 try {
@@ -76,7 +76,7 @@ try {
     document.querySelector("#open-settings").click(); await sleep(500); document.querySelector("#tab-look").click(); await sleep(500);
     const seg = [...document.querySelectorAll(".bd-seg")].find((s) => s.offsetParent);
     const got = { before: root.bydate, names: [...seg.querySelectorAll("button")].map((b) => b.textContent) };
-    [...seg.querySelectorAll("button")].find((b) => b.textContent === "Count").click(); await sleep(400);
+    [...seg.querySelectorAll("button")].find((b) => b.textContent === "Day").click(); await sleep(400);
     got.count = { on: root.bydate, why: seg.parentElement.querySelector(".why").textContent, counted: document.querySelectorAll("#days .day h2 > .bd > .bd-ct").length,
       heads: document.querySelectorAll("#days .day h2").length, editor: ed.isConnected && ed.dataset.mark, stored: localStorage.getItem("diary.bydate"),
       picture: document.querySelector("#set-picture .bd")?.textContent || "" };

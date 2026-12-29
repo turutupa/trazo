@@ -18,12 +18,13 @@ from pathlib import Path
 from test_look import ROOT, read
 from test_writing import ESBUILD, browser
 
-CHOICES = {"almanac": ["moon", "sun", "count", "none"], "upland": ["birds", "moon", "count", "none"], "loom": ["rings", "moon", "count", "none"],
-           "terminal": ["moon", "count", "none"], "modern": ["moon", "count", "none"]}
+CHOICES = {"almanac": ["moon", "sun", "count", "words", "none"], "upland": ["birds", "moon", "count", "words", "none"], "loom": ["rings", "moon", "count", "words", "none"],
+           "terminal": ["moon", "count", "words", "size", "none"], "modern": ["moon", "count", "words", "none"]}
+NAMES = {"moon": "Moon", "sun": "Sun", "count": "Day", "words": "Words", "size": "Size", "none": "Nothing", "birds": "Birds", "rings": "Rings"}
 # what each style shows until something else is chosen: what it always showed
 FIRST = {"almanac": "moon", "upland": "birds", "loom": "rings", "terminal": "none", "modern": "none"}
 WHY = {"moon": "As it stood that day", "sun": "How high it stood at noon", "count": "The day of the year", "birds": "One more each day written",
-       "rings": "The dyed ones count the day", "none": ""}
+       "words": "Written that day", "size": "As a file on disk", "rings": "The dyed ones count the day", "none": ""}
 # the style's own rows, the last of which stands just before "By the date" in Settings
 OWN = {"terminal": "Glow", "almanac": "The edge", "upland": "The view", "loom": "Dye", "modern": "Detail"}
 
@@ -50,9 +51,8 @@ def node(script, stored=None, style="modern"):
 class ByTheDate(unittest.TestCase):
     def test_the_choices_of_every_style_and_their_names(self):
         self.assertEqual(node("Object.fromEntries(Object.entries(B.SIGNS).map(([s, l]) => [s, l.map(([v]) => v)]))"), CHOICES)
-        names = {"moon": "Moon", "sun": "Sun", "count": "Count", "none": "Nothing", "birds": "Birds", "rings": "Rings"}
         for style, pairs in node("B.SIGNS").items():
-            self.assertEqual(pairs, [[v, names[v]] for v in CHOICES[style]], style)
+            self.assertEqual(pairs, [[v, NAMES[v]] for v in CHOICES[style]], style)
         self.assertEqual(node("B.WHY"), WHY)
 
     def test_what_is_missing_broken_or_unknown_is_the_style_s_first(self):
@@ -102,12 +102,12 @@ class ByTheDate(unittest.TestCase):
         """signOn(iso): the small sign of a day for the style and choice that are on (for the timeline)."""
         for style, choices in CHOICES.items():
             for c in choices:
-                if c in ("count", "none", "birds") or style == "loom":
+                if c in ("count", "words", "size", "none", "birds") or style == "loom":
                     continue
                 got = node('B.signOn("2024-12-15")', json.dumps({style: c}), style)
                 self.assertTrue(got.startswith("<"), (style, c))
                 self.assertNotIn("Full moon", got)          # (no room for names in a list)
-        for style, c in (("terminal", "count"), ("terminal", "none"), ("upland", "birds"), ("almanac", "count"), ("modern", None)):
+        for style, c in (("terminal", "count"), ("terminal", "words"), ("terminal", "size"), ("loom", "words"), ("terminal", "none"), ("upland", "birds"), ("almanac", "count"), ("modern", None)):
             self.assertEqual(node('B.signOn("2024-12-15")', json.dumps({style: c} if c else {}), style), "", (style, c))
 
     def test_it_is_kept_and_heard_like_the_other_choices(self):
@@ -214,10 +214,11 @@ class ByTheDateInThePage(unittest.TestCase):
                 on, heads = self.heads(style, c)
                 self.assertEqual(on, c, style)
                 for at, h in heads.items():
-                    if c == "none":
+                    # (today, the last one, has nothing written: it has no words and no size)
+                    if c == "none" or (c in ("words", "size") and at == list(heads)[-1]):
                         self.assertEqual((h["signs"], h["marks"], h["text"]), ([], [], ""), (style, at))
                         continue
-                    sign, mark = drawn.get((style, c), ("bd-ct", None))
+                    sign, mark = drawn.get((style, c), ("bd-ct bd-w" if c == "words" else "bd-ct", None))
                     # (and beside the moon of Terminal and Upland, its name on the day it is new, half or full)
                     self.assertEqual([s for s in h["signs"] if s != "bd-ph"], [sign] if sign else [], (style, c, at))
                     if mark:
@@ -248,7 +249,7 @@ class ByTheDateInThePage(unittest.TestCase):
 
     def test_chosen_in_settings_it_shows_at_once_and_is_kept(self):
         p = self.got["picked"]
-        self.assertEqual((p["before"], p["names"]), ("none", ["Moon", "Count", "Nothing"]))
+        self.assertEqual((p["before"], p["names"]), ("none", ["Moon", "Day", "Words", "Size", "Nothing"]))
         c = p["count"]
         self.assertEqual((c["on"], c["why"]), ("count", "The day of the year"))
         self.assertEqual(c["counted"], c["heads"])
@@ -268,7 +269,7 @@ class ByTheDateInThePage(unittest.TestCase):
                 self.assertEqual(row["before"], OWN[style], at)
                 self.assertIn(row["after"], ("Sound", "Night", None), at)
                 self.assertGreaterEqual(row["room"], 0, at)
-                self.assertEqual(row["names"], [[{"none": "Nothing"}.get(c, c.capitalize()), True] for c in CHOICES[style]], at)
+                self.assertEqual(row["names"], [[NAMES[c], True] for c in CHOICES[style]], at)
                 self.assertGreaterEqual(row["smallest"], 14, at)
                 self.assertEqual(row["why"], WHY[FIRST[style]], at)
                 self.assertFalse(row["titled"], at)
