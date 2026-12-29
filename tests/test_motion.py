@@ -262,7 +262,10 @@ class Motion(unittest.TestCase):
                         self.assertLessEqual(tab[2], r["sheet"][2])
                         clear = tab[2] <= r["close"][0] or tab[0] >= r["close"][2] or tab[3] <= r["close"][1] or tab[1] >= r["close"][3]
                         self.assertTrue(clear, (tab, r["close"]))
-                    self.assertEqual(r["tabs"], panes["look"]["tabs"])                                  # (no tab moves as another opens)
+                    # (no tab moves as another opens; where their names show, the open one's is a little bolder: 1px)
+                    for tab, first in zip(r["tabs"], panes["look"]["tabs"]):
+                        for a, b in zip(tab, first):
+                            self.assertLessEqual(abs(a - b), 0 if width <= 600 else 1)
 
     def test_off_is_said_only_while_it_is_off(self):
         # on, nothing beside the switch says "off" (the Terminal names its kind of screen there), and nothing moves
