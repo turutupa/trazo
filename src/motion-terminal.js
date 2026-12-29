@@ -202,8 +202,8 @@ export default (ctx) => {
     cool(); if (from && from.day === e.day) return;
     waiting = setTimeout(() => { const d = { day: true, peak: WARM, rise: RISE, cool: DAY }; for (const x of ctx.kin(e)) warm({ ...d, view: x.view, from: 0, to: x.view.state.doc.length }); const t = e.sec.querySelector("h2 time"); if (t) warm({ ...d, node: t }); }, HOLD);
   }
-  let writes = false, away = false;                       // no flaw while he writes, nor while another window is in use
-  const hush = () => tube.hush(writes || away);
-  return { typed, moved, arrived, crossed: cool, quiet: (on) => { writes = on; set.quiet(on); hush(); if (on) cool(); }, ...(set.rest && { rest: (on) => { away = on; set.rest(on); hush(); } }),
+  let writes = false, elsewhere = false;                  // no flaw while he writes, nor while another window is in use
+  const hush = () => tube.hush(writes || elsewhere);
+  return { typed, moved, arrived, crossed: cool, quiet: (on) => { writes = on; set.quiet(on); hush(); if (on) cool(); }, ...(set.rest && { rest: (on) => { elsewhere = on; set.rest(on); hush(); } }),
     stop() { dead = true; set.stop(); tube.stop(); clearTimeout(waiting); clearTimeout(sweep); cancelAnimationFrame(raf); out(); for (const L of layers.values()) for (const l of Object.values(L)) { l.run?.cancel(); l.n.remove(); } layers.clear(); stale.clear(); shut(); sparks = ranges = left = []; } };
 };
