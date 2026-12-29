@@ -104,6 +104,9 @@ class Timeline(unittest.TestCase):
                     break
                 except OSError:
                     time.sleep(.1)
+            # (a port already taken: the page would talk to whatever answers there)
+            if server.poll() is not None:
+                raise AssertionError(f"the test server could not start on port {port}")
         cls.diary = {n: tmp / f"d{n}" / "diary" for n in cls.days}
         cls.runs = cls.plan()
         done = subprocess.run(["node", str(ROOT / "tests/timeline.mjs"), browser()], input=json.dumps([r for _, r in cls.runs]),
