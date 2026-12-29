@@ -1,11 +1,12 @@
 /* The timeline: the whole diary up the right side, only while it is reached for (src/dates.js). At rest it is not there
    at all (it is made the first time it opens, and hidden after); while it is open <html> carries data-dt and the dates
    beside the page step aside for it. --dt-at is where those dates start (px, from the page), --dt-x0 how far from there
-   each style's spine stands, --dt-w how wide its months are drawn. Text pairs are 4.5:1 or more, nothing under 14 px. */
-.dt { position: fixed; inset: 0; z-index: 6; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .17s var(--ease), visibility 0s .17s;
+   each style's spine stands, --dt-w how wide its months are drawn. Text pairs are 4.5:1 or more, nothing under 14 px.
+   Its root is body > .dt: a tag page's results have a .dt of their own (their dates), which must stay seen. */
+body > .dt { position: fixed; inset: 0; z-index: 6; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .17s var(--ease), visibility 0s .17s;
   font: 400 14px/1 var(--sans); color: var(--muted); -webkit-user-select: none; user-select: none;
   --dt-m: color-mix(in srgb, var(--tick) 72%, var(--muted)); --dt-hot: var(--accent); --dt-x0: 0px; }
-.dt.up { visibility: visible; opacity: 1; transition: opacity .17s var(--ease); }
+body > .dt.up { visibility: visible; opacity: 1; transition: opacity .17s var(--ease); }
 .rail { transition: opacity .15s var(--ease); } [data-dt] .rail { opacity: 0; pointer-events: none; }
 .dt-s { position: absolute; left: calc(var(--dt-at) + var(--dt-x0)); width: var(--dt-w); outline: none; cursor: pointer; pointer-events: none; clip-path: inset(38% -20px); transition: clip-path .28s var(--ease); touch-action: none; }
 .dt.up .dt-s { pointer-events: auto; clip-path: inset(-12px -20px); }
@@ -41,7 +42,7 @@
 .dt-day { left: 2px !important; } .dt-day b { display: inline-block; width: 22px; font-weight: 500; font-size: 15px; font-variant-numeric: tabular-nums; }
 .dt-day.on, .dt-day.on b { color: var(--dt-hot); }
 .dt-day.no::before { content: ""; position: absolute; left: 7px; top: 50%; width: 8px; height: 1px; background: var(--line-strong); }
-@media (prefers-reduced-motion: reduce) { .dt, .dt.up, .dt *, .rail { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { body > .dt, body > .dt.up, body > .dt *, .rail { transition: none !important; } }
 
 /* modern: hairlines and type */
 html[data-style="modern"] .dt-in { border-radius: 14px; box-shadow: 0 14px 34px -16px var(--shadow); background: var(--card-today); }
