@@ -176,7 +176,8 @@ html[data-style="upland"] .kp-sheet { --kp-open: url('data:image/svg+xml,<svg xm
 html[data-style="upland"] .kp-back { background: repeating-linear-gradient(color-mix(in srgb, var(--kp-bg) 60%, transparent) 0 11px, transparent 11px 30px) 8px 9px / 1.3px 100% no-repeat,
   linear-gradient(90deg, var(--kp-cloth) 14px, rgb(0 0 0 / .22) 14px, transparent 24px), var(--kp-bg);
   border-radius: 0 12px 12px 0; box-shadow: 0 0 0 1px color-mix(in srgb, var(--line-strong) 55%, transparent), 0 14px 34px -12px var(--shadow); }
-html[data-style="upland"] .kp-ed { background: linear-gradient(transparent calc(100% - 1px), color-mix(in srgb, var(--line-strong) 34%, transparent) 0) 0 -2px / 100% var(--L); }
+/* (plain paper: a ruling under the words came out of step with them wherever a list's name, a blank line or a chosen
+   text size, line height or font made a line other than --L tall, and then ran through the words) */
 html[data-style="upland"] .kp-sheet:is(.on, .leave) { animation-name: kp-rise; animation-duration: .34s; }
 html[data-style="upland"] .kp-sheet.leave { animation-duration: .26s; }
 @keyframes kp-rise { from { transform: translateY(100%); } }

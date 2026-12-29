@@ -273,7 +273,7 @@ export function createSlash(ctx) {
         box.append(el("b", null, `Nothing called “${this.q}”.`));
         const p = el("p", null, "Keep typing and it stays as words. ");
         const s = suggestFor(this.q, piecesFor(this.view));
-        p.append("Try ", el("code", null, `/${s.cmd}`), ` for ${s.try}.`);
+        if (s) p.append("Try ", el("code", null, `/${s.cmd}`), ` for ${s.try}.`);
         box.append(p); d.append(box);
         d.append(keysRow([[["Esc"], "close"], [null, "closes by itself on the next space"]]));
       } else {
@@ -359,7 +359,8 @@ export function createSlash(ctx) {
       this.quiet = null; this.close();
       if (!m || !it) return;
       remember(it.key === "readable" ? "private" : it.key);
-      if (it.run) it.run(view, m.lineFrom, m.to);
+      // (Keep this adds nothing to the day: only what was typed for it goes, the line's own indentation stays)
+      if (it.run) it.run(view, it.key === "keep" ? m.slash : m.lineFrom, m.to);
       else put(view, m.lineFrom, m.to, it.heading ? `${"#".repeat(this.level)} ` : it.insert);
     }
   });
@@ -369,7 +370,8 @@ export function createSlash(ctx) {
     const line = state.doc.lineAt(sel.head);
     const m = SLASH_AT.exec(state.sliceDoc(line.from, sel.head));
     // the piece replaces the whole start of the line, indentation included: the diary's pieces start at column 0
-    return m && { lineFrom: line.from, to: sel.head, raw: m[2], q: m[2].trim().toLowerCase().replace(/\s+/g, " ") };
+    // (slash: where the "/" itself is, after the indentation)
+    return m && { lineFrom: line.from, slash: line.from + m[1].length, to: sel.head, raw: m[2], q: m[2].trim().toLowerCase().replace(/\s+/g, " ") };
   }
   // The one hint shown when nothing matches: a piece whose everyday words fit what was typed, else the nearest name,
   // else the note under the date.
@@ -383,7 +385,8 @@ export function createSlash(ctx) {
       const dd = dist(w, t);
       if (dd < bd) { bd = dd; best = it; }
     }
-    return bd <= Math.max(2, Math.floor(w.length / 3)) ? best : items.find((it) => it.key === "note");
+    // (the lists have no note under the date: there no hint is given, rather than one for a piece they do not offer)
+    return bd <= Math.max(2, Math.floor(w.length / 3)) ? best : items.find((it) => it.key === "note") || null;
   }
 
   // ---------------- the list-type switcher ----------------
