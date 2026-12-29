@@ -68,7 +68,7 @@ move, Enter opens that day at the line, Esc ("All days") goes back to where you 
 
 Type `/` at the start of a line for the menu of pieces, in four groups that keep their order: Diary (Feeling,
 Memory, Note under the date), Write (Heading, Bullet list, Numbered list, Task, Quote, Pause), Add (Photo, Table) and
-This day (New entry, Private day). It opens on the piece you used last. A line under the list says what the
+This day (New entry, Private day, Keep this). It opens on the piece you used last. A line under the list says what the
 highlighted piece does, with the keys of your key mode (↑ ↓, or `Ctrl+J/K` with vim, `Ctrl+N/P` with emacs; all of
 them always work), `Enter` to insert and `Esc` to close. Typing after the `/` filters, with short names (`/h1` `/h2`
 `/h3`, `/ul`, `/ol`, `/todo`, `/mood`, `/img`, `/new`) and room for a typo (`/bulet`); when nothing matches the menu
@@ -100,6 +100,19 @@ edge adds a column. The ⋯ button by the header, `Ctrl+.` from a cell, or vim's
 Markdown, Edit as Markdown (back with Esc or "Show as table"), add or remove a row or column, delete the table.
 Ctrl+Z undoes any of it. On disk the table stays plain markdown, re-padded on every change so it reads well in any
 editor, and a column of numbers gets `----:` (right-aligned) by itself.
+
+**Kept.** Beside the days there is one page for what stays: films to see, quotes, things for the cottage. It is a
+single file, `DIARY_DIR/kept.md`, made the first time something goes into it. Every heading on it starts a list; under
+it go points, tasks or quotes, written as in a day. The page stays shut until you call for it, and then lies on the
+left: beside the day when the window has room, over it when not. "Kept" at the foot of the window opens and closes
+it (the word shows when the pointer is over the footer), and so does `Ctrl+K`. `Ctrl+H` goes to it and `Ctrl+L` back to
+the day, where you were, even in the middle of a word; `Ctrl+H` again, or the list's name at the top, offers all the
+lists to go to (↑ ↓ or `j` `k`, `Enter`). To keep a line of a day, type `/keep` at the start of the empty line under it (or,
+with vim keys, put the cursor on it, or select some words, and press `Ctrl+Shift+K`), and pick the list: it goes at
+the end of that list with a small date after it, and the day itself is left exactly as it was. Click that date (vim:
+`gx` on the line) to go back to the day it came from. A click on a task's box, or `Ctrl+Enter` on its line, ticks it.
+Kept saves as a day does, and two windows open at once each keep what the other wrote. It is never part of the
+diary's days: it is not counted, not tagged, not searched, and the AI never reads it.
 
 Known dates go in `DIARY_DIR/dates.txt`, one per line: `12-03 your birthday` (every year) or
 `2026-12-24 Christmas Eve in Madrid` (once). They show on the date line, or between cards on days with no entry.
@@ -233,6 +246,10 @@ editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
 | `Ctrl+Shift+L` | change the list under the cursor: bullets, numbers, letters or tasks |
 | `Ctrl+.` | the ⋯ menu of the block under the caret (a table or a photo); vim: `g.` too |
 | `Ctrl+Enter` | open the link or the tag under the caret; vim: `gx` |
+| `Ctrl+K` | open or close Kept (with Emacs keys `Ctrl+K` stays kill-line: click "Kept" at the foot instead) |
+| `Ctrl+H` / `Ctrl+L` | go to Kept / back to the day; `Ctrl+H` once more offers the lists. With Emacs keys both stay Emacs's |
+| `Esc` in Kept | close it and go back to the day |
+| `/keep` at a line start | keep the line in a list in Kept (on an empty line, the line above) |
 
 With vim on, also:
 
@@ -249,6 +266,9 @@ With vim on, also:
 | `:weight 450`, `:size 20` | set the text weight or size (no number: show it) |
 | `:w` | save now (it also saves by itself) |
 | `:entry` | start another entry today, in a card of its own |
+| `Ctrl+Shift+K` | keep the line, or the selected words, in a list in Kept |
+| `{` / `}` in Kept | the previous / next list; `k` on a list's name, or `gO`, offers all the lists |
+| `gx` in Kept | on a kept line, go back to the day it came from |
 
 ## The AI
 
