@@ -119,6 +119,7 @@ class Motion(unittest.TestCase):
         cls.cross = {s: got.pop(0) for s in sorted(GESTURE)}
         cls.cross["plain"], cls.cross["emacs"] = got.pop(0), got.pop(0)
         cls.said = {(s, w): got.pop(0) for s in STYLES for w in (420, 760)}
+        cls.released = real.run([["released"]])[0]
         cls.topics = dict(zip((420, 520, 760, 1300), real.run([["topics", {"width": w}] for w in (420, 520, 760, 1300)])))
 
     # ---- off: nothing
@@ -220,6 +221,12 @@ class Motion(unittest.TestCase):
                     if r["sound"]:                                       # directly above the Sound row
                         self.assertGreater(r["sound"][1], r["title"][3])
                         self.assertLess(r["sound"][1] - r["title"][3], 60)
+
+    def test_a_card_taken_away_takes_its_glow_with_it(self):
+        # (the Terminal's scene kept the layers of its glow, and with them the card's editor, until it stopped)
+        r = self.released
+        self.assertEqual([r["made"], r["glowed"], r["gone"], r["errors"]], [3, 3, 3, []])
+        self.assertEqual(r["kept"], 0)
 
     def test_the_topics_fit_with_no_bar_and_clear_of_the_close_chip(self):
         for width, panes in self.topics.items():

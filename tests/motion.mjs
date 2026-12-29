@@ -200,6 +200,26 @@ try {
       await run(() => document.querySelector("#motion-on").click()); await wait(300); r.back = await see();
       return r;
     },
+    // three new cards for today, a letter typed in each and its glow let paint, then erased, and the empty card taken away
+    // with Backspace, then a key or two in the card above: [cards that came and went, those with a glow drawn while they
+    // were there, those whose glow's layers the scene still keeps in them once they are gone]
+    async released({ motion = true } = {}) {
+      await open({ "diary.motion": motion ? "on" : "", "diary.terminal": JSON.stringify({ screen: "soft" }) });
+      await run(() => { window.__gone = []; });
+      const LAYERS = ".mo-terminal-heat, .mo-terminal-ghosts";
+      let made = 0, glowed = 0;
+      for (let i = 0; i < 3; i++) {
+        const before = await run(() => document.querySelectorAll(".day.today .cm-editor").length);
+        await run(() => document.querySelector(".new-entry:not([hidden])")?.click()); await wait(400);
+        made += (await run(() => document.querySelectorAll(".day.today .cm-editor").length)) - before;
+        await run(() => { const all = document.querySelectorAll(".day.today .cm-editor"); window.__gone.push(all[all.length - 1]); });
+        await press("x"); await wait(300);
+        glowed += await run((q) => (window.__gone.at(-1).querySelector(q) ? 1 : 0), LAYERS);
+        await wait(200); await press("<BS>"); await wait(200); await press("<BS>"); await wait(400);
+      }
+      await press("<Esc>"); await wait(100); await press("k"); await wait(300); await press("j"); await wait(900);
+      return { made, glowed, gone: await run(() => window.__gone.filter((e) => !e.isConnected).length), kept: await run((q) => window.__gone.filter((e) => e.querySelector(q)).length, LAYERS), errors: errors.splice(0) };
+    },
     // Settings' topics at one width, each topic open in turn: whether the row has more than it shows (and a bar to scroll
     // it), where each tab and the close chip stand, the tabs' names as read out, and which one has the focus
     async topics({ width }) {
