@@ -71,8 +71,21 @@ class Base(unittest.TestCase):
 class Routes(Base):
     def test_nothing_is_there_and_reading_creates_nothing(self):
         url = self.serve()
-        self.assertEqual(self.call(url + "/api/kept"), (200, {"text": "", "version": ""}))
+        self.assertEqual(self.call(url + "/api/kept"), (200, {"text": "", "version": "", "diary": self.s.KEPT_DIARY}))
         self.assertFalse((self.diary / "kept.md").exists())
+
+    def test_it_says_which_diary_it_is(self):
+        # the same diary (by another spelling of its folder) is the same one; another folder is another diary
+        url = self.serve()
+        here = self.call(url + "/api/kept")[1]["diary"]
+        self.assertRegex(here, r"^[0-9a-f]{12}$")
+        self.assertEqual(self.call(url + "/api/kept")[1]["diary"], here)
+        os.environ["DIARY_DIR"] = str(self.diary / ".." / "diary")
+        self.assertEqual(importlib.reload(self.s).KEPT_DIARY, here)
+        other = Path(self.tmp.name) / "other"
+        other.mkdir()
+        os.environ["DIARY_DIR"] = str(other)
+        self.assertNotEqual(importlib.reload(self.s).KEPT_DIARY, here)
 
     def test_an_empty_page_creates_no_file(self):
         url = self.serve()
@@ -84,7 +97,7 @@ class Routes(Base):
         code, r = self.call(url + "/api/kept", "PUT", {"text": KEPT, "base": ""})
         self.assertEqual(code, 200)
         self.assertEqual((self.diary / "kept.md").read_text(encoding="utf-8"), KEPT)
-        self.assertEqual(self.call(url + "/api/kept"), (200, {"text": KEPT, "version": r["version"]}))
+        self.assertEqual(self.call(url + "/api/kept"), (200, {"text": KEPT, "version": r["version"], "diary": self.s.KEPT_DIARY}))
 
     def test_reading_never_rewrites_the_file(self):
         url = self.serve()
@@ -274,6 +287,14 @@ class Page(unittest.TestCase):
     def test_writing_in_the_lists_quiets_the_scene(self): self.check("quiet-scene")
     def test_one_cursor(self): self.check("one-cursor")
     def test_not_counted(self): self.check("not-counted")
+    def test_two_windows_joined(self): self.check("merge-cases")
+    def test_closed_during_a_save_the_words_stay(self): self.check("closed-mid-save")
+    def test_a_late_answer_keeps_newer_words_put_aside(self): self.check("answer-after-aside")
+    def test_words_of_another_diary_are_left_alone(self): self.check("other-diary")
+    def test_an_opening_given_up_sends_the_keys_to_the_day(self): self.check("give-up-opening")
+    def test_keep_this_keeps_the_line_it_was_asked_on(self): self.check("keep-late")
+    def test_closed_in_visual_mode_it_opens_in_normal_mode(self): self.check("visual-closed")
+    def test_a_far_day_followed_keeps_the_focus_in_the_day(self): self.check("back-far")
     def test_no_errors_in_the_page(self): self.assertNotIn("errors", self.got)
 
 
