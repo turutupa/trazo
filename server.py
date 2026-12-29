@@ -54,11 +54,51 @@ def read_day(d: str) -> str:
 
 _day_lock = threading.Lock()
 
+# ---------- the order of writes ----------
+# The page numbers its writes (src/saver.js): each carries a number that only rises, also from one opening of the window
+# to the next. For each file the newest number received is remembered here, and a write with an older number that
+# arrives after it (held up on its way, or sent by a window since closed) is answered as overtaken, without writing: so
+# the file is always the text of the newest write that arrived, wherever the others were delayed. Kept in memory only:
+# a write on its way does not outlive the server. A write without a number (the tests, curl) is written as it comes.
+# Which diary this is: a write names the diary it is for, and another diary's is refused (the page's words, and the
+# copies it puts aside in the browser's storage, belong to the address, and another diary may be served there next).
+DIARY_ID = hashlib.sha256(str(DIARY.resolve()).encode("utf-8")).hexdigest()[:12]
+_newest: dict[str, int] = {}
+# A window that opens says its number too (opened): the page it then reads is newer than any write numbered before it,
+# so such a write, still on its way from a window since closed, is overtaken for every file.
+_floor = [0]
 
-def write_day(d: str, text: str) -> None:
+
+def overtaken(name: str, seq: int | None) -> int | None:
+    """The newer number that overtook this write, or None (and the write's number is remembered) when it is the newest
+    for this file. Called with the file's lock held."""
+    if seq is None:
+        return None
+    top = max(_newest.get(name, 0), _floor[0])
+    if seq < top:
+        return top
+    _newest[name] = seq
+    return None
+
+
+def opened(seq: int) -> None:
+    """A window opens with this number, before it reads: a write that is being written now ends first."""
+    with _day_lock, _kept_lock:
+        _floor[0] = max(_floor[0], seq)
+
+
+def other_diary(diary) -> bool:
+    return bool(diary) and diary != DIARY_ID
+
+
+def write_day(d: str, text: str, seq: int | None = None) -> int | None:
+    """None when written; the newer number when this write was overtaken (nothing is written then)."""
     # one write at a time: two windows saving the same day share its temporary file, and each write is whole
-    # (which of the two stays is still the last one: a day has no versions as Kept has)
+    # (which of the two stays is the one sent last: a day has no versions as Kept has)
     with _day_lock:
+        top = overtaken("day/" + d, seq)
+        if top is not None:
+            return top
         p = day_path(d)
         if not text.strip():
             if p.exists():
@@ -72,6 +112,17 @@ def write_day(d: str, text: str) -> None:
         tidy_photos(d, text)
 
 
+def put_day(d: str, text: str, seq: int | None = None, diary: str | None = None) -> tuple[int, dict]:
+    """A day's write as the page sends it: (status, answer). 412 for another diary's, 409 {overtaken} for one a newer
+    write of the same file arrived before."""
+    if other_diary(diary):
+        return 412, {"error": "another diary"}
+    top = write_day(d, text, seq)
+    if top is not None:
+        return 409, {"overtaken": top}
+    return 200, {"ok": True}
+
+
 # ---------- kept ----------
 # Kept (src/kept.js) is one plain page for what stays: DIARY/kept.md, beside the year folders. It is never a day:
 # all_days() lists only DIARY/YYYY/YYYY-MM-DD.md, so nothing that reads the days (the questions, the tag page, the AI)
@@ -82,7 +133,7 @@ KEPT_FILE = DIARY / "kept.md"
 _kept_lock = threading.Lock()
 # Which diary this is, told to the page with the lists: words a window put aside (in the browser's storage, which belongs
 # to the address, not the diary) are only ever brought back into the diary they were written in
-KEPT_DIARY = hashlib.sha256(str(DIARY.resolve()).encode("utf-8")).hexdigest()[:12]
+KEPT_DIARY = DIARY_ID
 
 
 def kept_version(data: bytes | None) -> str:
@@ -100,10 +151,14 @@ def read_kept() -> tuple[str, str]:
         return _kept_now()
 
 
-def write_kept(text: str, base: str) -> tuple[bool, str, str]:
+def write_kept(text: str, base: str, seq: int | None = None) -> tuple[bool | None, str, str | int]:
     """(saved, the text on disk now, its version). Written as a day is: a temporary file, then a replace.
-    Nothing is created for an empty page; a page emptied by hand stays on disk as an empty file, never removed."""
+    Nothing is created for an empty page; a page emptied by hand stays on disk as an empty file, never removed.
+    (None, "", the newer number) when a newer write arrived before this one: nothing is written."""
     with _kept_lock:
+        top = overtaken("kept", seq)
+        if top is not None:
+            return None, "", top
         now, version = _kept_now()
         if base != version:
             return False, now, version
@@ -116,6 +171,28 @@ def write_kept(text: str, base: str) -> tuple[bool, str, str]:
             tmp.write_bytes(data)
             os.replace(tmp, KEPT_FILE)
         return True, text, kept_version(data)
+
+
+def put_kept(req) -> tuple[int, dict]:
+    """The Lists' write as the page sends it, {text, base, seq, diary}: (status, answer). 200 {version} when saved; 409
+    {text, version} (what is on disk) when it was based on another page; 409 {overtaken} when a newer write arrived
+    before it; 412 for another diary's; 400 for anything else."""
+    try:
+        text, base, seq, diary = req["text"], req["base"], req.get("seq"), req.get("diary")
+        if not isinstance(text, str) or not isinstance(base, str) or not isinstance(diary, (str, type(None))):
+            raise TypeError
+        if seq is not None and (not isinstance(seq, int) or isinstance(seq, bool) or seq < 0):
+            raise TypeError
+    except (TypeError, KeyError, AttributeError):
+        return 400, {"error": "bad request"}
+    if other_diary(diary):
+        return 412, {"error": "another diary"}
+    saved, now, version = write_kept(text, base, seq)
+    if saved is None:
+        return 409, {"overtaken": version}
+    if not saved:
+        return 409, {"text": now, "version": version}
+    return 200, {"version": version}
 
 
 # ---------- photos ----------
@@ -1131,6 +1208,8 @@ class H(BaseHTTPRequestHandler):
         after, around = qs.get("after", ""), qs.get("around", "")
         if not all(DATE_RE.match(d) and real_date(d) for d in (before, after, around) if d):
             return self.send(400, {"error": "dates are YYYY-MM-DD"})
+        if qs.get("seq", "").isascii() and qs.get("seq", "").isdigit():      # (the window opens: see "the order of writes")
+            opened(int(qs["seq"]))
         try:
             limit = max(1, min(50, int(qs.get("limit", "10"))))
         except ValueError:
@@ -1165,7 +1244,7 @@ class H(BaseHTTPRequestHandler):
                     span[cur.isoformat()] = ls
                 cur += timedelta(days=1)
         self.send(200, {"today": today, "todayLabels": labels_for(today, table), "days": out, "spanLabels": span,
-                        "older": prev is not None, "prev": prev, "next": nxt,
+                        "older": prev is not None, "prev": prev, "next": nxt, "diary": DIARY_ID,
                         "weekBefore": week_before(every, days[0]) if days else 0})
 
     def dates(self):
@@ -1227,15 +1306,9 @@ class H(BaseHTTPRequestHandler):
         """{text, base}: 200 {version} when saved; 409 {text, version} (what is on disk) when it was based on another."""
         try:
             req = json.loads(self.body() or b"{}")
-            text, base = req["text"], req["base"]
-            if not isinstance(text, str) or not isinstance(base, str):
-                raise TypeError
-        except (ValueError, TypeError, KeyError, AttributeError):       # (ValueError: not JSON, or over 2 MB)
+        except ValueError:                                              # (not JSON, or over 2 MB)
             return self.send(400, {"error": "bad request"})
-        saved, now, version = write_kept(text, base)
-        if not saved:
-            return self.send(409, {"text": now, "version": version})
-        self.send(200, {"version": version})
+        self.send(*put_kept(req))
 
     def do_PUT(self):
         if self.foreign():
@@ -1254,8 +1327,11 @@ class H(BaseHTTPRequestHandler):
             return self.send(e.code, {"error": str(e)})
         except ValueError:
             return self.send(400, {"error": "not text"})
-        write_day(m.group(1), text)
-        self.send(200, {"ok": True})
+        # (the write's number and its diary: see "the order of writes")
+        seq = (self.headers.get("x-cw-seq") or "").strip()
+        if seq and not (seq.isascii() and seq.isdigit()):
+            return self.send(400, {"error": "bad request"})
+        self.send(*put_day(m.group(1), text, int(seq) if seq else None, self.headers.get("x-cw-diary")))
 
     def do_POST(self):
         if self.foreign():

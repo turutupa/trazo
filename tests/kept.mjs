@@ -50,6 +50,8 @@ async function tab(target) {
   await send("Emulation.setDeviceMetricsOverride", { width: 1300, height: 900, deviceScaleFactor: 1, mobile: false });
   // every request the page makes, and the helpers the checks share
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__cwStart = Date.now() - 6000; if (!window.__req) { window.__req = []; const f = window.fetch; window.fetch = (u, o) => { __req.push((o?.method || "GET") + " " + u); return f(u, o); }; }
+    window.asideLeft = () => (localStorage.getItem("diary.keptUnsaved") || "") + (localStorage.getItem("diary.unsaved") || "") || null;      // (what is put aside: where a version before the saver put it, and where the saver does)
+    window.asideClear = () => { localStorage.removeItem("diary.keptUnsaved"); localStorage.removeItem("diary.unsaved"); };
     window.viewOf = (c) => c && (c.cmTile?.view || c.cmView?.view || c.cmTile?.root?.view);
     window.dayV = () => viewOf(document.querySelector(".day.today .cm-content"));
     window.keptV = () => viewOf(document.querySelector(".kp-sheet .cm-content"));
@@ -320,10 +322,10 @@ try {
     const stored = await A.run((k) => {
       localStorage.setItem("diary.keptUnsaved", JSON.stringify([{ id: "other", text: k.text + "\n- Hotel line", base: k.text, version: k.version }]));
       const v = keptV(); v.focus(); v.dispatch({ changes: { from: v.state.doc.length, insert: "\n- Golf line" } }); dispatchEvent(new Event("pagehide"));
-      return localStorage.getItem("diary.keptUnsaved");
+      return asideLeft();
     }, kept);
     await wait(1500); await again();
-    const disk = await onDisk(), left = await A.run(() => localStorage.getItem("diary.keptUnsaved"));
+    const disk = await onDisk(), left = await A.run(() => asideLeft());
     const once = (t, s) => t.split(s).length === 2;
     return [stored.includes("Hotel line") && stored.includes("Golf line") && once(disk, "- Hotel line") && once(disk, "- Golf line") && left === null, stored, disk.split("\n").slice(-4), left];
   });
@@ -395,10 +397,10 @@ try {
       const v = keptV(); v.dispatch({ changes: { from: v.state.doc.length, insert: "\n- Kilo line" } });
     });
     await wait(1500);
-    const aside = await A.run(() => [localStorage.getItem("diary.keptUnsaved"), document.querySelector("#status").textContent]);
+    const aside = await A.run(() => [asideLeft(), document.querySelector("#status").textContent]);
     await A.run(() => { window.fetch = window.__f; });
     await wait(4000);
-    const disk = await onDisk(), left = await A.run(() => localStorage.getItem("diary.keptUnsaved"));
+    const disk = await onDisk(), left = await A.run(() => asideLeft());
     return [!!aside[0]?.includes("Kilo line") && /not saved/.test(aside[1]) && disk.includes("- Kilo line") && left === null, ...aside, left];
   });
   // an unknown word after a slash in the lists stays words: no hint for a piece they do not have, one menu, and Escape
@@ -462,7 +464,7 @@ try {
   });
   // ---- round 2. Lists opened afresh (fresh: with nothing put aside by an earlier check), and a line written at its end
   const lists = async (mode, fresh = true) => {
-    await A.load(mode); if (fresh) await A.run(() => localStorage.removeItem("diary.keptUnsaved"));
+    await A.load(mode); if (fresh) await A.run(() => asideClear());
     await A.inDay(); if (mode === "vim") await A.press("<Esc>");
     await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept"); await wait(800);
   };
@@ -491,7 +493,7 @@ try {
         await atEnd(mode, word); await wait(1100);                // (the save is on its way)
         if (how !== "refused") await more(mode, after);
         await lists(mode, false); await wait(1500);
-        const disk = await onDisk(), here = await A.run(() => keptText()), left = await A.run(() => localStorage.getItem("diary.keptUnsaved"));
+        const disk = await onDisk(), here = await A.run(() => keptText()), left = await A.run(() => asideLeft());
         const ok = disk.includes(word) && (how === "refused" ? disk.includes(`other window ${mode}`) : disk.includes(after)) && here === disk && left === null;
         seen.push([ok, mode, how, disk.split("\n").slice(-4), left]);
       }
@@ -508,7 +510,7 @@ try {
     await A.run(() => dispatchEvent(new Event("pagehide")));                   // (the window is hidden: put aside)
     await A.run(() => { __held.splice(0).forEach((go) => go()); }); await wait(80);
     // the page ends here: nothing more is put aside or sent
-    const left = await A.run(() => { Storage.prototype.setItem = Storage.prototype.removeItem = () => {}; window.fetch = () => new Promise(() => {}); return localStorage.getItem("diary.keptUnsaved"); });
+    const left = await A.run(() => { Storage.prototype.setItem = Storage.prototype.removeItem = () => {}; window.fetch = () => new Promise(() => {}); return asideLeft(); });
     await lists("plain", false); await wait(1500);
     const disk = await onDisk();
     return [disk.includes("Hotel answered late") && disk.includes("India written after"), left, disk.split("\n").slice(-3)];
@@ -520,8 +522,8 @@ try {
     const k = await (await fetch(`${address}/api/kept`)).json(), entry = [{ id: "elsewhere", text: k.text + "\n- Juliet of another diary", base: k.text, version: k.version, diary: "0123456789ab" }];
     await A.run((e) => localStorage.setItem("diary.keptUnsaved", JSON.stringify(e)), entry);
     await lists("plain", false); await wait(1500);
-    const disk = await onDisk(), here = await A.run(() => keptText()), left = await A.run(() => localStorage.getItem("diary.keptUnsaved"));
-    await A.run(() => localStorage.removeItem("diary.keptUnsaved"));
+    const disk = await onDisk(), here = await A.run(() => keptText()), left = await A.run(() => asideLeft());
+    await A.run(() => asideClear());
     return [!disk.includes("Juliet") && !here.includes("Juliet") && left === JSON.stringify(entry) && /^[0-9a-f]{12}$/.test(k.diary || ""), k.diary, left];
   });
   // Lists asked for, then given up before it is read (Ctrl+L, Ctrl+K again, a click in the day): it does not open, and
@@ -529,7 +531,7 @@ try {
   await check("give-up-opening", async () => {
     const seen = [];
     for (const [mode, how, keys] of [["vim", "<C-l>", "dd"], ["plain", "<C-l>", "abc"], ["plain", "<C-k>", "abc"], ["vim", "click", "x"], ["plain", "click", "abc"]]) {
-      await A.load(mode); await A.run(() => localStorage.removeItem("diary.keptUnsaved")); await A.inDay(); if (mode === "vim") await A.press("<Esc>");
+      await A.load(mode); await A.run(() => asideClear()); await A.inDay(); if (mode === "vim") await A.press("<Esc>");
       const was = await A.run(() => dayV().state.doc.toString()), disk = await onDisk();
       await slowRead(900);
       await A.press("<C-k>"); await wait(50);

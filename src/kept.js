@@ -11,10 +11,10 @@ import { Vim, getCM } from "@replit/codemirror-vim";
 import { deleteCharBackward, isolateHistory } from "@codemirror/commands";
 import { openAtCaret } from "./blocks.js";
 import { merge } from "./merge.js";        // (two windows: each save names the page it was based on; see there)
+import { saver, UNSAVED } from "./saver.js";
 
-const SAVE_MS = 700;            // as a day: 0.7 s after the writing stops
 const LINK = /\[([^\]]+)\]\((\d{4}-\d\d-\d\d)\.md\)/;
-const UNSAVED = "diary.keptUnsaved";     // what a window that closed had not saved yet (see flush)
+const OLD = "diary.keptUnsaved";         // where a version before the saver put its words aside (see adopt)
 const short = (iso, now) => new Date(iso + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(iso.slice(0, 4) !== now.slice(0, 4) ? { year: "numeric" } : {}) });
 const long = (iso) => new Date(iso + "T12:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 // A line of a day as words to keep: without its markup (list, task, quote, callout, note or heading marks), a table row as
@@ -39,7 +39,6 @@ export function kept(host) {
   document.body.append(box, pop, live); document.querySelector("#mode").after(word);
   const scroller = box.querySelector(".kp-scroll"), head = box.querySelector(".kp-head"), name = head.firstChild, shut = box.querySelector(".kp-x"), first = box.querySelector(".kp-first");
   let view = null, loading = null, open = false, beside = false, menu = null, used = [];
-  let base = { text: "", version: "" };          // the page as the server last had it
 
   // ---- the page itself: the diary's own editor, and the days at the ends of its lines
   class Back extends WidgetType {
@@ -84,7 +83,7 @@ export function kept(host) {
         if (!u.docChanged) return;
         blank();
         if (!u.transactions.some((tr) => tr.annotation(Transaction.remote))) host.typed(u);
-        clearTimeout(saveTimer); saveTimer = setTimeout(save, SAVE_MS);
+        sv.touch();
         requestAnimationFrame(title);
       }),
     ] }) });
@@ -95,16 +94,11 @@ export function kept(host) {
   // saved (flush), joined with what is on disk now.
   function need() {
     return loading ||= fetch("/api/kept").then((r) => (r.ok ? r.json() : Promise.reject())).then((r) => {
-      base = { text: r.text, version: r.version }; diary = r.diary || "";
+      diary = r.diary || "";
       // (what was put aside in another diary served at this address stays where it is, for that diary)
-      let doc = r.text; const left = leftovers().filter(ours);
-      // A copy put aside while a save was on its way (sent) is based on that save only if the file is exactly what it
-      // sent: it arrived. Refused or lost, the copy is based on the page the server last confirmed
-      const from = (l) => (l.sent != null && r.text === l.sent ? l.sent : l.base ?? r.text);
-      if (left.length === 1 && left[0].version === r.version) doc = left[0].text; else for (const l of left) doc = merge(from(l), l.text, doc);
-      took = left.map((l) => l.id);
-      build(doc);
-      if (doc !== base.text) save(); else forget(doc);
+      adopt(r.text);
+      build(sv.open(r.text, r.version));
+      sv.begin();
       return view;
     }, () => { loading = null; host.toast("The lists could not be read"); return null; });
   }
@@ -114,70 +108,47 @@ export function kept(host) {
   const tick = (pos) => { const L = view.state.doc.lineAt(pos), m = L.text.match(/^(\s*)- \[([ xX])\]/); if (m) view.dispatch({ changes: { from: L.from + m[1].length + 3, to: L.from + m[1].length + 4, insert: m[2] === " " ? "x" : " " }, userEvent: "input" }); return !!m; };
 
   // ---- saving, as safely as a day: a moment after the writing stops, at once when the window is left, again after a failure
-  let saveTimer = 0, busy = false, refused = 0, sent = null;      // sent: the text of the save on its way, while busy
+  // All of it is the saver's (src/saver.js, where the rules are): here is only how Lists is written, read and shown.
   // (a list just begun is no part of the page until it has a name: see begin)
   const now = () => { const t = view.state.doc.toString(); return unnamed() ? t.slice(0, begun.from) + t.slice(begun.to) : t; };
-  // Something here is not on disk: it differs from what the server last had, or from a save still on its way (undone back
-  // to the server's text while that save goes, it is the undo that must be written next)
-  const unsaved = () => now() !== base.text || (busy && now() !== sent);
-  // A save sent as the window is left must be allowed to outlive it (keepalive), but the browser takes no more than 64 KiB
-  // of such: a longer page is left to the copy put aside (aside), and read in at the next opening
-  const put = (text, ver, leaving) => {
-    const body = JSON.stringify({ text, base: ver });
-    return fetch("/api/kept", { method: "PUT", body, keepalive: leaving && new Blob([body]).size < 60000 });
-  };
-  async function save(leaving = false) {
-    clearTimeout(saveTimer);
-    if (!view || busy) return;
-    const text = now();
-    if (text === base.text) return forget(text);
-    busy = true; sent = text;
-    let again = 0, failed = false, saved = false;
-    try {
-      const r = await put(text, base.version, leaving), j = await r.json();
-      if (r.status === 409) { join(j); again = ++refused > 5 ? 1000 : 1; }        // (another window saved: join, then save that)
-      else if (!r.ok) throw new Error();
-      else { refused = 0; base = { text, version: j.version }; saved = true; }
-    } catch { failed = true; again = 3000; }
-    busy = false; sent = null;
-    if (saved) done(text);
+  let diary = "";         // which diary the server serves (the storage belongs to the address, and another may be served there)
+  // A write sent as the window is left must be allowed to outlive it (keepalive), but the browser takes no more than 64 KiB
+  // of such: a longer page is left to the copy put aside, and read in at the next opening
+  async function put(text, { seq, base, leaving }) {
+    const body = JSON.stringify({ text, base, seq, ...(diary ? { diary } : {}) });
+    const r = await fetch("/api/kept", { method: "PUT", body, keepalive: leaving && new Blob([body]).size < 60000 });
+    const j = await r.json().catch(() => null);
+    if (r.ok && typeof j?.version === "string") return { ok: true, version: j.version };
+    if (r.status === 409 && j && "overtaken" in j) return { overtaken: j.overtaken };
+    if (r.status === 409 && typeof j?.text === "string") return { conflict: { text: j.text, version: j.version } };
+    // (only the server's own refusal, 4xx with its reason, says that nothing was written: an answer that is not its own
+    // says nothing of the file)
+    return { refused: true, unwritten: r.status >= 400 && r.status < 500 && typeof j?.error === "string" };
+  }
+  const sv = saver({
+    ...host.saving(), name: "kept", text: now, put, merge, diary: () => diary,
+    // (another diary served at this address meanwhile is not this page's file)
+    get: () => fetch("/api/kept").then((r) => r.json()).then((r) => (diary && r.diary !== diary ? Promise.reject() : r)),
+    show: (to) => replace(to),        // (what another window or hand wrote, joined with what is written here)
     // (the words are put aside at once, not only when the window is left: a window that dies now still leaves them)
-    if (failed) host.say(aside() ? "Lists not saved, will retry" : "Lists not saved, will retry; no copy could be put aside");
-    if (again || now() !== base.text) saveTimer = setTimeout(save, again || SAVE_MS);
+    on: (what, { aside }) => { if (what === "failed") host.say(aside ? "Lists not saved, will retry" : "Lists not saved, will retry; no copy could be put aside"); },
+  });
+  const save = () => (view ? sv.save() : undefined);
+  // Copies put aside by a version before the saver (under OLD: { id, text, base, sent, diary }): this diary's are handed
+  // to it in its own form, the others stay where they are. `file`: the page as it is on disk now, taken as the base of
+  // one that names none.
+  function adopt(file) {
+    try {
+      const l = JSON.parse(localStorage.getItem(OLD)), old = (Array.isArray(l) ? l : l ? [l] : []).filter((x) => x && typeof x.text === "string");
+      const mine = old.filter((x) => !x.diary || !diary || x.diary === diary), rest = old.filter((x) => !mine.includes(x));
+      if (!mine.length) return;
+      const there = JSON.parse(localStorage.getItem(UNSAVED) || "[]");
+      localStorage.setItem(UNSAVED, JSON.stringify((Array.isArray(there) ? there : []).concat(mine.map((x) => (
+        { id: "old-" + x.id, name: "kept", diary: x.diary || diary, shown: x.text, confirmed: typeof x.base === "string" ? x.base : file, sent: typeof x.sent === "string" ? [x.sent] : [] })))));
+      if (rest.length) localStorage.setItem(OLD, JSON.stringify(rest)); else localStorage.removeItem(OLD);
+    } catch { /* left where they are */ }
   }
-  // What windows that were left had not saved yet (flush): one entry for each window, so that two of them closing one
-  // after the other each leave their words. `took`: the entries this window has read into its page (need). `diary`: which
-  // diary the server serves (the storage belongs to the address, and another diary may be served there another time);
-  // entries from before it was written down are taken as this one's.
-  const ME = Math.random().toString(36).slice(2);
-  let took = [], diary = "";
-  const ours = (x) => !x.diary || !diary || x.diary === diary;
-  function leftovers() { try { const l = JSON.parse(localStorage.getItem(UNSAVED)); return (Array.isArray(l) ? l : l ? [l] : []).filter((x) => x && typeof x.text === "string"); } catch { return []; } }
-  // (false: the storage is full or refused)
-  function leave(list) { try { if (list.length) localStorage.setItem(UNSAVED, JSON.stringify(list)); else localStorage.removeItem(UNSAVED); return true; } catch { return false; } }
-  // this window's words, put aside as its entry (the entries it read in are in its text: its own stands for them), with
-  // the page the server last confirmed, and the save on its way if there is one (sent): which of the two the file is
-  // when the copy is read in again tells whether that save arrived (need)
-  const aside = () => leave(leftovers().filter((x) => x.id !== ME && !took.includes(x.id))
-    .concat({ id: ME, text: now(), base: base.text, version: base.version, ...(busy ? { sent } : {}), diary }));
-  // `text` is on disk now: those this window read in, and any other of this diary that says the same, are done with.
-  // So is this window's own, when the page says no more than that; if it has moved on since the save was sent, its words
-  // stay put aside, now based on what was saved (left as it was, it could bring back lines taken away since)
-  function forget(text) {
-    const all = leftovers(), rest = all.filter((x) => !(ours(x) && x.text === text) && x.id !== ME && !took.includes(x.id));
-    took = [];
-    if (rest.length !== all.length) leave(rest);
-  }
-  function done(text) {
-    if (now() === text || !leftovers().some((x) => x.id === ME)) return forget(text);
-    aside(); took = [];
-  }
-  // what another window saved, joined with what is written here; the cursor stays on its words
-  function join(theirs) {
-    const merged = merge(base.text, now(), theirs.text);
-    base = { text: theirs.text, version: theirs.version };
-    replace(merged);
-  }
+  // the cursor stays on its words
   function replace(to) {
     const from = now();
     if (from === to) return;
@@ -187,28 +158,14 @@ export function kept(host) {
     view.dispatch({ changes: { from: a, to: from.length - z, insert: to.slice(a, to.length - z) }, annotations: [Transaction.addToHistory.of(false), Transaction.remote.of(true)] });
   }
   // The window is left, hidden or closed: what is not saved goes at once (keepalive lets it finish after a close), and is
-  // written down here too, in case it is refused while nobody is left to join it: the next opening of Kept brings it in.
-  function flush(leaving) {
-    if (!view || !unsaved()) return;
-    if (leaving) {
-      aside();
-      // (a save already on its way may not hold the last words: these go too, and a refusal is joined at the next opening)
-      if (busy) { put(now(), base.version, true).catch(() => {}); return; }
-    }
-    save(leaving);
-  }
-  addEventListener("blur", () => flush(false));
-  addEventListener("pagehide", () => flush(true));
-  document.addEventListener("visibilitychange", () => { if (document.hidden) flush(true); else fresh(); });
-  addEventListener("focus", fresh);
+  // put aside too, in case it is refused while nobody is left: the next opening of Lists brings it in.
+  const flush = () => { if (view) sv.leave(); };
   // back in this window: what another window saved meanwhile is read in, when nothing here waits to be saved
-  async function fresh() {
-    if (!view || busy || now() !== base.text) return;
-    try {
-      const r = await (await fetch("/api/kept")).json();
-      if (r.version !== base.version && now() === base.text && !busy) { base = { text: r.text, version: r.version }; replace(r.text); }
-    } catch { /* the next save finds out */ }
-  }
+  const fresh = () => { if (view) sv.refresh(); };
+  addEventListener("blur", flush);
+  addEventListener("pagehide", flush);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); else fresh(); });
+  addEventListener("focus", fresh);
 
   // ---- the lists: every heading starts one
   function lists() {

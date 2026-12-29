@@ -21,6 +21,8 @@ import { DYES, LOOM_TILE, loomPicture, dressDay, clothPushed } from "./loom.js";
 import { dressSign, renderByDate, signOn } from "./bydate.js";
 import { setSound, play, lift, phrase, kitOf, TERMINAL_KITS } from "./sound.js";
 import { kept } from "./kept.js";
+import { saver, numbers } from "./saver.js";
+import { merge } from "./merge.js";
 import { keepHost } from "./popover.js";
 import { dates, firstWords } from "./dates.js";
 import { motion, MOTION_KEY } from "./motion.js";
@@ -29,7 +31,6 @@ import { SCREENS, SCREEN_WHY, screenPicture } from "./motion-screen.js";
 // ---------------- settings ----------------
 const PAUSE_MS = 15000;         // stillness after a finished thought before a question may come
 const CARE_MS = 4000;           // stillness before the day is checked for a crisis (no model, no limit)
-const SAVE_MS = 700;
 const settings = {
   ai: false,              // set from the server's settings at start
 };
@@ -1059,53 +1060,41 @@ async function maybeAsk(date) {
 }
 
 // ---------------- saving ----------------
-// A day is saved one save at a time. While one is on its way (`sending`, the text it carries) the page counts as unsaved
-// when it differs from that text, even if it is back to what the server had before (an undo meanwhile); and when the
-// save ends the page is compared once more, and saved again if it changed while the save went.
-const unsavedDay = (c, t = dayText(c)) => t !== c.saved || (c.going != null && t !== c.sending);
+// Each day has its saver, and Lists has one (src/saver.js, where the rules are): here is only how a day is written.
+// `saving`: what the savers of this window share: its id, the numbers of its writes, the storage for what is put aside.
+const saving = {
+  id: Math.random().toString(36).slice(2), numbers: numbers(localStorage, () => Date.now()), store: localStorage,
+  clock: { set: (f, ms) => setTimeout(f, ms), clear: (t) => clearTimeout(t) },
+};
+let diaryId = "";       // which diary the server serves: a write names it, and another diary served at this address refuses it
+// One write of a day's text. A refusal (500, 413) is tried again as a failed connection is.
+// (the browser lets no more than 64 KiB outlive the page, counted in bytes: a longer day asked for so would not be
+// sent at all, so it goes as an ordinary write, and the copy put aside stands for it)
+async function putDay(date, text, { seq, leaving }) {
+  const r = await fetch(`/api/day/${date}`, { method: "PUT", body: text, headers: { "x-cw-seq": String(seq), ...(diaryId ? { "x-cw-diary": diaryId } : {}) },
+    keepalive: leaving && new Blob([text]).size < 60000 });
+  const j = await r.json().catch(() => null);
+  if (r.ok && j?.ok === true) return { ok: true };
+  if (r.status === 409 && j && "overtaken" in j) return { overtaken: j.overtaken };
+  // (only the server's own refusal, 4xx with its reason, says that nothing was written: an answer that is not its own
+  // says nothing of the file)
+  return { refused: true, unwritten: r.status >= 400 && r.status < 500 && typeof j?.error === "string" };
+}
+// (a day with no words has no file: its text is none, whatever blank lines the page shows)
+const daySaver = (day) => saver({
+  ...saving, name: "day/" + day.date, text: () => { const t = dayText(day); return t.trim() ? t : ""; }, put: (text, w) => putDay(day.date, text, w), merge, diary: () => diaryId,
+  on: (what, { leaving }) => { if (what === "failed") status("not saved, will retry"); else if (!leaving) status(what === "saving" ? "saving…" : undefined); },
+});
+// (`:w`, and what must go at once: true when the day as it is shown is on disk)
 async function save(date) {
   const card = cards.get(date);
-  if (!card) return;
-  while (card.going) await card.going;          // (the save on its way first; then what the page is by then)
-  if (cards.get(date) !== card) return true;
-  const text = dayText(card);
-  if (text === card.saved) return true;
-  return send(date, card, text, false);
-}
-// One save of a day's text. A refusal (500, 413) is tried again as a failed connection is, also for the save sent as the
-// window is left (if the window was only left for a while, it is still there to try again).
-async function send(date, card, text, leaving) {
-  let done;
-  card.going = new Promise((r) => (done = r)); card.sending = text;
-  if (!leaving) status("saving…");
-  let ok = false;
-  // (the browser lets no more than 64 KiB outlive the page, counted in bytes: a longer day asked for so would not be
-  // sent at all, so it goes as an ordinary save)
-  try { ok = (await fetch(`/api/day/${date}`, { method: "PUT", body: text, keepalive: leaving && new Blob([text]).size < 60000 })).ok; } catch { /* below */ }
-  if (ok) card.saved = text;
-  card.going = card.sending = null; done();
-  clearTimeout(card.saveTimer);
-  if (!ok) { status("not saved, will retry"); card.saveTimer = setTimeout(() => save(date), 3000); return false; }
-  if (!leaving) status();
-  // (typed or undone while it went: that is saved too, after the usual pause)
-  if (cards.get(date) === card && dayText(card) !== card.saved) card.saveTimer = setTimeout(() => save(date), SAVE_MS);
-  return true;
+  return card ? card.saver.save() : undefined;
 }
 
-// Saving never waits on the writer: besides the save 0.7 s after typing stops, anything unsaved goes out at once
+// Saving never waits on the writer: besides the write 0.7 s after typing stops, anything unsaved goes out at once
 // when the diary loses focus (Alt+C hides it), is hidden or closes. keepalive lets the request finish after close.
 function flushAll() {
-  for (const [date, c] of cards) {
-    const t = dayText(c);
-    if (!unsavedDay(c, t)) continue;
-    clearTimeout(c.saveTimer);
-    if (!c.going) { send(date, c, t, true); continue; }
-    // (a save is still on its way with other words: these cannot wait for it if the window is closing. If the window
-    // stays, the end of that save compares the page once more, and a refusal of these is tried again)
-    fetch(`/api/day/${date}`, { method: "PUT", body: t, keepalive: new Blob([t]).size < 60000 })
-      .then((r) => { if (!r.ok) throw new Error(); })
-      .catch(() => { clearTimeout(c.saveTimer); c.saveTimer = setTimeout(() => save(date), 3000); });
-  }
+  for (const c of cards.values()) c.saver.leave();
 }
 addEventListener("blur", flushAll);
 addEventListener("pagehide", flushAll);
@@ -1969,8 +1958,15 @@ function makeCard(date, text, labels) {
   el.setAttribute("aria-labelledby", `d-${date}`);
   const day = { date, el, entries: [], timer: null, lastAsked: null };
   cards.set(date, day);
+  day.saver = daySaver(day);
   splitDay(text).forEach((p, i) => addEntry(day, p.text, p.time, i === 0 ? labels : null));
-  day.saved = dayText(day);
+  // What a window that closed could not write is put back (the saver's copy put aside): the day is made again with it
+  const was = dayText(day), doc = day.saver.open(was.trim() ? was : "");
+  if (doc !== was && (doc.trim() || was.trim())) {
+    for (const e of day.entries.splice(0)) { e.view.destroy(); e.el.remove(); }
+    splitDay(doc).forEach((p, i) => addEntry(day, p.text, p.time, i === 0 ? labels : null));
+  }
+  day.saver.begin();
   showWritten(day);
   if (date === today) addNewEntryLink(day);
   return el;
@@ -2129,8 +2125,7 @@ function addEntry(day, text, time, labels) {
           if (atCaret(u)) followLine(u.view);
           keySound();
           showNewEntryLink(day); wrote(day);
-          clearTimeout(day.saveTimer);
-          day.saveTimer = setTimeout(() => save(date), SAVE_MS);
+          day.saver.touch();
           clearTimeout(day.timer);
           day.timer = setTimeout(() => maybeAsk(date), PAUSE_MS);
           clearTimeout(day.careTimer);
@@ -3837,7 +3832,7 @@ const keptPage = kept({
     tables, listCursor, preview, smoothCursor, slashMenu,
     EditorView.editorAttributes.of(({ state }) => (noLetter(state) ? { class: "cw-no-letter" } : null)),
   ],
-  keysMode, showMode, toast, reduced: reducedMotion, today: () => today || localToday(),
+  keysMode, showMode, toast, reduced: reducedMotion, today: () => today || localToday(), saving: () => saving,
   // a key's sound, and writing in the lists quiets a scene as writing in a day does (the Terminal's screen hears the keys
   // itself, and its afterglow is for the days)
   typed: (u) => { keySound(); if (!move.running().startsWith("terminal")) move.edited(u, null); },
@@ -3856,9 +3851,10 @@ keepHost({ can: (view) => !!cardOf(view)?.date, keep: (view, words, by) => keptP
 async function start() {
   ping(true); setInterval(() => { ping(); checkDay(); }, 60000);
   // The diary never waits for the AI: its first answer looks the graphics card up, which can take seconds.
-  const [r] = await Promise.all([fetch("/api/days?limit=10").then((a) => a.json()), syncPrefs()]);
+  // (the window says its number as it opens: a write still on its way from a window since closed is not written after this)
+  const [r] = await Promise.all([fetch(`/api/days?limit=10&seq=${saving.numbers.next()}`).then((a) => a.json()), syncPrefs()]);
   loadSettings();
-  today = r.today; older = r.older; daysEl.dataset.weekBefore = r.weekBefore || 0;
+  today = r.today; older = r.older; daysEl.dataset.weekBefore = r.weekBefore || 0; diaryId = r.diary || "";
   renderBatch(r.days, r.spanLabels, r.todayLabels, false);
   status();
   requestAnimationFrame(() => {

@@ -21,10 +21,15 @@ function matchLines(a, b) {
   }
   return map;
 }
+const HEAD = /^#{1,3} /;
 export function merge(base, mine, theirs) {
   if (mine === base || theirs === mine) return theirs;
   if (theirs === base) return mine;
-  const B = base.split("\n"), M = mine.split("\n"), T = theirs.split("\n"), mm = matchLines(B, M), tm = matchLines(B, T), out = [];
+  // (the end of the last line is no line of its own: one side's would else come to stand between the two sides' points.
+  // The joined text ends as the side that changed its end does)
+  const ends = (t) => t.endsWith("\n"), lines = (t) => (ends(t) ? t.slice(0, -1) : t).split("\n");
+  const last = (ends(base) ? ends(mine) && ends(theirs) : ends(mine) || ends(theirs)) ? "\n" : "";
+  const B = lines(base), M = lines(mine), T = lines(theirs), mm = matchLines(B, M), tm = matchLines(B, T), out = [];
   const same = (x, y) => x.length === y.length && x.every((l, i) => l === y[i]);
   let pb = 0, pm = 0, pt = 0;
   // the name of the list a line is in (the heading above it on its own side): the same point added under two different
@@ -38,6 +43,13 @@ export function merge(base, mine, theirs) {
     if (h < 0) return [X, []];
     while (h > 0 && !X[h - 1].trim()) h--;
     return [X.slice(0, h), X.slice(h)];
+  };
+  // the name of the list that began in these lines (X, a side's lines between two that stayed) and that line k is in:
+  // null for a line above the first of them; blank lines before a name go with it
+  const began = (X, k) => {
+    if (!X[k].trim()) { let n = k; while (n < X.length && !X[n].trim()) n++; if (n < X.length && HEAD.test(X[n])) return X[n]; }
+    for (let i = k; i >= 0; i--) if (HEAD.test(X[i])) return X[i];
+    return null;
   };
   // the lines between two that are still where they were on both sides
   const part = (b, m, t) => {
@@ -62,10 +74,26 @@ export function merge(base, mine, theirs) {
       seen.set(l, n);
       if (n <= count(Bs, l)) return;
       const twin = added.findIndex(([x, h]) => x === l && h === under(M, pm + k));
-      if (twin >= 0) added.splice(twin, 1); else Mk.push(l);
+      if (twin >= 0) added.splice(twin, 1); else Mk.push([l, began(Ms, k)]);
     });
-    // what each side added to the list above comes before any list the other began (theirs, then mine)
-    const [t0, t1] = lead(Tk), [m0, m1] = lead(Mk);
+    // What each side added to the list above comes before any list the other began (theirs, then mine). A point of
+    // mine under a list that began here stays under that list's name: at the end of that list where theirs began it
+    // too, else after theirs with its own name
+    const [t0, t1] = lead(Tk), m0 = [], m1 = [];
+    for (const [l, h] of Mk) {
+      const at = h == null ? -1 : t1.indexOf(h);
+      if (h == null) m0.push(l);
+      else if (at < 0) m1.push(l);
+      else {
+        let e = at + 1;
+        while (e < t1.length && !HEAD.test(t1[e])) e++;
+        while (e > at + 1 && !t1[e - 1].trim()) e--;
+        t1.splice(e, 0, l);
+      }
+    }
+    // (a list of mine that began after a blank line still does: that line was theirs too, and came with their list)
+    const lone = m1.length && HEAD.test(m1[0]) && !(Ms[Ms.indexOf(m1[0]) - 1] ?? "x").trim() && (t1.at(-1) ?? m0.at(-1) ?? t0.at(-1) ?? out.at(-1));
+    if (lone && lone.trim()) m1.unshift("");
     out.push(...t0, ...m0, ...t1, ...m1);
   };
   for (let i = 0; i < B.length; i++) {
@@ -74,5 +102,5 @@ export function merge(base, mine, theirs) {
     pb = i + 1; pm = mm[i] + 1; pt = tm[i] + 1;
   }
   part(B.length, M.length, T.length);
-  return out.join("\n");
+  return out.join("\n") + (out.length && out.some((l) => l) ? last : "");
 }

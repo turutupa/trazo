@@ -1,0 +1,216 @@
+// Saving, for a day and for Lists alike: one saver for each file. Nothing of the page is in here (tests/saver.mjs runs
+// it in node, with the server's own functions and a made-up clock and network).
+//
+// The rules, all of them:
+//  1. Every write carries a number that only rises, also from one opening of the window to the next (numbers). The
+//     server writes a file's writes in the order of their numbers: one that arrives after a newer one is answered as
+//     overtaken and not written (server.py, "the order of writes").
+//  2. The saver knows three things: the text shown, the newest write sent (its text, and whether it is on its way, was
+//     confirmed or failed), and the last text the server confirmed.
+//  3. A write is needed when the text shown is not the text of the newest write, or the newest write failed: refused,
+//     lost, overtaken, or not answered within LOST_MS. (So an undo back to the confirmed text while a write of other
+//     words is unsettled is written.)
+//  4. Any end of a write only asks rule 3 again. Only an answer to the newest write confirms anything. No write waits
+//     for another: the numbers put them in order.
+//  5. Leaving the window (hidden, closed, out of focus) asks rule 3 too, at once; the write gets its number like any
+//     other, and may outlive the window. A write on its way that may not is sent again as one that may.
+//  6. Lists: a write names the version of the file it is based on. When the file is another, the server answers with
+//     what is there. If that is the confirmed text or a text this window sent, it is taken as confirmed and nothing is
+//     joined; only a file that is neither is joined with the text shown (merge), from the one of those texts it was
+//     written from (meet).
+//  7. The copy put aside (in the browser's storage) holds the text shown, the confirmed text and the texts sent and not
+//     confirmed. It is written when a write fails and when the window is left with something unsettled, kept current
+//     while it exists, and removed only when the text shown is confirmed. The next opening reads it by rule 6.
+//  8. "Saved" (save, saved) is said only of a text the server confirmed for the newest write.
+export const SAVE_MS = 700;        // a write, this long after the writing stops
+export const RETRY_MS = 3000;      // a failed write is tried again
+export const LOST_MS = 8000;       // a write not answered for this long counts as lost
+export const UNSAVED = "diary.unsaved";
+
+// The numbers of this window's writes: the clock's time, or one more than the last (kept in the storage when it can
+// be, so that they rise from one opening to the next whatever the clock does); above(n) after the server said a newer
+// number than ours was there.
+export function numbers(store, now) {
+  let last = 0;
+  const kept = () => { try { return +store.getItem("diary.saveSeq") || 0; } catch { return 0; } };
+  return {
+    next() {
+      last = Math.max(now(), last + 1, kept() + 1);
+      try { store.setItem("diary.saveSeq", String(last)); } catch { /* the clock alone, then */ }
+      return last;
+    },
+    above(n) { if (Number.isSafeInteger(n) && n > last) last = n; },
+  };
+}
+
+// a text's lines, each with how often it is there (blank lines say nothing of where a text came from)
+const count = (t) => { const m = new Map(); for (const l of t.split("\n")) if (l.trim()) m.set(l, (m.get(l) || 0) + 1); return m; };
+// how far two texts are from each other: the lines one has and the other has not
+function far(a, b) {
+  const m = count(a);
+  let d = 0;
+  for (const [l, n] of count(b)) { const k = m.get(l) || 0; d += Math.abs(n - k); m.delete(l); }
+  for (const n of m.values()) d += n;
+  return d;
+}
+// whether the file may have been written from `k`, a text sent since `confirmed`: every line k added to the confirmed
+// text is in the file, and every line it took away is not
+function reached(confirmed, k, file) {
+  const C = count(confirmed), K = count(k), F = count(file);
+  for (const l of new Set([...C.keys(), ...K.keys()])) {
+    const c = C.get(l) || 0, n = K.get(l) || 0, f = F.get(l) || 0;
+    if (n > c ? f < n : n < c && f > n) return false;
+  }
+  return true;
+}
+// Rule 6. `known`: the confirmed text, then the texts sent since, oldest first; the file is `file`. What the page should
+// show: the text shown as it is when the file is one of ours; else the two joined, from the text the file was written
+// from: the confirmed text, or a text sent since that reached the file (reached), whichever is nearest to the file (of
+// two as near, the one sent last). From a sent text that never arrived, the join would take its words for taken away.
+export function meet(known, shown, file, merge) {
+  if (file === shown || known.includes(file)) return shown;
+  let base = known[0], least = far(base, file);
+  for (const k of known.slice(1)) { const d = far(k, file); if (d <= least && reached(known[0], k, file)) { least = d; base = k; } }
+  return merge(base, shown, file);
+}
+
+// o: name (the file: "kept", "day/2026-12-29"), text() (the text shown), put(text, { seq, base, diary, leaving }) (one
+// write; resolves to { ok, version } | { conflict: { text, version } } | { overtaken: n } | { refused: true, unwritten:
+// whether the answer says that nothing was written }, or rejects when no answer came), merge(base, mine, theirs),
+// show(text) (a joined text goes into the editor), get() (Lists: the file as it is now, { text, version }), numbers (see
+// above), diary() (which diary the page shows), store ({ getItem, setItem, removeItem }: the browser's storage), clock
+// ({ set(f, ms), clear(id) }), on(what, more) (for the page's words: "saving", "saved", "failed" { aside: whether a copy
+// could be put aside }), id (this window).
+export function saver(o) {
+  const { name, clock } = o, merge = o.merge || ((base, mine) => mine);
+  let confirmed = { text: "", version: "" };
+  let newest = { text: "", state: "ok" };       // state: "going" | "ok" | "failed"
+  // texts sent and not confirmed, oldest first, each with how many writes of it may still have been or be written (a
+  // write that was answered and not written is none): the file may be any of them
+  const unsure = new Map();
+  let era = 0;                                  // (which filling of `unsure` a write was counted in: it is emptied at each confirmation)
+  let timer = null, parked = false, took = [], clashes = 0;
+
+  const needed = () => o.text() !== newest.text || newest.state === "failed";
+  const settled = () => newest.state === "ok" && o.text() === newest.text;
+  const wait = (ms) => { clock.clear(timer); timer = clock.set(() => { timer = null; check(false); }, ms); };
+
+  // ---- rule 7: the copy put aside. One entry for each window and file: { id, name, diary, shown, confirmed, sent }
+  const ours = (x) => x.name === name && (!x.diary || !o.diary() || x.diary === o.diary());
+  const mine = (x) => ours(x) && (x.id === o.id || took.includes(x.id));
+  function all() {
+    try { const l = JSON.parse(o.store.getItem(UNSAVED)); return Array.isArray(l) ? l.filter((x) => x && typeof x.shown === "string" && typeof x.confirmed === "string" && Array.isArray(x.sent)) : []; } catch { return []; }
+  }
+  function keep(list) { try { if (list.length) o.store.setItem(UNSAVED, JSON.stringify(list)); else o.store.removeItem(UNSAVED); return true; } catch { return false; } }
+  // (the entries this window read in are in its text: its own stands for them)
+  function park() {
+    const l = all(), ok = keep(l.filter((x) => !mine(x)).concat({ id: o.id, name, diary: o.diary(), shown: o.text(), confirmed: confirmed.text, sent: [...unsure.keys()] }));
+    if (ok) { parked = true; took = []; }
+    // (the storage takes no more: this window's older copy must not stay as it is, or the next opening would take its
+    // text for newer than the file's)
+    else if (parked && keep(l.filter((x) => !(ours(x) && x.id === o.id)))) parked = false;
+    return ok;
+  }
+  function drop() {
+    if (!parked && !took.length) return;
+    const l = all(), rest = l.filter((x) => !mine(x));
+    if (rest.length === l.length || keep(rest)) { parked = false; took = []; }
+  }
+
+  // ---- rules 3 to 5
+  function check(leaving) {
+    if (settled()) return drop();        // (also when the text shown came back to the confirmed text by itself: an undo)
+    // (a write of this text on its way is enough. But a window that is left may be gone before it ends, and a write not
+    // sent as one that may outlive the window may go with it: then the text is sent again, as one that may)
+    if (!needed() && !(leaving && newest.state === "going" && !newest.leaving)) return;
+    send(leaving);
+  }
+  function send(leaving) {
+    clock.clear(timer); timer = null;
+    const text = o.text(), w = { text, state: "going", seq: o.numbers.next(), leaving, era };
+    w.done = new Promise((r) => (w.end = r));
+    newest = w;
+    unsure.set(text, (unsure.get(text) || 0) + 1);
+    if (unsure.size > 50) unsure.delete(unsure.keys().next().value);       // (a long while without the server)
+    if (parked) park();
+    o.on?.("saving", { leaving });
+    w.lost = clock.set(() => { if (w.state === "going") answer(w, null, leaving); }, LOST_MS);
+    o.put(text, { seq: w.seq, base: confirmed.version, diary: o.diary(), leaving }).then((r) => answer(w, r, leaving), () => answer(w, null, leaving));
+    return w;
+  }
+  // (r: null when no answer came. An answer that comes after its write was given up for lost still counts, while that
+  // write is the newest)
+  function answer(w, r, leaving) {
+    clock.clear(w.lost);
+    // (answered, and not written: its text is one sent write less that the file may be)
+    if (r && !r.ok && w.era === era && (r.conflict || "overtaken" in r || r.unwritten)) {
+      w.era = -1;
+      const n = unsure.get(w.text);
+      if (n > 1) unsure.set(w.text, n - 1); else unsure.delete(w.text);
+    }
+    if (w !== newest || w.state === "ok") return w.end();      // rule 4
+    let again = 0;
+    if (r?.ok) {
+      w.state = "ok"; confirmed = { text: w.text, version: r.version || "" }; unsure.clear(); era++; clashes = 0;
+    } else if (r?.conflict) {
+      // rule 6 (the server remembered this write's number: none sent before it can change the file after this answer)
+      const shown = o.text(), to = meet([confirmed.text, ...unsure.keys()], shown, r.conflict.text, merge);
+      confirmed = { text: r.conflict.text, version: r.conflict.version }; unsure.clear(); era++;
+      newest = { text: confirmed.text, state: "ok" };
+      if (to !== shown) o.show(to);
+      again = ++clashes > 5 ? 1000 : 1;
+    } else if (r && "overtaken" in r) {
+      w.state = "failed"; o.numbers.above(r.overtaken); again = ++clashes > 5 ? 1000 : 1;
+    } else {
+      w.state = "failed"; again = RETRY_MS;
+    }
+    if (settled()) { drop(); o.on?.("saved", { leaving }); }
+    else if (again === RETRY_MS) o.on?.("failed", { aside: park() });
+    else if (parked) park();
+    w.end();
+    if (needed()) wait(again || SAVE_MS);
+  }
+
+  return {
+    // The file as it was read, with what was put aside for it: the text to show. Then begin(), once text() answers.
+    open(text, version = "") {
+      confirmed = { text, version }; unsure.clear(); newest = { text, state: "ok" };
+      const left = all().filter(ours);
+      took = left.map((x) => x.id);
+      let doc = text;
+      for (const a of left) doc = meet([a.confirmed, ...a.sent], a.shown, doc, merge);
+      return doc;
+    },
+    begin() { if (needed()) { park(); check(false); } else drop(); },
+    // the text shown changed
+    touch() { wait(SAVE_MS); },
+    // the window is left: hidden, closed or out of focus
+    leave() { if (!settled()) park(); check(true); },
+    // `:w`: true when the text shown as it was asked is confirmed
+    async save() {
+      clock.clear(timer); timer = null;
+      for (;;) {
+        if (newest.state === "going") { await newest.done; continue; }
+        if (!needed()) return true;
+        const w = send(false);
+        await w.done;
+        if (w === newest) return w.state === "ok";
+      }
+    },
+    // Lists, back in the window: what was written to the file meanwhile is read in, when nothing here waits
+    async refresh() {
+      if (!o.get || !settled()) return;
+      const was = confirmed, sent = newest;
+      let r;
+      try { r = await o.get(); } catch { return; }       // (the next write finds out)
+      // (written or confirmed here while the reading was on its way: what it brings may be older than the page)
+      if (confirmed !== was || newest !== sent || !settled() || r.version === confirmed.version) return;
+      const shown = o.text(), to = meet([confirmed.text], shown, r.text, merge);
+      confirmed = { text: r.text, version: r.version }; newest = { text: r.text, state: "ok" };
+      if (to !== shown) o.show(to);
+      if (needed()) wait(1);
+    },
+    saved: settled,
+    unsettled: () => !settled(),
+  };
+}
