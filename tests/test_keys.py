@@ -260,9 +260,11 @@ class Keys(unittest.TestCase):
                 {"wait": 300}, {"js": f"[onDay(), textOf('{TOMORROW}')]", "name": "after"}, {"wait": 1500}, {"js": disk(TOMORROW), "name": "disk"},
                 {"js": f"(window.Date = __R, fetch('/api/day/{TOMORROW}', {{ method: 'PUT', body: '' }}).then((r) => r.ok))", "name": "cleaned"}])
         # A day far back opened from a tag page, its days slow to come: what he types meanwhile goes where he was, whole
+        # (each run has a line of its own with the tag: the words typed in the one before are in its tag)
         for keys, write in (("plain", "xyz"), ("vim", "ixyz<Esc>")):
             run(f"tag page far {keys}", keys, [
-                {"js": f"(v => (v.focus(), v.dispatch({{ selection: {{ anchor: v.state.doc.toString().indexOf('#walk') + 2 }} }}), 1))({day_view(TODAY)})"},
+                {"js": f"(v => {{ const n = v.state.doc.length, t = '\\nAgain a #walk here.'; v.focus(); "
+                       f"v.dispatch({{ changes: {{ from: n, insert: t }}, selection: {{ anchor: n + t.indexOf('#walk') + 2 }} }}); return 1; }})({day_view(TODAY)})"},
                 {"keys": "<Esc>"} if keys == "vim" else {"wait": 50}, {"js": f"textOf('{TODAY}')", "name": "before"},
                 {"keys": "gx" if keys == "vim" else "<C-CR>"}, {"until": "!!document.querySelector('#tagpage .hit')", "name": "opened"}, {"wait": 300},
                 {"keys": "G", "after": 100}, {"hold": r"/api/days\?around="}, {"keys": "<CR>", "after": 300},
