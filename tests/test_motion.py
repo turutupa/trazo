@@ -43,7 +43,7 @@ class Diary:
             shutil.copytree(ROOT / "src", src)
             (src / "motion.js").write_text(NO_MOTION, encoding="utf-8")
         build = {"entryPoints": [str(src / "app.js")], "outfile": str(app / "static/app.js"), "bundle": True, "format": "esm", "target": "es2022",
-                 "nodePaths": [str(ROOT / "node_modules")]}
+                 "nodePaths": [str(ESBUILD.parents[2])]}          # (the packages beside esbuild, for a copy of src outside the checkout)
         subprocess.run(["node", "--input-type=module", "-"], input=f'import esbuild from "{ESBUILD.as_uri()}"; await esbuild.build({json.dumps(build)});',
                        text=True, check=True, timeout=60)
         # today, yesterday in two entries, and four days before
