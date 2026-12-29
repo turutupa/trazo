@@ -82,6 +82,7 @@ class UplandMotion(unittest.TestCase):
                 self.assertTrue(b["clear"])
                 self.assertEqual(b["wing"], b["dark"] if look.endswith("dark") else b["bird"])
                 self.assertEqual(b["dates"], b["bird"])                    # the birds by the dates keep their own colour
+                self.assertEqual([b["underDates"], b["afterDates"]], ["hidden", "visible"])   # none behind the timeline of dates
 
     def test_another_window_in_use_holds_it_still(self):
         for look, r in self.on.items():

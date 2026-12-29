@@ -19,7 +19,7 @@ const VIEWS = {
   moor: { mid: [190, 1], near: [70, 2], mist: [.9, .6] },
   coast: { near: [70, 2], mist: [.7, 0], sea: true },
 };
-const T = 48, FOOT = 230, LIFE = 9.6, STEP = .05, SWAY = .074, RATE = 8, FLYING = 16;
+const T = 48, FOOT = 230, LIFE = 9.6, STEP = .05, SWAY = .074, RATE = 7, FLYING = 16;
 const between = (a, b) => a + Math.random() * (b - a), f2 = (n) => n.toFixed(2), f3 = (n) => n.toFixed(3);
 // a value in a closed table (its last is its first) at q, 0 to 1, between its places
 const at = (L, q) => { const x = (((q % 1) + 1) % 1) * (L.length - 1), i = Math.floor(x); return L[i] + (L[i + 1] - L[i]) * (x - i); };
@@ -264,8 +264,14 @@ export default (ctx) => {
     const y = tune.lane || SKY.find((v) => clear(v, tall)) || VALLEY, W = w + span + 40, long = W / ((geese ? 46 : 62) * (wide ? 1.25 : 1) * between(.94, 1.06)), dip = box("dip"), way = box("flock", `top:${FOOT - y}px`); way.append(dip);
     air = []; flying = 0;
     dip.append(...S.map(([x, v], i) => { const b = bird(geese, z * (i ? between(.88, 1) : 1)), p = box("place", `left:${f2(x)}px;top:${f2(v - mid)}px`); p.append(b); return p; }));
-    const rise = between(6, 9), bow = between(0, 6.28); let fade = 0, low = y <= VALLEY;
-    track(air, way, (t) => { if (t >= long || (fade && t >= fade + .3)) { done(); return [null, null]; } const q = t / long; return [`translate(${f2(-16 + W * q)}px,${f2(rise * (1 - 2 * q) * .7 + 3 * Math.sin(q * 6.28 + bow))}px)`, null]; });
+    const rise = between(6, 9), bow = between(0, 6.28), kept = document.getElementsByClassName("kp-sheet"); let fade = 0, low = y <= VALLEY, hid = false;
+    track(air, way, (t) => {
+      if (t >= long || (fade && t >= fade + .3)) { done(); return [null, null]; }
+      // (not seen while the dates or the Kept sheet stand over the foot, with their words. Asked here, while birds fly, and
+      // not in the CSS: a :has() on the page made every key he writes in Upland cost more, motion on or not flying)
+      const hide = root.hasAttribute("data-dt") || !!kept[0]?.classList.contains("on"); if (hide !== hid) way.style.visibility = (hid = hide) ? "hidden" : "";
+      const q = t / long; return [`translate(${f2(-16 + W * q)}px,${f2(rise * (1 - 2 * q) * .7 + 3 * Math.sin(q * 6.28 + bow))}px)`, null];
+    });
     track(air, dip, (t) => [null, fade ? f2(1 - soft((t - fade) / .3)) : "1"]);
     show(air, 0, 0); layers.sky.append(way);
     let rest = 0;

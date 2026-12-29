@@ -80,8 +80,6 @@ html[data-lit="0"] #bezel :is(.mo-upland-lamp, .mo-upland-dim) { visibility: hid
 #bezel .mo-upland-flock { left: 0; will-change: transform; }
 #bezel .mo-upland-swell { fill: var(--glow); opacity: 0; }
 html[data-tone="dark"] #bezel .mo-upland-swell { fill: color-mix(in srgb, var(--day) 45%, transparent); }
-/* the timeline of dates or Kept open over the page: no bird goes by behind them */
-html[data-motion]:is([data-dt], :has(.kp-sheet.on)) #bezel .mo-upland-flock { visibility: hidden; }
 
 /* ============ from day to day (src/day.js): what passes at the date for two thirds of a second. Not in the page at any other time ============ */
 .mo-day-way { position: absolute; height: 5px; margin-top: -2.5px; overflow: hidden; pointer-events: none; }

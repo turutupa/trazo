@@ -221,6 +221,11 @@ try {
         const near = box && [...document.querySelectorAll("#days h2, #days .cm-line, .rail .date")].some((n) => { const q = n.getBoundingClientRect(); return q.width > 1 && q.bottom > box.top && q.top < box.bottom && q.right > box.left && q.left < box.right && n.textContent.trim(); });
         return { flying: !!flock, wing: fill(wing), dates: fill(document.querySelector(".ubirds svg")), bird: probe("--bird"), dark: probe("--f3b"), clear: !near };
       });
+      // the timeline of dates over the foot (as dates.js marks it): no bird goes by behind it
+      await run(() => { document.documentElement.dataset.dt = ""; }); await wait(300);
+      r.birds.underDates = await run(() => { const f = document.querySelector("#bezel .mo-upland-flock"); return f ? getComputedStyle(f).visibility : null; });
+      await run(() => { delete document.documentElement.dataset.dt; }); await wait(300);
+      r.birds.afterDates = await run(() => { const f = document.querySelector("#bezel .mo-upland-flock"); return f ? getComputedStyle(f).visibility : null; });
       // another window in use: held where it is, and going on again
       await run(() => { document.hasFocus = () => false; window.dispatchEvent(new Event("blur")); });
       await wait(400); const c = await looks(), t = await now(); await wait(1200);
