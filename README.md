@@ -115,7 +115,8 @@ closes it too. It lies on the left: beside the day when the window has room, ove
   brings it back, and `u` takes back a move or a new name too.
 - **Inside a list** you write as in a day, with all of vim if you use it. From the first line, `k` (or `↑`) goes on up to the
   list's name: `Enter` there goes back to all lists, `j` (or `↓`) returns to the text. `Esc` goes back to all
-  lists too, except in vim, where it only ends what you were doing. `# ` in a list makes a small heading.
+  lists too, except in vim, where it only ends what you were doing. `# ` in a list makes a small heading
+  (between two lines of ```` ``` ```` it stays as it is).
 - **To keep a line of a day,** type `/keep` at the start of the empty line under it, or, with vim keys, put the cursor
   on it, or select some words, and press `Ctrl+Shift+K`. The ⋯ of a table or a photo has "Keep this" too: it keeps that
   row, or the photo's caption. Pick the list, or "New list", and it goes at the end of it with a small date after it, while the day
@@ -126,7 +127,8 @@ window the word count at the foot makes room for "Lists". All of it is a single 
 first time you write something there: each `# ` heading starts a list, `## ` is a small heading inside one. What
 you write there by hand above the first heading is shown as "Not in a list"; give it a name and it is one. (In earlier
 versions every heading was a list. The first time such a file is read, its `##` and `###` headings become `#`, after a
-copy of it is put with the earlier versions of your days.) It saves as a day does, and two windows open at once each keep what
+copy of it is put with the earlier versions of your days; what stands between two lines of ```` ``` ```` is left alone. A small
+hidden file beside it, `.lists-named`, says that this was done: when you move the diary, move it along.) It saves as a day does, and two windows open at once each keep what
 the other wrote. It is never part of the diary's days: it is not counted, not tagged, not searched, and the AI never
 reads it.
 

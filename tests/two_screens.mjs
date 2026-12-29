@@ -5,7 +5,7 @@
 import fs from "fs";
 import path from "path";
 import { buildApp, startServer, startBrowser, tab, makeDiary, readKept, readDay, writeOutside, cleanup, wait, TMP } from "./saver_page.mjs";
-import { parse, compose, renew, merge } from "../src/lists.js";
+import { parse, compose, renew, merge, tidied, together } from "../src/lists.js";
 
 const out = {}, only = process.env.TWO_ONLY?.split(",");
 setTimeout(() => { console.error("the page did not answer in time"); console.log(JSON.stringify(out)); cleanup(); process.exit(1); }, 1000 * (process.env.CANDLEWICK_PAGE_SECONDS || 400));
@@ -20,7 +20,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // a page of any form taken apart and put together is the same, letter for letter
 let seed = 7;
 const dice = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
-const LINES = ["# A", "# B", "#  C ", "# ", "#", "## small", "- one", "- two", "- ", "", "", " ", "words", "#tag", "\t- deep"];
+const LINES = ["# A", "# B", "#  C ", "# ", "#", "## small", "- one", "- two", "- ", "", "", " ", "words", "#tag", "\t- deep", "```", "```sh", "~~~"];
 await check("round-trip", () => {
   const bad = [];
   for (let i = 0; i < 4000; i++) {
@@ -32,6 +32,38 @@ await check("round-trip", () => {
     if (compose(p) !== u) bad.push([t, u, compose(p)]);
   }
   return [!bad.length, ...bad.slice(0, 4)];
+});
+// what is between two marks of code is never a list's name (the server has the same examples: test_kept.py)
+await check("fences", () => {
+  const bad = JSON.parse(fs.readFileSync(new URL("./fences.json", import.meta.url), "utf8")).filter((x) => !same(parse(x.text).lists.map((l) => l.name), x.lists) || compose(parse(x.text)) !== x.text);
+  const t = performance.now(); parse("```sh\n".repeat(30000) + "~~~~ x\n".repeat(30000)); const ms = performance.now() - t;
+  return [!bad.length && ms < 2000, bad, ms];
+});
+// lists that hold marks of code, closed or not, are the same lists when the file is read again: none is taken for code of the
+// one above it, and nothing is added but marks
+await check("fences-apart", () => {
+  const bad = [], some = ["```", "```", "```sh", "````", "~~~", "- one", "", "words"];
+  for (let i = 0; i < 6000; i++) {
+    const lines = () => Array.from({ length: dice(5) }, () => some[dice(some.length)]).join("\n");
+    const page = { loose: { loose: true, text: dice(2) ? lines() : "", tail: null }, lists: Array.from({ length: 1 + dice(4) }, (_, k) => ({ name: "L" + k, head: "# L" + k, text: lines(), tail: "\n" })) };
+    if (page.loose.text) page.loose.tail = "\n";
+    const t = compose(page), got = parse(t), bare = (s) => s.split("\n").filter((l) => l.trim());
+    const kept = [page.loose, ...page.lists].every((p, k) => { const g = bare([got.loose, ...got.lists][k]?.text ?? "?"), w = bare(p.text); return same(g.slice(0, w.length), w) && g.slice(w.length).every((l) => /^(`+|~+)$/.test(l)); });
+    if (!same(got.lists.map((l) => l.name), page.lists.map((l) => l.name)) || !kept || compose(got) !== t) bad.push([t, got]);
+  }
+  return [!bad.length, bad.length, ...bad.slice(0, 2)];
+});
+// what goes when a list is left: points with nothing in them, and nothing that only looks like one
+await check("tidied", () => {
+  const cases = [["- a\n- \n- [ ] \n1. \n* \n- b", "- a\n- b"], ["> one\n> \n> two", "> one\n> \n> two"], ["> one\n>\n> \n> \n> two\n> \n- ", "> one\n>\n> \n> \n> two"], ["> \n- a", "- a"],
+    ["```\n- \n> \n1. \n```\n- ", "```\n- \n> \n1. \n```"], ["```\n- \n- a", "```\n- a"], ["- \n\t- child\n- \n  - ", "- \n\t- child"], ["- a\n\n\n- b", "- a\n\n\n- b"]];
+  const bad = cases.filter(([a, b]) => tidied(a) !== b).map(([a, b]) => [a, b, tidied(a)]);
+  return [!bad.length, ...bad];
+});
+await check("together", () => {
+  const cases = [["- a\n- b", "- a\n- b\n- c", "- a\n- b\n- c"], ["- a\n- b\n- c", "- a\n- x\n- c", "- a\n- b\n- x\n- c"], ["- a\n- a", "- a", "- a\n- a"], ["- a\n\n- b", "- c", "- a\n\n- b\n- c"], ["", "- c", "- c"], ["- a", "", "- a"], ["- a\n- b", "- b\n- a", "- b\n- a"]];
+  const bad = cases.filter(([a, b, c]) => together(a, b) !== c).map(([a, b, c]) => [a, b, c, together(a, b)]);
+  return [!bad.length, ...bad];
 });
 // two windows, each doing a few things at random to one page: what either wrote is there, in a list, and what neither
 // touched is too
@@ -163,7 +195,84 @@ try {
     return [got.every((g) => /\n## For later\n## Pasted\n- a\n## Twice$/.test(g[0]) && g[1] === "Films,Birds,Quotes,New list" && g[2] === 3), ...got];
   });
 
+  // ---- code in a list: its "# " lines are its own, pasted, typed, saved and read again; opened up they are small headings
+  await check("code", async () => {
+    const c = await fresh("vim", "# Commands\n- a\n\n# B\n- x\n"), got = [], code = "```sh\n# install\nmake\n```";
+    const paste = (t) => run((t) => { const v = keptV(), d = new DataTransfer(); v.dispatch({ selection: { anchor: v.state.doc.length } }); d.setData("text/plain", t); v.contentDOM.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }, t);
+    await press("<CR>"); await paste("\n" + code); got.push(await run(() => list())); await until(() => c.file().includes("make")); got.push(c.file());
+    await press("<Esc>"); await press("<C-h>"); got.push(await run(() => names())); await again(c, "vim"); got.push(await run(() => names()));
+    await press("<CR>Go# after<Esc>"); got.push(await run(() => list()));
+    await press("Gkdd"); got.push(await run(() => list())); await press("u"); got.push(await run(() => list()));
+    await done(c);
+    return [same(got, ["- a\n" + code, "# Commands\n- a\n" + code + "\n\n# B\n- x\n", "Commands,B,New list", "Commands,B,New list", "- a\n" + code + "\n## after", "- a\n```sh\n## install\nmake\n## after", "- a\n" + code + "\n## after"]), got];
+  });
+  // a mark of code begun in one list while a later one has code too: the lists between them stay lists, in the file too
+  await check("code-begun", async () => {
+    const page = "# A\n- a\n\n# B\n- b\n\n# C\n```\nmake\n```\n", c = await fresh("vim", page), got = [];
+    await press("<CR>o"); await run(() => { const v = keptV(); v.dispatch({ changes: { from: v.state.doc.line(2).from, to: v.state.doc.length, insert: "```" }, selection: { anchor: v.state.doc.line(2).from + 3 }, userEvent: "input.type" }); });
+    await until(() => (c.file().match(/```/g) || []).length > 2); await wait(300); got.push(parse(c.file()).lists.map((l) => l.name).join(), await run(() => list()));
+    await run(() => { const v = keptV(); v.dispatch({ changes: { from: v.state.doc.length, insert: "\nls\n```" }, userEvent: "input.type" }); }); await until(() => c.file().includes("ls")); await wait(300); got.push(c.file()); await done(c);
+    return [got[0] === "A,B,C" && got[1] === "- a\n```" && got[2] === page.replace("- a", "- a\n```\nls\n```"), got];
+  });
+  // a small heading's mark can be deleted
+  await check("heading-gone", async () => {
+    const got = [], page = "# A\n## small\n- a\n### less\n";
+    let c = await fresh("vim", "# A\n- a\n");
+    await until(() => fs.existsSync(path.join(c.diary, ".lists-named"))); writeOutside(path.join(c.diary, "kept.md"), page); await again(c, "vim");
+    await press("<CR>gg0x"); got.push(await run(() => list())); await press("u"); got.push(await run(() => list())); await press("gg0lx"); got.push(await run(() => list())); await press("G0x"); got.push(await run(() => list())); await press("0x"); got.push(await run(() => list())); await done(c);
+    c = await fresh("plain", "# A\n- a\n"); await until(() => fs.existsSync(path.join(c.diary, ".lists-named"))); writeOutside(path.join(c.diary, "kept.md"), page); await again(c, "plain");
+    await press("<CR>"); await run(() => keptV().dispatch({ selection: { anchor: 1 } })); await press("<BS>"); got.push(await run(() => list())); await done(c);
+    const gone = "small\n- a\n### less";
+    return [same(got, [gone, "## small\n- a\n### less", gone, "small\n- a\n## less", "small\n- a\nless", gone]), got];
+  });
+  // } and what is typed right after it, by hand or by a macro: for the list gone to
+  await check("hop-at-once", async () => {
+    const got = [], text = () => run(() => keptText()), page = "# A\n- a1\n- a2\n\n# B\n- b1\n- b2\n\n# C\n- c1\n- c2\n\n# D\n- d1\n- d2\n", without = (...w) => w.reduce((t, x) => t.replace(`- ${x}\n`, ""), page);
+    // (the keys of one turn of the page: nothing can come between them)
+    const once = (keys) => run((keys) => { for (const key of keys) { const e = { key, code: key, bubbles: true, cancelable: true }; document.activeElement.dispatchEvent(new KeyboardEvent("keydown", e)); } }, [...keys]);
+    let c = await fresh("vim", page); await press("<CR>"); await once("}dd"); got.push((await text()) === without("b1"), await run(() => called())); await once("{jdd"); got.push((await text()) === without("b1", "a2")); await done(c);
+    c = await fresh("vim", page); await press("<CR>"); await press("qa}ddq"); got.push((await text()) === without("b1")); await press("@a"); await wait(150); got.push((await text()) === without("b1", "c1"), await run(() => called()));
+    // (at the last list a macro ends: nothing of it is done there twice)
+    await press("5@a"); await wait(150); got.push((await text()) === without("b1", "c1", "d1"), await run(() => called()), await seen()); await press("qb{A!<Esc>q"); await press("gO"); await wait(60); got.push(await seen(), (await text()).includes("- c2!")); await done(c);
+    // (gO, and what follows it)
+    c = await fresh("vim", page); await press("<CR>"); await once("gOj"); got.push(await seen(), await run(() => chosen())); await done(c);
+    // (from a table's cell)
+    c = await fresh("vim", "# T\n| a | b |\n| --- | --- |\n| c | d |\n\n# B\n- b1\n- b2\n"); await press("<CR>"); await wait(200); await press("}dd"); await wait(200); got.push(c.file().includes("| c | d |"), await run(() => keptText().includes("| c | d |") && keptText().endsWith("# B\n- b2\n")), await run(() => called())); await done(c);
+    return [same(got.slice(0, 11), [true, "B", true, true, true, "C", true, "D", "one,text", "all,rows", true].slice(0, 11)) && got[11] === "all,rows" && got[12] === "B" && got[13] && got[14] && got[15] === "B", got];
+  });
+
   // ---- deleted, and back
+  // "Undo" in the message takes back that deletion: after another was sorted, inside a list, with the lists closed
+  await check("undo-that-one", async () => {
+    const got = [], button = async () => { await click(await middle(() => document.querySelector("#toast button"))); await wait(60); }, names = () => run(() => names());
+    // (the message is written again by what is done after: its button is held as the reader's hand would)
+    const hold = () => run(() => { window.held = document.querySelector("#toast button"); }), press1 = async () => { await run(() => held.click()); await wait(60); };
+    let c = await fresh("vim"); await press("dd"); await press("J"); got.push(await names()); await button(); got.push(await names()); await press("u"); got.push(await names(), (await run(() => keptText())) === PAGE); await press("u"); got.push(await run(() => said())); await done(c);
+    c = await fresh("vim"); await press("dd"); await press("<CR>"); got.push(await seen(), await run(() => called())); await button(); got.push(await seen(), await run(() => called()), (await run(() => keptText())) === PAGE); await until(() => c.file().startsWith("# Films")); got.push(c.file() === PAGE); await done(c);
+    c = await fresh("vim"); await press("dd"); await press("<Esc>"); got.push(await seen()); await button(); got.push(await seen(), (await run(() => keptText())) === PAGE); await done(c);
+    // two deleted, the first brought back by its own button; and one that u brought back already does nothing more
+    c = await fresh("vim"); await press("dd"); await hold(); await press("dd"); got.push(await names()); await press1(); got.push(await names()); await press("u"); got.push((await run(() => keptText())) === PAGE); await press1(); got.push((await run(() => keptText())) === PAGE); await done(c);
+    return [same(got, ["Quotes,Birds,New list", "Films,Quotes,Birds,New list", "Films,Birds,Quotes,New list", true, "Nothing to undo", "one,text", "Birds", "one,text", "Birds", true, true, "shut,day", "shut,day", true, "Quotes,New list", "Films,Quotes,New list", true, true]), got];
+  });
+  // a deletion taken back after another window kept the list by writing in it: one list, each line once
+  await check("undo-kept-elsewhere", async () => {
+    const got = [], bare = (t) => t.split("\n").filter((l) => l.trim()).join("|");
+    for (const [how, theirs] of [["u", PAGE.replace("- wren", "- wren\n- jay")], ["u", PAGE.replace("- heron\n- wren", "- wren\n- jay")], ["button", PAGE.replace("- wren", "- wren\n- jay")], ["u", PAGE.replace("# Birds", "# Fowl").replace("- wren", "- wren\n- jay")]]) {
+      // (the other window's page is written before this one's deletion is saved)
+      const c = await fresh("vim"); await press("jdd"); await run(() => { window.held = document.querySelector("#toast button"); }); writeOutside(path.join(c.diary, "kept.md"), theirs); await until(() => !c.file().includes("wren\n\n") && c.file().includes("jay")); await wait(1300);
+      got.push(await run(() => names())); if (how === "u") await press("u"); else await run(() => held.click()); await wait(1300); got.push(await run(() => [names(), chosen()]), bare(c.file()), (await run(() => keptText())) === c.file()); await done(c);
+    }
+    const page = (name) => bare(PAGE.replace("# Birds", "# " + name).replace("- wren", "- wren\n- jay"));
+    const right = (i, name, order) => got[i * 4] === `Films,${name},Quotes,New list` && same(got[i * 4 + 1], [got[i * 4], name]) && (order || [page(name)]).includes(got[i * 4 + 2]) && got[i * 4 + 3];
+    return [right(0, "Birds") && right(1, "Birds") && right(2, "Birds") && right(3, "Fowl"), got];
+  });
+  // d (or Delete) held down
+  await check("held-down", async () => {
+    const got = [], key = (key, code, times) => (async () => { for (let i = 0; i < times; i++) await T.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: key === "d" ? 68 : 46, ...(key === "d" ? { text: "d" } : {}), autoRepeat: i > 0 }); await T.send("Input.dispatchKeyEvent", { type: "keyUp", key, code }); })();
+    let c = await fresh("vim"); await key("d", "KeyD", 6); got.push(await run(() => names())); await wait(800); await press("d"); await key("d", "KeyD", 6); got.push(await run(() => names())); await done(c);
+    c = await fresh("plain"); await key("Delete", "Delete", 6); got.push(await run(() => names())); await done(c);
+    return [same(got, ["Films,Birds,Quotes,New list", "Birds,Quotes,New list", "Birds,Quotes,New list"]), got];
+  });
   await check("delete-undo", async () => {
     const c = await fresh("vim"), got = [];
     await press("jdd"); got.push(await run(() => [names(), said(), chosen()])); await until(() => !c.file().includes("heron")); got.push(c.file());
@@ -255,6 +364,11 @@ try {
     await press("gg<CR>Goa<Esc>o<Esc><C-h>"); await until(() => c.file().includes("- a")); await wait(1000); got.push(c.file()); await done(c);
     return [got[0] && /^# A\n- one\n\n\n- two\n(- )?a\n+# B\n- x\n$/.test(got[1]), got];
   });
+  await check("tidy-keeps", async () => {
+    const c = await fresh("vim", "# Q\n> first\n> \n> second\n\n```\n- \n- x\n```\n1. \n- end\n");
+    await press("<CR>GA!<Esc>"); await press("<C-h>"); await until(() => c.file().includes("end!")); await wait(900); const got = c.file(); await done(c);
+    return [got === "# Q\n> first\n> \n> second\n\n```\n- \n- x\n```\n- end!\n", got];
+  });
   // two windows on one page: one sorts, renames and deletes, the other writes; both end with the same page and every word
   await check("two-windows", async () => {
     const c = await fresh("vim"), first = T, got = [];
@@ -294,6 +408,30 @@ try {
     }
     return [same(got, [true, "- oak", false, true, "- oak", false]), got];
   });
+  // how it looks, in each style: a long task's further rows under its words, and a click there; a name of two lines over its
+  // list and not on it, in the same place for a short one as before; the name being written selected in the style's own
+  // colour; in Upland nothing seen through the name, and the row one is on clear of the fade
+  await check("looks", async () => {
+    const task = "- [ ] Spirited Away, again with the little one on a rainy Sunday, and then once more in the spring with everybody", many = Array.from({ length: 30 }, (_, i) => `# ${i ? "List " + i : "Winter birds seen from the kitchen"}\n- a\n`).join("\n"), got = [], bad = [];
+    const c = await fresh("vim", `# Films\n- Paterson, which is a point of this list that goes over more than one row of it as well\n${task}\n\n# Things to ask grandmother\n- a\n\n${many}`);
+    const row = (n, w) => run((n, w) => { const v = keptV(), L = v.state.doc.line(n), a = v.coordsAtPos(L.from + (n === 1 ? 2 : 6), 1), at = L.from + L.text.length; let p = L.from + 10; while (p < at && v.coordsAtPos(p, 1).top < a.bottom) p++; const b = v.coordsAtPos(p + 1, -1) && v.coordsAtPos(p, 1); return w === "x" ? [a.left, b.left] : [b.left, (b.top + b.bottom) / 2, p]; }, n, w);
+    for (const style of ["terminal", "modern", "almanac", "upland", "loom"]) for (const font of ["", "mono"]) {
+      await run((s, f) => { document.documentElement.dataset.style = s; document.querySelector(".kp-ed .cm-editor").classList.toggle("cw-mono", !!f); }, style, font); await wait(120);
+      await press("gg<CR>"); await wait(80); const [a, b] = await row(2, "x"), [x, y, p] = await row(2, "at"), [l] = await row(1, "x");
+      if (Math.abs(a - b) > 1 || (!font && Math.abs(a - l) > 1)) bad.push([style, font, "hang", a, b, l]);
+      await click([x + 2, y]); const at = await run(() => keptV().state.selection.main.head); if (Math.abs(at - p) > 1) bad.push([style, font, "click", at, p]);
+      const top = () => run(() => keptV().coordsAtPos(0).top - document.querySelector(".kp-head").getBoundingClientRect().bottom); const one = await top();
+      await press("<C-h>j<CR>"); await wait(80); const two = await top(), whole = await run(() => { const s = document.querySelector(".kp-head span"); return [!!s.closest(".two"), s.scrollHeight - s.clientHeight, s.scrollWidth - s.clientWidth, s.textContent, s.clientHeight]; }); if (Math.abs(one - two) > 1 || !whole[0] || whole[1] > 4 || whole[2] > 1) bad.push([style, font, "name", one, two, whole]);
+      await press("<C-h>r"); const sel = await run(() => { const n = document.querySelector(".kp-row input"), s = getComputedStyle(n, "::selection"), p = document.createElement("i"); p.style.color = "var(--sel)"; n.after(p); const want = getComputedStyle(p).color; p.remove(); return [s.backgroundColor, want]; }); await press("<Esc>"); if (sel[0] !== sel[1]) bad.push([style, "selection", sel]);
+      got.push([style, font, Math.round(a - b), Math.round(one), Math.round(two)]);
+    }
+    await run(() => { document.documentElement.dataset.style = "upland"; }); await wait(120); await press("G"); await press("k".repeat(26)); await T.until(() => document.querySelector(".kp-scroll").style.getPropertyValue("--kp-up") === "26px", 3000);
+    const up = await run(() => { const r = document.querySelector(".kp-row[aria-selected=true]").getBoundingClientRect(), s = document.querySelector(".kp-scroll"), h = document.querySelector(".kp-head").getBoundingClientRect(); return [s.scrollTop > 0, r.top - h.bottom, s.style.getPropertyValue("--kp-up"), getComputedStyle(s).maskImage]; });
+    if (!up[0] || up[1] < 30 || up[2] !== "26px" || !/^linear-gradient\((rgba\(0, 0, 0, 0\)|transparent)/.test(up[3])) bad.push(up);
+    await press("gg"); if (!(await T.until(() => document.querySelector(".kp-scroll").style.getPropertyValue("--kp-up") === "0px", 3000))) bad.push("up at the top");
+    await press("jjdd"); const says = await run(() => said()); if (!/^Deleted Winter birds .*[^.]… Undo$/.test(says)) bad.push(says);
+    await done(c); return [!bad.length, ...bad, got];
+  });
   // in a narrow window: every row in it, a long name cut with an ellipsis, in both screens
   await check("narrow", async () => {
     const long = "Everything the neighbours have ever said about the weather in this town", c = await fresh("vim", `# ${long}\n- a\n\n${PAGE}`), got = [];
@@ -302,7 +440,7 @@ try {
       await run((s) => { document.documentElement.dataset.style = s; }, style); await wait(150);
       const fits = () => run(() => { const b = document.querySelector(".kp-back").getBoundingClientRect(), x = document.querySelector(".kp-x").getBoundingClientRect(), in_ = (n) => { const r = n.getBoundingClientRect(); return r.left >= b.left - .5 && r.right <= b.right + .5; };
         const s = document.querySelector(".kp-head span"), all = document.querySelector(".kp-sheet").dataset.at === "all"; return [b.left >= 0 && b.right <= innerWidth, document.querySelector(".kp-scroll").scrollWidth <= document.querySelector(".kp-scroll").clientWidth, s.getBoundingClientRect().right <= x.left + 1,
-          all ? [...document.querySelectorAll(".kp-row, .kp-row .n")].every(in_) : in_(s), all ? (([t]) => t.scrollWidth > t.clientWidth && getComputedStyle(t).textOverflow === "ellipsis")(document.querySelectorAll(".kp-row .t")) : s.scrollWidth > s.clientWidth].join(); });
+          all ? [...document.querySelectorAll(".kp-row, .kp-row .n")].every(in_) : in_(s), all ? (([t]) => t.scrollWidth > t.clientWidth && getComputedStyle(t).textOverflow === "ellipsis")(document.querySelectorAll(".kp-row .t")) : s.clientHeight > 40 && s.clientHeight < 70].join(); });       // (an open list's name has two lines, and no more)
       const a = await fits(); await press("gg<CR>"); await wait(80); const b = await fits(); await press("<C-h>"); got.push([style, a, b]);
     }
     await T.send("Emulation.setDeviceMetricsOverride", { width: 1300, height: 900, deviceScaleFactor: 1, mobile: false }); await done(c);

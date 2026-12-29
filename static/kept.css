@@ -4,13 +4,13 @@
    The text inside is the days' own editor: its lists, tasks, headings and quotes take the rules in style.css and each
    style's sheet, at a tenth smaller. Text pairs are at least 4.5:1. */
 .kp-sheet { --kp-bg: var(--card-today); --kp-px: 26px; --kp-py: 16px; --kp-ease: cubic-bezier(.22, .61, .36, 1);
-  --size: var(--kp-fs); --L: var(--kp-L); --lh: calc(var(--kp-L) / var(--kp-fs)); --gap: 0px; --blank: var(--L);
+  --size: var(--kp-fs); --L: var(--kp-L); --lh: calc(var(--kp-L) / var(--kp-fs)); --gap: 0px; --blank: var(--L); --kp-more: 0px;
   position: fixed; z-index: 7; left: var(--kp-x); width: var(--kp-w); top: 40px; bottom: 62px; color: var(--past-ink); display: none; }
 .kp-sheet:is(.on, .leave) { display: block; }
 /* the timeline, opened over it, lies over it: in a narrow window its leaf reaches into the page */
 html[data-dt] .kp-sheet { z-index: 6; }
 .kp-back { position: absolute; inset: 0; }
-.kp-scroll { position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; padding: calc(var(--kp-py) + var(--L) + 10px) var(--kp-px) 0;
+.kp-scroll { position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; padding: calc(var(--kp-py) + var(--L) + var(--kp-more) + 10px) var(--kp-px) 0;
   -webkit-mask: linear-gradient(#000 calc(100% - 44px), transparent calc(100% - 8px)); mask: linear-gradient(#000 calc(100% - 44px), transparent calc(100% - 8px)); }
 .kp-scroll::-webkit-scrollbar { display: none; }
 .kp-sheet[data-at="all"] .kp-one, .kp-sheet[data-at="one"] .kp-all { display: none; }
@@ -26,6 +26,11 @@ html[data-dt] .kp-sheet { z-index: 6; }
   font: 600 calc(var(--size) * 1.12)/var(--L) var(--text); color: var(--ink); background: linear-gradient(var(--kp-bg) calc(100% - 2px), transparent); border-radius: inherit; }
 .kp-head b { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; margin-left: -8px; padding: 0 8px; border-radius: 7px; font-weight: inherit; pointer-events: auto; }
 .kp-head span { display: block; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* (an open list's name too long for its line has a second one, and what is under it begins a line lower) */
+.kp-sheet.two { --kp-more: var(--L); }
+.kp-sheet.two .kp-head b { align-items: flex-start; }
+.kp-sheet.two .kp-head span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.kp-sheet.two .kp-mark { margin-top: calc((var(--L) - 12px) / 2); }
 .kp-sheet[data-at="one"] .kp-head b { cursor: pointer; }
 .kp-sheet[data-at="one"] .kp-head b:hover { color: var(--accent); }
 .kp-sheet[data-at="one"] .kp-head:focus b { background: var(--tint); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
@@ -56,9 +61,10 @@ html[data-tone="dark"]:not([data-style="terminal"]) .kp-all:focus .kp-row[aria-s
 .kp-sheet .kp-row.edit, .kp-sheet .kp-row.edit[aria-selected=true] { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); cursor: text; }
 .kp-row input { all: unset; flex: 1; min-width: 0; font: inherit; color: var(--ink); caret-color: var(--accent); user-select: text; }
 .kp-row input::placeholder { color: var(--muted); opacity: 1; }
+.kp-row input::selection { background: var(--sel); color: var(--ink); text-shadow: none; }
 .kp-row.drag { box-shadow: 0 8px 20px -10px var(--shadow); z-index: 1; }
 .kp-sheet.sorting, .kp-sheet.sorting .kp-row { cursor: grabbing; }
-.kp-for { margin: 0 0 calc(var(--L) * .4); font: 400 var(--size)/var(--L) var(--text); font-weight: var(--w); color: var(--muted); text-wrap: pretty; }
+.kp-for { margin: 0 0 calc(var(--L) * .4 + 10px); font: 400 var(--size)/var(--L) var(--text); font-weight: var(--w); color: var(--muted); text-wrap: pretty; }
 /* a list with nothing in it: where its first line will be, how one is added */
 .kp-hint { all: unset; display: none; position: absolute; left: 0; right: 0; top: 0; z-index: 1; cursor: text; font: 400 var(--size)/var(--L) var(--text); font-weight: var(--w); color: var(--muted); }
 .kp-one.empty .kp-hint { display: block; }
@@ -70,9 +76,13 @@ html[data-tone="dark"]:not([data-style="terminal"]) .kp-all:focus .kp-row[aria-s
 html .kp-sheet .cm-editor .cm-content .cm-line.cm-h:is(.cm-h, .cm-h1, .cm-h2, .cm-h3) { font: 600 var(--size)/var(--L) var(--text); letter-spacing: 0; color: var(--ink); padding: calc(var(--L) * .35) 0 4px; text-indent: 0; text-transform: none; }
 html .kp-sheet .cm-editor .cm-content .cm-line.cm-h:is(.cm-h, .cm-h1, .cm-h2, .cm-h3):first-child { padding-top: 0; }
 .kp-sheet .cm-editor .cm-content .cm-line.cm-li { padding-left: calc(var(--lvl, 0) * 1.35em + 1.35em) !important; padding-bottom: 4px; }
-.kp-sheet .cm-editor .cm-content .cm-line.cm-task { padding-left: calc(var(--lvl, 0) * 1.35em) !important; padding-bottom: 4px; }
+/* (a task's box hangs left of its words, as a point's mark does: the words of a further row stand under those of the first) */
+.kp-sheet .cm-editor .cm-content .cm-line.cm-task { --hang: calc(1.35 * var(--mroom, var(--size))); padding-left: calc((var(--lvl, 0) + 1) * var(--hang)) !important; padding-bottom: 4px; }
 .kp-sheet .li-mark { width: 1.35em; margin-left: -1.35em; }
-html .kp-sheet .cm-editor:not(.cw-mono) .cm-task .task-box { margin-right: calc(var(--size) * 1.35 - var(--box, 1.02em)); }
+html .kp-sheet .cm-editor .cm-task .task-box { --wide: var(--box, 1.02em); margin-left: calc(-1 * var(--hang)); margin-right: calc(var(--hang) - var(--wide)) !important; }
+html[data-style="loom"] .kp-sheet .cm-editor .cm-task .task-box { --wide: 18px; }
+html .kp-sheet .cm-editor.cw-mono .cm-content .cm-task .task-box { --wide: calc(1.02 * var(--mroom, var(--size))); }
+html[data-style="terminal"] .kp-sheet .cm-editor.cm-editor .cm-content .cm-task .task-box { --wide: calc(var(--size) * .92); }
 .kp-sheet .cm-editor .cm-content .cm-line.cm-blank { line-height: var(--L); padding: 0; font-size: 1em; }
 .kp-sheet .cm-editor .cm-content .cm-line.cm-para { padding-top: 0; }
 html[data-style="upland"] .kp-sheet .cm-editor .cm-content .cm-line:is(.cm-h, .cm-li, .cm-task) { padding-bottom: 0 !important; }
@@ -147,7 +157,7 @@ html[data-style="terminal"] .kp-sheet { --kp-bg: var(--desk); z-index: 6; top: 5
 html[data-style="terminal"] .kp-back { inset: calc(var(--L) / 2) 0 0; background: var(--desk); border: 1.5px solid var(--line-strong); }
 html[data-style="terminal"] .kp-sheet:focus-within .kp-back { border-color: var(--accent); }
 html[data-style="terminal"][data-kp="over"] .kp-back { box-shadow: 0 0 0 12px var(--desk); }
-html[data-style="terminal"] .kp-scroll { inset: calc(var(--L) + 6px) 1.5px 1.5px; padding: 8px 16px 0;
+html[data-style="terminal"] .kp-scroll { inset: calc(var(--L) + var(--kp-more) + 6px) 1.5px 1.5px; padding: 8px 16px 0;
   -webkit-mask: linear-gradient(transparent, #000 3px, #000 calc(100% - 30px), transparent); mask: linear-gradient(transparent, #000 3px, #000 calc(100% - 30px), transparent); }
 html[data-style="terminal"] .kp-head { right: auto; left: 12px; max-width: calc(100% - 66px); padding: 0; background: var(--desk); }
 html[data-style="terminal"] .kp-head b { margin: 0; padding: 0 6px; border-radius: 0; }
@@ -200,9 +210,12 @@ html[data-style="upland"][data-tone="dark"][data-dusk="spruce"] { --kp-pop: #222
 html[data-style="upland"][data-tone="dark"][data-dusk="umber"] { --kp-pop: #2E231B; }
 html[data-style="upland"] .kp-sheet { --kp-bg: var(--kp-pop); --kp-px: 24px; z-index: 5; top: 26px; bottom: 58px; }
 html[data-style="upland"] .kp-scroll { left: 20px; bottom: 82px; }      /* (its words end over the trees, which stand highest at this side, and where there are mountains, over those) */
+/* (what goes up under the name fades out before it, over a line's height once it is scrolled that far: --kp-up, from kept.js) */
+html[data-style="upland"] .kp-scroll { --kp-top: transparent calc(var(--kp-py) + var(--L) + var(--kp-more) + var(--kp-up, 0px) * .4), #000 calc(var(--kp-py) + var(--L) + var(--kp-more) + 8px + var(--kp-up, 0px) * 1.2);
+  -webkit-mask: linear-gradient(var(--kp-top), #000 calc(100% - 44px), transparent calc(100% - 8px)); mask: linear-gradient(var(--kp-top), #000 calc(100% - 44px), transparent calc(100% - 8px)); }
 /* (in the high views they end higher, over a leaf that runs on behind the rock: there they fade over a line's height, to
    the very end, so that a line at the foot is dimmed whole and not cut off where the fade has ended) */
-html[data-style="upland"][data-walls] .kp-scroll { bottom: 130px; -webkit-mask: linear-gradient(#000 calc(100% - 48px), transparent); mask: linear-gradient(#000 calc(100% - 48px), transparent); }
+html[data-style="upland"][data-walls] .kp-scroll { bottom: 130px; -webkit-mask: linear-gradient(var(--kp-top), #000 calc(100% - 48px), transparent); mask: linear-gradient(var(--kp-top), #000 calc(100% - 48px), transparent); }
 html[data-style="upland"] .kp-head { left: 26px; right: 14px; padding: var(--kp-py) 46px 0 18px; background: var(--kp-bg); }
 /* (strokes of a pencil) */
 html[data-style="upland"] .kp-sheet { --kp-open: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.300 1.800C6.800 3.700 5.300 5 3.400 6.100 5.400 7 7.100 8.400 8.500 10.300"/></svg>');

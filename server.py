@@ -321,10 +321,21 @@ _kept_lock = threading.Lock()
 KEPT_DIARY = DIARY_ID
 # A list's name is a "# " line; "## " inside a list is a small heading of that list. Before 2026-12-29 every heading
 # ("## " and "### " too) started a list: a page from before then is changed once, those headings to "# ", when it is first
-# read. Only after the page as it was is kept (earlier/<diary>/kept): where it cannot be, it is read as it is and tried
-# again. This file beside the earlier versions says that it was done, for this diary.
-KEPT_NAMED = EARLIER / DIARY_ID / "lists-named"
-_OLD_NAME_RE = re.compile(rb"^#{2,3}(?= +\S)", re.M)
+# read. A small hidden file beside kept.md says that it was done: it goes where the diary goes (another folder, another
+# computer), so a small heading written since is never taken for an older one. A diary with no kept.md has it from the start.
+# The order, so that a stop at any point neither changes the page twice nor loses it as it was:
+#   1. the page as it was is kept with the earlier versions;
+#   2. the hidden file says "changing" and which page (its version);
+#   3. kept.md is replaced, in one step;
+#   4. the hidden file says that it is done.
+# A step that fails ends it, and it is tried again at the next reading. Stopped between 2 and 4, the version tells which it
+# was: kept.md is still that page (3 did not happen, and is done now), or it is not (it did, and only 4 is left).
+KEPT_NAMED = DIARY / ".lists-named"
+KEPT_CHANGING = "changing "
+_OLD_NAME_RE = re.compile(r"^#{2,3}(?= +\S)")
+# Blocks of code, by the page's own rule (blocks() in src/lists.js; tests/fences.json has the examples for both)
+_FENCE_RE = re.compile(r" {0,3}(`{3,}(?=[^`]*$)|~{3,})")
+_FENCE_END_RE = re.compile(r" {0,3}(`{3,}|~{3,})[ \t]*$")
 
 
 def kept_version(data: bytes | None) -> str:
@@ -343,28 +354,68 @@ def read_kept() -> tuple[str, str]:
         return _kept_now()
 
 
+def in_fences(lines: list[str]) -> list[bool]:
+    """For each line, whether it is in a block of code that is closed (its first and last line too)."""
+    code, none, i = [False] * len(lines), {}, 0       # none: of this mark, as many as this are not closed any more
+    while i < len(lines):
+        m = _FENCE_RE.match(lines[i])
+        if m and len(m[1]) < none.get(m[1][0], len(m[1]) + 1):
+            for n in range(i + 1, len(lines)):
+                end = _FENCE_END_RE.match(lines[n])
+                if end and end[1][0] == m[1][0] and len(end[1]) >= len(m[1]):
+                    code[i:n + 1] = [True] * (n + 1 - i)
+                    i = n
+                    break
+            else:
+                none[m[1][0]] = len(m[1])
+        i += 1
+    return code
+
+
+def older_names(text: str) -> str:
+    """An older page with its headings as the lists' names; every other letter as it was."""
+    lines = text.split("\n")
+    code = in_fences([x.removesuffix("\r") for x in lines])
+    return "\n".join(x if c else _OLD_NAME_RE.sub("#", x) for x, c in zip(lines, code))
+
+
 def name_kept() -> None:
+    """(Under _kept_lock.) An older page's headings made names, once; see KEPT_NAMED."""
     try:
-        if KEPT_NAMED.exists():
+        said = KEPT_NAMED.read_text(encoding="utf-8") if KEPT_NAMED.exists() else None
+        if said is not None and not said.startswith(KEPT_CHANGING):
             return
-        data = KEPT_FILE.read_bytes() if KEPT_FILE.exists() else b""
-        if _OLD_NAME_RE.search(data):
-            if not keep_earlier("kept", data.decode("utf-8")):
-                return
-            _put_kept_file(_OLD_NAME_RE.sub(b"#", data))
-        for f in (EARLIER.parent, EARLIER, KEPT_NAMED.parent):
-            if not f.is_dir():
-                f.mkdir(parents=True, exist_ok=True, mode=0o700)
-        KEPT_NAMED.write_text("The lists in kept.md have their names as # headings since this file was made.\n", encoding="utf-8")
+        if not DIARY.is_dir():
+            return
+        if KEPT_FILE.exists():
+            data = KEPT_FILE.read_bytes()
+            version, old = kept_version(data), data.decode("utf-8")
+            new = older_names(old)
+            if new != old and (said is None or said.removeprefix(KEPT_CHANGING).strip() == version):
+                if not keep_earlier("kept", old):
+                    return
+                _put_whole(KEPT_NAMED, f"{KEPT_CHANGING}{version}\n".encode())
+                _put_whole(KEPT_FILE, new.encode("utf-8"))
+        _put_whole(KEPT_NAMED, b"The lists in kept.md have their names as # headings since this file was made.\n")
     except (OSError, UnicodeDecodeError) as e:
         sys.stderr.write(f"the lists' names could not be brought up to date: {e}\n")
 
 
+def _put_whole(p: Path, data: bytes) -> None:
+    """The file with these bytes, on the disk before it takes the other's place: never half of it."""
+    tmp = p.with_name(p.name + ".tmp")
+    with open(tmp, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, p)
+
+
 def _put_kept_file(data: bytes) -> None:
     DIARY.mkdir(parents=True, exist_ok=True)
-    tmp = KEPT_FILE.with_name("kept.md.tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp, KEPT_FILE)
+    if not KEPT_FILE.exists():                         # (its first page is one of today: marked so before it is there)
+        name_kept()
+    _put_whole(KEPT_FILE, data)
 
 
 def write_kept(text: str, base: str, seq: int | None = None) -> tuple[bool | None, str, str | int]:
@@ -1620,6 +1671,9 @@ class H(BaseHTTPRequestHandler):
 def main():
     DIARY.mkdir(parents=True, exist_ok=True)
     thin_all_earlier()
+    if not KEPT_FILE.exists():
+        with _kept_lock:
+            name_kept()
     kept = empty_stage()
     if kept:
         print(f"photos taken out of the diary are kept in {STAGE} (no system trash here): {len(kept)}", flush=True)
