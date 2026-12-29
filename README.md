@@ -217,13 +217,14 @@ the sky is worked out from the dates, on this PC. Almanac has soft paper sounds 
 and jumps slide as in Terminal. With reduced motion set in the system, the sky stands still.
 
 Upland is one landscape at the foot of the window and open sky over it, where the words are. The hills take the colours
-of the season of the day you are reading. Beside each date fly the birds of that week, one for every day written: wild
+of the season of the day you are reading, and the words go down behind them. Each date stands in the colour of the light
+over the hills, larger than the words. Beside it fly the birds of that week, one for every day written: wild
 geese in the dark half of the year, swallows in the light half. A hut on the nearest hill has a light in its window from
 sunset to sunrise, and all night in the dark look; the time of sunset comes from your clock's time zone, on this PC.
 Settings → Look → The view is Pinewood, Moor or Coast, or one of two in the mountains. Valley is a great granite wall, two
 towers across from it and a fall between them; at night the light is a climbers' lantern on the wall. Tarn is one horn
 of rock over a small lake, with a tent on the shore where the hut would be. In a wide window the rock rises beside the
-words, never behind them, and the words end a little higher. In the dark there are four nights: Northern, Last light,
+words, and the line you write stays a little higher. In the dark there are four nights: Northern, Last light,
 Spruce and Umber. Nothing in the picture moves unless you turn Gentle motion on (below), jumps slide as in Terminal, and
 it has no sounds.
 
@@ -253,15 +254,16 @@ All of it goes quiet while you write and stops while the window is hidden. While
 stops and Almanac and Upland hold still. With reduced motion set in the system it stays off and says so. Off, nothing of
 it runs at all.
 
-What stands beside each date is yours to choose, in every style (Settings → Look → By the date), and each style keeps
-its own choice. The moon is the moon as it stood that day, drawn the style's way: a disc of light in Modern and Upland, a
+What stands beside each date is yours to choose, in every style (Settings → Look → By the date): one thing or several
+together, each turned on or off by itself, and each style keeps its own. Where a date's line has no room for all of them,
+some step aside until the window is wider. The moon is the moon as it stood that day, drawn the style's way: a disc of light in Modern and Upland, a
 moon of a few lit pixels in the Terminal's frame, woven in Loom. Day is the day of the year, Day 60 of 366 on a
 leap day. Words is how many words you wrote that day, all its entries together, counted as the footer counts them: 142
 words. The Terminal can also show a day's Size, the way a directory listing shows a file's: 842, 1.2K, 14K. A day with
 nothing written shows neither, and neither ever ticks while you write: the number changes when you stop, on leaving
 insert mode or the card, or after a pause of a few seconds. Almanac can also show the sun at noon over its horizon, low in December and high in June. Almanac keeps its
-moon, Upland its birds and Loom its rings until you choose something else, and Modern and Terminal show nothing until
-you do. Nothing is the plain date. Whatever you choose, the words of a day stay where they are, and all of it is worked
+moon, Upland its birds and Loom its rings until you turn them off, and Modern and Terminal show nothing until you turn
+something on. With all of them off it is the plain date. Whatever you choose, the words of a day stay where they are, and all of it is worked
 out on this PC, from the date and from what you wrote.
 
 In Terminal you also choose, beside that switch, what kind of old screen it is; picking one turns gentle motion on. Soft

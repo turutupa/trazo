@@ -319,8 +319,8 @@ try {
       r.birds = await run(() => {
         const probe = (v) => { const s = document.createElement("i"); s.style.color = `var(${v})`; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; }, flock = document.querySelector("#bezel .mo-upland-flock");
         const wing = flock?.querySelector(".mo-upland-wing path"), fill = (n) => (n ? getComputedStyle(n).fill.replace(/^rgb\((.*)\)$/, "rgb($1)") : null), box = flock?.getBoundingClientRect();
-        // the words it might pass: none of them stands where the flock is
-        const near = box && [...document.querySelectorAll("#days h2, #days .cm-line, .rail .date")].some((n) => { const q = n.getBoundingClientRect(); return q.width > 1 && q.bottom > box.top && q.top < box.bottom && q.right > box.left && q.left < box.right && n.textContent.trim(); });
+        // the words it might pass: none of them stands where the flock is (but for those behind the land already)
+        const near = box && [...document.querySelectorAll("#days h2, #days .cm-line, .rail .date")].some((n) => { const q = n.getBoundingClientRect(); return q.width > 1 && q.bottom > box.top && q.top < Math.min(box.bottom, innerHeight - 104) && q.right > box.left && q.left < box.right && n.textContent.trim(); });
         return { flying: !!flock, wing: fill(wing), dates: fill(document.querySelector(".ubirds svg")), bird: probe("--bird"), dark: probe("--f3b"), clear: !near };
       });
       // the timeline of dates over the foot (as dates.js marks it): no bird goes by behind it

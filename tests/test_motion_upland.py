@@ -6,6 +6,7 @@ tests/motion.mjs drives the page. It takes a few minutes: run it through the job
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -25,19 +26,25 @@ class UplandMotion(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         cls.addClassCleanup(cls.tmp.cleanup)
-        real, bare = Diary(cls.tmp.name, "real"), Diary(cls.tmp.name, "bare", without_motion=True)
-        cls.addClassCleanup(real.stop)
-        cls.addClassCleanup(bare.stop)
         # Upland with motion off, walked through, against the same page with no motion at all
         off = {"prefs": {"diary.style": "upland", "diary.upland": '{"view":"valley","night":"northern"}'}}
-        cls.walk, cls.bare = real.run([["walk", off]])[0], bare.run([["walk", off]])[0]
-        cls.on = {}
-        for tone in ("light", "dark"):
-            got = real.run([["upland", {"view": v, "tone": tone}] for v in VIEWS])
-            cls.on.update({f"{v} {tone}": r for v, r in zip(VIEWS, got)})
-        got = real.run([["upstill", {"view": v, "tone": t}] for v in VIEWS for t in ("light", "dark")])
-        cls.still = {f"{v} {t}": got.pop(0) for v in VIEWS for t in ("light", "dark")}
-        cls.views = real.run([["upviews"]])[0]
+        looks = [(v, tone) for tone in ("light", "dark") for v in VIEWS]
+        parts = {"walk": [["walk", off]], "bare": [["walk", off]], "views": [["upviews"]]}
+        for i in range(0, 10, 5):
+            parts[f"on {i}"] = [["upland", {"view": v, "tone": tone}] for v, tone in looks[i:i + 5]]
+            parts[f"still {i}"] = [["upstill", {"view": v, "tone": tone}] for v, tone in looks[i:i + 5]]
+
+        # (each part in a diary and a browser of its own, a few at the same time)
+        def part(name):
+            diary = Diary(cls.tmp.name, name.replace(" ", ""), without_motion=name == "bare")
+            try:
+                return diary.run(parts[name])
+            finally:
+                diary.stop()
+        with ThreadPoolExecutor(4) as pool:
+            got = dict(zip(parts, pool.map(part, parts)))
+        cls.walk, cls.bare, cls.views = got["walk"][0], got["bare"][0], got["views"][0]
+        cls.on, cls.still = ({f"{v} {tone}": r for (v, tone), r in zip(looks, got[f"{kind} 0"] + got[f"{kind} 5"], strict=True)} for kind in ("on", "still"))
 
     # ---- off: nothing
     def test_off_adds_nothing(self):

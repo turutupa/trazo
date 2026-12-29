@@ -40,18 +40,18 @@ try {
     if (script) await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
     // (every heading that comes into the page is noted with what it says at that moment)
     script = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.clear(); ${Object.entries(prefs).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("")} window.__cwStart = Date.now() - 6000;
-      window.__came = {}; new MutationObserver((l) => { for (const m of l) for (const e of m.addedNodes) if (e.classList?.contains("entries")) window.__came[e.dataset.date] = e.querySelector("h2 .bd")?.textContent ?? null; }).observe(document, { childList: true, subtree: true });` })).identifier;
+      window.__came = {}; new MutationObserver((l) => { for (const m of l) for (const e of m.addedNodes) if (e.classList?.contains("entries")) window.__came[e.dataset.date] = [...e.querySelectorAll("h2 > :is(.bd, .be)")].map((s) => s.textContent).join(""); }).observe(document, { childList: true, subtree: true });` })).identifier;
     const at = `w${++n}`;
     await send("Page.navigate", { url: `${address}/?${at}` });
     for (let i = 0; i < 100; i++) { await wait(100); if (await run((a) => location.search === `?${a}` && !document.querySelector("#opening") && !!document.querySelector(".day.today .cm-content"), at).catch(() => false)) break; }
     await wait(400);
   }
-  const all = () => run(() => Object.fromEntries([...document.querySelectorAll("#days .entries")].map((e) => [e.dataset.date, e.querySelector("h2 .bd").textContent])));
+  const all = () => run(() => Object.fromEntries([...document.querySelectorAll("#days .entries")].map((e) => [e.dataset.date, [...e.querySelectorAll("h2 > :is(.bd, .be)")].map((s) => s.textContent).join("")])));
   // today: what its date says, what the footer says, and where its heading, its date and its first line stand
   const now = () => run(() => {
     const d = document.querySelector("#days > .entries:last-of-type"), h = d.querySelector("h2"), at = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.height].map((v) => Math.round(v * 100) / 100); };
     // (edge: in the Terminal, how far the line this span draws ends from the frame's corner piece, 12px wide)
-    return { says: h.querySelector(".bd").textContent, edge: Math.round(h.getBoundingClientRect().right - 12 - h.querySelector(".bd").getBoundingClientRect().right), foot: document.querySelector("#status").textContent, at: [at(h), at(h.querySelector("time")), at(d.querySelector(".cm-line"))] };
+    return { says: [...d.querySelectorAll("h2 > :is(.bd, .be)")].map((s) => s.textContent).join(""), edge: Math.round(h.getBoundingClientRect().right - 12 - h.querySelector(".bd").getBoundingClientRect().right), foot: document.querySelector("#status").textContent, at: [at(h), at(h.querySelector("time")), at(d.querySelector(".cm-line"))] };
   });
   const press = async (key, code, vk, text) => { await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: vk, ...(text ? { text } : {}) }); await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: vk }); };
   const type = async (s) => { const seen = []; for (const c of s) { await press(c, "", c.toUpperCase().charCodeAt(0), c); seen.push((await now()).says); } return [...new Set(seen)]; };
@@ -108,12 +108,13 @@ try {
   out.settings = await run(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     document.querySelector("#open-settings").click(); await sleep(400); document.querySelector("#tab-look").click(); await sleep(400);
-    const seg = [...document.querySelectorAll(".bd-seg")].find((s) => s.offsetParent), row = seg.parentElement, got = { on: seg.querySelector('[aria-checked="true"]').textContent, picked: {} };
+    const seg = [...document.querySelectorAll(".bd-seg")].find((s) => s.offsetParent), row = seg.parentElement, got = { on: [...seg.querySelectorAll('[aria-checked="true"]')].map((b) => b.textContent).join(), picked: {} };
     const rows = () => [...document.querySelectorAll("#pane-look .lbl, #set-picture")].filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().top * 10) / 10);
-    for (const name of [...seg.querySelectorAll("button")].map((b) => b.textContent)) {
-      [...seg.querySelectorAll("button")].find((b) => b.textContent === name).click(); await sleep(150);
-      got.picked[name] = { why: row.querySelector(".why").textContent, rows: rows(), picture: document.querySelector("#set-picture .bd").textContent };
-    }
+    // (each by itself: turned on, and off again)
+    const flip = async (name) => { [...seg.querySelectorAll("button")].find((b) => b.textContent === name).click(); await sleep(150); };
+    const seen = () => ({ why: row.querySelector(".why").textContent, rows: rows(), picture: document.querySelector("#set-picture .bd").textContent });
+    await flip("Day"); got.picked[""] = seen();
+    for (const name of [...seg.querySelectorAll("button")].map((b) => b.textContent)) { await flip(name); got.picked[name] = seen(); await flip(name); }
     return got;
   });
   if (errors.length) throw new Error(errors[0]);

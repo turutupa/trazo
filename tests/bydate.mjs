@@ -19,7 +19,9 @@ async function stop(failed) {
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop(signal));
 browser.on("error", stop);
 setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.CANDLEWICK_PAGE_SECONDS || 280));
-const CHOICES = { modern: ["moon", "count", "words", "none"], terminal: ["moon", "count", "words", "size", "none"], almanac: ["moon", "sun", "count", "words", "none"], upland: ["birds", "moon", "count", "words", "none"], loom: ["rings", "moon", "count", "words", "none"] };
+// (each by itself, nothing, two together and all of them)
+const SIGNS = { modern: ["moon", "count", "words"], terminal: ["moon", "count", "words", "size"], almanac: ["moon", "sun", "count", "words"], upland: ["birds", "moon", "count", "words"], loom: ["rings", "moon", "count", "words"] };
+const CHOICES = Object.fromEntries(Object.entries(SIGNS).map(([s, l]) => [s, [...l, "none", `${l[0]} words`, l.join(" ")]]));
 const out = { heads: {}, later: null, picked: null, settings: {} };
 let failed = null;
 try {
@@ -48,18 +50,23 @@ try {
   }
   // every heading on the page: where it stands, how tall it is, where its date stands, and what is shown beside it
   const heads = () => run(() => [...document.querySelectorAll("#days .day h2")].map((h) => {
-    const r = h.getBoundingClientRect(), t = h.querySelector("time").getBoundingClientRect(), b = h.querySelector(":scope > .bd"), y = (v) => Math.round((v + scrollY) * 10) / 10;
+    const r = h.getBoundingClientRect(), t = h.querySelector("time").getBoundingClientRect(), y = (v) => Math.round((v + scrollY) * 10) / 10;
     const seen = (el) => { const s = getComputedStyle(el), q = el.getBoundingClientRect(); return s.display !== "none" && s.visibility !== "hidden" && s.opacity !== "0" && q.width > 0 && q.height > 0; };
-    const signs = b ? [...b.children].filter(seen) : [], marks = [...h.querySelectorAll(":scope > .moon, :scope > .ubirds, :scope > .lm-fig")].filter(seen);
-    const over = signs.some((k) => { const q = k.getBoundingClientRect(); return q.right > r.right + 1 || q.left < r.left - 1 || (q.left < t.right - 1 && q.right > t.left + 1 && q.bottom > t.top && q.top < t.bottom); });
+    // (a part that has given up its room is as wide as nothing)
+    const there = (el) => seen(el) && !(el.closest(".bd-i")?.getBoundingClientRect().width < 1);
+    const signs = [...h.querySelectorAll(":scope > :is(.bd, .be) :is(svg, canvas, .bd-ct, .bd-ph)")].filter(there), marks = [...h.querySelectorAll(":scope > .moon, :scope > .ubirds, :scope > .lm-fig")].filter(seen);
+    const over = signs.some((k) => { const q = k.getBoundingClientRect(); return q.right > r.right + 1 || q.left < r.left - 1 || (q.left < t.right - 1 && q.right > t.left + 1 && q.bottom > t.top && q.top < t.bottom); })
+      || signs.some((k, i) => signs.slice(i + 1).some((o) => { const q = k.getBoundingClientRect(), p = o.getBoundingClientRect(); return q.right > p.left + 1 && q.left < p.right - 1; }));
     return { id: h.id, top: y(r.top), height: Math.round(r.height * 10) / 10, date: [y(t.top), Math.round(t.left * 10) / 10, Math.round(t.width * 10) / 10],
-      signs: signs.map((k) => k.getAttribute("class")), marks: marks.map((k) => k.getAttribute("class")), text: b ? b.textContent : null, over };
+      signs: signs.map((k) => k.getAttribute("class")), marks: marks.map((k) => k.getAttribute("class")), text: signs.map((k) => k.textContent).filter(Boolean).join(" "), over };
   }));
   // 1. every style with every choice, and with nothing stored, at 760 x 900; and narrow, with the largest text
   for (const [w, h, text, tag] of [[760, 900, {}, "760"], [420, 800, { size: 30, lh: 2.4 }, "420 large"]]) {
     await size(w, h);
+    // (the page is opened with nothing stored; each choice is then made in it as another window of the diary makes it known)
     for (const [style, list] of Object.entries(CHOICES)) for (const c of [undefined, ...list]) {
-      await open(style, c === undefined ? undefined : JSON.stringify({ [style]: c }), text);
+      if (c === undefined) await open(style, undefined, text);
+      else await run(async (v) => { localStorage.setItem("diary.bydate", v); dispatchEvent(new StorageEvent("storage", { key: "diary.bydate" })); await new Promise((r) => setTimeout(r, 300)); }, JSON.stringify({ [style]: c }));
       out.heads[`${style} ${c || "stored nothing"} ${tag}`] = { on: await run(() => document.documentElement.dataset.bydate), heads: await heads() };
     }
   }
@@ -77,12 +84,14 @@ try {
     const seg = [...document.querySelectorAll(".bd-seg")].find((s) => s.offsetParent);
     const got = { before: root.bydate, names: [...seg.querySelectorAll("button")].map((b) => b.textContent) };
     [...seg.querySelectorAll("button")].find((b) => b.textContent === "Day").click(); await sleep(400);
-    got.count = { on: root.bydate, why: seg.parentElement.querySelector(".why").textContent, counted: document.querySelectorAll("#days .day h2 > .bd > .bd-ct").length,
+    got.checks = [seg.getAttribute("role"), ...new Set([...seg.querySelectorAll("button")].map((b) => b.getAttribute("role")))];
+    got.count = { on: root.bydate, why: seg.parentElement.querySelector(".why").textContent, counted: document.querySelectorAll("#days .day h2 .bd-ct").length,
       heads: document.querySelectorAll("#days .day h2").length, editor: ed.isConnected && ed.dataset.mark, stored: localStorage.getItem("diary.bydate"),
       picture: document.querySelector("#set-picture .bd")?.textContent || "" };
     got.server = (await (await fetch("/api/prefs")).json())["diary.bydate"];
-    [...seg.querySelectorAll("button")].find((b) => b.textContent === "Nothing").click(); await sleep(400);
-    got.none = { on: root.bydate, shown: [...document.querySelectorAll("#days .day h2 > .bd")].filter((b) => b.childElementCount).length, editor: ed.isConnected && ed.dataset.mark };
+    const flip = async (name) => { [...seg.querySelectorAll("button")].find((b) => b.textContent === name).click(); await sleep(400); return { on: root.bydate, why: seg.parentElement.querySelector(".why").textContent, checked: [...seg.querySelectorAll('[aria-checked="true"]')].map((b) => b.textContent) }; };
+    got.both = await flip("Moon"); got.one = await flip("Day"); await flip("Moon");
+    got.none = { on: root.bydate, why: seg.parentElement.querySelector(".why").textContent, shown: [...document.querySelectorAll("#days .day h2 > .bd")].filter((b) => b.childElementCount).length, editor: ed.isConnected && ed.dataset.mark };
     return got;
   });
   // 4. the row in Settings in every style: what stands before and after it, where, and whether all of it can be read

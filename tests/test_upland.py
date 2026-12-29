@@ -187,10 +187,10 @@ class Upland(unittest.TestCase):
         down = node('["07:25", "07:45", "12:00", "16:40", "17:00", "23:00"].map((t) => U.sunIsDown(Date.parse(`2026-12-21T${t}Z`), "2026-12-21", [40.4, -3.7]))')
         self.assertEqual(down, [True, False, False, False, True, True])
 
-    def test_the_words_keep_clear_of_the_sky_and_the_hills(self):
+    def test_the_line_being_written_keeps_clear_of_the_sky_and_the_haze(self):
         """Where the cursor may go (src/look.js) lies inside what the sky leaves uncovered (static/upland.css)."""
         css, look = read("static/upland.css"), read("src/look.js")
-        top, low = (int(re.search(rf"--{v}: (\d+)px", css).group(1)) + 34 for v in ("vt", "vb"))
+        top, low = int(re.search(r"--vt: (\d+)px", css).group(1)) + 34, int(re.search(r"--vb: \d+px; --vm: \d+px; --vh: (\d+)px", css).group(1))
         margins = re.search(r"margins: \{ top: (\d+), bottom: (\d+) \}", look[look.index("UPLAND = "):])
         self.assertGreaterEqual(int(margins.group(1)), top)
         self.assertGreaterEqual(int(margins.group(2)), low)
@@ -207,17 +207,17 @@ class Upland(unittest.TestCase):
         self.assertIsNotNone(tall, rule.group(1))
         self.assertGreaterEqual(int(tall.group(1)), 48)
 
-    def test_the_words_keep_clear_of_the_mountains(self):
-        """A mountain stands higher than a hill: the words have faded out over it, and the cursor stays above that."""
+    def test_the_line_being_written_keeps_clear_of_the_mountains(self):
+        """A mountain stands higher than a hill. The words that scroll on go behind it; the line being written stays above it."""
         css, look = read("static/upland.css"), read("src/look.js")
         cap = int(re.search(r"export const CAP = (\d+);", read("src/mountains.js")).group(1))
-        vb, pad = map(int, re.search(r'\[data-walls\] \{ --vb: (\d+)px; scroll-padding: 56px 0 (\d+)px;', css).groups())
+        haze, pad = map(int, re.search(r'\[data-walls\] \{ --vm: \d+px; --vh: (\d+)px; scroll-padding: 56px 0 (\d+)px;', css).groups())
         low = int(re.search(r"const WALLS = .*margins: \{ top: 56, bottom: (\d+) \}", look).group(1))
-        self.assertLess(cap, vb)
-        self.assertGreaterEqual(low, vb + 34)
+        self.assertLess(cap, low)
+        self.assertGreaterEqual(low, haze)
         self.assertEqual(pad, low)
         self.assertIn("(root.walls ? WALLS : ROOMS[root.style] || MODERN)", look)
-        # and nothing that is drawn over the words' column stands higher than where they have faded out. Beside them, where
+        # and nothing that is drawn over the words' column stands higher than the line being written may go. Beside them, where
         # the window is wide, a wall may rise higher: that it does is checked too
         got = node("""[420, 760, 980, 1300, 1600, 1900, 2560].flatMap((w) => [712, 900].flatMap((h) => U.VIEWS.map(([v]) => {
           const side = Math.max(0, (w - 720) / 2), left = side + (w <= 560 ? 36 : 58), right = w - side - (w <= 560 ? 78 : Math.max(52, 100 - side));
@@ -225,10 +225,10 @@ class Upland(unittest.TestCase):
           return [v, w, h, Math.round(Math.max(...P.filter(([x]) => x > left && x < right).map(([, y]) => U.H - y))), Math.round(Math.max(...P.map(([, y]) => U.H - y)))];
         })))""" % POINTS)
         for view, w, h, over, top in got:
-            self.assertLess(over, vb, f"{view} at {w}x{h}")
+            self.assertLess(over, low, f"{view} at {w}x{h}")
         tall = {(v, w): top for v, w, h, _, top in got if h == 900}
-        self.assertGreater(tall["valley", 1300], vb)
-        self.assertGreater(tall["tarn", 1300], vb)
+        self.assertGreater(tall["valley", 1300], low)
+        self.assertGreater(tall["tarn", 1300], low)
 
     def test_a_page_at_its_end_goes_on_to_the_new_end_in_the_mountains(self):
         """The words end higher in a mountain view. Switched to from the hills, the page scrolls on, or what stands last on it
@@ -273,10 +273,11 @@ class Upland(unittest.TestCase):
                 self.assertGreater(edges[f"{i} {w}"], 2 * (w / 6 + 3), f"hill {i} at {w}")
 
     def test_the_last_light_lies_lower_than_the_words(self):
-        """--ember is brighter than words can stand on: it has all but run out where they begin to fade (--vb + 34px)."""
+        """--ember is brighter than words can stand on: it has all but run out where the haze begins to
+        lie on them (--vh)."""
         css = read("static/upland.css")
         half, up = map(int, re.search(r"radial-gradient\(ellipse 620px (\d+)px at [^,]*calc\(100% - (\d+)px\), var\(--ember\)", css).groups())
-        begin = int(re.search(r"--vb: (\d+)px", css).group(1)) + 34
+        begin = int(re.search(r"--vh: (\d+)px", css).group(1))
         self.assertIn("color-mix(in srgb, var(--ember) 18%, transparent) 75%, transparent)", css)
         left = 0.18 * max(0, 1 - (begin - up) / half) / 0.25
         self.assertLess(left, 0.06)
@@ -354,13 +355,13 @@ class UplandInThePage(unittest.TestCase):
 
     def test_every_view_is_drawn_and_the_words_end_clear_of_it(self):
         css = read("static/upland.css")
-        hills, walls = (int(re.search(at, css).group(1)) + 34 for at in (r"--vt: \d+px; --vb: (\d+)px", r"\[data-walls\] \{ --vb: (\d+)px"))
+        hills, walls = (int(re.search(at, css).group(1)) for at in (r"\n  scroll-padding: 56px 0 (\d+)px", r"\[data-walls\] \{[^}]*scroll-padding: 56px 0 (\d+)px"))
         self.assertEqual(len(self.got["ends"]), 20)
         for at, end in self.got["ends"].items():
             mountain = at.split()[0] in ("valley", "tarn")
             self.assertEqual((end["walls"], end["drawn"]), ("1", "hills walls") if mountain else ("", "hills"), at)
             self.assertEqual(end["wide"], int(at.split()[1]), at)
-            # at the end of the page the last words stand above where the page begins to fade out before the land
+            # at the end of the page the last words stand clear of the land, though on the way there they went behind it
             self.assertGreaterEqual(end["gap"], walls if mountain else hills, at)
 
     def test_the_flying_birds_are_dark_at_night_and_the_birds_by_the_dates_light(self):

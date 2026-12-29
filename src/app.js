@@ -2788,7 +2788,7 @@ function renderLook() {
   vol.value = Math.round(own.vol * 100); vol.style.setProperty("--f", String(own.vol)); vol.setAttribute("aria-valuetext", `${vol.value} %`);
   box.classList.toggle("quiet", !own.on);
   renderLoom(tone);
-  renderByDate(segRadios, (v) => switchLook("diary.bydate", v));        // (its row, and its sign in the larger picture)
+  renderByDate(segChecks, (v) => switchLook("diary.bydate", v));        // (its row, and its signs in the larger picture)
   move.show();
 }
 // The Loom's dye and its picture lie where the other styles' rows are (it has no sound).
@@ -2843,14 +2843,17 @@ async function hear() {
 // ---------------- the Terminal's key sounds (src/sound.js) ----------------
 // Only written text is heard: a key counts once it has changed a day, a table's cell or a caption (whose field
 // has no modes), and never in vim's normal or visual mode or on its command line. (src/sound.js stays silent in Modern and with sound off.)
+// With Ctrl or Alt only what deletes is heard, as Backspace is: Ctrl+W and Ctrl+U, Ctrl or Alt with Backspace or Delete.
 let struck = null;
+const DELETES = (e) => /^(Backspace|Delete)$/.test(e.key) || (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && /^[wu]$/i.test(e.key));
 document.addEventListener("keydown", (e) => {
   struck = null;
   const command = (e.ctrlKey || e.altKey || e.metaKey) && !e.getModifierState("AltGraph");
   const writes = e.target.closest?.(".cw-cap-input") || ["insert", "plain", "replace"].includes(document.documentElement.dataset.mode);
-  if (!framed() || command || !writes) return;
+  const deletes = command && DELETES(e);
+  if (!framed() || (command && !deletes) || !writes) return;
   if (e.target.closest?.("#settings, .cm-panels")) return;
-  const name = { Enter: "enter", Backspace: "back", Delete: "back", " ": "space" }[e.key] || (e.key.length === 1 || e.key === "Dead" || e.key === "Process" ? "key" : null);
+  const name = deletes ? "back" : { Enter: "enter", Backspace: "back", Delete: "back", " ": "space" }[e.key] || (e.key.length === 1 || e.key === "Dead" || e.key === "Process" ? "key" : null);
   if (name) struck = { name, soft: e.repeat, code: e.code };
 }, true);
 function keySound() { if (struck) play(struck.name, struck); struck = null; }
@@ -2901,6 +2904,20 @@ function segRadios(box, items, current, key, onPick) {
   }
   for (const b of box.children) b.setAttribute("aria-checked", String(b.dataset.key === `${key}-${current}`));
   rovingRadios(box);
+}
+// The same row where several may be on at once: each button is turned on or off by itself
+function segChecks(box, items, on, key, onFlip) {
+  const sig = items.map((i) => i.join()).join("|");
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig; box.textContent = "";
+    for (const [v, label] of items) {
+      const b = document.createElement("button"); b.type = "button"; b.dataset.key = `${key}-${v}`; b.append(label);
+      b.setAttribute("role", "checkbox");
+      b.onclick = () => { onFlip(v); renderText(); };
+      box.append(b);
+    }
+  }
+  for (const b of box.children) b.setAttribute("aria-checked", String(on.some((v) => b.dataset.key === `${key}-${v}`)));
 }
 function renderText() {
   const f = readingFont();

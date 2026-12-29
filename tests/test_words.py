@@ -154,8 +154,8 @@ class InThePage(unittest.TestCase):
     def test_in_settings_the_count_of_before_is_day_and_picking_moves_nothing(self):
         s = self.got["settings"]
         self.assertEqual(s["on"], "Day")
-        self.assertEqual({k: v["why"] for k, v in s["picked"].items()}, {"Moon": "As it stood that day", "Day": "The day of the year",
-                         "Words": "Written that day", "Size": "As a file on disk", "Nothing": ""})
+        self.assertEqual({k: v["why"] for k, v in s["picked"].items()}, {"": "Nothing beside the date", "Moon": "As it stood that day", "Day": "The day of the year",
+                         "Words": "Written that day", "Size": "As a file on disk"})
         rows = [v["rows"] for v in s["picked"].values()]
         self.assertGreater(len(rows[0]), 4)
         self.assertEqual(rows, [rows[0]] * 5)

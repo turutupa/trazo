@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -118,6 +119,54 @@ class TurnSound(unittest.TestCase):
             with self.subTest(keys=keys, motion=motion):
                 # [up into yesterday, up into yesterday's first entry, down into today, down into yesterday's last entry]
                 self.assertEqual(heard, [1, 0, 1, 0])
+
+
+
+# every sound that is started from here on is counted
+COUNT = """(() => { window.heard = 0; for (const c of [AudioBufferSourceNode, AudioScheduledSourceNode]) { const f = c.prototype.start;
+  if (Object.hasOwn(c.prototype, "start")) c.prototype.start = function (...a) { window.heard++; return f.apply(this, a); }; } return true; })()"""
+
+
+class Deleting(unittest.TestCase):
+    """In the real page (tests/timeline.mjs drives it): what deletes a whole word or line is heard as Backspace is, in vim's
+    insert mode and with the usual keys; the same keys in vim's normal mode are not, nor is any other shortcut."""
+    @classmethod
+    def setUpClass(cls):
+        from test_motion import Diary
+        from test_writing import ESBUILD, browser
+        if not (shutil.which("node") and ESBUILD.exists() and browser()):
+            raise unittest.SkipTest("needs node, npm's packages and a browser")
+        cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.addClassCleanup(cls.tmp.cleanup)
+        diary = Diary(cls.tmp.name, "deleting")
+        cls.addClassCleanup(diary.stop)
+
+        def run(keys, style, begin, cases):
+            steps = [{"js": COUNT}, {"js": "put(shownDays().at(-1), true)"}, *([{"keys": begin}] if begin else []), {"keys": "one two three four five", "after": 1500}]
+            for name, before, press in cases:
+                steps += [*([{"keys": before, "after": 300}] if before else []), {"js": "textOf(shownDays().at(-1)).length", "name": f"{name} was"}, {"js": "window.heard = 0"},
+                          {"keys": press, "after": 200}, {"js": "[window.heard, textOf(shownDays().at(-1)).length]", "name": name}]
+            return {"address": f"http://127.0.0.1:{diary.port}", "keys": keys, "width": 980, "height": 712, "steps": steps,
+                    "prefs": {"diary.style": style, f"diary.{style}": json.dumps({"on": True})}}
+        runs = [run("vim", "terminal", "A", [("back", "", "<BS>"), ("word", "", "<C-w>"), ("line", "", "<C-u>"), ("normal", "a b<Esc>", "<C-w>")]),
+                run("plain", "terminal", "", [("back", "", "<BS>"), ("word", "", "<C-BS>"), ("bold", "", "<C-b>")]),
+                run("vim", "almanac", "A", [("back", "", "<BS>"), ("word", "", "<C-w>")])]
+        done = subprocess.run(["node", str(ROOT / "tests/timeline.mjs"), browser()], input=json.dumps(runs), capture_output=True, text=True,
+                              encoding="utf-8", timeout=200)
+        if done.returncode:
+            raise AssertionError(done.stderr)
+        cls.saw = json.loads(done.stdout)
+
+    def test_deleting_a_word_or_a_line_is_heard_as_backspace_is(self):
+        for saw, names in zip(self.saw, (("back", "word", "line"), ("back", "word"), ("back", "word"))):
+            for name in names:
+                heard, length = saw[name]
+                self.assertLess(length, saw[f"{name} was"], name)
+                self.assertGreater(heard, 0, name)
+
+    def test_nothing_else_with_ctrl_is(self):
+        self.assertEqual(self.saw[0]["normal"], [0, self.saw[0]["normal was"]])
+        self.assertEqual(self.saw[1]["bold"][0], 0)
 
 
 if __name__ == "__main__":

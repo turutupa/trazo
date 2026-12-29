@@ -5,10 +5,10 @@
 // How: while it runs, the drawing (upland.js, mountains.js) is taken apart into still sheets, one behind the other, that
 // together show the same picture (but for a few edge pixels where they overlap). Each sheet is drawn once; after that only the transforms and opacities of the
 // small ones that move change, so the compositor does the work and nothing is painted again.
-// What it costs is the number of pictures a second the browser has to put together, whatever is in them, so everything
-// moves together on one clock: one timer, RATE times a second (FLYING while birds go by, which move further in that time),
-// writes what each thing looks like at that moment, worked out beforehand where it can be. Between two of its ticks nothing
-// is done at all. It holds still while he writes and while another window is in use.
+// Everything moves together on one clock, the screen's own (an animation frame), so that no step of it is ever seen: birds
+// in every picture the screen shows, the land RATE times a second, at even distances. With no birds in the air only the
+// pictures the land needs are asked for. What each thing looks like at that moment is worked out beforehand where it can be. It holds still while they write and while another window is in use:
+// nothing is done at all then.
 import { goose, swallow, SKEIN, LOOSE, season } from "./upland.js";
 import { words } from "./motion-words.js";
 
@@ -19,7 +19,7 @@ const VIEWS = {
   moor: { mid: [190, 1], near: [70, 2], mist: [.9, .6] },
   coast: { near: [70, 2], mist: [.7, 0], sea: true },
 };
-const T = 48, FOOT = 230, LIFE = 9.6, STEP = .05, SWAY = .074, RATE = 7, FLYING = 16;
+const T = 48, FOOT = 230, LIFE = 9.6, STEP = .05, SWAY = .074, RATE = 30;
 const between = (a, b) => a + Math.random() * (b - a), f2 = (n) => n.toFixed(2), f3 = (n) => n.toFixed(3);
 // a value in a closed table (its last is its first) at q, 0 to 1, between its places
 const at = (L, q) => { const x = (((q % 1) + 1) % 1) * (L.length - 1), i = Math.floor(x); return L[i] + (L[i + 1] - L[i]) * (x - i); };
@@ -66,16 +66,20 @@ export default (ctx) => {
   // wind (s: how long this picture has been up), either null when it has none. Only what has changed is written
   const track = (into, el, f) => { const k = { el, f, tf: null, op: null }; into.push(k); return k; };
   const show = (L, t, s) => { for (const k of L) { const [tf, op] = k.f(t, s); if (tf != null && tf !== k.tf) k.el.style.transform = k.tf = tf; if (op != null && op !== k.op) k.el.style.opacity = k.op = op; } };
-  let timer = 0, was = 0, flying = 0, shown = -1;
-  function tick() {
-    timer = 0; const now = performance.now(), dt = Math.min(.25, (now - was) / 1000); was = now;
-    // (the land moves RATE times a second also while birds go by, on the same ticks as theirs: no more pictures than theirs)
-    if (!calm) { clock += dt; since += dt; const r = tune.rate || RATE, t = Math.round(clock * r) / r; if (t !== shown) show(land, shown = t, since); }
+  let timer = 0, soon = 0, was = 0, flying = 0, owing = 0;
+  function tick(now) {
+    timer = 0; const dt = Math.min(.25, Math.max(0, now - was) / 1000); was = now;
+    if (!calm) { clock += dt; since += dt; owing += dt; if (!flock || owing > 1 / (tune.rate || RATE) - .004) { owing = 0; show(land, clock, since); } }
     if (flock) { flying += dt; show(air, flying, 0); }
     run();
   }
   // going, unless nothing would move. (tune.still: it stays as it is put up, the drawing itself: for the tests)
-  const run = () => { clearTimeout(timer); timer = 0; if (held || (calm && !flock) || !layers || tune.still) return; timer = setTimeout(tick, 1000 / (flock ? tune.fly || FLYING : tune.rate || RATE)); };
+  const halt = () => { cancelAnimationFrame(timer); clearTimeout(soon); timer = soon = 0; };
+  const run = () => {
+    halt(); if (held || (calm && !flock) || !layers || tune.still) return;
+    if (flock) timer = requestAnimationFrame(tick);
+    else soon = setTimeout(() => { soon = 0; timer = requestAnimationFrame(tick); }, 1000 / (tune.rate || RATE) - 12);        // (then the screen's next picture)
+  };
   const go = () => { was = performance.now(); run(); };
 
   // ---------------- plants. Each path is one tree or one blade; the hull of its numbers says where it stands and how tall it is
@@ -99,7 +103,7 @@ export default (ctx) => {
     const shade = [[0, 1], [.22, .8], [.45, .45], [.7, .14], [.86, .03], [1, 0]].map(([a, k]) => `color-mix(in srgb, var(--mo-mist) ${k * 100}%, transparent) ${a * 100}%`).join();
     for (let i = 0; i < 6; i++) { const rx = W * between(.17, .32), ry = tall * between(.3, .47), x = W * (i + between(.1, .9)) / 6, h = tall / 2 + (tall / 2 - ry) * between(-.8, .8); for (const o of [-W, 0, W, 2 * W]) if (x + o + rx > 0 && x + o - rx < 2 * W) S.push(`radial-gradient(${rx | 0}px ${ry | 0}px at ${(x + o) | 0}px ${h | 0}px,${shade})`); }
     n.style.background = S.join(); into.append(n);
-    track(land, n, (t, u) => [`translateX(${(((t * pace) % W) - W).toFixed(1)}px)`, f2(strong * (1 - (1 - Math.min(1, u / 1.8)) ** 2))]);
+    track(land, n, (t, u) => [`translateX(${f2(((t * pace) % W) - W)}px)`, f2(strong * (1 - (1 - Math.min(1, u / 1.8)) ** 2))]);
   }
 
   // ---------------- smoke: soft round puffs, let go one after the other at the chimney; each is carried by the air where it
@@ -234,8 +238,8 @@ export default (ctx) => {
   function end() { if (flock) flock.end(); land = []; undo.forEach((f) => f()); undo = []; }
 
   // ---------------- the flock of the day he is reading, as many as beside its date (but never fewer than three). It crosses
-  // the open sky over the last ridge if no words stand there, else the valley, in front of the far ridge: that way is
-  // always free. Wings, bodies and the whole flock are sheets of their own
+  // the open sky over the last ridge if no words stand there, else the valley, in front of the ridges: the words are behind
+  // the land there. Wings, bodies and the whole flock are sheets of their own
   let flock = null, wait = 0, left = 0; const plan = (ms) => { due = performance.now() + ms / haste; clearTimeout(wait); wait = setTimeout(fly, ms / haste); };
   const clear = (y, tall) => !words(innerHeight - y - tall - 10, innerHeight - y + tall + 6).length;
   // (an ease in and out over a back and forth of d ms, begun at `from` ms: where it is at ms, 0 to 1)
@@ -259,7 +263,7 @@ export default (ctx) => {
   function fly() {
     if (!layers) return; if (calm || held) return plan(12e3);
     const e = ctx.current(), iso = tune.date || e?.day, geese = /winter|autumn/.test(iso ? season(iso) : root.dataset.season || "winter");
-    const n = tune.flock || Math.max(3, +e?.sec.querySelector(".ubirds")?.dataset.n || 0), z = (geese ? 1.12 : 1.02) * (wide ? 1.15 : 1), walls = layers.page.classList.contains("walls"), SKY = walls ? [214, 202] : [174, 162], VALLEY = walls ? 158 : 118;
+    const n = tune.flock || Math.max(3, +e?.sec.querySelector(".ubirds")?.dataset.n || 0), z = (geese ? 1.12 : 1.02) * (wide ? 1.15 : 1), walls = layers.page.classList.contains("walls"), SKY = walls ? [214, 202] : [174, 162], VALLEY = 96;
     const S = (geese ? SKEIN : LOOSE).slice(0, n).map(([x, y]) => [x * (geese ? 1.12 : 1.5) * between(.95, 1.05), y * (geese ? .86 : 1) + between(-1, 1)]), span = -Math.min(...S.map((p) => p[0])), mid = (Math.min(...S.map((p) => p[1])) + Math.max(...S.map((p) => p[1]))) / 2, tall = Math.max(...S.map((p) => Math.abs(p[1] - mid))) + (geese ? 10 : 17);
     const y = tune.lane || SKY.find((v) => clear(v, tall)) || VALLEY, W = w + span + 40, long = W / ((geese ? 46 : 62) * (wide ? 1.25 : 1) * between(.94, 1.06)), dip = box("dip"), way = box("flock", `top:${FOOT - y}px`); way.append(dip);
     air = []; flying = 0;
@@ -298,7 +302,7 @@ export default (ctx) => {
       else { go(); if (!flock) plan(Math.max(3000, left) * haste); }
     },
     stop() {
-      seen.disconnect(); clearTimeout(wait); clearTimeout(timer); timer = 0; if (flock) due = performance.now() + 6000; end();
+      seen.disconnect(); clearTimeout(wait); halt(); if (flock) due = performance.now() + 6000; end();
       if (!ctx.on() || ctx.style !== "upland") clock = due = 0;                 // turned off, or another style: next time it begins from the beginning
     },
   };

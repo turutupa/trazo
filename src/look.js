@@ -92,11 +92,11 @@ const ALMANAC = {
 // Upland: a thin band of sky at the top, and the hills. rest: where a day that is jumped to begins, so that the line over
 // it is in sight too. (The quiet AI's question lies in the page, so it keeps clear of the fades: menu, ask.)
 const UPLAND = {
-  top: 56, rest: 104, bar: 148, foot: 180, slack: 208, margins: { top: 56, bottom: 182 }, pop: { top: 12, side: 16, bottom: 60, menu: 174, tip: 60, ask: 44 },
+  top: 56, rest: 104, bar: 122, foot: 154, slack: 182, margins: { top: 56, bottom: 156 }, pop: { top: 12, side: 16, bottom: 60, menu: 150, tip: 60, ask: 44 },
   day: { top: 56, low: 34 },
 };
 // (and where Upland's view is one of the mountains, which stand higher)
-const WALLS = { ...UPLAND, bar: 196, foot: 228, slack: 256, margins: { top: 56, bottom: 230 }, pop: { ...UPLAND.pop, menu: 222 } };
+const WALLS = { ...UPLAND, bar: 172, foot: 204, slack: 232, margins: { top: 56, bottom: 206 }, pop: { ...UPLAND.pop, menu: 198 } };
 // In Loom: the title bar's shadow and the end of the cloth, with the page's own fade before each.
 const LOOM = {
   top: 40, bar: 80, foot: 118, slack: 130, margins: { top: 54, bottom: 118 }, pop: { top: 14, side: 14, bottom: 60, menu: 60, tip: 60, ask: 20 },

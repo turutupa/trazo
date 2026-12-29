@@ -13,18 +13,23 @@ import tempfile
 import time
 import unittest
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from test_look import ROOT, read
 from test_writing import ESBUILD, browser
 
-CHOICES = {"almanac": ["moon", "sun", "count", "words", "none"], "upland": ["birds", "moon", "count", "words", "none"], "loom": ["rings", "moon", "count", "words", "none"],
-           "terminal": ["moon", "count", "words", "size", "none"], "modern": ["moon", "count", "words", "none"]}
-NAMES = {"moon": "Moon", "sun": "Sun", "count": "Day", "words": "Words", "size": "Size", "none": "Nothing", "birds": "Birds", "rings": "Rings"}
+SIGNS = {"almanac": ["moon", "sun", "count", "words"], "upland": ["birds", "moon", "count", "words"], "loom": ["rings", "moon", "count", "words"],
+         "terminal": ["moon", "count", "words", "size"], "modern": ["moon", "count", "words"]}
+# each by itself, and nothing; and with them two together, and all of them
+CHOICES = {s: [*names, "none"] for s, names in SIGNS.items()}
+TOGETHER = {s: [f"{names[0]} words", " ".join(names)] for s, names in SIGNS.items()}
+NAMES = {"moon": "Moon", "sun": "Sun", "count": "Day", "words": "Words", "size": "Size", "birds": "Birds", "rings": "Rings"}
 # what each style shows until something else is chosen: what it always showed
 FIRST = {"almanac": "moon", "upland": "birds", "loom": "rings", "terminal": "none", "modern": "none"}
+FIRST_LIST = {s: [] if v == "none" else [v] for s, v in FIRST.items()}
 WHY = {"moon": "As it stood that day", "sun": "How high it stood at noon", "count": "The day of the year", "birds": "One more each day written",
-       "words": "Written that day", "size": "As a file on disk", "rings": "The dyed ones count the day", "none": ""}
+       "words": "Written that day", "size": "As a file on disk", "rings": "The dyed ones count the day", "none": "Nothing beside the date"}
 # the style's own rows, the last of which stands just before "By the date" in Settings
 OWN = {"terminal": "Glow", "almanac": "The edge", "upland": "The view", "loom": "Dye", "modern": "Detail"}
 
@@ -50,23 +55,38 @@ def node(script, stored=None, style="modern"):
 @unittest.skipUnless(shutil.which("node"), "needs node")
 class ByTheDate(unittest.TestCase):
     def test_the_choices_of_every_style_and_their_names(self):
-        self.assertEqual(node("Object.fromEntries(Object.entries(B.SIGNS).map(([s, l]) => [s, l.map(([v]) => v)]))"), CHOICES)
+        self.assertEqual(node("Object.fromEntries(Object.entries(B.SIGNS).map(([s, l]) => [s, l.map(([v]) => v)]))"), SIGNS)
         for style, pairs in node("B.SIGNS").items():
-            self.assertEqual(pairs, [[v, NAMES[v]] for v in CHOICES[style]], style)
+            self.assertEqual(pairs, [[v, NAMES[v]] for v in SIGNS[style]], style)
         self.assertEqual(node("B.WHY"), WHY)
 
     def test_what_is_missing_broken_or_unknown_is_the_style_s_first(self):
         for stored in (None, "", "{", "null", "[]", '"moon"', "7", '{"terminal": "sun", "almanac": "birds", "upland": 3, "loom": null, "modern": "Moon", "other": "moon"}'):
-            self.assertEqual(node("B.loadByDate()", stored), FIRST, stored)
-        for style, first in FIRST.items():
+            self.assertEqual(node("B.loadByDate()", stored), FIRST_LIST, stored)
+        for style, first in FIRST_LIST.items():
             self.assertEqual(node("B.byDate()", None, style), first, style)
 
     def test_each_style_keeps_its_own(self):
         stored = '{"terminal": "count", "upland": "moon", "almanac": "nonsense"}'
-        self.assertEqual(node("B.loadByDate()", stored), {**FIRST, "terminal": "count", "upland": "moon"})
+        self.assertEqual(node("B.loadByDate()", stored), {**FIRST_LIST, "terminal": ["count"], "upland": ["moon"]})
         # choosing for one style leaves the others as they were, and keeps no name that is not one of theirs
-        self.assertEqual(json.loads(node('B.choose("loom", "none")', stored)), {"terminal": "count", "upland": "moon", "loom": "none"})
-        self.assertEqual(json.loads(node('B.choose("almanac", "sun")', "{")), {"almanac": "sun"})
+        self.assertEqual(json.loads(node('B.choose("loom", "rings")', stored)), {"terminal": "count", "upland": "moon", "loom": "none"})
+        self.assertEqual(json.loads(node('B.choose("almanac", "sun")', "{")), {"almanac": "moon sun"})
+
+    def test_several_stand_together_and_each_is_turned_on_and_off_by_itself(self):
+        def chosen(style, v, stored):
+            return json.loads(node(f'B.choose({json.dumps(style)}, {json.dumps(v)})', json.dumps(stored)))[style]
+        # always kept in the order of the row, whatever was turned on first
+        self.assertEqual(chosen("loom", "words", {}), "rings words")
+        self.assertEqual(chosen("loom", "moon", {"loom": "rings words"}), "rings moon words")
+        self.assertEqual(chosen("loom", "rings", {"loom": "rings moon words"}), "moon words")
+        self.assertEqual(chosen("loom", "words", {"loom": "words"}), "none")
+        self.assertEqual(chosen("loom", "words", {"loom": "none"}), "words")
+        # a name the style does not have is passed over, and the rest of what is stored still counts
+        self.assertEqual(node('B.byDate("loom")', '{"loom": "words sun rings"}'), ["rings", "words"])
+        # and a list of dates has room for one mark: the first of them
+        self.assertIn("bd-pm", node('B.signOn("2024-12-15")', '{"terminal": "moon count words"}', "terminal"))
+        self.assertEqual(node('B.signOn("2024-12-15")', '{"terminal": "count words"}', "terminal"), "")
 
     def test_the_day_of_the_year(self):
         got = node('["2024-01-01", "2024-02-29", "2024-03-01", "2024-12-31", "2026-12-24", "2026-12-31"].map(B.dayOfYear)')
@@ -189,7 +209,7 @@ class ByTheDateInThePage(unittest.TestCase):
             for tag in ("760", "420 large"):
                 _, first = self.heads(style, choices[0], tag)
                 self.assertGreater(len(first), 5)
-                for c in choices[1:]:
+                for c in choices[1:] + TOGETHER[style]:
                     _, heads = self.heads(style, c, tag)
                     self.assertEqual(heads.keys(), first.keys(), (style, c, tag))
                     # (where a mark stood before the date, in Almanac and Loom, the date comes to the edge of the words
@@ -202,9 +222,9 @@ class ByTheDateInThePage(unittest.TestCase):
                             self.assertAlmostEqual(a, b, delta=1.01 if (style, tag) == ("almanac", "420 large") and i < 3 else 0.11, msg=(style, c, tag, at, i))
                         if style not in ("almanac", "loom"):
                             self.assertEqual(h["date"][1], first[at]["date"][1], (style, c, tag, at))
-                for c in choices:
+                for c in choices + TOGETHER[style]:
                     for at, h in self.heads(style, c, tag)[1].items():
-                        self.assertFalse(h["over"], f"{style} {c} {tag}: the sign of {at} runs out of its heading or over the date")
+                        self.assertFalse(h["over"], f"{style} {c} {tag}: the signs of {at} run out of its heading, over the date or over each other")
 
     def test_every_heading_shows_what_is_chosen_and_only_that(self):
         drawn = {("almanac", "moon"): (None, "moon"), ("almanac", "sun"): ("bd-sun", None), ("upland", "birds"): (None, "ubirds"), ("upland", "moon"): ("bd-fm", None),
@@ -229,6 +249,22 @@ class ByTheDateInThePage(unittest.TestCase):
                 if mark := drawn.get((style, c), (None, None))[1]:
                     self.assertTrue(any(h["marks"] for h in heads.values()), (style, c))
 
+    def test_the_words_have_their_place_beside_whatever_else_is_chosen(self):
+        """With all of them on, there may be no room for every one; the words are the last to go."""
+        for style in SIGNS:
+            alone = {at: h["text"] for at, h in self.heads(style, "words")[1].items()}
+            self.assertEqual(sum(bool(t) for t in alone.values()), len(alone) - 1, style)          # (today is empty)
+            for c in TOGETHER[style]:
+                on, heads = self.heads(style, c)
+                self.assertEqual(on, c, style)
+                for at, h in heads.items():
+                    self.assertIn(alone[at], h["text"], (style, c, at))
+            # two together: the style's own mark stands there just as it does alone
+            first, two = self.heads(style, SIGNS[style][0])[1], self.heads(style, TOGETHER[style][0])[1]
+            for at in first:
+                self.assertEqual(two[at]["marks"], first[at]["marks"], (style, at))
+                self.assertEqual([s for s in two[at]["signs"] if s not in ("bd-ct bd-w", "bd-ph")], [s for s in first[at]["signs"] if s != "bd-ph"], (style, at))
+
     def test_the_moon_and_the_count_of_known_days_in_the_page(self):
         heads = self.heads("terminal", "moon")[1]
         self.assertEqual(heads["d-2024-12-15"]["text"], "Full moon")
@@ -249,7 +285,8 @@ class ByTheDateInThePage(unittest.TestCase):
 
     def test_chosen_in_settings_it_shows_at_once_and_is_kept(self):
         p = self.got["picked"]
-        self.assertEqual((p["before"], p["names"]), ("none", ["Moon", "Day", "Words", "Size", "Nothing"]))
+        self.assertEqual((p["before"], p["names"]), ("none", ["Moon", "Day", "Words", "Size"]))
+        self.assertEqual(p["checks"], ["group", "checkbox"])
         c = p["count"]
         self.assertEqual((c["on"], c["why"]), ("count", "The day of the year"))
         self.assertEqual(c["counted"], c["heads"])
@@ -257,7 +294,9 @@ class ByTheDateInThePage(unittest.TestCase):
         self.assertEqual(json.loads(c["stored"]), {"terminal": "count"})
         self.assertEqual(json.loads(p["server"]), {"terminal": "count"})
         self.assertRegex(c["picture"], r"^\d{3}/36[56]$")  # (the larger picture shows it on today's date)
-        self.assertEqual((p["none"]["on"], p["none"]["shown"], p["none"]["editor"]), ("none", 0, "kept"))
+        self.assertEqual(p["both"], {"on": "moon count", "why": WHY["moon"], "checked": ["Moon", "Day"]})      # (the one last turned on)
+        self.assertEqual(p["one"], {"on": "moon", "why": WHY["moon"], "checked": ["Moon"]})
+        self.assertEqual((p["none"]["on"], p["none"]["why"], p["none"]["shown"], p["none"]["editor"]), ("none", WHY["none"], 0, "kept"))
 
     def test_the_row_stands_in_the_same_place_in_every_style(self):
         for w in (420, 760, 1300):
@@ -269,7 +308,7 @@ class ByTheDateInThePage(unittest.TestCase):
                 self.assertEqual(row["before"], OWN[style], at)
                 self.assertEqual(row["after"], "Gentle motion", at)     # (the other row every style has follows it)
                 self.assertGreaterEqual(row["room"], 0, at)
-                self.assertEqual(row["names"], [[NAMES[c], True] for c in CHOICES[style]], at)
+                self.assertEqual(row["names"], [[NAMES[c], True] for c in SIGNS[style]], at)
                 self.assertGreaterEqual(row["smallest"], 14, at)
                 self.assertEqual(row["why"], WHY[FIRST[style]], at)
                 self.assertFalse(row["titled"], at)
@@ -289,7 +328,7 @@ class SaidOnce(unittest.TestCase):
 GAP = """(() => {
   const vis = (el) => { const s = getComputedStyle(el), q = el.getBoundingClientRect(); return s.display !== 'none' && s.visibility !== 'hidden' && parseFloat(s.opacity) > 0.05 && q.width > 0 && q.bottom > 0 && q.top < innerHeight; };
   const up = !!document.querySelector('.dt.up');
-  const ct = [...document.querySelectorAll('#days .day h2 .bd > :is(.bd-ct, .bd-ph)')].filter(vis).map((e) => e.getBoundingClientRect());
+  const ct = [...document.querySelectorAll('#days .day h2 .bd-i')].filter(vis).map((e) => e.getBoundingClientRect());
   const side = [...document.querySelectorAll(up ? '.dt.up .dt-day > *, .dt.up .dt-day' : '#rail:not([hidden]) .date > :is(.num, .wd, .full)')].filter(vis).map((e) => e.getBoundingClientRect());
   const r = ct.length ? Math.max(...ct.map((q) => q.right)) : null, l = side.length ? Math.min(...side.map((q) => q.left)) : null;
   return { up, shown: ct.length, end: r && Math.round(r), gap: r && l ? Math.round(l - r) : null };
@@ -302,26 +341,38 @@ class BesideTheDates(unittest.TestCase):
     "28 Mon": in every style, at every width, with the timeline shut and open (tests/timeline.mjs drives the page)."""
     WIDTHS = (420, 760, 980, 1300)
 
+    @staticmethod
+    def choices(style):
+        return ("words", "count", " ".join(SIGNS[style]))
+
     @classmethod
     def setUpClass(cls):
         from test_motion import Diary
         cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         cls.addClassCleanup(cls.tmp.cleanup)
-        diary = Diary(cls.tmp.name, "gap")
-        cls.addClassCleanup(diary.stop)
-        runs, cls.tags = [], []
+        # (a diary and a browser for each width, all at the same time)
+        diaries = {w: Diary(cls.tmp.name, f"gap{w}") for w in cls.WIDTHS}
+        for diary in diaries.values():
+            cls.addClassCleanup(diary.stop)
+        runs = {w: [] for w in cls.WIDTHS}
         for style in CHOICES:
-            for choice in ("words", "count"):
+            for choice in cls.choices(style):
                 for w in cls.WIDTHS:
-                    runs.append({"address": f"http://127.0.0.1:{diary.port}", "keys": "vim", "width": w, "height": 712 if w == 980 else 900,
+                    runs[w].append({"address": f"http://127.0.0.1:{diaries[w].port}", "keys": "vim", "width": w, "height": 712 if w == 980 else 900,
                                  "prefs": {"diary.style": style, "diary.bydate": json.dumps({style: choice})},
                                  "steps": [{"wait": 700}, {"name": "shut", "js": GAP}, {"keys": "<C-g>", "after": 900}, {"name": "open", "js": GAP}]})
-                    cls.tags.append((style, choice, w))
-        done = subprocess.run(["node", str(ROOT / "tests/timeline.mjs"), browser()], input=json.dumps(runs), capture_output=True, text=True,
-                              encoding="utf-8", timeout=600)
-        if done.returncode:
-            raise AssertionError(done.stderr)
-        cls.saw = dict(zip(cls.tags, json.loads(done.stdout)))
+
+        def drive(w):
+            done = subprocess.run(["node", str(ROOT / "tests/timeline.mjs"), browser()], input=json.dumps(runs[w]), capture_output=True, text=True,
+                                  encoding="utf-8", timeout=600)
+            if done.returncode:
+                raise AssertionError(done.stderr)
+            tags = [(style, choice, w) for style in CHOICES for choice in cls.choices(style)]
+            return dict(zip(tags, json.loads(done.stdout), strict=True))
+        cls.saw = {}
+        with ThreadPoolExecutor() as pool:
+            for saw in pool.map(drive, cls.WIDTHS):
+                cls.saw |= saw
 
     def test_a_clear_gap_before_the_dates(self):
         for (style, choice, w), saw in self.saw.items():

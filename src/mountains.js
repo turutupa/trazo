@@ -3,7 +3,7 @@
 // one outline of its own, in units of its height, so it keeps its shape at every width: only its size and its place change.
 // Under the words nothing stands higher than CAP. Where the window is wide enough the rock rises in the margin beside them.
 import { H, dice, land, line, spruce, wood, grove, grass, glints, wash, f1 } from "./upland.js";
-export const CAP = 184;                          // (--vb in static/upland.css is a little more: the words have faded out by there)
+export const CAP = 184;                          // (the line being written stays over it: scroll-padding in static/upland.css, WALLS in src/look.js)
 export const MOUNTAINS = ["valley", "tarn"];
 
 // ---------------- tools ----------------

@@ -60,15 +60,20 @@ html[data-style="upland"] {
   /* the words stand in the column clear of the dates: --in-l and --in-r are their distance from its edges, --right is where
      they end in the window (src/upland.js works out the same) */
   --side: max(0px, (100vw - var(--col)) / 2); --in-l: 58px; --in-r: max(52px, calc(100px - var(--side))); --right: calc(100vw - var(--side) - var(--in-r));
-  /* how far the page has faded out at the top, and before the hills */
-  --vt: 12px; --vb: 140px;
+  /* the size of a day's date */
+  --hd: calc(var(--size) * 1.35);
+  /* how far the page has faded out at the top; and how high over the foot the land is solid everywhere: under that nothing of
+     the page shows, and over it the words go behind the hills. --vh: where the evening's haze begins to lie on them, and
+     --vm: where it is .3 */
+  --vt: 12px; --vb: 100px; --vm: 102px; --vh: 156px;
   --tooth: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><filter id="n" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="4" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .42  0 0 0 0 .34  .1 .1 0 0 -.085"/></filter><rect width="180" height="180" filter="url(%23n)"/></svg>');
-  scroll-padding: 56px 0 182px; background: var(--desk); }
+  scroll-padding: 56px 0 156px; background: var(--desk); }
 html[data-style="upland"][data-tone="light"] { color-scheme: light; }
 html[data-style="upland"][data-tone="dark"] { color-scheme: dark; --pole: #FFF; }
 @media (max-width: 560px) { html[data-style="upland"] { --in-l: 36px; --in-r: 78px; } }
-/* a mountain stands higher than the hills do: the words end higher too */
-html[data-style="upland"][data-walls] { --vb: 188px; scroll-padding: 56px 0 230px; main, .cw-tagpage { padding-bottom: 238px; } .cw-tagpage .hit { scroll-margin-bottom: 230px; } }
+/* a mountain stands higher than the hills do: the line being written stays higher too. The words go behind the rock; the
+   farthest ridge, low in the haze, is thin enough to see through, so they are gone in that haze just over it */
+html[data-style="upland"][data-walls] { --vm: 124px; --vh: 150px; scroll-padding: 56px 0 206px; main, .cw-tagpage { padding-bottom: 214px; } .cw-tagpage .hit { scroll-margin-bottom: 206px; } }
 
 /* what stands on the hills, in the window and in Settings */
 :is(html, .upl-pv)[data-style="upland"] .hills {
@@ -106,22 +111,22 @@ html[data-style="upland"][data-walls] { --vb: 188px; scroll-padding: 56px 0 230p
 html[data-style="upland"] {
   /* ---------------- the sky, and the same sky again over the page's ends ----------------
      The sun has gone down behind the hills on the right, and its light lies low over them. ::before is the air right
-     behind the hills; it goes over into the sky above it. The words fade out into all this at the top and before they reach
-     the hills. (The paper's tooth keeps the light from banding.) The last of the light, --ember, lies along the hills
-     themselves, lower than any word is seen. */
+     behind the hills; it goes over into the sky above it. The words fade out into it at the top. At the foot they go on down
+     and pass behind the land, which is drawn over them (#bezel), with a little of the evening's haze on the last of them.
+     (The paper's tooth keeps the light from banding.) The last of the light, --ember, lies along the hills. */
   body { background: none; }
   body::before, #bar::before { display: none; }
   #desk, #veil { position: fixed; inset: 0; pointer-events: none;
     background: var(--tooth), radial-gradient(ellipse 640px 360px at calc(var(--right) + 35px) calc(100% - 150px), color-mix(in srgb, var(--glow) 42%, transparent), color-mix(in srgb, var(--glow) 16%, transparent) 50%, transparent),
       linear-gradient(var(--s1), var(--s2) 45%, var(--s3) 86%); }
   :is(#desk, #veil)::before { content: ""; position: absolute; inset: 0;
-    background: var(--tooth), radial-gradient(ellipse 620px 92px at calc(var(--right) + 35px) calc(100% - 88px), var(--ember), color-mix(in srgb, var(--ember) 62%, transparent) 40%, color-mix(in srgb, var(--ember) 18%, transparent) 75%, transparent), radial-gradient(circle 460px at calc(var(--right) + 35px) calc(50vh - 48px), var(--glow), color-mix(in srgb, var(--glow) 38%, transparent) 45%, transparent),
+    background: var(--tooth), radial-gradient(ellipse 620px 72px at calc(var(--right) + 35px) calc(100% - 88px), var(--ember), color-mix(in srgb, var(--ember) 62%, transparent) 40%, color-mix(in srgb, var(--ember) 18%, transparent) 75%, transparent), radial-gradient(circle 460px at calc(var(--right) + 35px) calc(50vh - 48px), var(--glow), color-mix(in srgb, var(--glow) 38%, transparent) 45%, transparent),
       linear-gradient(var(--s1), var(--s2) 45%, var(--s3) 86%);
     --low: linear-gradient(transparent calc(100% - 390px), #000 calc(100% - 232px)); -webkit-mask: var(--low); mask: var(--low); }
   #desk { z-index: -2; }
   #veil { z-index: 5; -webkit-mask: var(--cut); mask: var(--cut);
     --cut: linear-gradient(#000 var(--vt), rgb(0 0 0 / .8) calc(var(--vt) + 9px), rgb(0 0 0 / .3) calc(var(--vt) + 20px), transparent calc(var(--vt) + 32px),
-      transparent calc(100% - var(--vb) - 34px), rgb(0 0 0 / .32) calc(100% - var(--vb) - 21px), rgb(0 0 0 / .84) calc(100% - var(--vb) - 9px), #000 calc(100% - var(--vb))); }
+      transparent calc(100% - var(--vh)), rgb(0 0 0 / .3) calc(100% - var(--vm)), #000 calc(100% - var(--vb))); }
 
   /* ---------------- the foot of the window ---------------- */
   #bezel { display: block; position: fixed; inset: 0; z-index: 6; pointer-events: none; will-change: transform; }
@@ -135,42 +140,45 @@ html[data-style="upland"] {
   }
 
   /* ---------------- the page ---------------- */
-  main { max-width: var(--col); padding: 56px var(--in-r) 190px var(--in-l); }
+  main { max-width: var(--col); padding: 56px var(--in-r) 164px var(--in-l); }
   .day { background: none; border: 0; border-radius: 0; padding: 0; gap: 0; animation: none; transition: none; }
   .day.today, .entries.several .day.today, .entries.several .day.today:last-of-type { background: none; min-height: 0; padding-top: 0; box-shadow: none; }
-  /* between any two days: air, and one thin line, always the same */
+  /* between any two days: air, and one thin line in the evening's light, always the same */
   .entries { gap: 0; position: relative; }
-  .entries + .entries { margin-top: 104px; }
-  .entries ~ .entries::before { content: ""; position: absolute; left: 0; right: 0; top: -46px; height: 1px; opacity: .85; pointer-events: none; background: linear-gradient(90deg, var(--line-strong), var(--line-strong) 40%, transparent); }
+  .entries + .entries { margin-top: 120px; }
+  .entries ~ .entries::before { content: ""; position: absolute; left: 0; right: 0; top: -44px; height: 1px; pointer-events: none; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 75%, transparent), color-mix(in srgb, var(--accent) 45%, transparent) 40%, transparent); }
   .gap { margin: 42px 0 0; text-align: left; font: italic 400 16px/1.4 var(--serif); }
-  .gap + .entries { margin-top: 84px; }
+  .gap + .entries { margin-top: 92px; }
   .day.cw-drop { outline-offset: 8px; border-radius: 5px; }
   .cw-dropline { z-index: 4; left: 0; right: 0; }
 
-  /* a day begins with its date, and the birds of the week fly on from it */
-  .day h2, .day.today h2 { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin-bottom: calc(var(--L) * .4);
-    font-size: var(--size); font-weight: min(calc(var(--w) + 100), 900); line-height: var(--L); letter-spacing: var(--track); white-space: nowrap; color: var(--ink); }
+  /* a day begins with its date, larger than the words and in the colour of the light over the hills, so that it is never
+     taken for one of the writer's own headings; the birds of the week fly on from it */
+  .day h2, .day.today h2 { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin-bottom: calc(var(--L) * .5);
+    font-size: var(--hd); font-weight: min(calc(var(--w) + 100), 900); line-height: max(var(--L), 1.3em); letter-spacing: var(--track); white-space: nowrap; color: var(--accent); }
+  .day h2 :is(time, .now, .label.at) { align-self: baseline; }
   .ubirds { display: block; flex: none; height: 34px; margin: -10px 0 -4px 2px; }
   .ubirds svg { display: block; fill: var(--bird); overflow: visible; }
-  .day h2 .now { font: inherit; font-weight: var(--w); font-style: italic; text-transform: capitalize; }
+  .day h2 .now { font: inherit; font-size: .74em; font-weight: var(--w); font-style: italic; text-transform: capitalize; color: var(--muted); }
   .day h2 .label.at { font: 500 17px var(--serif); line-height: inherit; font-variant-numeric: tabular-nums; }
   .day h2 :is(.now, .at)::before { display: none; }
   /* what a day is marked with has a line of its own under the date: it can be as long as it likes */
   .day h2 .label:not(.at, .now) { order: 3; flex: 0 0 100%; font: italic 400 16px/1.5 var(--serif); white-space: normal; }
   .day h2 .label:not(.at, .now)::before { display: none; }
   /* no room for the whole date and what stands beside it: first the birds go, then it is "Sat 26 Dec", and they are back */
-  @container (max-width: 29.5em) { .day h2 .at ~ .now ~ .ubirds { display: none; } }
-  @container (max-width: 26em) { .day h2 .now ~ .ubirds { display: none; } }
-  @container (max-width: 24.5em) {
+  @container (max-width: 26em) { .day h2 .at ~ .now ~ .ubirds { display: none; } }
+  @container (max-width: 22.5em) { .day h2 .now ~ .ubirds { display: none; } }
+  @container (max-width: 20.5em) {
     .day h2 time { display: flex; font-size: 0; }
-    .day h2 time::before { content: attr(data-short); font-size: var(--size); }
+    .day h2 time::before { content: attr(data-short); font-size: var(--hd); }
     .day h2 .now ~ .ubirds { display: block; }
   }
-  @container (max-width: 20em) { .day h2 .at ~ .now ~ .ubirds { display: none; } }
-  @container (max-width: 17.5em) { .day h2 .now ~ .ubirds { display: none; } }
-  @container (max-width: 14em) {
+  @container (max-width: 17.5em) { .day h2 .at ~ .now ~ .ubirds { display: none; } }
+  @container (max-width: 15.5em) { .day h2 .now ~ .ubirds { display: none; } }
+  @container (max-width: 13em) {
     .day h2 .label.at { order: 3; flex: 0 0 100%; }
-    .day h2 time::before, .day h2 .now { font-size: calc(var(--size) * .82); }
+    .day h2 time::before { font-size: calc(var(--hd) * .82); }
+    .day h2 .now { font-size: .62em; }
     .day h2 .ubirds { display: none; }
   }
   /* a further entry of the day, under its time */
@@ -253,9 +261,9 @@ html[data-style="upland"] {
   kbd:not(#settings kbd) { background: none; }
 
   /* the page of one tag */
-  .cw-tagpage { padding: 56px var(--in-r) 190px var(--in-l); }
+  .cw-tagpage { padding: 56px var(--in-r) 164px var(--in-l); }
   .cw-tagpage .fhead { margin-inline: 0; }
-  .cw-tagpage .hit, .cw-tagpage .hit.sel { position: relative; background: none; border: 0; border-radius: 0; padding: 18px 0 24px; box-shadow: none; scroll-margin: 60px 0 182px; }
+  .cw-tagpage .hit, .cw-tagpage .hit.sel { position: relative; background: none; border: 0; border-radius: 0; padding: 18px 0 24px; box-shadow: none; scroll-margin: 60px 0 156px; }
   .cw-tagpage .hit::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; opacity: .85; background: linear-gradient(90deg, var(--line-strong), var(--line-strong) 40%, transparent); }
   .cw-tagpage .hit + .hit { margin-top: 0; }
   .cw-tagpage .hit .dt span { font: italic 400 15px var(--serif); }
@@ -309,7 +317,7 @@ html[data-style="upland"] {
 .upl-picture[data-style="upland"] .land.walls { bottom: -46px; }
 .upl-picture[data-style="upland"] .hills { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; overflow: visible; }
 .upl-picture[data-style="upland"] .words { position: absolute; left: 42px; top: 30px; right: 112px; height: 116px; font: 17px/29px var(--text); font-weight: var(--w); overflow: hidden; }
-.upl-picture[data-style="upland"] .words > b { display: flex; align-items: center; gap: 9px; font-weight: min(calc(var(--w) + 100), 900); white-space: nowrap; }
+.upl-picture[data-style="upland"] .words > b { display: flex; align-items: center; gap: 9px; font-size: 1.25em; font-weight: min(calc(var(--w) + 100), 900); white-space: nowrap; color: var(--accent); }
 .upl-picture[data-style="upland"] .words p { margin: 0 0 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .upl-picture[data-style="upland"] .ubirds { display: block; height: 34px; margin: -6px 0 -4px 2px; }
 .upl-picture[data-style="upland"] .ubirds svg { display: block; fill: var(--bird); }

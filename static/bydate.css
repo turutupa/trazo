@@ -1,31 +1,42 @@
-/* By the date (Settings → Look): what stands beside a day's date, in every style. src/bydate.js draws it into a span.bd
-   in each heading (and in the style's larger picture in Settings) and puts what is chosen on <html> as data-bydate.
+/* By the date (Settings → Look): what stands beside a day's date, in every style, one thing or several together.
+   src/bydate.js draws it into two spans in each heading (and in the style's larger picture in Settings), .bd beside the date
+   and .be at the end of its line, and puts what is chosen on <html> as data-bydate, the names with spaces between.
    Loaded after the styles' own sheets.
    The marks Almanac, Upland and Loom always had (.moon and .ph, .ubirds, .lm-fig) stay where their files put them and
-   only step aside while another is chosen: they keep their height in the line, but no width and no gap. Every sign of
+   only step aside while they are not chosen: they keep their height in the line, but no width and no gap. Every sign of
    this file is drawn round a line of no height, so it never makes a date line taller, and gives way where a heading has
    no room for it: whatever is chosen, the words of a day stay where they are. */
 
-/* (nothing chosen, or the style's own mark: no room and no gap, whatever the rules below say) */
-.bd:empty { display: none !important; }
+/* (nothing chosen, or only the style's own mark: no room and no gap, whatever the rules below say) */
+:is(.bd, .be):empty { display: none !important; }
 
-/* ---------------- the marks a style always had, while another is chosen ---------------- */
-html[data-style="almanac"]:not([data-bydate="moon"]) .day h2 .moon { visibility: hidden; width: 0; margin-inline: 0 -12px; }
-html[data-style="almanac"]:not([data-bydate="moon"]) .day h2 .ph { display: none; }
-html[data-style="upland"]:not([data-bydate="birds"]) .day h2 .ubirds { visibility: hidden; width: 0; margin-inline: -12px 0; }
-html[data-style="loom"]:not([data-bydate="rings"]) .day h2 .lm-fig { visibility: hidden; width: 0 !important; margin-inline: 0 -13px; }
-/* (Loom's thread comes in from the edge to the figure; with no figure it stops short of the date) */
-html[data-style="loom"]:is([data-bydate="count"], [data-bydate="none"]) .day h2::before { right: calc(100% + 9px); width: calc(var(--side) + var(--in-l) - var(--lm-gap) - 9px); }
+/* ---------------- the marks a style always had, while they are not chosen ---------------- */
+html[data-style="almanac"]:not([data-bydate~="moon"]) .day h2 .moon { visibility: hidden; width: 0; margin-inline: 0 -12px; }
+html[data-style="almanac"]:not([data-bydate~="moon"]) .day h2 .ph { display: none; }
+html[data-style="upland"]:not([data-bydate~="birds"]) .day h2 .ubirds { visibility: hidden; width: 0; margin-inline: -12px 0; }
+html[data-style="loom"]:not([data-bydate~="rings"]) .day h2 .lm-fig { visibility: hidden; width: 0 !important; margin-inline: 0 -13px; }
+/* (Loom's thread comes in from the edge to the figure or the moon; with neither it stops short of the date) */
+html[data-style="loom"]:not([data-bydate~="rings"], [data-bydate~="moon"]) .day h2::before { right: calc(100% + 9px); width: calc(var(--side) + var(--in-l) - var(--lm-gap) - 9px); }
 
 /* ---------------- the signs in a heading ---------------- */
 /* (a line of no height in the middle of the date's line: the sign is centred on it and stands over and under it) */
-html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"], [data-style="terminal"]) .day h2 .bd { display: flex; flex: none; align-items: center; height: 0; }
+html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"], [data-style="terminal"]) .day h2 :is(.bd, .be) { display: flex; flex: none; align-items: center; height: 0; }
+html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .day h2 .bd { gap: 12px; }
 .bd :is(svg, canvas) { display: block; flex: none; overflow: visible; }
 .bd-ct { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
 .bd-ph { font-style: normal; white-space: nowrap; color: var(--muted); }
+/* What stands at the end of the line. --need is the room it takes until this part has its own, those that matter more
+   counted first (words, then size, the day, the moon's name). With less room than that the part is not there at all: its
+   width and its gap are then nothing. (The room is that of the nearest container: the span itself, which takes what the date
+   leaves, or in Modern the heading.) */
+html { --back: 37px; --n-words: 0px; --n-size: 0px; --n-count: 0px; --n-moon: 0px; }
+html[data-bydate~="words"] { --n-words: 98px; }
+html[data-bydate~="size"] { --n-size: 56px; }
+html[data-bydate~="count"] { --n-count: 128px; }
+.bd-i { display: flex; flex: none; white-space: nowrap; overflow-x: clip; --room: calc((100cqw - var(--need, 0px)) * 999); max-width: clamp(0px, var(--room), 400px); margin-left: clamp(0px, var(--room), var(--apart, 18px)); }
 /* (where the quiet AI's "?" stands at the end of the date's line, what stands there makes room for it, as the moon's name does) */
-.day h2 .bd > * { transition: opacity .22s ease; }
-.day.asked h2 .bd > :is(.bd-ct, .bd-ph, .bd-pm) { opacity: 0; }
+.day h2 :is(.bd, .be) :is(.bd-ct, .bd-ph, .bd-pm) { transition: opacity .22s ease; }
+.day.asked h2 :is(.bd, .be) :is(.bd-ct, .bd-ph, .bd-pm) { opacity: 0; }
 
 /* the moon of Upland and Modern: by day the lit part is the pale one, with a line round it; by night it is the only light */
 .bd-fd { fill: var(--muted); fill-opacity: .62; stroke: var(--muted); stroke-width: 1.2; }
@@ -38,45 +49,59 @@ html[data-tone="dark"] .bd-fl { fill: #E6D9C2; }
 .bd-sb { fill: var(--lit); stroke: var(--eng); stroke-width: .8; }
 .bd-sd { fill: none; stroke: var(--eng); stroke-width: .5; opacity: .6; }
 
-/* Almanac: the sun where the moon stands, before the date; the count at the end of the fine line, where the moon's name is */
-html[data-style="almanac"][data-bydate="sun"] .day h2 .bd { order: -1; }
+/* Almanac and Loom: the mark before the date, where their own stand; the rest at the end of the fine line, or the thread */
+html:is([data-style="almanac"], [data-style="loom"]) .day h2 .bd { order: -1; }
+/* (it takes what it asks for before the line gets more than its least, and never makes the heading break: --back is all it
+   has when there is no room, its padding and the gap before it, taken off again. So it begins that much farther left, and
+   what it holds counts with that) */
+html:is([data-style="almanac"], [data-style="loom"]) .day h2 .be { order: 2; flex: 9999 1 0px; min-width: 0; margin-left: calc(var(--back) * -1); max-width: calc(var(--back) + 24px + var(--n-words) + var(--n-count)); box-sizing: border-box; justify-content: flex-end; container-type: inline-size; }
+html:is([data-style="almanac"], [data-style="loom"]) .be .bd-i-words { --need: calc(82px + var(--back)); }
+html:is([data-style="almanac"], [data-style="loom"]) .be .bd-i-count { --need: calc(112px + var(--back) + var(--n-words)); }
 html[data-style="almanac"] .day h2 .bd-sun { width: 26px; height: 26px; margin: 0 -2px 0 -1px; }
-html[data-style="almanac"][data-bydate="count"] .day h2 .bd { order: 2; }
 html[data-style="almanac"] .day h2 .bd-ct { font: italic 400 16px/1 var(--serif); }
-@container (max-width: 29em) { html[data-style="almanac"] .day h2 .bd-ct { display: none; } }
-
-/* Upland: the moon by the date, where the birds fly; its name and the count at the end of the line */
-html[data-style="upland"] .day h2 .bd { flex: 1 0 0px; min-width: 0; margin-left: -12px; }
-html[data-style="upland"] .day h2 .bd-fm { margin-left: 12px; }
-html[data-style="upland"] .day h2 :is(.bd-ph, .bd-ct) { margin-left: auto; padding-left: 12px; font: italic 400 16px/1 var(--serif); }
-@container (max-width: 29.5em) { html[data-style="upland"] .day h2 :is(.bd-ph, .bd-ct) { display: none; } }
-/* (the moon has no more room than the birds had, and goes where they go: static/upland.css) */
-@container (max-width: 29.5em) { html[data-style="upland"] .day h2 .at ~ .now ~ .bd .bd-fm { display: none; } }
-@container (max-width: 26em) { html[data-style="upland"] .day h2 .now ~ .bd .bd-fm { display: none; } }
-@container (max-width: 24.5em) { html[data-style="upland"] .day h2 .now ~ .bd .bd-fm { display: block; } }
-@container (max-width: 20em) { html[data-style="upland"] .day h2 .at ~ .now ~ .bd .bd-fm { display: none; } }
-@container (max-width: 17.5em) { html[data-style="upland"] .day h2 .now ~ .bd .bd-fm { display: none; } }
-@container (max-width: 14em) { html[data-style="upland"] .day h2 .bd-fm { display: none; } }
-
-/* Loom: the moon woven where the figure is, before the date; the count at the end of the thread */
-html[data-style="loom"][data-bydate="moon"] .day h2 .bd { order: -1; }
-html[data-style="loom"][data-bydate="count"] .day h2 .bd { order: 2; }
 html[data-style="loom"] .day h2 .bd-ct { font: 400 16px/1 var(--serif); }
-@container (max-width: 29em) { html[data-style="loom"] .day h2 .bd-ct { display: none; } }
+/* (the moon's name, which Almanac writes there itself, gives way to them; and of two marks the second one does) */
+@container (max-width: 36em) { html[data-style="almanac"]:is([data-bydate~="words"], [data-bydate~="count"]) .day h2 .ph { display: none; } }
+@container (max-width: 43em) { html[data-style="almanac"][data-bydate~="words"][data-bydate~="count"] .day h2 .ph { display: none; } }
+@container (max-width: 27em) { html[data-style="almanac"][data-bydate~="moon"] .day h2 .bd, html[data-style="loom"][data-bydate~="rings"] .day h2 .bd { display: none; } }
+
+/* Upland: the moon by the date, where the birds fly; its name and the rest at the end of the line, in all the room the date
+   leaves */
+html[data-style="upland"] .day h2 .be { order: 2; flex: 1 1 0px; min-width: 0; margin-left: calc(var(--back) * -1); justify-content: flex-end; container-type: inline-size; }
+html[data-style="upland"] .be .bd-i-words { --need: calc(92px + var(--back)); }
+html[data-style="upland"] .be .bd-i-count { --need: calc(122px + var(--back) + var(--n-words)); }
+html[data-style="upland"] .be .bd-i-name { --need: calc(122px + var(--back) + var(--n-words) + var(--n-count)); }
+html[data-style="upland"] .be :is(.bd-ph, .bd-ct) { font: italic 400 16px/1 var(--serif); letter-spacing: 0; }
+/* (the moon has no more room than the birds had, and goes where they go: static/upland.css) */
+@container (max-width: 25em) { html[data-style="upland"][data-bydate~="birds"] .day h2 .bd { display: none; } }
+@container (max-width: 26em) { html[data-style="upland"] .day h2 .at ~ .now ~ .bd { display: none; } }
+@container (max-width: 22.5em) { html[data-style="upland"] .day h2 .now ~ .bd { display: none; } }
+@container (max-width: 20.5em) { html[data-style="upland"]:not([data-bydate~="birds"]) .day h2 .now ~ .bd { display: flex; } }
+@container (max-width: 17.5em) { html[data-style="upland"]:not([data-bydate~="birds"]) .day h2 .at ~ .now ~ .bd { display: none; } }
+@container (max-width: 15.5em) { html[data-style="upland"]:not([data-bydate~="birds"]) .day h2 .now ~ .bd { display: none; } }
+@container (max-width: 13em) { html[data-style="upland"]:not([data-bydate~="birds"]) .day h2 .bd.bd { display: none; } }
 /* (Almanac, Upland and Loom: what stands at the end of the line ends a clear gap before the column's edge, for the dates
    beside the page stand close to it, and would read on from it: "29 words 28 Mon". The line and the words stay as they are) */
-html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .day h2 .bd > :is(.bd-ct, .bd-ph) { margin-right: 24px; }
+html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .day h2 .be { padding-right: 24px; }
 
-/* Terminal: in the frame's top edge, between the end of its line and the corner. The line and the corner ask for no more
-   room together than the frame's edge did alone (12px, after a gap of 12px less 4px), so a heading breaks where it did;
-   the sign is measured against the room it gets (a container of its own) and steps aside where there is not enough. */
-html[data-style="terminal"]:is([data-bydate="moon"], [data-bydate="count"]) .day h2 .bd { order: 1; flex: 1 0 0px; min-width: 0; gap: 12px; margin-left: -4px;
+/* Terminal: all of it in the frame's top edge, between the end of its line and the corner. The line and the corner ask for no
+   more room together than the frame's edge did alone (12px, after a gap of 12px less 4px), so a heading breaks where it did;
+   the signs are measured against the room they get (a container of its own) and step aside where there is not enough. */
+html[data-style="terminal"]:not([data-bydate="none"]) .day h2 .bd { order: 1; flex: 1 0 0px; min-width: 0; box-sizing: border-box; margin-left: -4px;
   container: bd / inline-size; color: var(--accent); fill: var(--accent); }
 html[data-style="terminal"] .day h2 .bd::before { content: ""; flex: 1 1 0px; min-width: 0; box-sizing: border-box; height: 2px; border-top: 1.5px solid var(--fr); }        /* (a border, as the corners are: as thick as theirs wherever the line falls) */
 html[data-style="terminal"] .day h2 .bd > :last-child { margin-right: 12px; }
-html[data-style="terminal"]:is([data-bydate="moon"], [data-bydate="count"]) .day h2::after { flex: none; width: 12px; margin-left: -12px; }
-@container bd (max-width: 150px) { html[data-style="terminal"] .day h2 .bd-ph { display: none; } }
-@container bd (max-width: 84px) { html[data-style="terminal"] .day h2 .bd-ct { display: none; } }
+html[data-style="terminal"]:not([data-bydate="none"]) .day h2::after { flex: none; width: 12px; margin-left: -12px; }
+/* (a day with nothing written: the frame's edge runs on to its corner, which this span draws) */
+html[data-style="terminal"]:not([data-bydate="none"]) .day h2 .bd:empty { display: flex !important; }
+html[data-style="terminal"][data-bydate~="moon"] { --n-moon: 34px; }
+html[data-style="terminal"][data-bydate~="count"] { --n-count: 72px; }
+html[data-style="terminal"] .bd-i { --apart: 12px; }
+html[data-style="terminal"] .bd-i-words { --need: calc(112px + var(--n-moon)); }
+html[data-style="terminal"] .bd-i-size { --need: calc(84px + var(--n-moon) + var(--n-words)); }
+html[data-style="terminal"] .bd-i-count { --need: calc(84px + var(--n-moon) + var(--n-words) + var(--n-size)); }
+html[data-style="terminal"] .bd-i-name { --need: calc(116px + var(--n-moon) + var(--n-words) + var(--n-size) + var(--n-count)); }
+html[data-style="terminal"] .bd .bd-pm { margin-left: 12px; }
 @container bd (max-width: 46px) { html[data-style="terminal"] .day h2 .bd-pm { display: none; } }
 html[data-style="terminal"] .day:not(.today) h2 .bd > * { opacity: .86; }
 html[data-style="terminal"][data-tone="dark"] .day h2 .bd svg { filter: drop-shadow(0 0 4px var(--halo)); }
@@ -84,16 +109,20 @@ html[data-style="terminal"] .day h2 :is(.bd-ct, .bd-ph) { font: 400 15px/1 var(-
 html[data-style="terminal"] .day h2 .bd-ct b { font-weight: 500; color: var(--accent); }
 
 /* Modern: right after the date, on its line; it takes no room there, so the heading breaks where it did */
-html[data-style="modern"]:is([data-bydate="moon"], [data-bydate="count"]) .day h2 { container-type: inline-size; }
-html[data-style="modern"] .day h2 .bd { position: relative; display: inline-block; width: 0; height: 0; vertical-align: .35em; }
-html[data-style="modern"] .day h2 .bd > * { position: absolute; left: 10px; top: 0; transform: translateY(-50%); }
-html[data-style="modern"] .day h2 .bd-fm { width: 20px; height: 20px; }
+html[data-style="modern"]:not([data-bydate="none"]) .day h2 { container-type: inline-size; }
+html[data-style="modern"] .day h2 .bd { display: inline-flex; align-items: center; width: 0; height: 0; vertical-align: middle; }
+html[data-style="modern"] .day h2 .bd-fm { width: 20px; height: 20px; margin-left: 10px; }
 html[data-style="modern"] .day.today h2 .bd-fm { width: 22px; height: 22px; }
 html[data-style="modern"] .day h2 .bd-ct { font: 400 15px/1 var(--sans); letter-spacing: 0; }
+html[data-style="modern"][data-bydate~="moon"] { --n-moon: 34px; }
+html[data-style="modern"] .bd-i { --apart: 14px; }
+html[data-style="modern"] .bd-i:first-child { --apart: 10px; }
+/* (the longest date and the word beside it, in the widest letters, then these) */
+html[data-style="modern"] .bd-i-words { --need: calc(14em + 170px + var(--n-moon)); }
+html[data-style="modern"] .bd-i-count { --need: calc(14em + 200px + var(--n-moon) + var(--n-words)); }
 /* (a day marked with words has them on its date's line already) */
 html[data-style="modern"] .day h2:has(> .label:not(.now, .at)) .bd { display: none; }
 @container (max-width: 19em) { html[data-style="modern"] .day h2 .bd-fm { display: none; } }
-@container (max-width: 25em) { html[data-style="modern"] .day h2 .bd-ct { display: none; } }
 
 /* ---------------- Settings → Look: the row, and the larger pictures ---------------- */
 /* (one row in the Terminal's, Almanac's and Upland's rows, one in Loom's, one in Modern's: the one of the style that is on
@@ -102,45 +131,31 @@ html[data-style="upland"] :is(#view-title, #view) { order: -1; }
 html:not([data-style="modern"]) #mod-rows, html[data-style="modern"] #tube-box { display: none; }
 html[data-style="modern"] #mod-picture { grid-area: 2 / 1; }
 #mod-rows .bd-none { display: flex; align-items: center; min-height: 40px; font-size: 14px; color: var(--muted); }
-.bd-row .why { flex: 1 1 0px; min-width: 0; line-height: 1.4; }
-@media (max-width: 560px) { .bd-row .why { flex-basis: 100%; min-height: 1.4em; } #mod-rows .bd-none { margin-bottom: 8px; } }        /* (as tall as the other styles' first row, so the rows after it stand where theirs do) */
+@media (max-width: 560px) { #mod-rows .bd-none { margin-bottom: 8px; } }        /* (as tall as the other styles' first row, so the rows after it stand where theirs do) */
+/* (what the one last turned on means has a line of its own under the choices, in every style and also when there is nothing
+   to say: whatever is picked, the rows below stay where they are) */
+.bd-row .why { flex: 0 0 100%; min-width: 0; min-height: 1.4em; line-height: 1.4; }
+.rows .bd-lbl { align-self: start; line-height: 40px; }
+/* (four of them side by side in a narrow window: each as wide as its name asks for) */
+@media (max-width: 560px) { .rows .bd-lbl { line-height: inherit; } .rows .bd-seg { flex: 1 1 100%; grid-auto-columns: auto; } }
 
-/* the larger pictures: the sign of today's date, as on the page */
-:is(.set-picture, .alm-picture, .upl-picture, .lm-picture, .mod-picture) .bd { display: flex; flex: none; align-items: center; height: 0; }
+/* the larger pictures: the signs of today's date, as on the page */
+:is(.set-picture, .alm-picture, .upl-picture, .lm-picture, .mod-picture) :is(.bd, .be) { display: flex; flex: none; align-items: center; gap: 10px; height: 0; }
+:is(.set-picture, .alm-picture, .upl-picture, .lm-picture, .mod-picture) .bd-i.bd-i { max-width: none; margin-left: 0; }
+:is(.alm-picture, .upl-picture, .lm-picture) .be { gap: 16px; }
 .alm-picture[data-style="almanac"] .bd-sun { width: 24px; height: 24px; }
-html[data-style="almanac"]:not([data-bydate="moon"]) .alm-picture .moon, html[data-style="upland"]:not([data-bydate="birds"]) .upl-picture .ubirds,
-  html[data-style="loom"]:not([data-bydate="rings"]) .lm-picture .lm-fig { display: none; }
-html[data-style="almanac"][data-bydate="sun"] .alm-picture .bd, html[data-style="loom"][data-bydate="moon"] .lm-picture .bd { order: -1; }
+html[data-style="almanac"]:not([data-bydate~="moon"]) .alm-picture .moon, html[data-style="upland"]:not([data-bydate~="birds"]) .upl-picture .ubirds,
+  html[data-style="loom"]:not([data-bydate~="rings"]) .lm-picture .lm-fig { display: none; }
+html[data-style="almanac"] .alm-picture .bd, html[data-style="loom"] .lm-picture .bd { order: -1; }
 html[data-style="almanac"] .alm-picture .bd-ct, html[data-style="upland"] .upl-picture :is(.bd-ct, .bd-ph) { font: italic 400 15px/1 var(--serif); }
-html[data-style="almanac"][data-bydate="count"] .alm-picture .bd { margin-left: auto; }
-html[data-style="upland"] .upl-picture .bd { flex: 1 0 0px; min-width: 0; }
-html[data-style="upland"] .upl-picture :is(.bd-ph, .bd-ct) { margin-left: auto; padding-left: 12px; }
-html[data-style="loom"][data-bydate="count"] .lm-picture .bd { order: 2; }
+html:is([data-style="almanac"], [data-style="upland"]) :is(.alm-picture, .upl-picture) .be { margin-left: auto; }
+html[data-style="loom"] .lm-picture .be { order: 2; }
 html[data-style="loom"] .lm-picture .bd-ct { font: 400 15px/1 var(--serif); }
-.set-picture[data-style="terminal"] .bd { order: 2; gap: 10px; margin-right: 10px; color: var(--accent); fill: var(--accent); }
-.set-picture[data-style="terminal"] .bd svg { position: static; }        /* (not the casing's drawing) */
+.set-picture[data-style="terminal"] .bd { order: 2; margin-right: 10px; color: var(--accent); fill: var(--accent); }
+.set-picture[data-style="terminal"] .bd svg { position: static; margin-left: 0; }        /* (not the casing's drawing) */
 .set-picture[data-style="terminal"] :is(.bd-ct, .bd-ph) { font: 400 14px/1 var(--sans); }
 .set-picture[data-style="terminal"] .bd-ct b { font-weight: 500; }
 html[data-style="terminal"][data-tone="dark"] .set-picture .bd svg { filter: drop-shadow(0 0 4px var(--halo)); }
 .mod-picture .bd { display: inline-flex; margin-left: 10px; vertical-align: middle; }        /* (no height: its middle is the text's middle) */
 .mod-picture .bd-ct { font: 400 15px/1 var(--sans); }
 @media (max-width: 560px) { :is(.set-picture, .alm-picture, .upl-picture, .lm-picture, .mod-picture) :is(.bd-ct, .bd-ph) { display: none; } }
-
-/* ---------------- Words, and the Terminal's Size: where the day of the year stands, drawn as it is ---------------- */
-html[data-style="almanac"][data-bydate="words"] .day h2 .bd, html[data-style="loom"][data-bydate="words"] :is(.day h2, .lm-picture) .bd { order: 2; }
-html[data-style="almanac"][data-bydate="words"] .alm-picture .bd { margin-left: auto; }
-html[data-style="loom"][data-bydate="words"] .day h2::before { right: calc(100% + 9px); width: calc(var(--side) + var(--in-l) - var(--lm-gap) - 9px); }
-html[data-style="modern"][data-bydate="words"] .day h2 { container-type: inline-size; }
-html[data-style="terminal"]:is([data-bydate="words"], [data-bydate="size"]) .day h2 .bd { order: 1; flex: 1 0 0px; min-width: 0; gap: 12px; margin-left: -4px;
-  container: bd / inline-size; color: var(--accent); fill: var(--accent); }
-html[data-style="terminal"]:is([data-bydate="words"], [data-bydate="size"]) .day h2::after { flex: none; width: 12px; margin-left: -12px; }
-/* (a day with nothing written: the frame's edge runs on to its corner, which this span draws) */
-html[data-style="terminal"]:is([data-bydate="words"], [data-bydate="size"]) .day h2 .bd:empty { display: flex !important; }
-/* (longer than the day of the year from a thousand words on) */
-@container bd (max-width: 112px) { html[data-style="terminal"] .day h2 .bd-w { display: none; } }
-/* Settings: with these the choices take the width of the pane, so what the chosen one means has a line of its own under
-   them, in every style and also when there is nothing to say: whatever is picked, the rows below stay where they are */
-.bd-row .why { flex: 0 0 100%; min-height: 1.4em; }
-.rows .bd-lbl { align-self: start; line-height: 40px; }
-/* (five of them side by side in a narrow window: each as wide as its name asks for) */
-@media (max-width: 560px) { .rows .bd-lbl { line-height: inherit; } .rows .bd-seg { flex: 1 1 100%; grid-auto-columns: auto; } }
