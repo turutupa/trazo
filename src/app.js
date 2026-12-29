@@ -18,6 +18,7 @@ import { VIEWS, DUSKS, UPLAND_TILE, uplandPicture, setDay } from "./upland.js";
 import { modernPicture, terminalPicture } from "./pictures.js";
 import { DYES, LOOM_TILE, loomPicture, dressDay } from "./loom.js";
 import { setSound, play, lift, phrase, kitOf, TERMINAL_KITS } from "./sound.js";
+import { motion, MOTION_KEY } from "./motion.js";
 
 // ---------------- settings ----------------
 const PAUSE_MS = 15000;         // stillness after a finished thought before a question may come
@@ -129,7 +130,7 @@ function applyText() {
 }
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
-const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom"];
+const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", MOTION_KEY];
 // Vim or Emacs keys are a choice, off unless picked in Settings → Keys. A compartment swaps them in and out of every
 // open day. The question keys (Ctrl-y, Ctrl-e) only act while a question shows, so Emacs keeps yank and end-of-line.
 const vimKeys = new Compartment();
@@ -1117,6 +1118,8 @@ function nearby(el) {
 let keyHeld = false, jumpedAt = -1e9;
 addEventListener("keydown", (e) => { keyHeld = e.repeat; }, true);
 addEventListener("keyup", () => { keyHeld = false; }, true);
+// Gentle motion (src/motion.js, Settings → Look): off unless chosen, and then told of what the writer does
+const move = motion({ entry: entryOf, current: () => focusedEntry() || (lastView && entryOf(lastView)), landing, setPref });
 // Keeps the page where place() says while its cards still change height (photos arriving, a new style), each time before
 // it is painted, until the writer moves or types.
 const LONE = ["Shift", "AltGraph", "Control", "Alt", "Meta"];
@@ -1154,6 +1157,7 @@ function jumpTo(el, where, slide = false) {
   letGo();
   const now = performance.now(), held = slide && (keyHeld || now - jumpedAt < 70), close = slide || framed() || nearby(el);
   jumpedAt = now;
+  move.jumped(el, where, held);
   const day = el.closest("section.entries")?.dataset.date;
   if (day && day !== (pin?.date || dateShown)) turnSound(held);
   pinDate(el, held, framed() ? glideMs(Math.abs(landing(el, where) - scrollY)) : 0);
@@ -1898,6 +1902,7 @@ function crossTo(view, dir, insert = false) {
   const e = entryOf(view);
   if (!e) return false;
   const go = (t) => {
+    if (t.day !== e.day) { turnSound(keyHeld); move.crossed(t, e, keyHeld); }    // into another day: its sound, as { and } have, and its gesture at the date
     putCursor(t.view, dir > 0 ? "start" : "end", insert);
     t.view.dispatch({ effects: EditorView.scrollIntoView(t.view.state.selection.main.head, { y: "nearest", yMargin: 90 }) });
     return true;
@@ -1992,6 +1997,7 @@ function addEntry(day, text, time, labels) {
         placeholder(date === today && first ? "Start anywhere." : ""),
         EditorView.contentAttributes.of({ "aria-label": `Entry for ${longDate(date)}${time ? ` at ${time}` : ""}` }),
         EditorView.updateListener.of((u) => {
+          move.edited(u, card);
           if (u.focusChanged) {
             if (u.view.hasFocus) {
               showMode(u.view); lastView = u.view;
@@ -2095,6 +2101,7 @@ async function openDayAt(date, lineText) {
     for (let n = 1; n <= doc.lines; n++) {
       if (doc.line(n).text !== lineText) continue;
       if (date !== dateShown) turnSound();
+      move.jumped(c.el, null);
       stopGlide(false);
       e.view.focus();
       e.view.dispatch({ selection: { anchor: doc.line(n).from }, effects: EditorView.scrollIntoView(doc.line(n).from, { y: "center" }) });
@@ -2431,7 +2438,7 @@ function switchLook(key, v) {
 // was in view stays in view.
 function showLook() {
   const root = document.documentElement.dataset, was = root.style, spot = spotInView();
-  applyLook(); renderLook();
+  applyLook(); renderLook(); move.update();
   if (root.style === was) return false;
   renderKeys(); gapLabel(); stopGlide(false); pin = null;
   for (const view of allViews()) view.requestMeasure();
@@ -2440,7 +2447,7 @@ function showLook() {
   return true;
 }
 // chosen in another window of the diary: it changes here too
-addEventListener("storage", (e) => { if (["diary.style", "diary.theme", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom"].includes(e.key)) showLook(); });
+addEventListener("storage", (e) => { if (["diary.style", "diary.theme", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", MOTION_KEY].includes(e.key)) showLook(); });
 const LINES = "<i style=width:70%></i><i style=width:90%></i><i style=width:55%></i>";
 const PREVIEW = { auto: `<span class=lp>${LINES}</span><span class=dp>${LINES}</span>`, light: `<span class=lp>${LINES}</span>`, dark: `<span class=dp>${LINES}</span>` };
 // The styles' small pictures: a page of cards, and the set in the colours of its glow (.set-pv, static/terminal.css)
@@ -2509,6 +2516,7 @@ function renderLook() {
   vol.value = Math.round(own.vol * 100); vol.style.setProperty("--f", String(own.vol)); vol.setAttribute("aria-valuetext", `${vol.value} %`);
   box.classList.toggle("quiet", !own.on);
   renderLoom(tone);
+  move.show();
 }
 // The Loom's dye and its picture lie where the other styles' rows are (it has no sound).
 function renderLoom(tone) {
@@ -3496,7 +3504,7 @@ async function start() {
   renderBatch(r.days, r.spanLabels, r.todayLabels, false);
   status();
   requestAnimationFrame(() => {
-    focusCard(today, "end", true); buildRail(); editingLabel(); opened();
+    focusCard(today, "end", true); buildRail(); editingLabel(); opened(); move.update();
     // Photos of today and the days before arrive after this, and make the page longer: the end of today stays in view.
     const c = cards.get(today);
     if (c) keepPlace(() => landing(c.el, "end"), 15000);

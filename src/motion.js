@@ -1,0 +1,85 @@
+// Gentle motion (Settings → Look): off unless the writer turns it on. The choice is kept as "diary.motion" = "on"; absent
+// or anything else is off. Off, nothing of it runs: no listener, timer, node, style or animation is added, and every call
+// from the page returns at once. The system's "reduce motion" wins over the switch.
+//
+// While it is on, each style may have a scene at rest, in a file of its own, listed in SCENES below:
+//   export default (ctx) => ({ stop(), quiet(on)?, rest(on)?, typed(update, entry)?, moved(update, entry)?, crossed(entry, from)?, arrived(entry, from, px)? })
+// The call itself starts it. stop(): leaves nothing behind, the page is exactly as without motion. quiet(true): writing
+// has begun, settle softly; quiet(false): it has paused for REST ms. rest(on): a scene that has it is held still while
+// another window is in use, instead of being stopped and started again. typed: the text changed; moved: the cursor went
+// somewhere and the text stayed as it is; crossed: j or k took the cursor over a day's edge (from: the entry it left);
+// arrived: a jump ({ }, the dates, a link) brought it to an entry, and px is how far the page is about to scroll.
+// What a scene gets, ctx: { current() (the entry being written in, or null), kin(entry) (that day's entries, in order),
+// on() (the switch), style, tone, glow, dye (as they stand on <html>), tune (for tests and pictures only: a scene may let
+// them hurry it) }. An entry is { sec (the day's section), box (its card), view (its editor), day (its date) }, the same
+// object every time for the same card. Days come and go as they load: a scene asks ctx each time, and keeps no list.
+// Its CSS goes in static/motion.css, every rule under html[data-motion] or a class only the scene adds.
+// From one day to another the gesture at the date is day.js's, for every style alike.
+import terminal from "./motion-terminal.js";
+import { days } from "./day.js";
+// (Modern and Loom: nothing at rest, only what happens from day to day. Almanac and Upland: none yet)
+const none = () => ({ stop() {} });
+const SCENES = { terminal, modern: none, loom: none, almanac: none, upland: none }, REST = 4000;
+export const MOTION_KEY = "diary.motion";
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+// host: what the page lends it. { entry(view) → the card record of a view, current() → the card record being written in,
+// landing(el, where) → where the page will rest for el, setPref(key, value) }
+export function motion(host) {
+  const root = document.documentElement, D = root.dataset, made = new WeakMap();
+  // the page's card record → the entry the scenes know, one object per card
+  const wrap = (c) => { if (!c) return null; let e = made.get(c); if (!e) made.set(c, e = { sec: c.day.el, box: c.el, view: c.view, day: c.day.date }); return e; };
+  const current = () => wrap(host.current());
+  const on = () => localStorage.getItem(MOTION_KEY) === "on", tune = {};
+  const ctx = { current, kin: (e) => (host.entry(e.view)?.day.entries || []).map(wrap), on, tune,
+    get style() { return D.style; }, get tone() { return D.tone; }, get glow() { return D.glow; }, get dye() { return D.dye; } };
+  let run = null, day = null, key = "", timer = 0, away = false, watching = false;
+  const wanted = () => (on() && !still.matches && !document.hidden && !(away && !run?.rest) && SCENES[D.style] ? [D.style, D.tone, D.glow, D.night, D.dusk, D.dye, innerWidth, innerHeight].join() : "");
+  function update() {
+    watch(on());
+    const k = wanted(); if (k === key) return;
+    run?.stop(); day?.stop(); run = day = null; key = k; clearTimeout(timer); timer = 0;
+    if (k) { run = SCENES[D.style](ctx); day = days(ctx); }
+    root.toggleAttribute("data-motion", !!run);
+    show();
+  }
+  // another window in use, or this one again: a moment later, when the focus has settled
+  let looking = 0;
+  const look = () => { clearTimeout(looking); looking = setTimeout(() => { looking = 0; const was = away; away = !document.hasFocus(); if (away !== was) run?.rest?.(away); update(); }, 50); };
+  const AROUND = [[still, "change"], [document, "visibilitychange"], [window, "focus"], [window, "blur"], [window, "resize"]];
+  // only while it is on does it listen for the system's choice, a hidden window, the focus and the window's size
+  function watch(want) {
+    if (want === watching) return; watching = want;
+    for (const [t, type] of AROUND) (want ? t.addEventListener : t.removeEventListener).call(t, type, type === "focus" || type === "blur" ? look : update);
+    if (!want) { clearTimeout(looking); looking = 0; away = false; }
+  }
+  const typed = (u, e) => { run.typed?.(u, e); if (!timer) run.quiet?.(true); clearTimeout(timer); const r = run; timer = setTimeout(() => { timer = 0; if (run === r) r.quiet?.(false); }, REST); };
+  const arrived = (e, from, way, held) => { run?.arrived?.(e, from, way); day?.arrived(e, from, way, held); };
+
+  // Settings → Look → Gentle motion. With reduced motion asked for by the system it says so, and stays off.
+  const sw = document.getElementById("motion-on"), why = document.getElementById("motion-why");
+  function show() {
+    const calm = still.matches;
+    sw.setAttribute("aria-checked", String(on() && !calm)); sw.disabled = calm;
+    why.textContent = calm ? "Off: your system asks for less motion" : "Off unless you like it";
+  }
+  sw.onclick = () => { if (still.matches) return; host.setPref(MOTION_KEY, on() ? "off" : "on"); update(); show(); };
+  // what the tests read: which scene runs (its key, "" for none), whether writing has quieted it, and the tune its scene may read
+  window.__cwMotion = { running: () => key, quiet: () => !!timer, tune };
+
+  return {
+    update, show, running: () => key,
+    // a change in an editor (its update listener): the text, or only the cursor
+    edited(u, c) { if (!run) return; const e = wrap(c); if (u.docChanged) typed(u, e); else if (u.selectionSet) { run.moved?.(u, e); day?.moved(e); } },
+    // j and k over a day's edge: only the gesture at the date, the text he is reading stays as it is
+    crossed(to, from, held) { if (!run) return; const e = wrap(to), f = wrap(from); run.crossed?.(e, f); day?.crossed(e, f, held); },
+    // a jump to el is under way (jumpTo): once the cursor is there, it has arrived. where null: the page is moved by the
+    // editor itself (a line set in the middle of the window), so it is looked at once that has happened
+    jumped(el, where, held = false) {
+      if (!run) return; const from = current();
+      // (how far the page is still to go is measured then: focusing the card may already have scrolled it some way)
+      const then = () => { const e = current(); if (e && e !== from && (el.contains(e.box) || e.box.contains(el))) arrived(e, from, where ? host.landing(el, where) - scrollY : 0, held); };
+      if (where) setTimeout(then, 0); else requestAnimationFrame(() => requestAnimationFrame(then));
+    },
+  };
+}

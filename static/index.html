@@ -25,6 +25,7 @@
 <link rel="stylesheet" href="/almanac.css">
 <link rel="stylesheet" href="/upland.css">
 <link rel="stylesheet" href="/loom.css">
+<link rel="stylesheet" href="/motion.css">
 </head>
 <body>
 <!-- opening: the same block is in static/index.html, so the window looks the same from its first moment until the
@@ -275,6 +276,7 @@
         <div class="rows" id="tube-box" role="group" aria-label="Terminal">
           <span class="lbl" id="glow-title">Glow</span><div class="seg" id="glow" role="radiogroup" aria-labelledby="glow-title"></div>
           <span class="lbl" id="edge-title" title="Fills as it goes by" hidden>The edge</span><div class="seg" id="edge" role="radiogroup" aria-labelledby="edge-title" hidden></div>
+          <i class="row-slot" aria-hidden="true"></i>
           <span class="lbl">Sound</span><div class="snd"><button type="button" class="sw" id="sound-on" role="switch" aria-label="Sound"></button><input type="range" id="volume" min="0" max="100" aria-label="Volume"><button type="button" class="link" id="hear">Hear it</button>
             <span class="fan"><span class="lbl" id="fan-title" title="The quiet fan of the set">Room tone</span><button type="button" class="sw" id="fan-on" role="switch" aria-labelledby="fan-title"></button></span></div>
           <span class="lbl" id="kit-title">Key sound</span><div class="seg" id="kit" role="radiogroup" aria-labelledby="kit-title"></div>
@@ -284,8 +286,11 @@
         </div>
         <div class="mod-picture" id="mod-picture" aria-hidden="true" hidden></div>
         <div id="loom-box" role="group" aria-label="Loom" hidden>
-          <div class="rows"><span class="lbl" id="dye-title">Dye</span><div class="dyes"><div class="seg" id="dye" role="radiogroup" aria-labelledby="dye-title" aria-describedby="dye-why"></div><span class="why" id="dye-why">Rings count the day</span></div></div>
+          <div class="rows"><span class="lbl" id="dye-title">Dye</span><div class="dyes"><div class="seg" id="dye" role="radiogroup" aria-labelledby="dye-title" aria-describedby="dye-why"></div><span class="why" id="dye-why">Rings count the day</span></div><i class="row-slot" aria-hidden="true"></i></div>
           <div class="lm-pv lm-picture" id="loom-picture" data-style="loom" aria-hidden="true"></div>
+        </div>
+        <div class="rows shared-rows">
+          <span class="lbl" id="motion-title">Gentle motion</span><div class="switch-row"><button type="button" class="sw" id="motion-on" role="switch" aria-labelledby="motion-title" aria-describedby="motion-why"></button><span class="why" id="motion-why">Off unless you like it</span></div>
         </div>
         </div>
         <div class="set-pv set-picture" id="set-picture" data-style="terminal" aria-hidden="true" hidden></div>

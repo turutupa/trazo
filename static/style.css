@@ -704,6 +704,19 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .sw[aria-checked="true"] { background: var(--accent); }
 .sw[aria-checked="true"]::after { transform: translateX(18px); }
 @media (max-width: 560px) { .rows { grid-template-columns: 1fr; gap: 6px; } .rows .seg { justify-self: stretch; margin-bottom: 8px; } .rows .seg button { min-width: 0; padding: 0 4px; } }
+/* The rows every style has (Gentle motion) are one block of their own, laid over the style's rows where their second row
+   stands, so they keep their place whichever style is chosen. The style's rows leave that row free (.row-slot, as tall
+   as the block), and Modern's picture stands under it. The heights: the first row and its gap, then the block. */
+.shared-rows { margin-top: calc(22px + 40px + 10px); }
+.shared-rows .lbl { white-space: nowrap; }        /* (a little wider than the others' column: it runs on into the gap) */
+.row-slot { grid-column: 1 / -1; grid-row: 2; height: 40px; }
+.switch-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; min-height: 40px; }
+.switch-row .why { font-size: 14px; color: var(--muted); }
+.sw:disabled { opacity: .55; cursor: default; }
+#mod-picture { margin-top: calc(22px + 40px + 10px + 40px + 24px); }
+@media (max-width: 560px) { .shared-rows { margin-top: calc(22px + 24px + 6px + 48px + 6px); } .row-slot { grid-row: 3; height: 70px; } #mod-picture { margin-top: calc(22px + 24px + 6px + 48px + 6px + 70px + 24px); }
+  /* (the Loom's word on its dye stands beside the row's name, so its first row is as tall as the others') */
+  #loom-box .rows { position: relative; } #dye-why { position: absolute; right: 0; top: 0; line-height: 24px; } }
 @media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tiles.tall { grid-template-columns: 1fr; } }
 
 /* Settings → Text: a live sample of your own words, then exact controls */
