@@ -59,7 +59,7 @@ class Page(unittest.TestCase):
             except OSError:
                 time.sleep(.1)
         done = subprocess.run(["node", str(ROOT / "tests/lists.mjs"), browser(), f"http://127.0.0.1:{port}", str(diary), today],
-                              capture_output=True, text=True, encoding="utf-8", timeout=230)
+                              capture_output=True, text=True, encoding="utf-8", timeout=450)      # (it has grown: about 4 minutes when the whole suite runs beside it)
         if done.returncode:
             raise AssertionError(done.stderr + done.stdout[-3000:])
         cls.got = json.loads(done.stdout)
