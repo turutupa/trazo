@@ -154,7 +154,8 @@ const CHECK = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true
 let open = null;
 export const closeFontPicker = () => open?.();
 // The picker floats under its button (or above it, where there is more room), inside `host` (the Settings dialog, which
-// sits over everything else). It keeps one size whatever it lists. `mono`: only the monospaced ones are listed.
+// sits over everything else). It keeps one size whatever it lists. The monospaced fonts stand together under a heading of
+// their own, before the others. `mono`: only the monospaced ones are listed, without headings.
 // onPick(name) is called only for a font this PC has.
 // Each name is drawn in its own letters, and drawing one loads its font. So only the rows in view exist, and only
 // then is a listed font tried out: one the page can't draw leaves the list before it is ever shown.
@@ -172,17 +173,19 @@ export function openFontPicker({ host, anchor, current, mono = false, onPick }) 
   const say = document.createElement("p"); say.className = "font-say"; say.id = "font-say"; say.setAttribute("role", "status");
   pop.append(input, list, say);
 
-  let rows = [], at = -1, loading = !known, busy = false;      // rows: [{ name, typed }], drawn or not
+  let rows = [], at = -1, loading = !known, busy = false;      // rows: [{ name, typed, group } or { head }], drawn or not
   const drawn = new Map(), tried = new Map();      // row → its element; name → whether this PC draws it
   const HELP = "Enter picks it, Esc keeps the font you have.";
   const tell = (text, bad = false) => { say.textContent = text; say.classList.toggle("bad", bad); };
   const spacer = document.createElement("div"); spacer.setAttribute("role", "presentation");      // as tall as all the rows
   const none = document.createElement("p"); none.className = "font-none";
   const element = (r) => {
+    if (r.head) return Object.assign(document.createElement("div"), { className: "font-head", role: "presentation", textContent: r.head, onmousedown: (e) => e.preventDefault() });
     const el = document.createElement("div"); el.className = "font-row"; el.setAttribute("role", "option");
     const n = document.createElement("span"); n.className = "nm"; n.textContent = r.typed ? `Use “${r.name}”` : r.name;
     if (!r.typed) n.style.fontFamily = `${cssFamily(r.name)}, monospace`;
     el.append(n);
+    if (r.group) el.setAttribute("aria-description", r.group);
     if (!r.typed && r.name === current) el.insertAdjacentHTML("beforeend", CHECK);
     el.onmousemove = () => { const i = rows.indexOf(r); if (at !== i) light(i, false); };
     el.onmousedown = (e) => e.preventDefault();       // the caret stays in the field
@@ -193,12 +196,18 @@ export function openFontPicker({ host, anchor, current, mono = false, onPick }) 
   // Takes the rows in view that this PC can't draw out of the list, and those that take their place, a few times over.
   const sift = () => {
     for (let i = 0; i < 6; i++) {
-      const [a, b] = inView(), seen = rows.slice(a, b).filter((r) => !r.typed), fresh = seen.map((r) => r.name).filter((n) => !tried.has(n));
+      const [a, b] = inView(), seen = rows.slice(a, b).filter((r) => !r.typed && !r.head), fresh = seen.map((r) => r.name).filter((n) => !tried.has(n));
       if (fresh.length) drawable(fresh).forEach((ok, k) => tried.set(fresh[k], ok));
       const gone = new Set(seen.filter((r) => !tried.get(r.name)));
       if (!gone.size) return;
+      rows.forEach((r, i) => {        // a heading goes with the last of its fonts
+        if (!r.head) return;
+        let k = i + 1;
+        while (gone.has(rows[k])) k++;
+        if (rows[k]?.group !== r.head) gone.add(r);
+      });
       const lit = rows[at], top = Math.floor(list.scrollTop / ROW), above = rows.slice(0, top).filter((r) => gone.has(r)).length;
-      const next = rows.slice(at).find((r) => !gone.has(r));
+      const next = rows.slice(at).find((r) => !gone.has(r) && !r.head);
       rows = rows.filter((r) => !gone.has(r));
       if (lit) at = next ? rows.indexOf(next) : rows.length - 1;
       spacer.style.height = `${rows.length * ROW}px`;
@@ -213,8 +222,12 @@ export function openFontPicker({ host, anchor, current, mono = false, onPick }) 
     let last = spacer;                                            // (in the list's order in the page too)
     for (const r of show.sort((x, y) => rows.indexOf(x) - rows.indexOf(y))) {
       const i = rows.indexOf(r), el = drawn.get(r) || element(r);
-      el.id = `font-o${i}`; el.style.top = `${i * ROW}px`; el.classList.toggle("on", i === at);
-      for (const [k, v] of [["aria-selected", i === at], ["aria-posinset", i + 1], ["aria-setsize", rows.length]]) el.setAttribute(k, String(v));
+      el.style.top = `${i * ROW}px`;
+      if (!r.head) {
+        const heads = rows.filter((x) => x.head), before = heads.filter((x) => rows.indexOf(x) < i).length;
+        el.id = `font-o${i}`; el.classList.toggle("on", i === at);
+        for (const [k, v] of [["aria-selected", i === at], ["aria-posinset", i + 1 - before], ["aria-setsize", rows.length - heads.length]]) el.setAttribute(k, String(v));
+      }
       if (!drawn.has(r)) { drawn.set(r, el); last.after(el); }
       last = el;
     }
@@ -225,7 +238,8 @@ export function openFontPicker({ host, anchor, current, mono = false, onPick }) 
   const light = (i, scroll = true) => {
     at = i;
     if (rows[i] && scroll) {
-      if (i * ROW < list.scrollTop) list.scrollTop = i * ROW;
+      const top = (rows[i - 1]?.head ? i - 1 : i) * ROW;      // (the first of a group shows with its heading)
+      if (top < list.scrollTop) list.scrollTop = top;
       else if ((i + 1) * ROW > list.scrollTop + list.clientHeight) list.scrollTop = (i + 1) * ROW - list.clientHeight;
     }
     draw();
@@ -233,18 +247,22 @@ export function openFontPicker({ host, anchor, current, mono = false, onPick }) 
   list.addEventListener("scroll", draw);
   const fill = () => {
     const typed = cleanFamily(input.value), q = typed.toLowerCase();
-    const all = (known || []).filter((f) => (f.mono || !mono) && tried.get(f.name) !== false).map((f) => f.name);
+    const all = (known || []).filter((f) => (f.mono || !mono) && tried.get(f.name) !== false).map((f) => f.name), fixed = new Set((known || []).filter((f) => f.mono).map((f) => f.name));
     const hits = all.filter((n) => n.toLowerCase().includes(q))
       .sort((a, b) => b.toLowerCase().startsWith(q) - a.toLowerCase().startsWith(q));
     const listed = !typed || all.some((n) => n.toLowerCase() === q);
     for (const el of drawn.values()) el.remove();
     drawn.clear(); list.replaceChildren(spacer);
-    rows = hits.map((name) => ({ name, typed: false }));
+    rows = mono ? hits.map((name) => ({ name, typed: false })) : [["Monospaced", true], ["Regular", false]].flatMap(([head, is]) => {
+      const names = hits.filter((n) => fixed.has(n) === is);
+      return names.length ? [{ head }, ...names.map((name) => ({ name, typed: false, group: head }))] : [];
+    });
     if (!listed) rows.push({ name: typed, typed: true });
     spacer.style.height = `${rows.length * ROW}px`; list.scrollTop = 0;
     // Enter takes the best match, but a whole name of a font that is here means that font ("DejaVu Sans", not "… Mono")
-    const whole = listed ? hits.findIndex((n) => n.toLowerCase() === q) : drawable([typed])[0] ? rows.length - 1 : 0;
-    light(typed ? whole : hits.indexOf(current));
+    const rowOf = (name) => rows.findIndex((r) => !r.head && r.name === name);
+    const whole = listed ? rowOf(hits.find((n) => n.toLowerCase() === q)) : hits.length && !drawable([typed])[0] ? rowOf(hits[0]) : rows.length - 1;
+    light(typed ? whole : rowOf(current));
   };
   async function pick(raw) {
     const name = cleanFamily(raw);
@@ -290,7 +308,12 @@ export function openFontPicker({ host, anchor, current, mono = false, onPick }) 
   pop.onkeydown = (e) => {
     if (e.isComposing) return;
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 6, PageUp: -6 }[e.key];
-    if (step && rows.length) light(Math.abs(step) === 1 ? ((at < 0 && step < 0 ? 0 : at) + step + rows.length) % rows.length : Math.min(rows.length - 1, Math.max(0, at + step)));
+    if (step && rows.length) {
+      const one = Math.abs(step) === 1, n = rows.length;
+      let i = one ? ((at < 0 && step < 0 ? 0 : at) + step + n) % n : Math.min(n - 1, Math.max(0, at + step));
+      if (rows[i].head) i = one ? (i + step + n) % n : i + 1;      // headings are passed over
+      light(i);
+    }
     else if (e.key === "Enter") { if (rows[at]) pick(rows[at].name); }
     else if (e.key === "Escape") close();
     else if (e.key === "Tab") { close(); return; }          // Tab goes on from the button
@@ -309,7 +332,7 @@ export function openFontPicker({ host, anchor, current, mono = false, onPick }) 
     if (open === close && JSON.stringify(l) !== before) {
       const keep = rows[at]?.typed ? null : rows[at]?.name;      // (a typed name gives way to the best match in the list)
       fill();
-      const i = rows.findIndex((r) => r.name === keep);
+      const i = keep ? rows.findIndex((r) => r.name === keep) : -1;
       if (i >= 0) light(i);
     }
   });

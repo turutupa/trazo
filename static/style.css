@@ -852,6 +852,8 @@ html[data-align="justify"] .adapt-pv p { text-align: justify; hyphens: auto; }
 .font-in:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
 .font-list { position: relative; margin-top: 8px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .font-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 10px 0 12px; border-radius: 10px; color: var(--past-ink); cursor: pointer; }
+/* a heading over the monospaced fonts and one over the others: as tall as a row, its words low, near what they name */
+.font-head { position: absolute; left: 0; right: 0; height: 36px; padding: 12px 12px 0; font: 500 14px/20px var(--sans); color: var(--muted); cursor: default; }
 .font-row.on { background: var(--chosen); color: var(--ink); }
 .font-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-size-adjust: ex-height 0.5; line-height: 1.6; }
 .font-row svg { flex: none; color: var(--accent); }
