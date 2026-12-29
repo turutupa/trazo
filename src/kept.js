@@ -420,7 +420,9 @@ export function kept(host) {
   pop.onmousedown = (e) => e.preventDefault();
   pop.onclick = (e) => { const n = e.target.closest("[data-i]"); if (n) take(+n.dataset.i); };
   pop.onmousemove = (e) => { const n = e.target.closest("[data-i]"); if (n && menu && +n.dataset.i !== menu.i) { menu.i = +n.dataset.i; pop.querySelectorAll("[data-i]").forEach((x, k) => x.setAttribute("aria-selected", String(k === menu.i))); } };
-  const under = () => { const r = name.getBoundingClientRect(), p = parseFloat(getComputedStyle(name).paddingLeft); return { left: r.left + p - 19, top: r.top, bottom: r.bottom }; };
+  // (it hangs from the name's own left edge, well inside the page's: set out to the page's edge, its line ran beside the
+  // page's own as a double one)
+  const under = () => { const r = name.getBoundingClientRect(); return { left: r.left, top: r.top, bottom: r.bottom }; };
   function names() {
     if (!view) return;
     settle(true);

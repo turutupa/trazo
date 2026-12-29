@@ -228,6 +228,24 @@ try {
     return [seen.every((d) => Math.abs(d) <= 1), seen];
   });
 
+  // the menu of lists hangs from the name, clear inside the page's edge (Upland's edge is its cloth spine): set out at the
+  // edge, its line ran beside the page's own as a double one. It stays inside the window.
+  await check("menu-edge", async () => {
+    const bad = [];
+    for (const style of ["terminal", "modern", "almanac", "upland", "loom"]) for (const tone of ["light", "dark"]) {
+      await load({ "diary.style": style, "diary.theme": tone });
+      for (const w of [420, 980]) {
+        await size(w, 712); await wait(120); await point(WORD); await wait(150); await point(NAME);
+        const m = await run(() => { const p = document.querySelector(".kp-pop.on")?.getBoundingClientRect(), b = document.querySelector(".kp-back").getBoundingClientRect(), n = document.querySelector(".kp-head span").getBoundingClientRect();
+          return p && { air: p.left - b.left, hang: p.left - n.left, inside: p.left >= 0 && p.right <= innerWidth }; });
+        if (!m || m.air < (style === "upland" ? 24 : 0) + 12 || Math.abs(m.hang) > 1 || !m.inside) bad.push([style, tone, w, m]);
+        await point(NAME); await point(SHUT); await wait(250);
+      }
+    }
+    await size(980);
+    return [!bad.length, ...bad];
+  });
+
   // ---- a new list: nothing is saved until it has a name, and without one it goes again
   for (const keys of ["vim", "plain", "emacs"]) await check("new-" + keys, async () => {
     fs.writeFileSync(file, START); await load({ "diary.keys": keys });
