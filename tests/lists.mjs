@@ -50,7 +50,8 @@ async function point(what, press = true) {
   await mouse("mouseMoved", at[0], at[1]);
   if (press) { await mouse("mousePressed", at[0], at[1]); await mouse("mouseReleased", at[0], at[1]); await wait(250); }
 }
-const WORD = `document.querySelector("#bar .kp-word")`, NAME = `document.querySelector(".kp-head span")`, SHUT = `document.querySelector(".kp-x")`, FIRST = `document.querySelector(".kp-first button")`;
+const WORD = `document.querySelector("#bar .kp-word")`, NAME = `document.querySelector(".kp-head span")`, SHUT = `document.querySelector(".kp-x")`, NEW = `document.querySelector(".kp-row.kp-new")`;
+const list = (t) => `[...document.querySelectorAll(".kp-row .t")].find((n) => n.textContent === ${JSON.stringify(t)})`;
 const row = (t) => `[...document.querySelectorAll(".kp-pop.on [data-i]")].find((n) => n.textContent === ${JSON.stringify(t)})`;
 const size = (width, height = 800) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
 await send("Runtime.enable"); await send("Page.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -59,7 +60,8 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__cwStart 
   window.viewOf = (c) => c && (c.cmTile?.view || c.cmView?.view || c.cmTile?.root?.view);
   window.dayV = () => viewOf(document.querySelector(".day.today .cm-content"));
   window.keptV = () => viewOf(document.querySelector(".kp-sheet .cm-content"));
-  window.keptText = () => keptV()?.state.doc.toString() ?? null;
+  window.keptText = () => document.querySelector(".kp-sheet")?.text?.() ?? null;
+  window.names = () => [...document.querySelectorAll(".kp-row .t")].map((n) => n.textContent);
   window.where = () => document.activeElement?.closest?.(".kp-sheet") ? "lists" : document.activeElement?.closest?.("section.entries")?.dataset.date || "none";
   window.isOpen = () => !!document.querySelector(".kp-sheet")?.classList.contains("on");
   window.curLine = () => { const v = keptV(); return v.state.doc.lineAt(v.state.selection.main.head).text; };
@@ -198,13 +200,13 @@ try {
   await check("browse", async () => {
     await load(); const seen = [], at = await run(() => dayAt()), moved = [];
     const still = async () => moved.push(await run((a) => dayAt() === a, at));
-    await point(WORD); await still(); seen.push(await run(() => [isOpen(), where(), document.querySelector(".kp-head").textContent, document.querySelector(".kp-mark").getBoundingClientRect().width, !!document.querySelector(".kp-sheet select")]));
-    await point(NAME); await still(); seen.push(await run(() => [menu(), document.querySelector(".kp-head").getAttribute("aria-expanded")]));
-    await point(row("Films to see")); await wait(300); await still(); seen.push(await run(() => [menu().length, where(), curLine(), document.querySelector(".kp-head").textContent]));
+    await point(WORD); await still(); seen.push(await run(() => [isOpen(), where(), names().join(), document.querySelector(".kp-head").textContent, document.querySelector(".kp-mark").getBoundingClientRect().width]));
+    await point(list("Films to see")); await wait(200); await still(); seen.push(await run(() => [where(), curLine(), document.querySelector(".kp-head").textContent, document.querySelector(".kp-mark").getBoundingClientRect().width > 8]));
+    await point(NAME); await wait(200); await still(); seen.push(await run(() => [where(), names().join(), document.querySelector(".kp-row[aria-selected=true] .t").textContent, keptText()]));
     await point(SHUT); await wait(400); await still(); seen.push(await run(() => [isOpen(), where()]));
     await point(WORD); await wait(100); await point(WORD); await wait(400); await still(); seen.push(await run(() => [isOpen(), where()]));
-    const ok = seen[0][0] && seen[0][1] === "lists" && seen[0][2] === "Lists" && seen[0][3] > 8 && !seen[0][4] && seen[1][0].join() === "Quotes,Films to see,For the cottage,New list" && seen[1][1] === "true"
-      && !seen[2][0] && seen[2][1] === "lists" && seen[2][2] === "- [ ] Paterson" && seen[2][3] === "Films to see" && !seen[3][0] && seen[3][1] === today && !seen[4][0] && seen[4][1] === today;
+    const all = "Quotes,Films to see,For the cottage,New list";
+    const ok = seen[0].join("|") === `true|lists|${all}|Lists|0` && seen[1].join("|") === "lists|- [ ] Paterson|Films to see|true" && seen[2].join("|") === `lists|${all}|Films to see|${START}` && !seen[3][0] && seen[3][1] === today && !seen[4][0] && seen[4][1] === today;
     return [ok && moved.every(Boolean), moved, ...seen];
   });
 
@@ -218,29 +220,32 @@ try {
     return [seen.every(([, words, land]) => words > 300 && words <= land) && seen[1][2] < seen[0][2], ...seen];
   });
 
-  // the list gone to lies with its name right under the one at the top: no part of it shows beside that
+  // the first row, and a list's first line, begin clear under the name at the top; the list's name is there once
   await check("one-name", async () => {
     const seen = [];
-    for (const style of ["modern", "almanac", "upland", "loom"]) {
-      await load({ "diary.style": style }); await size(980, 712); await point(WORD); await wait(200); await point(NAME); await point(row("For the cottage")); await wait(200);
-      seen.push(await run(() => { const h = [...document.querySelectorAll(".kp-sheet .cm-h")].find((e) => e.textContent.includes("cottage")); return h.getBoundingClientRect().top + parseFloat(getComputedStyle(h).paddingTop) - document.querySelector(".kp-head span").getBoundingClientRect().top; }));
+    for (const style of ["terminal", "modern", "almanac", "upland", "loom"]) {
+      await load({ "diary.style": style }); await size(980, 712); await point(WORD); await wait(200);
+      const under = (what) => run((q) => { const r = document.createRange(); r.selectNodeContents(document.querySelector(q)); return Math.round(r.getBoundingClientRect().top - document.querySelector(".kp-head span").getBoundingClientRect().bottom); }, what);
+      const a = await under(".kp-row .t"); await point(list("For the cottage")); await wait(200);
+      seen.push([style, a, await under(".kp-sheet .cm-line"), await run(() => document.querySelector(".kp-sheet .cm-content").textContent.includes("For the cottage"))]);
     }
-    return [seen.every((d) => Math.abs(d) <= 1), seen];
+    return [seen.every((s) => s[1] >= 0 && s[1] < 40 && s[2] >= 0 && s[2] < 40 && !s[3]), ...seen];
   });
 
-  // the menu of lists hangs from the name, clear inside the page's edge (Upland's edge is its cloth spine): set out at the
-  // edge, its line ran beside the page's own as a double one. It stays inside the window.
+  // a row's "…" (and the right button): Rename and Delete, in the window and clear inside the page's edge
   await check("menu-edge", async () => {
     const bad = [];
     // (the tone changes no place: one each)
     for (const style of ["terminal", "modern", "almanac", "upland", "loom"]) for (const tone of [style === "terminal" ? "dark" : "light"]) {
       await load({ "diary.style": style, "diary.theme": tone });
       for (const w of [420, 980]) {
-        await size(w, 712); await wait(120); await point(WORD); await wait(150); await point(NAME);
-        const m = await run(() => { const p = document.querySelector(".kp-pop.on")?.getBoundingClientRect(), b = document.querySelector(".kp-back").getBoundingClientRect(), n = document.querySelector(".kp-head span").getBoundingClientRect();
-          return p && { air: p.left - b.left, hang: p.left - n.left, inside: p.left >= 0 && p.right <= innerWidth }; });
-        if (!m || m.air < (style === "upland" ? 24 : 0) + 12 || Math.abs(m.hang) > 1 || !m.inside) bad.push([style, tone, w, m]);
-        await point(NAME); await point(SHUT); await wait(250);
+        await size(w, 712); await wait(120); await point(WORD); await wait(150);
+        await point(list("Films to see"), false); await wait(80); await point(`${list("Films to see")}.parentNode.querySelector(".more")`);
+        const m = await run(() => { const p = document.querySelector(".kp-pop.on")?.getBoundingClientRect(), b = document.querySelector(".kp-back").getBoundingClientRect(), r = document.querySelector(".kp-row[aria-selected=true]").getBoundingClientRect();
+          return p && { menu: menu().join(), left: p.left - b.left, right: b.right - p.right, near: Math.min(Math.abs(p.top - r.bottom), Math.abs(r.top - p.bottom)), inside: p.left >= 0 && p.right <= innerWidth && p.bottom <= innerHeight }; });
+        if (!m || m.menu !== "Rename,Delete" || m.left < 12 || m.right < 0 || m.near > 24 || !m.inside) bad.push([style, tone, w, m]);
+        await press("<Esc>"); if (!(await run(() => isOpen() && !menu().length))) bad.push([style, w, "Escape"]);
+        await point(SHUT); await wait(250);
       }
     }
     await size(980);
@@ -270,69 +275,76 @@ try {
   for (const keys of ["vim", "plain", "emacs"]) await check("new-" + keys, async () => {
     fs.writeFileSync(file, START); await load({ "diary.keys": keys });
     const was = disk(), seen = [];
-    await point(WORD); await point(NAME); await point(row("New list"));
-    seen.push(await run(() => [where(), curLine(), document.querySelector("#mode").textContent, document.querySelector(".kp-nameless")?.textContent]));
-    await wait(1000); const waiting = disk() === was;
-    const inside = await run(() => { const c = [...document.querySelectorAll(".kp-sheet :is(.cm-cursor, .cm-fat-cursor)")].find((e) => e.offsetHeight > 0).getBoundingClientRect(), s = document.querySelector(".kp-scroll").getBoundingClientRect(); return c.top > s.top + 20 && c.bottom < s.bottom - 40; });
-    await press("<Esc>"); await wait(1000);
-    seen.push([await run((t) => keptText() + "\n" === t || keptText() === t, START), await run(() => [where(), isOpen(), __puts]), disk() === was]);
-    // Backspace, a click on another line, and closing the page do the same
+    await point(WORD); await point(NEW);
+    seen.push(await run(() => [document.activeElement.placeholder, document.querySelector("#mode").textContent, document.querySelector(".kp-head").textContent]));
+    await wait(900);
+    // Escape, a click on the page's own ground and closing it let it go, and nothing has been written
     const again = [];
-    for (const how of [() => press("<BS>"), () => point(`[...document.querySelectorAll(".kp-sheet .cm-line")].findLast((l) => l.textContent.includes("kettle"))`), () => point(SHUT)]) {
-      await point(NAME); await point(row("New list")); await how(); await wait(900);
+    for (const how of [() => press("<Esc>"), () => point(`document.querySelector(".kp-head span")`), () => point(SHUT)]) {
+      await how(); await wait(900);
       again.push([await run((t) => keptText() === t, START), disk() === was, await run(() => __puts)]);
+      if (!(await run(() => isOpen()))) await point(WORD);
+      await point(NEW);
     }
     // a name, Enter, and the first points
-    await point(WORD); await point(NAME); await point(row("New list"));
     await press("Birds seen<CR>heron<CR>wren"); await until(() => fs.readFileSync(file, "utf8").includes("wren"));
     const text = fs.readFileSync(file, "utf8");
-    // and one with a name alone
-    if (keys === "vim") await press("<Esc>");
-    await point(NAME); await point(row("New list")); await press("Someday"); await until(() => fs.readFileSync(file, "utf8").includes("Someday"));
+    // a name that is there already is refused, and can be written on
+    await point(NAME); await point(NEW); await press("birds SEEN<CR>"); await wait(100);
+    seen.push(await run(() => [document.querySelector("#toast").textContent, document.activeElement.value, names().length]));
+    // and one named and left with a click elsewhere: made, not gone into
+    await run(() => { document.activeElement.value = ""; }); await press("Someday"); await point(SHUT); await until(() => fs.readFileSync(file, "utf8").includes("Someday"));
     const bare = fs.readFileSync(file, "utf8");
-    await point(NAME); const names = await run(() => menu());
-    const ok = seen[0][0] === "lists" && seen[0][1] === "# " && seen[0][2] === (keys === "vim" ? "INSERT" : "") && seen[0][3] === "New list" && waiting && inside
-      && seen[1][0] && seen[1][1].join() === "lists,true,0" && seen[1][2] && again.every((a) => a[0] && a[1] && a[2] === 0)
-      && text === START + "\n# Birds seen\n- heron\n- wren" && /- wren\n\n# Someday$/.test(bare) && names.join() === "Quotes,Films to see,For the cottage,Birds seen,Someday,New list";
-    return [ok, seen, waiting, inside, again, text.slice(-60), bare.slice(-30), names];
+    await point(WORD); const all = await run(() => [names().join(), document.querySelector(".kp-sheet").dataset.at]);
+    const ok = seen[0].join() === `Name this list,${keys === "vim" ? "INSERT" : ""},Lists` && again.every((a) => a[0] && a[1] && a[2] === 0)
+      && text === START + "\n# Birds seen\n- heron\n- wren" && seen[1][0] === "You already have a list called Birds seen" && seen[1][1] === "birds SEEN" && seen[1][2] === 4
+      && /- wren\n\n# Someday$/.test(bare.trimEnd()) && all.join("|") === "Quotes,Films to see,For the cottage,Birds seen,Someday,New list|all";
+    return [ok, seen, again, text.slice(-60), bare.slice(-30), all];
   });
-  // undo, one step at a time, ends with the page as it was
+  // u on the first screen takes a new list with nothing in it away again: the page is as it was
   await check("undo", async () => {
     fs.writeFileSync(file, START); await load();
-    await point(WORD); await point(NAME); await point(row("New list")); await press("Birds<Esc>uuu"); await wait(1200);
+    await point(WORD); await point(NEW); await press("Birds<CR><Esc><C-h>"); const mid = await run(() => names().length); await press("u"); await wait(1200);
     const t = await run(() => keptText());
-    return [t === START && fs.readFileSync(file, "utf8") === START, t.slice(-60)];
+    return [mid === 5 && t === START && fs.readFileSync(file, "utf8") === START, mid, t.slice(-60)];
   });
   // another window saves while the new list waits for its name: its words come in, the empty name is saved nowhere
   await check("two", async () => {
     fs.writeFileSync(file, START); await load();
-    await point(WORD); await point(NAME); await point(row("New list"));
+    await point(WORD); await point(NEW); await press("Bir");
     const theirs = START + "- Marmalade\n";
     fs.writeFileSync(file, theirs); await run(() => dispatchEvent(new Event("focus"))); await wait(600);
-    const mid = await run(() => [keptText(), curLine()]);
-    await press("Birds"); await until(() => fs.readFileSync(file, "utf8").includes("Birds"));
+    const mid = await run(() => [keptText(), document.activeElement.value]);
+    await press("ds<CR>jay"); await until(() => fs.readFileSync(file, "utf8").includes("jay"));
     const end = fs.readFileSync(file, "utf8");
-    return [mid[0].startsWith(theirs) && mid[1] === "# " && end.startsWith(theirs) && /\n# Birds$/.test(end), mid, end.slice(-50)];
+    return [mid[0] === theirs && mid[1] === "Bir" && end === theirs + "\n# Birds\n- jay", mid, end.slice(-50)];
   });
+  // forty lists: the row one is on is always in sight, clear of the name and the foot; and so is the choice in "Keep in"
   await check("many", async () => {
     fs.writeFileSync(file, Array.from({ length: 40 }, (_, i) => `# List ${i + 1}\n- a\n`).join("\n")); await load(); await size(980, 712);
-    await point(WORD); await point(NAME);
+    await point(WORD);
+    const seen = [];
+    for (const keys of ["G", "k", "20k", "gg", "15j"]) {
+      await press(keys); await wait(60);
+      seen.push(await run(() => { const r = document.querySelector(".kp-row[aria-selected=true]").getBoundingClientRect(), s = document.querySelector(".kp-scroll").getBoundingClientRect(), n = document.querySelector(".kp-head span").getBoundingClientRect(); return [r.top >= n.bottom - 1 && r.bottom <= s.bottom - 30, document.querySelector(".kp-row[aria-selected=true] .t").textContent]; }));
+    }
+    await press("<C-k>"); await wait(300); await run(() => { const v = dayV(); v.focus(); v.dispatch({ selection: { anchor: 0 }, scrollIntoView: true }); }); await press("<Esc>"); await wait(200);
+    await run(() => dispatchEvent(Object.assign(new KeyboardEvent("keydown", { key: "K", code: "KeyK", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })))); await wait(300);
     const fits = () => run(() => { const p = document.querySelector(".kp-pop"), r = p.getBoundingClientRect(), n = p.querySelector(".kp-new").getBoundingClientRect(), s = p.querySelector("[aria-selected=true]").getBoundingClientRect(); return [r.top >= 0 && r.bottom <= innerHeight - 40, n.bottom <= r.bottom, s.top >= r.top && s.bottom <= r.bottom, p.querySelector("[aria-selected=true]").textContent]; });
-    const a = await fits(); await press("<Up>"); const b = await fits(); await press("<Up>"); const c = await fits();
-    await press("<CR>"); await wait(200); const line = await run(() => { const v = keptV(); return v.state.doc.lineAt(v.state.selection.main.head - 5).text; });
-    return [[a, b, c].every((x) => x[0] && x[1] && x[2]) && b[3] === "New list" && c[3] === "List 40" && line === "# List 40", a, b, c, line];
+    const a = await fits(); await press("<Up>"); const b = await fits(); await press("<Up>"); const c = await fits(); await press("<Esc>");
+    return [seen.every((s) => s[0]) && seen.map((s) => s[1]).join() === "New list,List 40,List 20,List 1,List 16" && [a, b, c].every((x) => x[0] && x[1] && x[2]) && a[3] === "List 1" && b[3] === "New list" && c[3] === "List 40", seen, a, b, c];
   });
 
   // ---- the first time: no file, one line of what it is for, and nothing written until he writes
   await check("first", async () => {
     fs.rmSync(file, { force: true }); await load();
-    const shown = () => run(() => { const e = document.querySelector(".kp-first"), v = getComputedStyle(e).display !== "none"; return v && e.innerText.trim(); });
+    const shown = () => run(() => document.querySelector(".kp-all").innerText.trim());
     await point(WORD); await wait(900); const a = await shown(), none = disk();
-    await point(FIRST); const b = [await shown(), await run(() => curLine())]; await wait(900); const still = disk();
+    await point(NEW); const b = await run(() => document.activeElement.placeholder); await wait(900); const still = disk();
     await press("<Esc>"); await wait(900); const c = await shown(), gone = disk(), puts = await run(() => __puts);
-    await press("<CR>"); const byKey = await run(() => curLine()); await press("Films<CR>Paterson"); await until(() => disk().includes("Paterson"));
+    await press("<CR>"); await press("Films<CR>Paterson"); await until(() => disk().includes("Paterson"));
     const text = disk().split("|")[0];
-    return [/^For what stays: .*\n+New list$/.test(a) && none === "none" && b[0] === false && b[1] === "# " && still === "none" && c === a && gone === "none" && puts === 0 && byKey === "# " && text === "# Films\n- Paterson", a, none, b, still, c, gone, puts, byKey, text];
+    return [/^For what stays: films, quotes, things to get\.\n+New list$/.test(a) && none === "none" && b === "Name this list" && still === "none" && c === a && gone === "none" && puts === 0 && text === "# Films\n- Paterson", a, none, b, still, c, gone, puts, text];
   });
 
   // ---- "Keep this" with the mouse: the ⋯ of a table (its row) and of a photo (its caption); the day stays as it is
@@ -347,7 +359,7 @@ try {
       await point(row("For the cottage")); await wait(1200);
     }
     const text = fs.readFileSync(file, "utf8"), now = [fs.readFileSync(day, "utf8"), fs.statSync(day).mtimeMs].join("|"), link = ` \\[\\d+ \\w+\\]\\(${today}\\.md\\)`;
-    return [seen.every((s) => s[0] === "Keep in" && s[1].sort().join() === "Films to see,For the cottage,Quotes") && new RegExp(`the grey one\\n- Tue, 7 h${link}\\n- The weir at four${link}`).test(text) && now === was, seen, text.slice(-140), now === was];
+    return [seen.every((s) => s[0] === "Keep in" && s[1].join() === "Quotes,Films to see,For the cottage,New list") && new RegExp(`the grey one\\n- Tue, 7 h${link}\\n- The weir at four${link}`).test(text) && now === was, seen, text.slice(-140), now === was];
   });
   // a line kept in a list with only an empty point goes into that point
   await check("keep-in-empty", async () => {

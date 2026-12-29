@@ -105,22 +105,30 @@ editor, and a column of numbers gets `----:` (right-aligned) by itself.
 "Lists" at the foot of the window (or press `Ctrl+K`) to open it, and again to close it; the small cross in its corner
 closes it too. It lies on the left: beside the day when the window has room, over it when not, and the day never moves.
 
-- **To look through your lists,** click the name at the top of the page, the one with a small mark after it: a menu
-  offers them all. With keys, `Ctrl+H` goes to the page and `Ctrl+H` again opens the menu (↑ ↓ or `j` `k`, `Enter`);
-  `Ctrl+L` goes back to the day, where you were, even in the middle of a word.
-- **To start one,** pick "New list", the last row of that menu. The cursor waits at the end of the page for its name;
-  `Enter` goes on to the first point. `Esc` before you have typed a name takes it away again, as if nothing had been
-  there. With no lists yet, the page offers "New list" by itself (`Enter` does it too).
+- **All your lists** come first, a row for each, with how many things it holds. Click one to open it; its name at the top
+  is the way back to all of them. With keys: `j` `k` (or the arrows), `Enter` to open, `Ctrl+H` to go back.
+  `Ctrl+L` goes back to the day, where you were, even in the middle of a word, and `Ctrl+H` to the list you left.
+- **To start one,** click "New list", the last row, or press `o`. Write its name, and `Enter` opens it with its first
+  point begun. `Esc` lets it go. Two lists cannot have the same name.
+- **To put them in your order,** drag a row, or press `J` / `K` (or `Alt+↓` / `Alt+↑`). **To rename or delete one,** use the
+  … on its row, or `r` (`F2`) and `dd` (`Delete`). Deleting asks nothing: "Undo" in the message at the foot, or `u`,
+  brings it back, and `u` takes back a move or a new name too.
+- **Inside a list** you write as in a day, with all of vim if you use it. From the first line, `k` (or `↑`) goes on up to the
+  list's name: `Enter` there goes back to all lists, `j` (or `↓`) returns to the text. `Esc` goes back to all
+  lists too, except in vim, where it only ends what you were doing. `# ` in a list makes a small heading.
 - **To keep a line of a day,** type `/keep` at the start of the empty line under it, or, with vim keys, put the cursor
   on it, or select some words, and press `Ctrl+Shift+K`. The ⋯ of a table or a photo has "Keep this" too: it keeps that
-  row, or the photo's caption. Pick the list, and it goes at the end of it with a small date after it, while the day
+  row, or the photo's caption. Pick the list, or "New list", and it goes at the end of it with a small date after it, while the day
   itself is left exactly as it was. Click that date (vim: `gx` on the line) to go back to the day it came from.
 
-Under a list's name go points, tasks or quotes, written as in a day; a click on a task's box, or `Ctrl+Enter` on its
-line, ticks it. In a very small window the word count at the foot makes room for "Lists". All of it is a single file,
-`DIARY_DIR/kept.md`, in which every heading starts a list, made the first time you write something there. It saves as a
-day does, and two windows open at once each keep what the other wrote. It is never part of the
-diary's days: it is not counted, not tagged, not searched, and the AI never reads it.
+A list holds points, tasks or quotes; a click on a task's box, or `Ctrl+Enter` on its line, ticks it. In a very small
+window the word count at the foot makes room for "Lists". All of it is a single file, `DIARY_DIR/kept.md`, made the
+first time you write something there: each `# ` heading starts a list, `## ` is a small heading inside one. What
+you write there by hand above the first heading is shown as "Not in a list"; give it a name and it is one. (In earlier
+versions every heading was a list. The first time such a file is read, its `##` and `###` headings become `#`, after a
+copy of it is put with the earlier versions of your days.) It saves as a day does, and two windows open at once each keep what
+the other wrote. It is never part of the diary's days: it is not counted, not tagged, not searched, and the AI never
+reads it.
 
 Known dates go in `DIARY_DIR/dates.txt`, one per line: `12-03 your birthday` (every year) or
 `2026-12-24 Christmas Eve in Madrid` (once). They show on the date line, or between cards on days with no entry.
@@ -316,8 +324,10 @@ editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
 | `Ctrl+.` | the ⋯ menu of the block under the caret (a table or a photo); vim: `g.` too |
 | `Ctrl+Enter` | open the link or the tag under the caret; vim: `gx` |
 | `Ctrl+K` | open or close your lists (with Emacs keys `Ctrl+K` stays kill-line: click "Lists" at the foot instead) |
-| `Ctrl+H` / `Ctrl+L` | go to the lists / back to the day; `Ctrl+H` once more offers all of them, and "New list". With Emacs keys both stay Emacs's |
-| `Esc` in the lists | close them and go back to the day |
+| `Ctrl+H` / `Ctrl+L` | go to the lists / back to the day; in a list, `Ctrl+H` goes back to all of them. With Emacs keys both stay Emacs's |
+| on all lists | `Enter` open, `o` new, `r` or `F2` rename, `dd` or `Delete` delete, `u` undo, `J` / `K` or `Alt+↓` / `Alt+↑` move |
+| `↑` on a list's first line | its name; `Enter` there goes back to all lists, `↓` to the text (vim: `k` and `j`) |
+| `Esc` in the lists | from a list back to all of them (not in vim), and from there back to the day |
 | `/keep` at a line start | keep the line in one of your lists (on an empty line, the line above) |
 | `Ctrl+G` (vim: `gt` too) | the timeline: the whole diary up the right side, to go to any day (see above). Not with Emacs keys, where `Ctrl+G` stays "quit": rest the pointer on the dates instead |
 
@@ -338,7 +348,7 @@ With vim on, also:
 | `:w` | save now (it also saves by itself) |
 | `:entry` | start another entry today, in a card of its own |
 | `Ctrl+Shift+K` | keep the line, or the selected words, in one of your lists |
-| `{` / `}` in the lists | the previous / next list; `k` on a list's name, or `gO`, offers all of them |
+| `{` / `}` in a list | the previous / next list; `gO` goes back to all of them |
 | `gx` in the lists | on a kept line, go back to the day it came from |
 
 ## The AI

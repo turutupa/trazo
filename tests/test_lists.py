@@ -1,4 +1,4 @@
-"""The lists page (src/kept.js) by mouse alone: found by the word at the foot, browsed by the menu under a list's name,
+"""The lists page (src/kept.js) by mouse alone: found by the word at the foot, browsed from the rows of all lists,
 a new list begun and let go again, the first time, and "Keep this" in the ⋯ of a table or a photo. The page is driven in
 a headless browser (tests/lists.mjs), in a throwaway copy of the app with a made-up diary; skipped where node, its
 packages or a browser are missing. The file, its guard and the keys are test_kept.py's."""
@@ -76,8 +76,8 @@ class Page(unittest.TestCase):
     def test_its_tooltip_names_the_key(self): self.check("tip")
     def test_open_browse_and_close_by_mouse(self): self.check("browse")
     def test_its_words_end_above_uplands_view(self): self.check("above-the-view")
-    def test_a_list_gone_to_shows_its_name_once(self): self.check("one-name")
-    def test_the_menu_of_lists_clear_of_the_page_edge(self): self.check("menu-edge")
+    def test_the_lines_begin_clear_under_the_name(self): self.check("one-name")
+    def test_a_rows_menu_clear_of_the_page_edge(self): self.check("menu-edge")
     def test_the_timeline_lies_over_the_page(self): self.check("under-timeline")
     def test_a_new_list_in_vim(self): self.check("new-vim")
     def test_a_new_list_with_plain_keys(self): self.check("new-plain")

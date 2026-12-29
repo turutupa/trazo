@@ -78,7 +78,7 @@ try {
       r.moves = await moves();
       await press("iab"); await wait(900); r.writing = await moves(); r.passes = await run(() => [...document.querySelectorAll("body > .mo-screen :is(.roll, .sweep)")].map((n) => getComputedStyle(n).opacity).join());
       await press("<Esc>u"); await wait(4600); r.after = await moves();
-      await press("<C-h>"); await wait(500); await press("Ax"); await wait(900); r.kept = [await run(() => document.activeElement.closest(".kp-sheet") !== null), await moves()]; await press("<Esc>u"); await wait(200); await press("<C-h>"); await wait(4600);
+      await press("<C-h>"); await wait(500); /* (a new list, of a name not used yet) */ await press(`o${Math.random().toString(36).slice(2, 9)}<CR>`); await wait(200); await press("x"); await wait(900); r.kept = [await run(() => document.activeElement.closest(".kp-sheet") !== null), await moves()]; await press("<Esc>u"); await wait(200); await press("<C-k>"); await wait(4600);
       await run(() => { document.hasFocus = () => false; window.dispatchEvent(new Event("blur")); }); await wait(200); r.away = [await moves(), (await left())[0]];
       await run(() => { delete document.hasFocus; window.dispatchEvent(new Event("focus")); }); await wait(200); r.again = await moves();
       await run(() => document.querySelector("#open-settings").click()); await wait(300); r.settings = await moves(); await run(() => document.querySelector("#settings").close()); await wait(200);

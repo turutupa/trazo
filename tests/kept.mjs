@@ -55,11 +55,16 @@ async function tab(target) {
     window.viewOf = (c) => c && (c.cmTile?.view || c.cmView?.view || c.cmTile?.root?.view);
     window.dayV = () => viewOf(document.querySelector(".day.today .cm-content"));
     window.keptV = () => viewOf(document.querySelector(".kp-sheet .cm-content"));
-    window.keptText = () => keptV()?.state.doc.toString() ?? null;
+    // (the whole page as it would be saved; and one list of it opened by a click on its row: the one called so, the last)
+    window.keptText = () => document.querySelector(".kp-sheet")?.text?.() ?? null;
+    window.at = () => document.querySelector(".kp-sheet").dataset.at;
+    window.rows = () => [...document.querySelectorAll(".kp-row:not(.kp-new)")];
+    window.openRow = (k) => { if (at() === "one") document.querySelector(".kp-head").click(); rows().at(k).click(); return keptV(); };
+    window.lastList = () => { const v = openRow(-1); v.dispatch({ selection: { anchor: v.state.doc.length } }); return v; };
     window.where = () => document.activeElement?.closest?.(".kp-sheet") ? "kept" : document.activeElement?.closest?.("section.entries")?.dataset.date || "none";
     window.isOpen = () => !!document.querySelector(".kp-sheet")?.classList.contains("on");
     window.curLine = () => { const v = keptV(); return v.state.doc.lineAt(v.state.selection.main.head).text; };
-    window.toLine = (v, text) => { const d = v.state.doc; for (let n = 1; n <= d.lines; n++) if (d.line(n).text === text || d.line(n).text.endsWith(text.slice(2))) { v.focus(); v.dispatch({ selection: { anchor: d.line(n).from + (/^- \\[[ x]\\] /.test(text) ? 6 : /^- /.test(text) ? 2 : 0) } }); return true; } return false; };
+    window.toLine = (text, end) => { const L = keptText().split("\\n"), n = L.findIndex((l) => l === text || l.endsWith(text.slice(2))); if (n < 0) return false; const v = openRow(L.slice(0, n + 1).filter((l) => /^# +\\S/.test(l)).length - 1), d = v.state.doc; for (let n = 1; n <= d.lines; n++) if (d.line(n).text === text || d.line(n).text.endsWith(text.slice(2))) { v.focus(); v.dispatch({ selection: { anchor: end ? d.line(n).to : d.line(n).from + (/^- \\[[ x]\\] /.test(text) ? 6 : /^- /.test(text) ? 2 : 0) } }); return true; } return false; };
     window.cursors = () => [...document.querySelectorAll(".cm-editor")].filter((e) => [...e.querySelectorAll(".cm-cursor, .cm-fat-cursor")].some((c) => c.checkVisibility() && getComputedStyle(c).display !== "none")).length;` });
   const load = async (mode) => {
     await fetch(`${address}/api/prefs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ "diary.keys": mode }) });
@@ -85,9 +90,9 @@ async function check(name, f) {
 
 let failed = null;
 try {
-  // ---- two windows joined (src/merge.js, plain text): each case in both orders of saving, base → what A and B made of it
+  // ---- two windows joined (src/lists.js, plain text): each case in both orders of saving, base → what A and B made of it
   await check("merge-cases", async () => {
-    const { merge } = await import(new URL("../src/merge.js", import.meta.url));
+    const { merge } = await import(new URL("../src/lists.js", import.meta.url));
     const cases = [
       // A begins a list after the last one, B adds a point to that last one: the point stays in its list (code 4)
       ["# Books\n- Emma", "# Books\n- Emma\n\n# Films\n- Arrival", "# Books\n- Emma\n- Dune", "# Books\n- Emma\n- Dune\n\n# Films\n- Arrival"],
@@ -108,6 +113,17 @@ try {
       ["# Q\n- a\n", "# Q\n- a\n\n# Books\n- Dune\n", "# Q\n- a\n\n# Films\n- Dune\n", ["# Q\n- a\n\n# Films\n- Dune\n\n# Books\n- Dune\n", "# Q\n- a\n\n# Books\n- Dune\n\n# Films\n- Dune\n"]],
       // a second Tea added where one was: two
       ["# Drinks\n- Tea", "# Drinks\n- Tea\n- Tea", "# Drinks\n- Tea\n- Milk", ["# Drinks\n- Tea\n- Milk\n- Tea", "# Drinks\n- Tea\n- Tea\n- Milk"]],
+      // A moves a list up, B adds a point to it and to another: the new order, and both points in their lists
+      ["# A\n- one\n\n# B\n- two\n\n# C\n- three\n", "# C\n- three\n\n# A\n- one\n\n# B\n- two\n", "# A\n- one\n- more\n\n# B\n- two\n\n# C\n- three\n- four\n", "# C\n- three\n- four\n\n# A\n- one\n- more\n\n# B\n- two\n"],
+      // A renames a list, B adds a point to it: one list, with the new name and the point
+      ["# A\n- one\n- uno\n\n# B\n- two\n", "# Alpha\n- one\n- uno\n\n# B\n- two\n", "# A\n- one\n- uno\n- more\n\n# B\n- two\n", "# Alpha\n- one\n- uno\n- more\n\n# B\n- two\n"],
+      // A deletes a list B has not touched: it is gone; one B has written in: it stays, with everything in it
+      ["# A\n- one\n\n# B\n- two\n", "# A\n- one\n", "# A\n- one\n- more\n\n# B\n- two\n", "# A\n- one\n- more\n"],
+      ["# A\n- one\n\n# B\n- two\n", "# A\n- one\n", "# A\n- one\n\n# B\n- two\n- more\n", "# A\n- one\n\n# B\n- two\n- more\n"],
+      // A moves a list, B makes one: both
+      ["# A\n- one\n\n# B\n- two\n", "# B\n- two\n\n# A\n- one\n", "# A\n- one\n\n# B\n- two\n\n# C\n- new\n", ["# B\n- two\n\n# C\n- new\n\n# A\n- one\n", "# B\n- two\n\n# A\n- one\n\n# C\n- new\n"]],
+      // what stands in no list, written on by one while the other moves lists
+      ["loose\n\n# A\n- one\n\n# B\n- two\n", "loose\n\n# B\n- two\n\n# A\n- one\n", "loose\nmore\n\n# A\n- one\n\n# B\n- two\n", "loose\nmore\n\n# B\n- two\n\n# A\n- one\n"],
     ];
     const bad = [];
     for (const [base, a, b, want] of cases) {
@@ -133,7 +149,7 @@ try {
   await check("not-counted", async () => {
     const before = await A.run(() => document.querySelector("#status").textContent);
     await A.inDay(); await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept");
-    await A.run(() => { const v = keptV(); v.dispatch({ selection: { anchor: v.state.doc.length } }); });
+    await A.run(() => { lastList(); });
     await A.press("<CR>one two three four"); await wait(1000);
     const after = await A.run(() => document.querySelector("#status").textContent);
     const disk = await onDisk();
@@ -153,10 +169,10 @@ try {
     const ok = seen[0][0] === "kept" && seen[0][1] && seen[1] === dates.today && seen[2] === true && seen[3][0] === dates.today && !seen[3][1] && !seen[4][0] && !seen[4][1];
     return [ok, ...seen];
   });
-  // typed right after opening, and right before the page goes: both are there after a reload
+  // typed right after opening (Enter goes into the first list), and right before the page goes: both are there after a reload
   await check("quick", async () => {
     await A.load("plain");
-    await A.inDay(); await A.press("<C-k>Hello ");
+    await A.inDay(); await A.press("<C-k><CR>Hello ");
     await A.until(() => isOpen());
     await A.press("now"); await A.send("Page.reload"); await A.settle();
     await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept");
@@ -199,35 +215,38 @@ try {
     await A.press("<C-l>"); await wait(200); seen.push(await A.run(() => where()));
     await A.press("i"); await A.press("<C-h>"); await wait(200); seen.push(await A.run(() => where()));        // (in the middle of writing)
     await A.press("<C-l>"); await wait(200); seen.push(await A.run(() => [where(), document.querySelector("#mode").textContent]));
-    await A.press("<Esc><C-h>"); await wait(150); await A.press("<C-h>"); await wait(200); seen.push(await A.run(() => document.querySelector(".kp-pop.on [aria-selected=true]")?.textContent ?? null));
-    await A.press("<Esc>"); await wait(100); seen.push(await A.run(() => [!!document.querySelector(".kp-pop.on"), where()]));
-    await A.press("<C-l>"); await wait(200);
-    const ok = seen[0][0] === "kept" && seen[0][1] && seen[1] === dates.today && seen[2] === "kept" && seen[3][0] === dates.today && seen[3][1] === "INSERT" && seen[4] === "Quotes" && !seen[5][0] && seen[5][1] === "kept";
+    // back in the list he was in, where he was; once more, and all of them, that one chosen; and to the day from there
+    await A.run(() => { toLine("- [ ] Paterson"); }); await A.press("<C-l>"); await wait(200); await A.press("<Esc><C-h>"); await wait(200); seen.push(await A.run(() => [where(), at(), curLine()]));
+    await A.press("<C-h>"); await wait(200); seen.push(await A.run(() => [where(), at(), document.querySelector(".kp-row[aria-selected=true] .t").textContent]));
+    await A.press("<C-l>"); await wait(200); seen.push(await A.run(() => where()));
+    const ok = seen[0][0] === "kept" && seen[0][1] && seen[1] === dates.today && seen[2] === "kept" && seen[3][0] === dates.today && seen[3][1] === "INSERT" && seen[4].join() === "kept,one,- [ ] Paterson" && seen[5].join() === "kept,all,Films to see" && seen[6] === dates.today;
     return [ok, ...seen];
   });
-  await check("picker", async () => {
-    const seen = [];
-    await A.inDay(); await A.press("<C-h>"); await wait(150);
-    await A.run(() => toLine(keptV(), "- It was the right blue all along."));
-    await A.press("<C-h>"); await wait(100); seen.push(await A.run(() => [...document.querySelectorAll(".kp-pop.on [data-i]")].map((n) => n.textContent)));
-    await A.press("j<C-n>k<Down>"); seen.push(await A.run(() => document.querySelector(".kp-pop.on [aria-selected=true]")?.textContent));
-    await A.press("<CR>"); await wait(500); seen.push(await A.run(() => [!!document.querySelector(".kp-pop.on"), where(), curLine(), document.querySelector(".kp-head").textContent]));
-    // k on a list's name offers the lists; Tab takes one too
-    await A.run(() => toLine(keptV(), "# Films to see")); await A.press("k"); await wait(100); seen.push(await A.run(() => document.querySelector(".kp-pop.on [aria-selected=true]")?.textContent ?? null));
-    await A.press("<Up><Tab>"); await wait(500); seen.push(await A.run(() => curLine()));
-    const ok = seen[0].join() === "Quotes,Films to see,For the cottage,New list" && seen[1] === "For the cottage" && !seen[2][0] && seen[2][1] === "kept" && seen[2][2].startsWith("- Oil for the hinge")
-      && seen[3] === "Films to see" && seen[4].endsWith("It was the right blue all along.");
+  // all lists by keyboard: the rows, their moves, Enter into one, k to its name and Enter back out
+  await check("all-lists", async () => {
+    const seen = [], on = () => A.run(() => document.querySelector(".kp-row[aria-selected=true] .t").textContent);
+    await A.inDay(); await A.press("<C-k>"); await wait(200); await A.press("gg");
+    seen.push(await A.run(() => [...document.querySelectorAll(".kp-row")].map((n) => [n.querySelector(".t").textContent, n.querySelector(".n")?.textContent ?? ""].join(" ").trim())));
+    seen.push(await A.run(() => [where(), at(), cursors(), document.activeElement.className]));
+    await A.press("j<C-n>k<Down>"); seen.push(await on());
+    await A.press("G"); seen.push(await on()); await A.press("3k"); seen.push(await on()); await A.press("2j");
+    await A.press("<CR>"); await wait(200); seen.push(await A.run(() => [where(), at(), curLine(), document.querySelector(".kp-head span").textContent]));
+    await A.press("k"); await wait(100); seen.push(await A.run(() => document.activeElement.className));
+    await A.press("<CR>"); await wait(100); seen.push([await on(), await A.run(() => at())]);
+    await A.press("<Up>l"); await wait(200); seen.push(await A.run(() => curLine()));
+    const ok = seen[0].join() === "Quotes 1,Films to see 2,For the cottage 2,New list" && seen[1].join() === "kept,all,0,kp-all" && seen[2] === "For the cottage" && seen[3] === "New list" && seen[4] === "Quotes"
+      && seen[5].slice(0, 2).join() === "kept,one" && seen[5][2].startsWith("- Oil for the hinge") && seen[5][3] === "For the cottage" && seen[6] === "kp-head" && seen[7].join() === "For the cottage,all" && seen[8] === "- [ ] Paterson";
     return [ok, ...seen];
   });
   await check("braces", async () => {
-    await A.run(() => toLine(keptV(), "- It was the right blue all along."));
+    await A.run(() => toLine("- It was the right blue all along."));
     const seen = [];
     for (const k of ["}", "}", "{", "{", "{"]) { await A.press(k); await wait(450); seen.push(await A.run(() => curLine())); }
     const ok = seen[0] === "- [ ] Paterson" && seen[1].startsWith("- Oil") && seen[2] === "- [ ] Paterson" && seen[3].endsWith("It was the right blue all along.") && seen[4] === seen[3];
     return [ok, ...seen];
   });
   await check("tick", async () => {
-    await A.run(() => toLine(keptV(), "- [ ] Paterson")); await A.press("<C-CR>"); await wait(100);
+    await A.run(() => toLine("- [ ] Paterson")); await A.press("<C-CR>"); await wait(100);
     const a = await A.run(() => curLine());
     await A.run(() => { const all = [...document.querySelectorAll(".kp-sheet .task-box")], b = all.find((x) => x.closest(".cm-line")?.textContent.includes("Columbus"));
       if (!b) throw new Error("no box: " + isOpen() + " " + [...document.querySelectorAll(".kp-sheet .cm-line")].map((x) => x.outerHTML).join("|").slice(0, 1500)); b.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })); });
@@ -236,7 +255,7 @@ try {
     return [a === "- [x] Paterson" && t.includes("- [ ] Columbus") && disk.includes("- [x] Paterson\n- [ ] Columbus"), a];
   });
   await check("gx", async () => {
-    await A.run(() => toLine(keptV(), keptText().split("\n").find((l) => l.startsWith("- Oil"))));
+    await A.run(() => toLine(keptText().split("\n").find((l) => l.startsWith("- Oil"))));
     await A.press("gx"); await wait(1200);
     const w = await A.run(() => [where(), isOpen(), document.documentElement.dataset.kp ?? null]);
     return [w[0] === dates.before, ...w];
@@ -259,16 +278,18 @@ try {
   [dayBefore, mtimeBefore] = fileState();
   await A.run(() => { __req.length = 0; });
   await check("keep-line", async () => {
+    // (the list last opened is the one offered first)
+    await A.run(() => { toLine("- It was the right blue all along."); });
     await A.inDay(); await A.press("<Esc>0"); await A.press("<C-S-K>"); await wait(400);
     const menu = await A.run(() => [document.querySelector(".kp-pop.on p")?.textContent, [...document.querySelectorAll(".kp-pop.on [data-i]")].map((n) => n.textContent)]);
     await A.press("<CR>"); await wait(1000);
     const disk = await onDisk(), re = new RegExp(`^- .*It was the right blue all along\\.\\n- The house is quiet\\. \\[\\d+ \\w+\\]\\(${dates.today}\\.md\\)$`, "m");
-    return [menu[0] === "Keep in" && menu[1].length === 3 && re.test(disk) && (await A.run(() => where())) === dates.today, menu, disk.split("\n").slice(0, 5)];
+    return [menu[0] === "Keep in" && menu[1].join() === "Quotes,Films to see,For the cottage,New list" && re.test(disk) && (await A.run(() => where())) === dates.today, menu, disk.split("\n").slice(0, 5)];
   });
   await check("keep-words", async () => {
     await A.run(() => { const v = dayV(); v.focus(); v.dispatch({ selection: { anchor: v.state.doc.toString().indexOf("quiet") } }); });
     await A.press("ve<C-S-K>"); await wait(400);
-    const first = await A.run(() => document.querySelector(".kp-pop.on [data-i]")?.textContent);
+    const first = await A.run(() => document.querySelector(".kp-pop.on [aria-selected=true]")?.textContent);
     await A.press("j"); await A.press("<CR>"); await wait(1000);
     const disk = await onDisk(), mode = await A.run(() => document.querySelector("#mode").textContent);
     return [first === "Quotes" && new RegExp(`^- \\[ \\] quiet \\[\\d+ \\w+\\]\\(${dates.today}\\.md\\)$`, "m").test(disk) && mode === "NORMAL", first, mode];
@@ -295,8 +316,8 @@ try {
   await check("two", async () => {
     await A.load("plain"); await B.load("plain");
     for (const T of [A, B]) { await T.inDay(); await T.press("<C-k>"); await T.until(() => isOpen() && where() === "kept"); }
-    await A.run(() => { const v = keptV(); v.focus(); v.dispatch({ selection: { anchor: v.state.doc.line(2).to } }); });
-    await B.run(() => { const v = keptV(), d = v.state.doc; for (let n = 1; n <= d.lines; n++) if (d.line(n).text.includes("Columbus")) { v.focus(); v.dispatch({ selection: { anchor: d.line(n).to } }); } });
+    await A.run(() => { toLine("- It was the right blue all along.", true); });
+    await B.run(() => { toLine("- [ ] Columbus", true); });
     await A.press("<CR>Alpha line"); await B.press("<CR>Beta line");
     await wait(2500);
     const disk = await onDisk(), b = await B.run(() => keptText());
@@ -306,7 +327,7 @@ try {
     return [both(disk) && both(b) && both(a) && a === disk && b === disk, disk.split("\n")];
   });
   await check("close-window", async () => {
-    await B.run(() => { const v = keptV(); v.focus(); v.dispatch({ selection: { anchor: v.state.doc.length } }); });
+    await B.run(() => { lastList(); });
     await B.press("<CR>zebra crossing");
     await fetch(`http://127.0.0.1:${port}/json/close/${made.id}`);
     await wait(1200);
@@ -321,7 +342,7 @@ try {
     // (another window's words are put there as it would have left them; then a line is typed here and this window is left)
     const stored = await A.run((k) => {
       localStorage.setItem("diary.keptUnsaved", JSON.stringify([{ id: "other", text: k.text + "\n- Hotel line", base: k.text, version: k.version }]));
-      const v = keptV(); v.focus(); v.dispatch({ changes: { from: v.state.doc.length, insert: "\n- Golf line" } }); dispatchEvent(new Event("pagehide"));
+      const v = lastList(); v.dispatch({ changes: { from: v.state.doc.length, insert: "\n- Golf line" } }); dispatchEvent(new Event("pagehide"));
       return asideLeft();
     }, kept);
     await wait(1500); await again();
@@ -347,7 +368,7 @@ try {
   await check("early-ctrl", async () => {
     await A.load("plain"); await A.inDay();
     await A.run(() => { const f = window.fetch; window.fetch = (u, o) => (String(u).includes("/api/kept") && !o?.method ? new Promise((ok) => setTimeout(ok, 700)).then(() => f(u, o)) : f(u, o)); });
-    await A.press("<C-k>"); await A.press("<C-v>"); await A.press("q"); await A.until(() => isOpen() && where() === "kept"); await wait(300);
+    await A.press("<C-k><CR>"); await A.press("<C-v>"); await A.press("q"); await A.until(() => isOpen() && where() === "kept"); await wait(300);
     const line = await A.run(() => curLine());
     await A.press("<BS>"); await wait(1000);
     return [line.includes("q") && !line.includes("vq"), line];
@@ -357,7 +378,7 @@ try {
     await A.load("plain"); await A.inDay(); await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept"); await wait(800);
     const k = await (await fetch(`${address}/api/kept`)).json();
     await fetch(`${address}/api/kept`, { method: "PUT", body: JSON.stringify({ text: k.text.replace(/\n*$/, "\n\n# Books\n- Dune"), base: k.version }) });
-    await A.run(() => { const v = keptV(); v.dispatch({ changes: { from: v.state.doc.length, insert: (v.state.doc.toString().endsWith("\n") ? "\n" : "\n\n") + "# Films\n- Dune" } }); });
+    await A.press("oFilms<CR>Dune");
     await wait(2500);
     const disk = await onDisk(), here = await A.run(() => keptText());
     const both = (t) => /^# Books\n- Dune$/m.test(t) && /^# Films\n- Dune$/m.test(t);
@@ -369,7 +390,7 @@ try {
     await A.load("plain"); await A.inDay(); await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept"); await wait(800);
     const line = await A.run(() => {
       const f = window.fetch; window.fetch = (u, o) => (String(u).includes("/api/kept") && o?.method === "PUT" ? f(u, o).then((r) => new Promise((ok) => setTimeout(() => ok(r), 6000))) : f(u, o));
-      const v = keptV(), L = v.state.doc.line(2); v.focus(); v.dispatch({ changes: { from: L.from, to: L.to + 1 }, userEvent: "delete" }); return L.text;
+      toLine("- It was the right blue all along."); const v = keptV(), L = v.state.doc.line(1); v.focus(); v.dispatch({ changes: { from: L.from, to: L.to + 1 }, userEvent: "delete" }); return L.text;
     });
     await wait(1200);
     const sent = await onDisk();
@@ -382,7 +403,7 @@ try {
   // a page above 64 KiB as sent (25,000 wide letters are 75,000 bytes) is saved all the same (code 7)
   await check("big-page", async () => {
     const big = "界".repeat(25000);
-    await A.run((b) => { const v = keptV(); v.dispatch({ changes: { from: v.state.doc.length, insert: "\n- " + b } }); }, big);
+    await A.run((b) => { const v = lastList(); v.dispatch({ changes: { from: v.state.doc.length, insert: "\n- " + b } }); }, big);
     await wait(2500);
     const disk = await onDisk();
     await A.run((b) => { const v = keptV(), t = v.state.doc.toString(), i = t.indexOf("\n- " + b); v.dispatch({ changes: { from: i, to: i + b.length + 3 } }); }, big);
@@ -394,7 +415,7 @@ try {
   await check("failed-aside", async () => {
     await A.run(() => {
       const f = window.fetch; window.__f = f; window.fetch = (u, o) => (String(u).includes("/api/kept") && o?.method === "PUT" ? Promise.resolve(new Response("{}", { status: 500 })) : f(u, o));
-      const v = keptV(); v.dispatch({ changes: { from: v.state.doc.length, insert: "\n- Kilo line" } });
+      const v = lastList(); v.dispatch({ changes: { from: v.state.doc.length, insert: "\n- Kilo line" } });
     });
     await wait(1500);
     const aside = await A.run(() => [asideLeft(), document.querySelector("#status").textContent]);
@@ -404,18 +425,19 @@ try {
     return [!!aside[0]?.includes("Kilo line") && /not saved/.test(aside[1]) && disk.includes("- Kilo line") && left === null, ...aside, left];
   });
   // an unknown word after a slash in the lists stays words: no hint for a piece they do not have, one menu, and Escape
-  // closes it, then the lists (code 14, use 2)
+  // closes it, then goes back to all lists, then closes them (code 14, use 2)
   await check("slash-unknown", async () => {
     const errs = A.errors.length;
-    const was = await A.run(() => { const v = keptV(), t = v.state.doc.toString(); v.focus(); v.dispatch({ changes: { from: t.length, insert: "\n\n" }, selection: { anchor: t.length + 2 } }); return t; });
+    const was = await A.run(() => { const v = lastList(), t = v.state.doc.toString(); v.dispatch({ changes: { from: t.length, insert: "\n\n" }, selection: { anchor: t.length + 2 } }); return t; });
     for (const c of "/zzzzzz") { await A.press(c); await wait(60); }
     await wait(200);
     const seen = [await A.run(() => [document.querySelectorAll(".pop.slash").length, document.querySelector(".pop.slash")?.textContent ?? null])];
-    await A.press("<Esc>"); await wait(200); seen.push(await A.run(() => [document.querySelectorAll(".pop.slash").length, isOpen()]));
+    await A.press("<Esc>"); await wait(200); seen.push(await A.run(() => [document.querySelectorAll(".pop.slash").length, isOpen(), at()]));
+    await A.press("<Esc>"); await wait(200); seen.push(await A.run(() => [isOpen(), at()]));
     await A.press("<Esc>"); await wait(500); seen.push(await A.run(() => isOpen()));
     await A.run((t) => { const v = keptV(); v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t } }); }, was);
     await wait(1000);
-    return [seen[0][0] === 1 && A.errors.length === errs && seen[1][0] === 0 && seen[1][1] && !seen[2], ...seen, A.errors.slice(errs)];
+    return [seen[0][0] === 1 && A.errors.length === errs && seen[1][0] === 0 && seen[1][1] && seen[1][2] === "one" && seen[2].join() === "true,all" && !seen[3], ...seen, A.errors.slice(errs)];
   });
   // "Keep this" on an indented line of a day: the day keeps its indentation, only "/keep" goes (code 10)
   await check("keep-indent", async () => {
@@ -426,13 +448,13 @@ try {
     await A.run((t) => { const v = dayV(); v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t } }); }, was);
     return [day === was + "\n    Dune" && /^- Dune \[/m.test(disk), day.split("\n").slice(-2)];
   });
-  // closed while writing in it, the lists open again in vim's normal mode; to the day and back with Ctrl+L and Ctrl+H
+  // closed while writing in one, a list opens again in vim's normal mode; to the day and back with Ctrl+L and Ctrl+H
   // the writing goes on (use 4)
   await check("insert-closed", async () => {
     await A.load("vim"); await A.inDay(); await A.press("<Esc><C-k>"); await A.until(() => isOpen() && where() === "kept");
     const seen = [];
-    await A.press("i"); await wait(100); seen.push(await A.run(() => document.querySelector("#mode").textContent));
-    await A.press("<C-k>"); await wait(500); await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept"); await wait(200);
+    await A.press("<CR>i"); await wait(100); seen.push(await A.run(() => document.querySelector("#mode").textContent));
+    await A.press("<C-k>"); await wait(500); await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept"); await A.press("<CR>"); await wait(200);
     seen.push(await A.run(() => document.querySelector("#mode").textContent));
     await A.press("i<C-l>"); await wait(300); await A.press("<C-h>"); await wait(300);
     seen.push(await A.run(() => [where(), document.querySelector("#mode").textContent]));
@@ -441,8 +463,10 @@ try {
   });
   // two lists with the same name: the second chosen is the one written in (code 16)
   await check("same-name", async () => {
-    await A.run(() => { const v = keptV(), t = v.state.doc.toString(); v.dispatch({ changes: { from: t.length, insert: (t.endsWith("\n") ? "\n" : "\n\n") + "# Twin\n- one\n\n# Twin\n- two" } }); });
-    await wait(1200);
+    // (made by hand in the file: the page refuses the second)
+    const k = await (await fetch(`${address}/api/kept`)).json();
+    await fetch(`${address}/api/kept`, { method: "PUT", body: JSON.stringify({ text: k.text.replace(/\n*$/, "\n\n# Twin\n- one\n\n# Twin\n- two"), base: k.version }) });
+    await A.load("vim");
     await A.inDay(); await A.press("<Esc>0<C-S-K>"); await wait(400);
     const items = await A.run(() => [...document.querySelectorAll(".kp-pop.on [data-i]")].map((n) => n.textContent)), n = items.lastIndexOf("Twin");
     for (let i = 0; i < n; i++) await A.press("j");
@@ -450,17 +474,15 @@ try {
     const disk = await onDisk();
     return [n > 0 && /^# Twin\n- one\n\n# Twin\n- two\n- The house is quiet\. \[/m.test(disk), items, disk.split("\n").slice(-6)];
   });
-  // a new list waiting for its name is in no list yet: the head says "Lists", not the name of the list before it
+  // a new list waiting for its name is none yet: the head says "Lists", nothing is written, and Escape lets it go
   await check("new-head", async () => {
-    await A.press("<C-h>"); await A.until(() => where() === "kept");
-    const was = await A.run(() => keptText());
-    await A.press("<C-h>"); await wait(200); await A.press("k"); await wait(100);
-    const row = await A.run(() => document.querySelector(".kp-pop.on [aria-selected=true]")?.textContent);
-    await A.press("<CR>"); await wait(1200);
-    const head = await A.run(() => document.querySelector(".kp-head span").textContent);
-    await A.press("<Esc>"); await wait(300);
-    const after = await A.run(() => keptText());
-    return [row === "New list" && head === "Lists" && after === was, row, head];
+    await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept"); await wait(300);
+    const was = await A.run(() => keptText()), file = await onDisk();
+    await A.press("G<CR>"); await A.press("Bir"); await wait(1200);
+    const seen = await A.run(() => [document.querySelector(".kp-head span").textContent, document.activeElement.value, document.querySelector("#mode").textContent]), mid = await onDisk();
+    await A.press("<Esc>"); await wait(1000);
+    const after = await A.run(() => [keptText(), document.querySelector("#mode").textContent, isOpen()]);
+    return [seen.join() === "Lists,Bir,INSERT" && after[0] === was && after[1] === "NORMAL" && after[2] && mid === file && (await onDisk()) === file, seen, after.slice(1)];
   });
   // ---- round 2. Lists opened afresh (fresh: with nothing put aside by an earlier check), and a line written at its end
   const lists = async (mode, fresh = true) => {
@@ -469,8 +491,8 @@ try {
     await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept"); await wait(800);
   };
   const atEnd = async (mode, words) => {
+    await A.run(() => { lastList(); });
     if (mode === "vim") return A.press("Go" + words);
-    await A.run(() => { const v = keptV(); v.focus(); v.dispatch({ selection: { anchor: v.state.doc.length } }); });
     await A.press("<CR>" + words);
   };
   const more = (mode, words) => A.press((mode === "vim" ? "<Esc>o" : "<CR>") + words);
@@ -562,11 +584,11 @@ try {
   await check("visual-closed", async () => {
     await lists("vim"); const seen = [];
     for (const v of ["V", "v", "<C-v>"]) {
-      await A.run(() => { const w = keptV(); w.focus(); w.dispatch({ selection: { anchor: w.state.doc.line(2).from } }); });
+      await A.run(() => { openRow(0); });
       await A.press(v + "l"); await wait(100); const was = await A.run(() => document.querySelector("#mode").textContent);
-      await A.press("<C-k>"); await wait(400); await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept"); await wait(200);
+      await A.press("<C-k>"); await wait(400); await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept"); await A.press("<CR>"); await wait(200);
       seen.push([v, was, ...await A.run(() => [document.querySelector("#mode").textContent, keptV().state.selection.ranges.every((r) => r.to - r.from <= 1) && keptV().state.selection.ranges.length === 1])]);
-      if (seen.at(-1)[2] !== "NORMAL") await A.press("<Esc>");          // (Escape in normal mode would close the lists)
+      if (seen.at(-1)[2] !== "NORMAL") await A.press("<Esc>");
     }
     return [seen.every((s) => /VISUAL/.test(s[1]) && s[2] === "NORMAL" && s[3]), ...seen];
   });
@@ -579,12 +601,12 @@ try {
     const seen = [];
     for (const mode of ["vim", "plain"]) {
       await lists(mode);
-      await A.run(() => { const v = keptV(); if (!v.state.doc.toString().includes("Far thing")) v.dispatch({ changes: { from: v.state.doc.length, insert: "\n- Far thing [14 Mar 2019](2019-03-14.md)" } }); });
+      await A.run(() => { if (keptText().includes("Far thing")) return; const v = lastList(); v.dispatch({ changes: { from: v.state.doc.length, insert: "\n- Far thing [14 Mar 2019](2019-03-14.md)" } }); });
       await wait(1200);
       const over = await A.run(() => document.documentElement.dataset.kp), was = await A.run(() => dayV().state.doc.toString());
       await A.run(() => { const f = window.fetch; window.fetch = (u, o) => (String(u).includes("around=") ? new Promise((ok) => setTimeout(ok, 1500)).then(() => f(u, o)) : f(u, o)); });
       // (the line brought into sight: a line out of it has no link drawn)
-      await A.run(() => { const v = keptV(), d = v.state.doc; for (let n = 1; n <= d.lines; n++) if (d.line(n).text.includes("Far thing")) { v.focus(); v.dispatch({ selection: { anchor: d.line(n).from + 2 }, scrollIntoView: true }); } });
+      await A.run(() => { toLine(keptText().split("\n").find((l) => l.includes("Far thing"))); keptV().dispatch({ scrollIntoView: true }); });
       await wait(400);
       if (mode === "vim") {
         await A.press("gx"); await wait(150); await A.press("Aword<Esc>");
@@ -609,7 +631,7 @@ try {
     await A.load("vim"); await A.inDay(); await A.press("<Esc>");
     const running = await A.until(() => window.__cwMotion?.running().startsWith("almanac"), 4000);
     await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept");
-    await A.run(() => toLine(keptV(), "- It was the right blue all along."));
+    await A.run(() => toLine("- It was the right blue all along."));
     const before = await A.run(() => __cwMotion.quiet());
     await A.press("A z"); await wait(150);
     const quiet = await A.run(() => __cwMotion.quiet());
@@ -620,5 +642,5 @@ try {
   await A.send("Browser.close").catch(() => {});
 } catch (e) { failed = e; }
 await stop(failed);
-console.log(JSON.stringify(out));
+console.log(JSON.stringify(out, (k, v) => (typeof v === "string" && v.length > 3000 ? v.slice(0, 1500) + "…" : v)));
 process.exit(0);

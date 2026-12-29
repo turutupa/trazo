@@ -108,6 +108,32 @@ class Routes(Base):
         self.assertEqual(r["text"], "# Old\n- kept by hand\n")
         self.assertEqual((f.read_bytes(), f.stat().st_mtime), (b"# Old\r\n- kept by hand\r\n", 1_000_000_000))
 
+    def test_older_headings_become_names_once_after_a_copy(self):
+        # every heading was a list before the first screen; from then on "## " is a small heading inside one
+        url, f = self.serve(), self.diary / "kept.md"
+        old = "loose\r\n\r\n# A\r\n- one ## no\r\n## B\r\n- two\r\n### C é\r\n- three\r\n#### D\r\n##E".encode()
+        f.write_bytes(old)
+        new = old.replace(b"### C", b"# C").replace(b"\n## B", b"\n# B")
+        r = self.call(url + "/api/kept")[1]
+        self.assertEqual(f.read_bytes(), new)
+        self.assertEqual(r["text"], new.decode().replace("\r\n", "\n"))
+        copies = [p for p in (self.s.EARLIER / self.s.DIARY_ID / "kept").rglob("*") if p.is_file()]
+        self.assertEqual([p.read_bytes() for p in copies], [old])
+        # once: what is a small heading since stays one
+        v = self.call(url + "/api/kept", "PUT", {"text": "# A\n## small\n- one\n", "base": r["version"]})
+        self.assertEqual(v[0], 200)
+        self.assertEqual(self.call(url + "/api/kept")[1]["text"], "# A\n## small\n- one\n")
+        self.s = importlib.reload(self.s)
+        self.assertEqual(self.s.read_kept()[0], "# A\n## small\n- one\n")
+
+    def test_older_headings_stay_when_no_copy_can_be_kept(self):
+        url, f = self.serve(), self.diary / "kept.md"
+        f.write_text("## A\n- one\n", encoding="utf-8")
+        with mock.patch.object(self.s, "keep_earlier", return_value=False):
+            self.assertEqual(self.call(url + "/api/kept")[1]["text"], "## A\n- one\n")
+        self.assertEqual(f.read_text(encoding="utf-8"), "## A\n- one\n")
+        self.assertEqual(self.call(url + "/api/kept")[1]["text"], "# A\n- one\n")         # (tried again at the next reading)
+
     def test_an_emptied_page_stays_as_an_empty_file(self):
         url = self.serve()
         v = self.call(url + "/api/kept", "PUT", {"text": KEPT, "base": ""})[1]["version"]
@@ -260,7 +286,7 @@ class Page(unittest.TestCase):
     def test_ctrl_h_and_ctrl_l_in_vim(self): self.check("hl-vim")
     def test_ctrl_h_and_ctrl_l_without_vim(self): self.check("hl-plain")
     def test_emacs_keeps_its_keys(self): self.check("hl-emacs")
-    def test_the_lists_by_keyboard(self): self.check("picker")
+    def test_all_lists_by_keyboard(self): self.check("all-lists")
     def test_keep_a_line(self): self.check("keep-line")
     def test_keep_words(self): self.check("keep-words")
     def test_keep_from_the_slash_menu(self): self.check("keep-slash")

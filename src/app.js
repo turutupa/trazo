@@ -2030,13 +2030,14 @@ function crossTo(view, dir, insert = false) {
   return false;
 }
 // tables (tables.js) move on into the next card, show their key mode in the footer and use the toast
-// (]D in a table in Lists stays in Lists, as it does from Lists' text; crossTo and hopCards find no day there and do nothing)
-tableHost({ keysMode, setMode, showMode, crossTo, toast, hopCards: hopFromTable, gliding: () => !!glide, toToday: (view) => { if (!keptPage.owns(view)) focusCard(today); } });
+// (]D in a table in Lists stays in Lists, as it does from Lists' text; crossTo and hopCards find no day there. Up from one at the top
+// of a list is the list's name)
+tableHost({ keysMode, setMode, showMode, crossTo: (view, dir, insert) => crossTo(view, dir, insert) || (dir < 0 && keptPage.toName(view)), toast, hopCards: hopFromTable, gliding: () => !!glide, toToday: (view) => { if (!keptPage.owns(view)) focusCard(today); } });
 // The cells take their keys before vim sees them, so a { or } pressed there is added to a macro being recorded here.
 function hopFromTable(view, dir, n) {
   const state = Vim.getVimGlobalState_().macroModeState;
   if (state.isRecording) Vim.getRegisterController().getRegister(state.latestRegister).pushText(`${n > 1 ? n : ""}${dir > 0 ? "}" : "{"}`);
-  hopCards(view, dir, n);
+  if (!keptPage.hop(view, dir)) hopCards(view, dir, n);
 }
 function addEntry(day, text, time, labels) {
   const { date } = day, first = !day.entries.length;
@@ -2417,9 +2418,14 @@ function status(msg) {
   $("#status").textContent = msg || ($("#ai-chip").hidden && ai !== undefined ? `${wordsToday()} · ${aiState().chip}` : wordsToday());
 }
 let modeTimerActive = false;
-function toast(msg) {
+// (act: { label, run }, something to do about it, a button after the words; they stay a little longer then)
+function toast(msg, act) {
   const t = $("#toast"); t.textContent = msg; t.classList.add("now"); clearTimeout(modeTimer); modeTimerActive = true;
-  modeTimer = setTimeout(() => { modeTimerActive = false; t.classList.remove("now"); t.textContent = whereText; }, 2500);
+  if (act) {
+    const b = document.createElement("button"); b.type = "button"; b.tabIndex = -1; b.textContent = act.label;
+    b.onmousedown = (e) => e.preventDefault(); b.onclick = () => act.run(); t.append(" ", b);
+  }
+  modeTimer = setTimeout(() => { modeTimerActive = false; t.classList.remove("now"); t.textContent = whereText; }, act ? 8000 : 2500);
 }
 
 // ---------------- a new day while the window stays open ----------------
@@ -2449,7 +2455,7 @@ async function checkDay() {
   daysEl.append(makeCard(today, text, labels));
   // Someone writing past midnight keeps their place (the footer then says "editing Sun 20 Dec"), in whichever day it is
   // (a table's cell too) and in Lists, and Lists open over the days keeps it; otherwise the new day takes focus.
-  const wasWriting = daysEl.contains(document.activeElement) || !!keptPage.view?.hasFocus || (keptPage.open && !keptPage.beside);
+  const wasWriting = daysEl.contains(document.activeElement) || keptPage.focused || (keptPage.open && !keptPage.beside);
   status(); editingLabel(); buildRail();
   if (!wasWriting) focusCard(today);
 }
@@ -3018,13 +3024,13 @@ $("#topics").onkeydown = (e) => {
   showPane(tabs[(i + step + tabs.length) % tabs.length].dataset.pane, true);
 };
 
-let returnTo = null;       // the editor written in when Settings opened: a day's, or Lists' (its selection kept)
+let returnTo = null;       // what had the focus when Settings opened: a day's editor (its selection kept), or Lists
 function openSettings(pane) {
   if (dlg.classList.contains("closing")) { dlg.classList.remove("closing"); clearTimeout(closeTimer); }
   if (pane) showPane(pane);
   if (dlg.open) return;
   timeline.close();          // (the timeline gives the focus back to the card first)
-  returnTo = focusedEntry()?.view || (keptPage.view?.hasFocus ? keptPage.view : null);
+  returnTo = focusedEntry()?.view || (keptPage.focused ? keptPage : null);
   looking = null;
   showPane(pane || localStorage.getItem("diary.pane") || "look");
   dlg.showModal(); renderText(); renderSettings(); loadSettings(); checkOwnFont();
@@ -3043,8 +3049,8 @@ dlg.addEventListener("cancel", (e) => { e.preventDefault(); closeSettings(); });
 dlg.addEventListener("close", () => {
   clearInterval(pollTimer);
   // (Lists still open over the days: never today's card behind it, where the words would go unseen)
-  if (returnTo?.dom.isConnected && (returnTo !== keptPage.view || keptPage.open)) returnTo.focus();
-  else if (keptPage.open && keptPage.view) keptPage.view.focus();
+  if (returnTo !== keptPage && returnTo?.dom.isConnected) returnTo.focus();
+  else if (keptPage.open && keptPage.view) keptPage.focus();
   else focusCard(today);
 });
 $("#settings-close").onclick = () => closeSettings();
@@ -3847,7 +3853,8 @@ const keptPage = kept({
     tables, listCursor, preview, smoothCursor, slashMenu,
     EditorView.editorAttributes.of(({ state }) => (noLetter(state) ? { class: "cw-no-letter" } : null)),
   ],
-  keysMode, showMode, toast, reduced: reducedMotion, today: () => today || localToday(), saving: () => saving, diary: () => diaryId,
+  keysMode, showMode, toast, reduced: reducedMotion, mode: (m) => setMode(usesVim() ? m : "plain"),
+  up: (v, p) => { const c = v.coordsAtPos(p), l = v.state.doc.lineAt(p); return c ? nextScreenPos(v, p, false, c.left) : l.number > 1 ? l.from - 1 : null; }, today: () => today || localToday(), saving: () => saving, diary: () => diaryId,
   // a key's sound, and writing in the lists quiets a scene as writing in a day does (the Terminal's screen hears the keys
   // itself, and its afterglow is for the days)
   typed: (u) => { keySound(); if (!move.running().startsWith("terminal")) move.edited(u, null); },

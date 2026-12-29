@@ -86,12 +86,22 @@ const HELPERS = `window.__cwStart = Date.now() - 6000;
   window.dayV = () => viewOf(document.querySelector(".day.today .cm-content"));
   window.dayText = () => { const v = dayV(); return v ? v.state.doc.toString() : null; };
   window.keptV = () => viewOf(document.querySelector(".kp-sheet .cm-content"));
-  window.keptText = () => keptV()?.state.doc.toString() ?? null;
+  // (the whole page of Lists as it would be saved, and the list that holds line n of it opened, by a click on its row; gives
+  // where that line is among the list's own)
+  window.keptText = () => document.querySelector(".kp-sheet")?.text?.() ?? null;
+  window.listAt = (n) => {
+    const L = keptText().split("\\n"), name = (l) => /^# +\\S/.test(l), one = () => document.querySelector(".kp-sheet").dataset.at === "one";
+    let h = n - 1; while (h >= 0 && !name(L[h])) h--;
+    const called = h < 0 ? "Not in a list" : L[h].slice(2).trim(), k = L.slice(0, h + 1).filter(name).length - 1;
+    if (one() && document.querySelector(".kp-head span").textContent !== called) document.querySelector(".kp-head").click();
+    if (!one()) { const rows = [...document.querySelectorAll(".kp-row:not(.kp-new)")]; (k < 0 ? rows.at(-1) : rows[k]).click(); }
+    return Math.max(1, n - 1 - h);
+  };
   window.isOpen = () => !!document.querySelector(".kp-sheet")?.classList.contains("on");
   window.mode = () => document.querySelector("#mode")?.textContent || "";
   window.ready = () => !document.querySelector("#opening") && !!dayV() && !!document.querySelector(".kp-word");
   // the cursor on a line of an editor ("day" or "kept"), at its start or end
-  window.cursorTo = (which, n, end) => { const v = which === "day" ? dayV() : keptV(); const L = v.state.doc.line(Math.min(n, v.state.doc.lines)); v.focus(); v.dispatch({ selection: { anchor: end ? L.to : L.from }, scrollIntoView: true }); return L.text; };
+  window.cursorTo = (which, n, end) => { if (which === "kept") n = listAt(n); const v = which === "day" ? dayV() : keptV(); const L = v.state.doc.line(Math.min(n, v.state.doc.lines)); v.focus(); v.dispatch({ selection: { anchor: end ? L.to : L.from }, scrollIntoView: true }); return L.text; };
   window.hide = () => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); document.dispatchEvent(new Event("visibilitychange")); };
   window.show = () => { delete document.hidden; delete document.visibilityState; document.dispatchEvent(new Event("visibilitychange")); };
   // what the toast says, each time it says it, with today's words at that moment (window.cwToast: a binding to the driver)
@@ -157,7 +167,7 @@ export async function tab(target) {
       await run(() => document.querySelector(".kp-word").click());
       return until(() => isOpen() && !!keptV(), 6000);
     },
-    // vim: back to normal mode (Escape only where it ends a mode: in Lists, Escape in normal mode would close it)
+    // vim: back to normal mode (Escape only where it ends a mode)
     async normal() { for (let i = 0; i < 3 && /INSERT|VISUAL|REPLACE/.test(await run(() => mode())); i++) await press("<Esc>"); },
     texts: () => run(() => ({ day: dayText(), kept: keptText() })),
   };
