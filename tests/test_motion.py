@@ -119,6 +119,7 @@ class Motion(unittest.TestCase):
         cls.cross = {s: got.pop(0) for s in sorted(GESTURE)}
         cls.cross["plain"], cls.cross["emacs"] = got.pop(0), got.pop(0)
         cls.said = {(s, w): got.pop(0) for s in STYLES for w in (420, 760)}
+        cls.topics = dict(zip((420, 520, 760, 1300), real.run([["topics", {"width": w}] for w in (420, 520, 760, 1300)])))
 
     # ---- off: nothing
     def test_off_unless_chosen(self):
@@ -219,6 +220,20 @@ class Motion(unittest.TestCase):
                     if r["sound"]:                                       # directly above the Sound row
                         self.assertGreater(r["sound"][1], r["title"][3])
                         self.assertLess(r["sound"][1] - r["title"][3], 60)
+
+    def test_the_topics_fit_with_no_bar_and_clear_of_the_close_chip(self):
+        for width, panes in self.topics.items():
+            for pane, r in panes.items():
+                with self.subTest(width=width, pane=pane):
+                    self.assertEqual([r["over"], r["bar"]], [0, 0])
+                    self.assertEqual(r["names"], ["Look", "AaText", "Keys", "The quiet AI"])          # (the glyphs are not read out)
+                    self.assertEqual(r["chosen"], f"tab-{pane}")
+                    for tab in r["tabs"]:
+                        self.assertGreaterEqual(tab[0], r["sheet"][0])
+                        self.assertLessEqual(tab[2], r["sheet"][2])
+                        clear = tab[2] <= r["close"][0] or tab[0] >= r["close"][2] or tab[3] <= r["close"][1] or tab[1] >= r["close"][3]
+                        self.assertTrue(clear, (tab, r["close"]))
+                    self.assertEqual(r["tabs"], panes["look"]["tabs"])                                  # (no tab moves as another opens)
 
     def test_off_is_said_only_while_it_is_off(self):
         # on, nothing beside the switch says "off" (the Terminal names its kind of screen there), and nothing moves

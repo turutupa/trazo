@@ -200,6 +200,23 @@ try {
       await run(() => document.querySelector("#motion-on").click()); await wait(300); r.back = await see();
       return r;
     },
+    // Settings' topics at one width, each topic open in turn: whether the row has more than it shows (and a bar to scroll
+    // it), where each tab and the close chip stand, the tabs' names as read out, and which one has the focus
+    async topics({ width }) {
+      await open({}, { width, height: 800 });
+      await run(() => document.querySelector("#open-settings").click()); await wait(400);
+      const r = {};
+      for (const pane of ["look", "text", "keys", "ai"]) {
+        await run((p) => document.querySelector(`#tab-${p}`).click(), pane); await wait(300);
+        r[pane] = await run(() => {
+          const side = document.querySelector("#settings .side"), s = getComputedStyle(side), b = (n) => { const q = n.getBoundingClientRect(); return [Math.round(q.left), Math.round(q.top), Math.round(q.right), Math.round(q.bottom)]; };
+          return { over: side.scrollWidth - side.clientWidth, bar: side.offsetHeight - side.clientHeight - parseFloat(s.borderTopWidth) - parseFloat(s.borderBottomWidth),
+            tabs: [...document.querySelectorAll("#topics [role=tab]")].map(b), close: b(document.querySelector("#settings-close")), sheet: b(document.querySelector("#settings .sheet")),
+            names: [...document.querySelectorAll("#topics [role=tab]")].map((t) => t.textContent.trim()), focus: document.activeElement?.id, chosen: document.querySelector("#topics [aria-selected=true]")?.id };
+        });
+      }
+      return r;
+    },
     // the turn sound of j and k (or the arrows, or Ctrl+N and Ctrl+P) going over a card's edge: [into another day, into the next entry of the same day]
     async sound({ keys, up, down, motion = false }) {
       await open({ "diary.keys": keys, "diary.terminal": JSON.stringify({ on: true }), "diary.motion": motion ? "on" : "" });
