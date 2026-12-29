@@ -200,7 +200,7 @@ class Upland(unittest.TestCase):
         """Lists' words end higher in Valley and Tarn, over a leaf that runs on behind the rock: their fade is a line tall
         (48 px, more than a heading's 36) and runs to the very end, so that the last line is dimmed whole and not cut in half
         where a short fade had already ended."""
-        rule = re.search(r'html\[data-style="upland"\]\[data-walls\] \.kp-scroll \{ -webkit-mask: (linear-gradient\([^;]*\)); mask: (linear-gradient\([^;]*\)); \}', read("static/kept.css"))
+        rule = re.search(r'html\[data-style="upland"\]\[data-walls\] \.kp-scroll \{ bottom: 130px; -webkit-mask: (linear-gradient\([^;]*\)); mask: (linear-gradient\([^;]*\)); \}', read("static/kept.css"))
         self.assertIsNotNone(rule)
         self.assertEqual(rule.group(1), rule.group(2))
         tall = re.fullmatch(r"linear-gradient\(#000 calc\(100% - (\d+)px\), transparent\)", rule.group(1))

@@ -199,10 +199,10 @@ html[data-style="upland"][data-tone="dark"][data-dusk="lastlight"] { --kp-pop: #
 html[data-style="upland"][data-tone="dark"][data-dusk="spruce"] { --kp-pop: #222C28; }
 html[data-style="upland"][data-tone="dark"][data-dusk="umber"] { --kp-pop: #2E231B; }
 html[data-style="upland"] .kp-sheet { --kp-bg: var(--kp-pop); --kp-px: 24px; z-index: 5; top: 26px; bottom: 58px; }
-html[data-style="upland"] .kp-scroll { left: 20px; bottom: calc(var(--vb) - 58px); }      /* (its words end where the view begins, also where mountains stand in it) */
+html[data-style="upland"] .kp-scroll { left: 20px; bottom: 82px; }      /* (its words end over the trees, which stand highest at this side, and where there are mountains, over those) */
 /* (in the high views they end higher, over a leaf that runs on behind the rock: there they fade over a line's height, to
    the very end, so that a line at the foot is dimmed whole and not cut off where the fade has ended) */
-html[data-style="upland"][data-walls] .kp-scroll { -webkit-mask: linear-gradient(#000 calc(100% - 48px), transparent); mask: linear-gradient(#000 calc(100% - 48px), transparent); }
+html[data-style="upland"][data-walls] .kp-scroll { bottom: 130px; -webkit-mask: linear-gradient(#000 calc(100% - 48px), transparent); mask: linear-gradient(#000 calc(100% - 48px), transparent); }
 html[data-style="upland"] .kp-head { left: 26px; right: 14px; padding: var(--kp-py) 46px 0 18px; background: var(--kp-bg); }
 /* (strokes of a pencil) */
 html[data-style="upland"] .kp-sheet { --kp-open: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.300 1.800C6.800 3.700 5.300 5 3.400 6.100 5.400 7 7.100 8.400 8.500 10.300"/></svg>');
