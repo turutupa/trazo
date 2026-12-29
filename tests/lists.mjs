@@ -213,11 +213,12 @@ try {
   // in Upland the page's words end where the view at the foot begins, also where it is one with mountains, which stand higher
   await check("above-the-view", async () => {
     const seen = [];
-    for (const view of ["pines", "tarn", "valley"]) {
+    // (how high the land stands at this side: the trees on the hills, and CAP in src/mountains.js)
+    for (const [view, high] of [["pines", 140], ["tarn", 184], ["valley", 184]]) {
       await load({ "diary.style": "upland", "diary.upland": JSON.stringify({ view }) }); await size(980, 712); await point(WORD); await wait(500);
-      seen.push([view, ...await run(() => [Math.round(document.querySelector(".kp-scroll").getBoundingClientRect().bottom), innerHeight - parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--vb"))])]);
+      seen.push([view, ...await run((h) => [Math.round(document.querySelector(".kp-scroll").getBoundingClientRect().bottom), innerHeight - h], high)]);
     }
-    return [seen.every(([, words, land]) => words > 300 && words <= land) && seen[1][2] < seen[0][2], ...seen];
+    return [seen.every(([, words, land]) => words > 300 && words <= land), ...seen];
   });
 
   // the first row, and a list's first line, begin clear under the name at the top; the list's name is there once
