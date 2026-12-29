@@ -191,6 +191,22 @@ try {
     await done(c);
     return [steps && held === "all,rows" && shut === "shut,day", held, shut, ...got];
   });
+  // vim chosen in Settings before Lists has been opened: a list has it too
+  await check("keys-chosen-first", async () => {
+    const c = await fresh("plain", PAGE, { open: false }), got = [];
+    const choose = async (name) => {
+      await T.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: ",", code: "Comma", windowsVirtualKeyCode: 188, modifiers: 2 }); await wait(500);
+      const hit = await run((n) => { const b = [...document.querySelectorAll("#keys [role=radio], #keys button")].find((x) => x.textContent.trim().toLowerCase().startsWith(n)); b?.click(); return !!b; }, name);
+      await wait(100); await press("<Esc>"); await wait(500); return hit;
+    };
+    got.push(await choose("vim"));
+    if (!(await T.lists())) throw new Error("Lists did not open");
+    await run(() => { document.querySelector(".kp-all").focus(); }); await press("<CR>"); await wait(100);
+    await press("A!"); await wait(50); got.push(await run(() => mode())); await press("<Esc>"); got.push(await run(() => mode()), await run(() => list().split("\n")[0]));
+    await wait(450); await press("<Esc>"); await wait(60); got.push(await seen());
+    await done(c);
+    return [same(got, [true, "INSERT", "NORMAL", "- Paterson!", "all,rows"]), got];
+  });
   // a table shown as Markdown: Escape shows the table again, and only the next one leaves
   await check("escape-table", async () => {
     const got = [];

@@ -143,6 +143,7 @@ export function kept(host) {
       // (what was put aside in another diary served at this address stays where it is, for that diary)
       adopt(r.text);
       book = parse(sv.open(r.text, r.version));
+      extensions[0] = host.extensions();               // (as they are now: the key mode may have changed since the page opened)
       view = new EditorView({ parent: box.querySelector(".kp-ed"), state: EditorState.create({ extensions }) });
       rekey([]);
       sel = rows()[0] || null;
