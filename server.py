@@ -52,18 +52,24 @@ def read_day(d: str) -> str:
     return p.read_text(encoding="utf-8") if p.exists() else ""
 
 
+_day_lock = threading.Lock()
+
+
 def write_day(d: str, text: str) -> None:
-    p = day_path(d)
-    if not text.strip():
-        if p.exists():
-            p.unlink()
-        tidy_photos(d, "")
-        return
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(p)
-    tidy_photos(d, text)
+    # one write at a time: two windows saving the same day share its temporary file, and each write is whole
+    # (which of the two stays is still the last one: a day has no versions as Kept has)
+    with _day_lock:
+        p = day_path(d)
+        if not text.strip():
+            if p.exists():
+                p.unlink()
+            tidy_photos(d, "")
+            return
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(p)
+        tidy_photos(d, text)
 
 
 # ---------- kept ----------
@@ -163,7 +169,7 @@ def photo_stem(original: str) -> str:
 
 def save_photo(d: str, original: str, data: bytes) -> str:
     """Copies a picture into the day's folder. Returns its path as the day's markdown writes it (`<day>/<name>`)."""
-    if not DATE_RE.match(d):
+    if not DATE_RE.match(d) or not real_date(d):
         raise ValueError("bad date")
     if len(data) > PHOTO_MAX:
         raise ValueError("too large")
@@ -1023,6 +1029,12 @@ def save_prefs(patch: dict) -> dict:
         return p
 
 
+class BadBody(ValueError):
+    def __init__(self, code: int, why: str):
+        super().__init__(why)
+        self.code = code
+
+
 class H(BaseHTTPRequestHandler):
     server_version = "candlewick"
 
@@ -1039,11 +1051,38 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def body(self):
-        n = int(self.headers.get("content-length") or 0)
-        if n > 2_000_000:
-            raise ValueError("too large")
-        return self.rfile.read(n)
+    def body(self, most=2_000_000, stated=False):
+        """The request's body, whole, or BadBody (a ValueError) before anything is done with it: a length that is no
+        number, is negative (read(-1) would read to the end, past any limit) or over `most`, and a body that ends
+        before its stated length (a connection cut in the middle: its beginning is not what was sent). `stated`: the
+        length must be given, for a request whose empty body means something (an emptied day is removed)."""
+        raw = self.headers.get("content-length")
+        try:
+            n = int(raw) if raw is not None or stated else 0
+        except (TypeError, ValueError):
+            n = -1
+        if n < 0:
+            self.close_connection = True
+            raise BadBody(411 if raw is None else 400, "the length of the body is missing or wrong")
+        if n > most:
+            self.close_connection = True
+            raise BadBody(413, "too large")
+        data = self.rfile.read(n)
+        if len(data) != n:
+            self.close_connection = True
+            raise BadBody(400, "the body ended before its length")
+        return data
+
+    def foreign(self):
+        """True (and answered with 403) when a browser says the request comes from another site's page: any page open
+        in a browser could otherwise post to this port without being able to read the answer (a "simple" request needs
+        no permission), and change the settings. The app's own page says same-origin; what is not a browser (the tests,
+        curl) says nothing and is let through, as before."""
+        if (self.headers.get("sec-fetch-site") or "same-origin").lower() in ("same-origin", "none"):
+            return False
+        self.close_connection = True
+        self.send(403, {"error": "not from this app"})
+        return True
 
     def do_GET(self):
         path = self.path.split("?")[0]
@@ -1082,9 +1121,12 @@ class H(BaseHTTPRequestHandler):
         today = date.today().isoformat()
         before = qs.get("before") or (date.today() + timedelta(days=1)).isoformat()
         after, around = qs.get("after", ""), qs.get("around", "")
-        if not DATE_RE.match(before) or (after and not DATE_RE.match(after)) or (around and not DATE_RE.match(around)):
+        if not all(DATE_RE.match(d) and real_date(d) for d in (before, after, around) if d):
             return self.send(400, {"error": "dates are YYYY-MM-DD"})
-        limit = max(1, min(50, int(qs.get("limit", "10"))))
+        try:
+            limit = max(1, min(50, int(qs.get("limit", "10"))))
+        except ValueError:
+            return self.send(400, {"error": "limit is a number"})
         every = all_days()
         there = every[bisect.bisect_right(every, after) if after else 0:bisect.bisect_left(every, before)]
         if around:
@@ -1121,7 +1163,7 @@ class H(BaseHTTPRequestHandler):
         qs = dict(p.split("=", 1) for p in (self.path.split("?", 1)[1:] or [""])[0].split("&") if "=" in p)
         month = qs.get("month", "")
         if month:
-            if not re.match(r"^\d{4}-\d{2}$", month):
+            if not re.match(r"^\d{4}-\d{2}$", month) or not real_date(month + "-01"):
                 return self.send(400, {"error": "a month is YYYY-MM"})
             return self.send(200, {"words": {d: first_words(day_head(d)) for d in all_days() if d.startswith(month)}})
         self.send(200, {"today": date.today().isoformat(), "dates": all_days()})
@@ -1150,10 +1192,10 @@ class H(BaseHTTPRequestHandler):
 
     def photo_post(self, d):
         from urllib.parse import unquote
-        n = int(self.headers.get("content-length") or 0)
-        if n > PHOTO_MAX:
-            return self.send(413, {"error": "That picture is too large (25 MB at most)."})
-        data = self.rfile.read(n)
+        try:
+            data = self.body(PHOTO_MAX)
+        except BadBody as e:
+            return self.send(e.code, {"error": "That picture is too large (25 MB at most)." if e.code == 413 else str(e)})
         try:
             path = save_photo(d, unquote(self.headers.get("x-filename") or ""), data)
         except ValueError as e:
@@ -1186,19 +1228,28 @@ class H(BaseHTTPRequestHandler):
         self.send(200, {"version": version})
 
     def do_PUT(self):
+        if self.foreign():
+            return
         if self.path == "/api/kept":
             return self.kept_put()
         m = re.match(r"^/api/day/(\d{4}-\d{2}-\d{2})$", self.path)
         if not m:
             return self.send(404, {"error": "not found"})
+        if not real_date(m.group(1)):                 # ("2026-02-31": all_days() would never list what was written)
+            return self.send(400, {"error": "no such date"})
+        # nothing is written, and no day removed, for a body that did not arrive whole or is not text
         try:
-            text = self.body().decode("utf-8")
+            text = self.body(stated=True).decode("utf-8")
+        except BadBody as e:
+            return self.send(e.code, {"error": str(e)})
         except ValueError:
-            return self.send(413, {"error": "too large"})
+            return self.send(400, {"error": "not text"})
         write_day(m.group(1), text)
         self.send(200, {"ok": True})
 
     def do_POST(self):
+        if self.foreign():
+            return
         if self.path in ("/api/ping", "/api/settings", "/api/models/delete", "/api/download/cancel",
                          "/api/ai/sleep", "/api/ai/wake"):
             return self.settings_post()
