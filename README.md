@@ -228,7 +228,9 @@ again and weaves its figure, and in Almanac a star runs along its rule. It happe
 and only once the date is in sight (going up with `k`, when you have read up to it); never for the wheel or a held key,
 and when you pass several days quickly only the one you stop at has it. Writing, a click or the wheel ends it at once.
 In Terminal the tube is also a little alive: letters you write glow and cool, the cursor leaves a short warm trace, a day
-you come to is brighter for a moment, and now and then a faint flaw crosses the glass. It all goes quiet while you
+you come to is brighter for a moment, and now and then a faint flaw crosses the glass. In Almanac the sky has depth: its stars stand at three distances, drift
+very slowly and breathe, the nearer ones pass faster as you scroll, the constellations sway a little, a star that comes
+near a word goes out, and in the dark a shooting star now and then crosses where there are no words. It all goes quiet while you
 write, stops while the window is hidden or another window is in use, and with reduced motion set in the system it stays
 off and says so. Upland stays as it is. Off, nothing of it runs at all.
 
