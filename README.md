@@ -230,7 +230,11 @@ and when you pass several days quickly only the one you stop at has it. Writing,
 In Terminal the tube is also a little alive: letters you write glow and cool, the cursor leaves a short warm trace, a day
 you come to is brighter for a moment, and now and then a faint flaw crosses the glass. It all goes quiet while you
 write, stops while the window is hidden or another window is in use, and with reduced motion set in the system it stays
-off and says so. Upland stays as it is. Off, nothing of it runs at all.
+off and says so. In Upland the land below the words lives: the trees and grass sway in a wind that crosses the picture,
+mist drifts between the ridges, smoke rises from the hut and its lamp breathes, the sea glints on the Coast, the fall
+comes down in the Valley, and now and then birds cross the sky (dark at night; the birds by the dates keep their colour).
+It holds still while you write and while another window is in use, and stops while the window is hidden. Off, nothing of
+it runs at all.
 
 The small ember at the bottom right shows whether the AI is awake. Click it to put the model to sleep at once (its
 memory is freed, and it stays asleep until you wake it or open the diary again).
