@@ -63,49 +63,85 @@ export default (ctx) => {
   const key = {}, fonts = new WeakMap();
 
   // ---- sparks: { view, from, to, o (its element, borrowed), end }. The elements stay in place, unseen, for the next letter:
-  // putting one in and taking it out for every key would make the browser look up the whole page's styles again
-  const pools = new Map();
-  function take(view, kind) { let P = pools.get(view); if (!P) pools.set(view, P = []); let o = P.find((x) => !x.busy && x.kind === kind);
-    if (!o) { const n = document.createElement("i"), t = document.createTextNode(""); n.className = kind; n.setAttribute("aria-hidden", "true"); n.append(t); view.scrollDOM.append(n); P.push(o = { n, t, kind }); } o.busy = true; return o; }
-  // each is taken away before its animation is over: an animation that ends asks for a frame of its own
-  // (one that cools as the last one did simply runs again: a new animation costs the browser more)
-  const fade = (o, peak, cool) => { const k = peak + " " + cool; if (o.like === k) return o.run.play(); o.run?.cancel(); o.like = k; o.run = o.n.animate(COOL.map((c, i) => ({ opacity: c * peak, offset: i / 8 * cool * 3.4 / LIFE })).concat({ opacity: 0, offset: 1 }), LIFE); };
-  // The letter the cursor left and the way it took cool alike, so they share one animation: both are kids of one "heat", each
-  // at its own strength. (Every running animation costs a little in every frame, and ten quick w's leave twenty behind)
-  function kid(s) {
-    const h = s.pair.o ||= take(s.view, "mo-terminal-heat"), i = s.toward ? 1 : 0; h.kids ||= []; if (!h.lit) { h.lit = h.busy = true; fade(h, 1, s.cool); }
-    let o = h.kids[i]; if (!o) { const n = document.createElement("i"), t = document.createTextNode(""); n.className = "mo-terminal-spark"; n.append(t); h.n.append(n); o = h.kids[i] = { n, t, h }; } o.busy = true; if (o.peak !== s.peak) o.n.style.opacity = o.peak = s.peak; return o;
+  // putting one in and taking it out for every key would make the browser look up the whole page's styles again.
+  // All the sparks of one kind in a card are kids of one layer, and only the layer is animated. While anything is drawn the
+  // browser works out every running animation again in every frame, on the page's own thread, even one the compositor
+  // plays; with an animation for each spark a quick writer kept ten or more of them running. The cooling is a falling
+  // exponential, which looks the same from wherever it starts, so when a new spark comes the layer starts its cooling again
+  // from the top and each older kid is set, once, to the strength it had reached: from then on all cool together.
+  // Layers: the blocks the cursor left (behind the text), the letters and the way it swept over, and typed letters.
+  // Nothing of the page is changed in the key's own task, only in the frame it causes (CodeMirror's measure and draw):
+  // a style changed earlier would be worked out once more when the key is let go.
+  const layers = new Map();                           // view → { kind: { n, run, cool, kids, fresh } }
+  let away = [];                                      // kids to put by with the next drawing
+  const stale = new Set();                            // cards whose text changed: their older sparks are looked at again
+  // how bright a spark is, from 0 to 1, `age` ms after it was struck (the same steps as the layer's animation)
+  const glow = (cool, age) => { const i = age / (cool * 3.4) * 8, j = Math.floor(i); return i < 0 ? 1 : j >= 8 ? 0 : COOL[j] + (COOL[j + 1] - COOL[j]) * (i - j); };
+  function layer(view, kind, cool) {
+    let L = layers.get(view); if (!L) layers.set(view, L = {}); const k = kind + cool;
+    if (!L[k]) { const n = document.createElement("i"); n.className = kind; n.setAttribute("aria-hidden", "true"); view.scrollDOM.append(n); L[k] = { n, view, cool, kids: [], fresh: false, run: null }; }
+    return L[k];
   }
-  const spare = (h) => { for (const o of h.kids) if (o && !o.busy && o.peak) o.n.style.opacity = o.peak = 0; };     // a kid with nothing to show
-  function drop(s) { const o = s.o, h = o?.h; s.gone = true; if (!o) return; o.busy = false; s.o = null; if (!h) return o.run?.cancel(); if (h.kids.some((x) => x?.busy)) return performance.now() < s.end ? spare(h) : undefined; h.busy = h.lit = false; h.run.cancel(); }
-  const out = () => { for (const s of sparks) drop(s); sparks = []; };
-  // cooled ones go with the next key, or together a moment after the last
-  function tidy() { const t = performance.now(); sparks = sparks.filter((s) => { if (s.gone) return false; if (t < s.end) return true; drop(s); return false; }); while (sparks.length > MOST) drop(sparks.shift()); clearTimeout(sweep); sweep = setTimeout(out, 800); }
+  function take(l, kind) { let o = l.kids.find((x) => !x.busy && x.kind === kind);
+    if (!o) { const n = document.createElement("i"), t = document.createTextNode(""); n.className = kind; n.append(t); l.n.append(n); l.kids.push(o = { n, t, kind, l, k: 0 }); } o.busy = true; return o; }
+  // a new kid at its full strength: the layer starts again (once for all that came in the same frame) when it is drawn
+  const lit = (o, peak) => { o.peak = peak; o.fresh = true; o.l.fresh = true; };
+  const strength = (o, k) => { if (o.k !== k) o.n.style.opacity = o.k = k; };
+  // each is taken away before its animation is over: an animation that ends asks for a frame of its own
+  function restart(l) {
+    l.fresh = false; const r = l.run, on = r?.playState === "running", c = on ? glow(l.cool, r.currentTime) : 0;
+    for (const o of l.kids) if (o.busy) { if (o.fresh) { o.fresh = false; strength(o, o.peak); } else strength(o, o.k * c); }
+    if (on) r.currentTime = 0; else if (r) r.play(); else l.run = l.n.animate(COOL.map((c, i) => ({ opacity: c, offset: i / 8 * l.cool * 3.4 / LIFE })).concat({ opacity: 0, offset: 1 }), LIFE);
+  }
+  // a spark that is done: its kid is put by with the next drawing, unseen from then on; a layer with nothing left to show stops
+  function drop(s) { s.gone = true; if (s.o) away.push(s.o); s.o = null; }
+  function putAway() {
+    if (!away.length) return; const ls = new Set();
+    for (const o of away) { o.busy = o.fresh = false; strength(o, 0); ls.add(o.l); } away = [];
+    for (const l of ls) if (!l.kids.some((x) => x.busy)) l.run?.cancel();
+  }
+  const out = () => { for (const s of sparks) drop(s); sparks = []; putAway(); };
+  // cooled ones go with the next key, or together a moment after the last (one timer, looked at again when it comes,
+  // rather than one cleared and set anew for every key)
+  let sweepAt = 0;
+  const swept = () => { const wait = sweepAt - performance.now(); sweep = wait > 0 ? setTimeout(swept, wait) : 0; if (!sweep) out(); };
+  function tidy() {
+    const t = performance.now(); sparks = sparks.filter((s) => { if (s.gone) return false; if (t < s.end) return true; drop(s); return false; }); while (sparks.length > MOST) drop(sparks.shift());
+    sweepAt = t + 800; sweep ||= setTimeout(swept, 800);
+  }
+  // a key that leaves nothing new to show still puts by what has cooled, in the frame it causes
+  const settle = () => { for (const v of new Set(away.map((o) => o.l.view))) draw(v); };
   function range(s) { const a = s.view.domAtPos(s.from, 1), b = s.view.domAtPos(s.to, -1), r = document.createRange(); r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset); return r; }
   // where its letters are now: one line of them, or null
   function see(s, base) {
     const r = range(s), all = [...r.getClientRects()].filter((q) => q.width > 0); if (!all.length || all.some((q) => Math.abs(q.top - all[0].top) > 2)) return null;
     const at = { x: all[0].left - base.left, y: all[0].top - base.top, h: all[0].height }; if (s.o) return at;
-    const c = r.startContainer, e = c.nodeType === 3 ? c.parentElement : c; let f = fonts.get(e); if (f?.[0] !== e.className) fonts.set(e, f = [e.className, getComputedStyle(e).font]); return { ...at, text: r.toString(), font: f[1] };
+    return { ...at, text: r.toString(), font: fontOf(r.startContainer) };
   }
+  function fontOf(c) { const e = c.nodeType === 3 ? c.parentElement : c; let f = fonts.get(e); if (f?.[0] !== e.className) fonts.set(e, f = [e.className, getComputedStyle(e).font]); return f[1]; }
+  // the letter the cursor left stands where the cursor's block stood: nothing needs to be measured for it
+  const spot = (s) => ({ ...s.at, text: s.view.state.sliceDoc(s.from, s.to), font: fontOf(s.view.domAtPos(s.from, 1).node) });
   const place = (s, p) => { if (s.x !== p.x || s.y !== p.y) { s.o.n.style.left = p.x + "px"; s.o.n.style.top = p.y + "px"; s.x = p.x; s.y = p.y; } };
   function draw(view) {
     view.requestMeasure({ key, read() {
-        if (dead) return []; const base = view.scrollDOM.getBoundingClientRect(), out = [], still = {};                         // from the end of the text back: when one before this change has not moved, nor have those before it in its line
-        for (const s of sparks.filter((s) => s.view === view && !s.block && !s.gone).sort((a, b) => b.to - a.to)) { if (s.o && s.to <= still[s.y]) continue; const p = see(s, base); out.push([s, p]); if (p && s.o && s.x === p.x && s.y === p.y && s.to <= edit) still[s.y] = Math.max(still[s.y] || 0, s.to); }
+        // only new sparks are looked for, and older ones only when the text has changed: a key that moves the cursor moves no letter
+        if (dead) return []; const again = stale.delete(view), list = sparks.filter((s) => s.view === view && !s.block && !s.gone && (again || !s.o)); if (!list.length) return [];
+        let base = null; const out = [], still = {};                         // from the end of the text back: when one before this change has not moved, nor have those before it in its line
+        for (const s of list.sort((a, b) => b.to - a.to)) { if (s.o && s.to <= still[s.y]) continue; const p = s.at && !s.o ? spot(s) : see(s, base ??= view.scrollDOM.getBoundingClientRect()); out.push([s, p]); if (p && s.o && s.x === p.x && s.y === p.y && s.to <= edit) still[s.y] = Math.max(still[s.y] || 0, s.to); }
         edit = Infinity; return out; },
       write(all) { if (dead) return; let row;                    // the new cursor is drawn by now: did it stay in the line it was in?
-        left = left.filter((s) => { if (s.view !== view) return !s.gone; if (s.gone) return false; const o = s.o = take(view, "mo-terminal-ghost"); if (o.t.data !== s.text) o.t.data = s.text; if (o.look !== s.look) { o.look = s.look; o.n.style.cssText = s.look; } o.n.style.left = s.x; o.n.style.top = s.y; fade(o, 1, TRAIL); return false; });
+        putAway();
+        left = left.filter((s) => { if (s.view !== view) return !s.gone; if (s.gone) return false; const o = s.o = take(layer(view, "mo-terminal-ghosts", TRAIL), "mo-terminal-ghost"); if (o.t.data !== s.text) o.t.data = s.text; if (o.look !== s.look) { o.look = s.look; o.n.style.cssText = s.look; o.k = null; } o.n.style.left = s.x; o.n.style.top = s.y; lit(o, 1); return false; });
         for (const [s, p] of all) {
         if (!p || (!s.o && !p.text.trim()) || (s.toward && !s.o && s.row !== (row ??= cursor(view)?.style.top ?? ""))) { drop(s); continue; } if (s.o) { place(s, p); continue; }
-        const o = s.o = s.pair ? kid(s) : take(view, "mo-terminal-spark"), look = p.font + p.h; o.t.data = p.text; if (o.look !== look) { o.look = look; o.n.style.font = p.font; o.n.style.lineHeight = p.h + "px"; } place(s, p);
+        const o = s.o = take(layer(view, "mo-terminal-heat", s.cool), "mo-terminal-spark"), look = p.font + p.h; o.t.data = p.text; if (o.look !== look) { o.look = look; o.n.style.font = p.font; o.n.style.lineHeight = p.h + "px"; } place(s, p);
         const m = s.toward ? `linear-gradient(${s.toward > 0 ? "to right" : "to left"}, rgb(0 0 0 / .15), #000)` : ""; if (o.mask !== m) o.n.style.maskImage = o.mask = m;
-        if (!s.pair) fade(o, s.peak, s.cool);
+        lit(o, s.peak);
         }
-        for (const [s] of all) if (s.o?.h) spare(s.o.h);
+        putAway(); for (const l of Object.values(layers.get(view) || {})) if (l.fresh) restart(l);
       } });
   }
-  function spark(view, from, to, peak, cool, toward = 0, row, pair) { for (const o of sparks) if (!toward && !o.block && !o.toward && o.view === view && o.from >= from && o.to <= to) drop(o); sparks.push({ view, from, to, peak, cool, toward, row, pair, end: performance.now() + cool * 3.4 }); draw(view); }
+  function spark(view, from, to, peak, cool, toward = 0, row, at = null) { for (const o of sparks) if (!toward && !o.block && !o.toward && o.view === view && o.from >= from && o.to <= to) drop(o); sparks.push({ view, from, to, peak, cool, toward, row, at, end: performance.now() + cool * 3.4 }); draw(view); }
 
   // ---- warm ranges: { view, from, to (or node), t0, peak, cool, rise }
   const heat = (s, t) => { const a = t - s.t0; return a < s.rise ? s.peak * (1 - (1 - a / s.rise) ** 2) : s.peak * Math.exp(-(a - s.rise) / s.cool); };
@@ -129,17 +165,19 @@ export default (ctx) => {
   const cursor = (view) => { const all = view.scrollDOM.querySelectorAll(":scope > .cm-vimCursorLayer > *"); return all.length === 1 ? all[0] : null; };
   function leave(view, head) {
     const c = cursor(view); if (!c) return null;
-    const s = { view, block: true, text: c.textContent, look: c.style.cssText.replace(/\b(left|top): [^;]*;/g, ""), x: c.style.left, y: c.style.top, end: performance.now() + TRAIL * 3.4 }, pair = {}; sparks.push(s); left.push(s);
-    if (head < view.state.doc.length) spark(view, head, head + 1, HOT, TRAIL, 0, "", pair); else draw(view);
-    return { row: s.y, pair };
+    const s = { view, block: true, text: c.textContent, look: c.style.cssText.replace(/\b(left|top): [^;]*;/g, ""), x: c.style.left, y: c.style.top, end: performance.now() + TRAIL * 3.4 }; sparks.push(s); left.push(s);
+    // (a block drawn lower and shorter, while vim waits for the rest of a command, does not say where its letter is)
+    const at = c.style.color === "transparent" ? null : { x: parseFloat(c.style.left), y: parseFloat(c.style.top), h: parseFloat(c.style.height) };
+    if (head < view.state.doc.length) spark(view, head, head + 1, HOT, TRAIL, 0, "", at); else draw(view);
+    return { row: s.y };
   }
   function moved(u) {
-    const view = u.view, was = seen; seen = view; tidy(); for (const s of ranges) if (s.view === view) light(s, s.step);
+    const view = u.view, was = seen; seen = view; tidy(); settle(); for (const s of ranges) if (s.view === view) light(s, s.step);
     if (was !== view) { if (was) leave(was, was.state.selection.main.head); return; }     // from another day: it only leaves
     const a = u.startState.selection.main, b = u.state.selection.main; if (!a.empty || !b.empty || a.head === b.head || !view.hasFocus) return;
     const it = leave(view, a.head); if (!it) return;
     const from = Math.min(a.head, b.head) + 1, to = Math.max(a.head, b.head); if (to <= from || to - from > LONG) return;
-    spark(view, from, to, WAY, TRAIL, b.head - a.head, it.row, it.pair);   // drawn together with the rest: one look at the page a key
+    spark(view, from, to, WAY, TRAIL, b.head - a.head, it.row);   // drawn together with the rest: one look at the page a key
   }
 
   // ---- writing: whatever is new in the text (a letter, a pasted line, an undone delete) is warm
@@ -147,6 +185,7 @@ export default (ctx) => {
     set.typed();
     const view = u.view, map = (s) => { s.from = u.changes.mapPos(s.from, 1); s.to = u.changes.mapPos(s.to, -1); return s.from < s.to; }; seen = view; tidy();
     for (const s of sparks) if (s.view === view && !s.block && !map(s)) drop(s);
+    stale.add(view); settle();
     ranges = ranges.filter((s) => { if (s.view !== view || s.node) return true; if (map(s)) { light(s, s.step); return true; } dark(s); return false; });
     edit = Infinity; u.changes.iterChanges((a, b, from, to) => {
       edit = Math.min(edit, from);
@@ -165,5 +204,5 @@ export default (ctx) => {
     waiting = setTimeout(() => { const d = { day: true, peak: WARM, rise: RISE, cool: DAY }; for (const x of ctx.kin(e)) warm({ ...d, view: x.view, from: 0, to: x.view.state.doc.length }); const t = e.sec.querySelector("h2 time"); if (t) warm({ ...d, node: t }); }, HOLD);
   }
   return { typed, moved, arrived, crossed: cool, quiet: (on) => { set.quiet(on); tube.hush(on); if (on) cool(); }, ...(set.rest && { rest: (on) => { set.rest(on); tube.hush(on); } }),
-    stop() { dead = true; set.stop(); tube.stop(); clearTimeout(waiting); clearTimeout(sweep); cancelAnimationFrame(raf); out(); for (const P of pools.values()) for (const o of P) o.n.remove(); pools.clear(); shut(); sparks = ranges = left = []; } };
+    stop() { dead = true; set.stop(); tube.stop(); clearTimeout(waiting); clearTimeout(sweep); cancelAnimationFrame(raf); out(); for (const L of layers.values()) for (const l of Object.values(L)) { l.run?.cancel(); l.n.remove(); } layers.clear(); stale.clear(); shut(); sparks = ranges = left = []; } };
 };
