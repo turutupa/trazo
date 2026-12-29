@@ -227,7 +227,7 @@ class Upland(unittest.TestCase):
         run = """((was, now, y) => {
           const root = { ...was }, document = { documentElement: { dataset: root } }, scrollY = y, went = [];
           const scrollRange = () => 1000 + (root.walls ? 48 : 0), spotInView = () => () => "spot", keepPlace = (place) => went.push(place()), applyLook = () => { delete root.walls; Object.assign(root, now); };
-          const no = () => {}, renderLook = no, renderKeys = no, gapLabel = no, stopGlide = no, buildRail = no, requestAnimationFrame = no, allViews = () => []; let pin;
+          const no = () => {}, renderLook = no, renderKeys = no, gapLabel = no, stopGlide = no, buildRail = no, requestAnimationFrame = no, allViews = () => [], move = { update: no }; let pin;
           %s
           return [showLook(), went];
         })""" % body
