@@ -140,6 +140,29 @@ class Almanac(unittest.TestCase):
     def test_the_seasons(self):
         self.assertEqual(node('["12-01", "02-29", "03-01", "05-31", "06-01", "09-01", "11-30"].map((d) => A.season("2024-" + d))'), [0, 0, 1, 1, 2, 3, 3])
 
+    def test_the_stars_are_calm(self):
+        """The sky behind the words has only small round points: no four-pointed star, none larger than a point and a
+        half, none brighter than .6; the figures' own stars are points too, and they and their lines are faint."""
+        for w in (760, 980, 1300, 1600):
+            with self.subTest(width=w):
+                sky = node(f"A.strip({w}, 720)")
+                specks = re.findall(r'<g class="st( big)?" opacity="([\d.]+)"><circle cx="[\d.]+" cy="[\d.]+" r="([\d.]+)"/></g>', sky)
+                self.assertGreater(len(specks), 20)
+                self.assertEqual(len(specks), sky.count('class="st'))          # every star a single round point
+                self.assertLessEqual(max(float(o) for _, o, _ in specks), .6)
+                self.assertLessEqual(max(float(r) for _, _, r in specks), 1.35)
+                self.assertEqual(re.findall(r'<path class="(?!cl")[^"]*"', sky), [])   # no path but a figure's lines
+                figure = [float(r) for r in re.findall(r'<circle class="sg" cx="[\d.]+" cy="[\d.]+" r="([\d.]+)"/>', sky)]
+                self.assertEqual(len(figure), sky.count('class="sg"'))
+                self.assertEqual(bool(figure), w > 1080)                     # the figures only where there is room for them
+                if figure:
+                    self.assertLessEqual(max(figure), 2.3)
+        css = read("static/almanac.css")
+        rules = css[css.index(":is(.skies, .alm-pv .gr) {"):]
+        self.assertIn(".sg { opacity: .6; }", rules)
+        self.assertRegex(rules, r"\.cl \{[^}]*opacity: \.34; \}")
+        self.assertIn('&[data-tone="light"] .st.big { opacity: .5; }', css)
+
     def test_the_words_keep_clear_of_the_frame(self):
         """Where the cursor may go (src/look.js) lies inside what the sky leaves uncovered (static/almanac.css)."""
         css, look = read("static/almanac.css"), read("src/look.js")

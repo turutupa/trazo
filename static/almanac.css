@@ -59,10 +59,11 @@ html[data-style="almanac"] {
   .sky svg { display: block; width: 100%; }
   :is(.skies, .alm-pv .gr) {
     .st, .sg { fill: var(--star); }
-    .sg { opacity: .9; }
-    .cl { stroke: var(--star); stroke-width: .8; opacity: .5; }
+    .sg { opacity: .6; }
+    .cl { stroke: var(--star); stroke-width: .8; opacity: .34; }
   }
   &[data-tone="light"] .st:not(.big) { display: none; }
+  &[data-tone="light"] .st.big { opacity: .5; }
 
   /* ---------------- the frame ----------------
      It is the same paper as the sky, so it has the same tooth; and so has the cover the candle is lit on. */
