@@ -72,14 +72,24 @@ html[data-style="upland"] .be .bd-i-words { --need: calc(92px + var(--back)); }
 html[data-style="upland"] .be .bd-i-count { --need: calc(122px + var(--back) + var(--n-words)); }
 html[data-style="upland"] .be .bd-i-name { --need: calc(122px + var(--back) + var(--n-words) + var(--n-count)); }
 html[data-style="upland"] .be :is(.bd-ph, .bd-ct) { font: italic 400 16px/1 var(--serif); letter-spacing: 0; }
-/* (the moon has no more room than the birds had, and goes where they go: static/upland.css) */
-@container (max-width: 25em) { html[data-style="upland"][data-bydate~="birds"] .day h2 .bd { display: none; } }
-@container (max-width: 26em) { html[data-style="upland"] .day h2 .at ~ .now ~ .bd { display: none; } }
-@container (max-width: 22.5em) { html[data-style="upland"] .day h2 .now ~ .bd { display: none; } }
-@container (max-width: 20.5em) { html[data-style="upland"]:not([data-bydate~="birds"]) .day h2 .now ~ .bd { display: flex; } }
-@container (max-width: 17.5em) { html[data-style="upland"]:not([data-bydate~="birds"]) .day h2 .at ~ .now ~ .bd { display: none; } }
-@container (max-width: 15.5em) { html[data-style="upland"]:not([data-bydate~="birds"]) .day h2 .now ~ .bd { display: none; } }
-@container (max-width: 13em) { html[data-style="upland"]:not([data-bydate~="birds"]) .day h2 .bd.bd { display: none; } }
+/* (what is chosen comes before the long date: with birds and moon together, or the day and the words, it is "Sat 26 Dec"
+   sooner, by as much as they need. And when that has no room either, the moon goes where the birds go: static/upland.css) */
+@container (max-width: calc(14.3em + 146px)) { html[data-style="upland"][data-bydate~="birds"][data-bydate~="moon"] .day h2 time { display: flex; font-size: 0; } html[data-style="upland"][data-bydate~="birds"][data-bydate~="moon"] .day h2 time::before { content: attr(data-short); font-size: var(--hd); } }
+@container (max-width: calc(14.5em + 158px)) { html[data-style="upland"][data-bydate~="birds"][data-bydate~="moon"] .day h2 time:has(~ .now) { display: flex; font-size: 0; } html[data-style="upland"][data-bydate~="birds"][data-bydate~="moon"] .day h2 time:has(~ .now)::before { content: attr(data-short); font-size: var(--hd); } }
+@container (max-width: calc(14.5em + 215px)) { html[data-style="upland"][data-bydate~="birds"][data-bydate~="moon"] .day h2 time:has(~ .at ~ .now) { display: flex; font-size: 0; } html[data-style="upland"][data-bydate~="birds"][data-bydate~="moon"] .day h2 time:has(~ .at ~ .now)::before { content: attr(data-short); font-size: var(--hd); } }
+@container (max-width: calc(17em + 146px)) { html[data-style="upland"][data-mono][data-bydate~="birds"][data-bydate~="moon"] .day h2 time { display: flex; font-size: 0; } html[data-style="upland"][data-mono][data-bydate~="birds"][data-bydate~="moon"] .day h2 time::before { content: attr(data-short); font-size: var(--hd); } }
+@container (max-width: calc(14.5em + 340px)) { html[data-style="upland"][data-bydate~="count"][data-bydate~="words"] .day h2 time { display: flex; font-size: 0; } html[data-style="upland"][data-bydate~="count"][data-bydate~="words"] .day h2 time::before { content: attr(data-short); font-size: var(--hd); } }
+/* (so it is for a date with its year in it, and for today beside the time its first entry has, with the words or the day chosen) */
+@container (max-width: calc(14.3em + 214px)) { html[data-style="upland"][data-bydate~="words"] .day h2 time[data-far] { display: flex; font-size: 0; } html[data-style="upland"][data-bydate~="words"] .day h2 time[data-far]::before { content: attr(data-short); font-size: var(--hd); } }
+@container (max-width: calc(14.3em + 280px)) { html[data-style="upland"][data-bydate~="count"] .day h2 time[data-far] { display: flex; font-size: 0; } html[data-style="upland"][data-bydate~="count"] .day h2 time[data-far]::before { content: attr(data-short); font-size: var(--hd); } }
+@container (max-width: calc(14.5em + 281px)) { html[data-style="upland"][data-bydate~="words"] .day h2 time:has(~ .at ~ .now) { display: flex; font-size: 0; } html[data-style="upland"][data-bydate~="words"] .day h2 time:has(~ .at ~ .now)::before { content: attr(data-short); font-size: var(--hd); } }
+@container (max-width: calc(14.5em + 335px)) { html[data-style="upland"][data-bydate~="count"] .day h2 time:has(~ .at ~ .now) { display: flex; font-size: 0; } html[data-style="upland"][data-bydate~="count"] .day h2 time:has(~ .at ~ .now)::before { content: attr(data-short); font-size: var(--hd); } }
+@container (max-width: 15.75em) { html[data-style="upland"] .day h2 .at ~ .now ~ .bd { display: none; } }
+@container (max-width: 14em) { html[data-style="upland"] .day h2 .now ~ .bd { display: none; } }
+@container (max-width: 11.7em) { html[data-style="upland"] .day h2 .bd.bd { display: none; } }
+@container (max-width: calc(8.4em + 222px)) { html[data-style="upland"][data-bydate~="birds"] .day h2 .at ~ .now ~ .bd { display: none; } }
+@container (max-width: calc(8.4em + 165px)) { html[data-style="upland"][data-bydate~="birds"] .day h2 .now ~ .bd { display: none; } }
+@container (max-width: calc(8em + 150px)) { html[data-style="upland"][data-bydate~="birds"] .day h2 .bd { display: none; } }
 /* (Almanac, Upland and Loom: what stands at the end of the line ends a clear gap before the column's edge, for the dates
    beside the page stand close to it, and would read on from it: "29 words 28 Mon". The line and the words stay as they are) */
 html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .day h2 .be { padding-right: 24px; }
@@ -136,8 +146,15 @@ html[data-style="modern"] #mod-picture { grid-area: 2 / 1; }
    to say: whatever is picked, the rows below stay where they are) */
 .bd-row .why { flex: 0 0 100%; min-width: 0; min-height: 1.4em; line-height: 1.4; }
 .rows .bd-lbl { align-self: start; line-height: 40px; }
+/* (any of them together: each a box to tick, side by side and not in one tray, unlike the rows where one is picked) */
+.rows .bd-seg { grid-auto-columns: auto; gap: 8px; padding: 0; background: none; border: 0; box-shadow: none; }
+.rows .bd-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-width: 0; height: 38px; padding: 0 14px 0 12px; box-shadow: 0 0 0 1px var(--line); }
+.rows .bd-seg button[aria-checked="true"] { background: var(--seg-on); box-shadow: 0 0 0 1px var(--line-strong); }
+.bd-seg button::before { content: ""; flex: none; box-sizing: border-box; width: 15px; height: 15px; border: 1.5px solid var(--muted); border-radius: 4px; }
+.bd-seg button[aria-checked="true"]::before { border-color: var(--accent); background: var(--accent) url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M2.6 6.3 5 8.6 9.4 3.6" fill="none" stroke="white" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>') center / 12px no-repeat; }
+html[data-tone="dark"] .bd-seg button[aria-checked="true"]::before { background-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M2.6 6.3 5 8.6 9.4 3.6" fill="none" stroke="%2314100C" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>'); }
 /* (four of them side by side in a narrow window: each as wide as its name asks for) */
-@media (max-width: 560px) { .rows .bd-lbl { line-height: inherit; } .rows .bd-seg { flex: 1 1 100%; grid-auto-columns: auto; } }
+@media (max-width: 560px) { .rows .bd-lbl { line-height: inherit; } .rows .bd-seg { flex: 1 1 100%; gap: 6px; } .rows .bd-seg button { gap: 6px; padding: 0 5px; } }
 
 /* the larger pictures: the signs of today's date, as on the page */
 :is(.set-picture, .alm-picture, .upl-picture, .lm-picture, .mod-picture) :is(.bd, .be) { display: flex; flex: none; align-items: center; gap: 10px; height: 0; }

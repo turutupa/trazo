@@ -1941,7 +1941,8 @@ function header(date, labels, time) {
   const h = document.createElement("h2");
   h.id = `d-${date}`;
   const t = document.createElement("time"); t.dateTime = date; t.textContent = longDate(date);
-  t.dataset.short = compactDate(date);      // (shown in the Terminal where there is no room for the whole of it)
+  t.dataset.short = compactDate(date);      // (shown in the Terminal and in Upland where there is no room for the whole of it)
+  if (/\d{4}/.test(t.textContent)) t.dataset.far = "";      // (it has its year in it, and so asks for more room)
   h.append(t);
   if (time) { const s = document.createElement("span"); s.className = "label at"; s.textContent = time; h.append(s); }
   for (const l of labels || []) { const s = document.createElement("span"); s.className = "label"; s.textContent = l; h.append(s); }

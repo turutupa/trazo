@@ -264,7 +264,7 @@ it runs at all.
 
 What stands beside each date is yours to choose, in every style (Settings → Look → By the date): one thing or several
 together, each turned on or off by itself, and each style keeps its own. Where a date's line has no room for all of them,
-some step aside until the window is wider. The moon is the moon as it stood that day, drawn the style's way: a disc of light in Modern and Upland, a
+some step aside until the window is wider; Upland first writes the date shorter, Tue 29 Dec. The moon is the moon as it stood that day, drawn the style's way: a disc of light in Modern and Upland, a
 moon of a few lit pixels in the Terminal's frame, woven in Loom. Day is the day of the year, Day 60 of 366 on a
 leap day. Words is how many words you wrote that day, all its entries together, counted as the footer counts them: 142
 words. The Terminal can also show a day's Size, the way a directory listing shows a file's: 842, 1.2K, 14K. A day with

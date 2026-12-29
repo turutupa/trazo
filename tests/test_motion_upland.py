@@ -88,7 +88,11 @@ class UplandMotion(unittest.TestCase):
                 b = r["birds"]
                 self.assertTrue(b["flying"])
                 self.assertTrue(b["clear"])
-                self.assertEqual(b["wing"], b["dark"] if look.endswith("dark") else b["bird"])
+                if b["low"]:                                                # (over the dark hills themselves they are lighter than those)
+                    self.assertTrue(look.endswith("dark"))
+                    self.assertNotIn(b["wing"], (b["dark"], b["bird"]))
+                else:
+                    self.assertEqual(b["wing"], b["dark"] if look.endswith("dark") else b["bird"])
                 self.assertEqual(b["dates"], b["bird"])                    # the birds by the dates keep their own colour
                 self.assertEqual([b["underDates"], b["afterDates"]], ["hidden", "visible"])   # none behind the timeline of dates
 

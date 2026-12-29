@@ -239,7 +239,7 @@ export default (ctx) => {
 
   // ---------------- the flock of the day he is reading, as many as beside its date (but never fewer than three). It crosses
   // the open sky over the last ridge if no words stand there, else the valley, in front of the ridges: the words are behind
-  // the land there. Wings, bodies and the whole flock are sheets of their own
+  // the land there, and at night the birds are the lighter ones, or they would be lost in it. Wings, bodies and the whole flock are sheets of their own
   let flock = null, wait = 0, left = 0; const plan = (ms) => { due = performance.now() + ms / haste; clearTimeout(wait); wait = setTimeout(fly, ms / haste); };
   const clear = (y, tall) => !words(innerHeight - y - tall - 10, innerHeight - y + tall + 6).length;
   // (an ease in and out over a back and forth of d ms, begun at `from` ms: where it is at ms, 0 to 1)
@@ -265,7 +265,7 @@ export default (ctx) => {
     const e = ctx.current(), iso = tune.date || e?.day, geese = /winter|autumn/.test(iso ? season(iso) : root.dataset.season || "winter");
     const n = tune.flock || Math.max(3, +e?.sec.querySelector(".ubirds")?.dataset.n || 0), z = (geese ? 1.12 : 1.02) * (wide ? 1.15 : 1), walls = layers.page.classList.contains("walls"), SKY = walls ? [214, 202] : [174, 162], VALLEY = 96;
     const S = (geese ? SKEIN : LOOSE).slice(0, n).map(([x, y]) => [x * (geese ? 1.12 : 1.5) * between(.95, 1.05), y * (geese ? .86 : 1) + between(-1, 1)]), span = -Math.min(...S.map((p) => p[0])), mid = (Math.min(...S.map((p) => p[1])) + Math.max(...S.map((p) => p[1]))) / 2, tall = Math.max(...S.map((p) => Math.abs(p[1] - mid))) + (geese ? 10 : 17);
-    const y = tune.lane || SKY.find((v) => clear(v, tall)) || VALLEY, W = w + span + 40, long = W / ((geese ? 46 : 62) * (wide ? 1.25 : 1) * between(.94, 1.06)), dip = box("dip"), way = box("flock", `top:${FOOT - y}px`); way.append(dip);
+    const y = tune.lane || SKY.find((v) => clear(v, tall)) || VALLEY, W = w + span + 40, long = W / ((geese ? 46 : 62) * (wide ? 1.25 : 1) * between(.94, 1.06)), dip = box("dip"), way = box("flock", `top:${FOOT - y}px` + (y === VALLEY && root.dataset.tone === "dark" ? ";--mo-bird:color-mix(in srgb,var(--bird) 62%,var(--f2))" : "")); way.append(dip);
     air = []; flying = 0;
     dip.append(...S.map(([x, v], i) => { const b = bird(geese, z * (i ? between(.88, 1) : 1)), p = box("place", `left:${f2(x)}px;top:${f2(v - mid)}px`); p.append(b); return p; }));
     const rise = between(6, 9), bow = between(0, 6.28), kept = document.getElementsByClassName("kp-sheet"); let fade = 0, low = y <= VALLEY, hid = false;

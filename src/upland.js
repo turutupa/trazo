@@ -312,6 +312,7 @@ export function showUpland(on, kind) {
   }
   // (a wall stands higher than a hill: static/upland.css and src/look.js keep the words clear of it)
   if (on && MOUNTAINS.includes(kind)) root().dataset.walls = "1"; else delete root().dataset.walls;
+  if (on && kind === "coast") root().dataset.sea = "1"; else delete root().dataset.sea;
   if (on) light();
 }
 

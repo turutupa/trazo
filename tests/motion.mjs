@@ -321,7 +321,7 @@ try {
         const wing = flock?.querySelector(".mo-upland-wing path"), fill = (n) => (n ? getComputedStyle(n).fill.replace(/^rgb\((.*)\)$/, "rgb($1)") : null), box = flock?.getBoundingClientRect();
         // the words it might pass: none of them stands where the flock is (but for those behind the land already)
         const near = box && [...document.querySelectorAll("#days h2, #days .cm-line, .rail .date")].some((n) => { const q = n.getBoundingClientRect(); return q.width > 1 && q.bottom > box.top && q.top < Math.min(box.bottom, innerHeight - 104) && q.right > box.left && q.left < box.right && n.textContent.trim(); });
-        return { flying: !!flock, wing: fill(wing), dates: fill(document.querySelector(".ubirds svg")), bird: probe("--bird"), dark: probe("--f3b"), clear: !near };
+        return { low: !!flock?.style.getPropertyValue("--mo-bird"), flying: !!flock, wing: fill(wing), dates: fill(document.querySelector(".ubirds svg")), bird: probe("--bird"), dark: probe("--f3b"), clear: !near };
       });
       // the timeline of dates over the foot (as dates.js marks it): no bird goes by behind it
       await run(() => { document.documentElement.dataset.dt = ""; }); await wait(300);

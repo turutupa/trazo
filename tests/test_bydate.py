@@ -219,6 +219,9 @@ class ByTheDateInThePage(unittest.TestCase):
                     # has room, and that row is not there)
                     for at, h in heads.items():
                         for i, (a, b) in enumerate(zip((h["top"], h["height"], h["date"][0], h["date"][2]), (first[at]["top"], first[at]["height"], first[at]["date"][0], first[at]["date"][2]))):
+                            # (Upland writes the date shorter where what is chosen needs the room; its line stays where it is)
+                            if style == "upland" and i > 1:
+                                continue
                             self.assertAlmostEqual(a, b, delta=1.01 if (style, tag) == ("almanac", "420 large") and i < 3 else 0.11, msg=(style, c, tag, at, i))
                         if style not in ("almanac", "loom"):
                             self.assertEqual(h["date"][1], first[at]["date"][1], (style, c, tag, at))

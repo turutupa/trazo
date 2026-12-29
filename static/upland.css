@@ -61,7 +61,7 @@ html[data-style="upland"] {
      they end in the window (src/upland.js works out the same) */
   --side: max(0px, (100vw - var(--col)) / 2); --in-l: 58px; --in-r: max(52px, calc(100px - var(--side))); --right: calc(100vw - var(--side) - var(--in-r));
   /* the size of a day's date */
-  --hd: calc(var(--size) * 1.35);
+  --hd: calc(var(--size) * 1.5);
   /* how far the page has faded out at the top; and how high over the foot the land is solid everywhere: under that nothing of
      the page shows, and over it the words go behind the hills. --vh: where the evening's haze begins to lie on them, and
      --vm: where it is .3 */
@@ -73,6 +73,8 @@ html[data-style="upland"][data-tone="dark"] { color-scheme: dark; --pole: #FFF; 
 @media (max-width: 560px) { html[data-style="upland"] { --in-l: 36px; --in-r: 78px; } }
 /* a mountain stands higher than the hills do: the line being written stays higher too. The words go behind the rock; the
    farthest ridge, low in the haze, is thin enough to see through, so they are gone in that haze just over it */
+/* (on the Coast the land ends in the straight line of the sea, which would cut a line of words in half: they are all but gone just over it) */
+html[data-style="upland"][data-sea] { --vb: 106px; --vm: 120px; }
 html[data-style="upland"][data-walls] { --vm: 124px; --vh: 150px; scroll-padding: 56px 0 206px; main, .cw-tagpage { padding-bottom: 214px; } .cw-tagpage .hit { scroll-margin-bottom: 206px; } }
 
 /* what stands on the hills, in the window and in Settings */
@@ -155,30 +157,29 @@ html[data-style="upland"] {
   /* a day begins with its date, larger than the words and in the colour of the light over the hills, so that it is never
      taken for one of the writer's own headings; the birds of the week fly on from it */
   .day h2, .day.today h2 { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin-bottom: calc(var(--L) * .5);
-    font-size: var(--hd); font-weight: min(calc(var(--w) + 100), 900); line-height: max(var(--L), 1.3em); letter-spacing: var(--track); white-space: nowrap; color: var(--accent); }
+    font-size: var(--hd); font-weight: min(calc(var(--w) + 160), 900); line-height: max(var(--L), 1.25em); letter-spacing: var(--track); white-space: nowrap; color: var(--accent); }
   .day h2 :is(time, .now, .label.at) { align-self: baseline; }
   .ubirds { display: block; flex: none; height: 34px; margin: -10px 0 -4px 2px; }
   .ubirds svg { display: block; fill: var(--bird); overflow: visible; }
-  .day h2 .now { font: inherit; font-size: .74em; font-weight: var(--w); font-style: italic; text-transform: capitalize; color: var(--muted); }
+  .day h2 .now { font: inherit; font-size: .68em; font-weight: var(--w); font-style: italic; text-transform: capitalize; color: var(--muted); }
   .day h2 .label.at { font: 500 17px var(--serif); line-height: inherit; font-variant-numeric: tabular-nums; }
   .day h2 :is(.now, .at)::before { display: none; }
   /* what a day is marked with has a line of its own under the date: it can be as long as it likes */
   .day h2 .label:not(.at, .now) { order: 3; flex: 0 0 100%; font: italic 400 16px/1.5 var(--serif); white-space: normal; }
   .day h2 .label:not(.at, .now)::before { display: none; }
-  /* no room for the whole date and what stands beside it: first the birds go, then it is "Sat 26 Dec", and they are back */
-  @container (max-width: 26em) { .day h2 .at ~ .now ~ .ubirds { display: none; } }
-  @container (max-width: 22.5em) { .day h2 .now ~ .ubirds { display: none; } }
-  @container (max-width: 20.5em) {
-    .day h2 time { display: flex; font-size: 0; }
-    .day h2 time::before { content: attr(data-short); font-size: var(--hd); }
-    .day h2 .now ~ .ubirds { display: block; }
-  }
-  @container (max-width: 17.5em) { .day h2 .at ~ .now ~ .ubirds { display: none; } }
-  @container (max-width: 15.5em) { .day h2 .now ~ .ubirds { display: none; } }
-  @container (max-width: 13em) {
+  /* no room for the whole date and what stands beside it: then it is "Sat 26 Dec", and only when that has no room either the
+     birds go. (em: the longest date, and "Today"; px: seven birds with their gap, and in static/bydate.css what else is
+     chosen; an equal-width font asks for more) */
+  @container (max-width: calc(14.3em + 112px)) { .day h2 time { display: flex; font-size: 0; } .day h2 time::before { content: attr(data-short); font-size: var(--hd); } }
+  @container (max-width: calc(14.5em + 124px)) { .day h2 time:has(~ .now) { display: flex; font-size: 0; } .day h2 time:has(~ .now)::before { content: attr(data-short); font-size: var(--hd); } }
+  @container (max-width: calc(14.5em + 181px)) { .day h2 time:has(~ .at ~ .now) { display: flex; font-size: 0; } .day h2 time:has(~ .at ~ .now)::before { content: attr(data-short); font-size: var(--hd); } }
+  @container (max-width: calc(17em + 112px)) { &[data-mono] .day h2 time { display: flex; font-size: 0; } &[data-mono] .day h2 time::before { content: attr(data-short); font-size: var(--hd); } }
+  @container (max-width: 15.75em) { .day h2 .at ~ .now ~ .ubirds { display: none; } }
+  @container (max-width: 14em) { .day h2 .now ~ .ubirds { display: none; } }
+  @container (max-width: 11.7em) {
     .day h2 .label.at { order: 3; flex: 0 0 100%; }
-    .day h2 time::before { font-size: calc(var(--hd) * .82); }
-    .day h2 .now { font-size: .62em; }
+    .day h2 time::before { font-size: calc(var(--hd) * .82) !important; }
+    .day h2 .now { font-size: .58em; }
     .day h2 .ubirds { display: none; }
   }
   /* a further entry of the day, under its time */
@@ -317,7 +318,7 @@ html[data-style="upland"] {
 .upl-picture[data-style="upland"] .land.walls { bottom: -46px; }
 .upl-picture[data-style="upland"] .hills { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; overflow: visible; }
 .upl-picture[data-style="upland"] .words { position: absolute; left: 42px; top: 30px; right: 112px; height: 116px; font: 17px/29px var(--text); font-weight: var(--w); overflow: hidden; }
-.upl-picture[data-style="upland"] .words > b { display: flex; align-items: center; gap: 9px; font-size: 1.25em; font-weight: min(calc(var(--w) + 100), 900); white-space: nowrap; color: var(--accent); }
+.upl-picture[data-style="upland"] .words > b { display: flex; align-items: center; gap: 9px; font-size: 1.3em; font-weight: min(calc(var(--w) + 100), 900); white-space: nowrap; color: var(--accent); }
 .upl-picture[data-style="upland"] .words p { margin: 0 0 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .upl-picture[data-style="upland"] .ubirds { display: block; height: 34px; margin: -6px 0 -4px 2px; }
 .upl-picture[data-style="upland"] .ubirds svg { display: block; fill: var(--bird); }
