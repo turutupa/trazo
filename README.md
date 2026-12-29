@@ -185,7 +185,10 @@ Upland is one landscape at the foot of the window and open sky over it, where th
 of the season of the day you are reading. Beside each date fly the birds of that week, one for every day written: wild
 geese in the dark half of the year, swallows in the light half. A hut on the nearest hill has a light in its window from
 sunset to sunrise, and all night in the dark look; the time of sunset comes from your clock's time zone, on this PC.
-Settings → Look → The view is Pinewood, Moor or Coast, and in the dark there are four nights: Northern, Last light,
+Settings → Look → The view is Pinewood, Moor or Coast, or one of two in the mountains. Valley is a great granite wall, two
+towers across from it and a fall between them; at night the light is a climbers' lantern on the wall. Tarn is one horn
+of rock over a small lake, with a tent on the shore where the hut would be. In a wide window the rock rises beside the
+words, never behind them, and the words end a little higher. In the dark there are four nights: Northern, Last light,
 Spruce and Umber. Nothing in the picture moves, jumps slide as in Terminal, and it has no sounds.
 
 Loom is one long piece of plain cloth. At each day a dyed thread comes in from the edge and weaves that date's figure:

@@ -2,12 +2,14 @@
 // One landscape at the foot of the window, open sky over it, and beside each date the birds of that week. All of it is
 // worked out here and drawn as plain lines: nothing is loaded. The colours are static/upland.css's; they follow the
 // season of the day being read (data-season), and after sunset there is a light in the hut's window (data-lit).
-const f1 = (x) => x.toFixed(1), RAD = Math.PI / 180, sn = (x) => Math.sin(x * RAD), cs = (x) => Math.cos(x * RAD);
-export const VIEWS = [["pines", "Pinewood"], ["moor", "Moor"], ["coast", "Coast"]];
+import { mountain, MOUNTAINS, CAP } from "./mountains.js";
+export const f1 = (x) => x.toFixed(1);
+const RAD = Math.PI / 180, sn = (x) => Math.sin(x * RAD), cs = (x) => Math.cos(x * RAD);
+export const VIEWS = [["pines", "Pinewood"], ["moor", "Moor"], ["coast", "Coast"], ["valley", "Valley"], ["tarn", "Tarn"]];
 // its colours in the dark (data-dusk)
 export const DUSKS = [["northern", "Northern"], ["lastlight", "Last light"], ["spruce", "Spruce"], ["umber", "Umber"]];
 // the same hills every time
-const dice = (a) => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+export const dice = (a) => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 // ---------------- the light of a day ----------------
 // The clock's own zone says about where the writer is: nothing is asked and nothing looked up. A zone's [latitude,
@@ -82,10 +84,10 @@ export function birds(iso, n) {
 }
 
 // ---------------- the lie of the land ----------------
-const land = (seed, amp, len) => { const R = dice(seed), P = [[1, 1], [.47, .42], [.21, .17], [.09, .06]].map(([l, a]) => [len * l * (.85 + R() * .3), a * amp, R() * 6.283]); return (x) => P.reduce((y, [l, a, p]) => y + a * Math.sin(x / l * 6.283 + p), 0); };
-const line = (w, h, at, s = 6) => { let d = `M-6 ${f1(at(-6))}`; for (let x = 0; x <= w + s; x += s) d += `L${x} ${f1(at(x))}`; return d + `V${h}H-6Z`; };
+export const land = (seed, amp, len) => { const R = dice(seed), P = [[1, 1], [.47, .42], [.21, .17], [.09, .06]].map(([l, a]) => [len * l * (.85 + R() * .3), a * amp, R() * 6.283]); return (x) => P.reduce((y, [l, a, p]) => y + a * Math.sin(x / l * 6.283 + p), 0); };
+export const line = (w, h, at, s = 6) => { let d = `M-6 ${f1(at(-6))}`; for (let x = 0; x <= w + s; x += s) d += `L${x} ${f1(at(x))}`; return d + `V${h}H-6Z`; };
 // a spruce: boughs that hang a little and are never the same on both sides
-const spruce = (x, y, s, R) => {
+export const spruce = (x, y, s, R) => {
   const n = Math.max(4, Math.round(3.5 + s / 8)), lean = (R() - .5) * s * .04, fat = (s > 40 ? .19 : .16) + R() * .07;
   let a = "", b = "";
   for (let i = 1; i <= n; i++) {
@@ -98,7 +100,7 @@ const spruce = (x, y, s, R) => {
   return `M${f1(x + lean)} ${f1(y - s)}${a}L${f1(x + .5 + s * .014)} ${f1(y + 4)}H${f1(x - .5 - s * .014)}${b}Z`;
 };
 // woods stand in stretches: thick in the middle, thin at the ends, bare ground between. grow: where they are let stand
-const wood = (w, at, [lo, hi], thick, seed, grow = () => 0) => {
+export const wood = (w, at, [lo, hi], thick, seed, grow = () => 0) => {
   const R = dice(seed), g = land(seed + 1, 1, 420), big = land(seed + 2, .5, 90);
   let d = "";
   for (let x = -8; x < w + 10;) {
@@ -108,8 +110,48 @@ const wood = (w, at, [lo, hi], thick, seed, grow = () => 0) => {
   }
   return d;
 };
+// A forest that stands close. Its trees are drawn into the edge of the land itself, in one outline, so that it ends in
+// "V230H-6Z" like any land (the gentle motion tells land from what grows on it by that ending, and leaves these still).
+const level = (x) => Math.max(0, Math.min(1, x)), rim = (w, at, trees) => `M-6 ${f1(at(-6))}${trees}L${w + 6} ${f1(at(w + 6))}V230H-6Z`;
+// a small spruce, from its left foot over the top to its right foot
+const fir = (x, y, s, R) => {
+  const n = s < 8 ? 2 : s < 14 ? 3 : 4, u = s * (.15 + R() * .07), cx = x + (R() - .5) * s * .05;
+  let a = "", b = "";
+  for (let i = 1; i <= n; i++) {
+    const t = i / n, py = y - s + s * t ** .95, side = (d) => { const r = u * t ** .8 * (.65 + R() * .55) + .3; return [f1(cx + d * r), f1(py + s * .03 * R()), f1(cx + d * r * .42), f1(py - s / n * .2)]; }, r = side(1), l = side(-1);
+    a += `L${r[0]} ${r[1]}` + (i < n ? `L${r[2]} ${r[3]}` : "");
+    b = (i < n ? `L${l[2]} ${l[3]}` : "") + `L${l[0]} ${l[1]}` + b;
+  }
+  return `${b}L${f1(cx)} ${f1(y - s)}${a}`;
+};
+// trees of every age side by side, close together or thinning out. thick: how close, from 0 (open ground) to 1
+export const grove = (w, at, [lo, hi], seed, thick) => {
+  const R = dice(seed), big = land(seed + 1, .3, 64);
+  let d = "";
+  for (let x = -5; x < w + 6;) {
+    const k = level(thick(x)), s = lo + (hi - lo) * k * level(.62 + big(x)) * (.3 + R() * .7);
+    d += `L${f1(x)} ${f1(at(x))}`;
+    if (R() < k * 1.4 - .25) d += fir(x, at(x) + 1.2, s, R) + `L${f1(x + 1)} ${f1(at(x + 1))}`;
+    x += (s * .17 + 1) * (.45 + R() * 1.1) * (1.9 - k * .9);
+  }
+  return rim(w, at, d);
+};
+// far away no tree can be told from the next: only the uneven edge of their tops is left, with a gap here and there and a
+// few that stand out
+const canopy = (w, at, seed) => {
+  const R = dice(seed), g = land(seed + 1, .3, 330), h = land(seed + 2, .2, 23);
+  let d = "";
+  for (let x = -5; x < w + 6;) {
+    const k = level(.72 + g(x) + h(x)), y = at(x);
+    if (k < .15) { d += `L${f1(x)} ${f1(y)}`; x += 2; continue; }
+    const s = 9.2 * k * (.36 + .64 * R()) + (R() < .06 ? 1.4 : 0), low = s * (.14 + R() * .3), u = .7 + s * .13 + R() * .4;
+    d += `L${f1(x - u)} ${f1(y - low)}L${f1(x - u * .3)} ${f1(y - low - (s - low) * .42)}L${f1(x)} ${f1(y - s)}L${f1(x + u * .34)} ${f1(y - low - (s - low) * .38)}L${f1(x + u)} ${f1(y - low * .8)}`;
+    x += u * (.8 + R() * 1.2 + (R() < .1 ? 1.5 : 0));
+  }
+  return rim(w, at, d);
+};
 // rough grass, and a single tree bent by the wind, with every twig
-const grass = (w, at, [lo, hi], thick, seed, grow = () => 0) => {
+export const grass = (w, at, [lo, hi], thick, seed, grow = () => 0) => {
   const R = dice(seed), g = land(seed + 1, 1, 260);
   let d = "";
   for (let x = -4; x < w + 6; x += thick * (.4 + R() * 1.2)) {
@@ -140,7 +182,7 @@ const thorn = (x, y, s, seed) => {
 };
 const cove = (at, sea) => (x) => Math.min(sea, at(x));   // hills that stand in water
 // light on water: a road of it under the sun, fine far out and broader towards the shore, and hardly any elsewhere
-const glints = (w, y0, y1, seed, sx, hx) => {
+export const glints = (w, y0, y1, seed, sx, hx) => {
   const R = dice(seed);
   let d = "";
   for (let y = y0; y < y1; y += 1.5 + (y - y0) * .06) for (let x = R() * 26; x < w; x += 7 + R() * 26) {
@@ -151,13 +193,15 @@ const glints = (w, y0, y1, seed, sx, hx) => {
   return `<path d="${d}" class="uglint"/>`;
 };
 // the hills nearest the sun are washed out by its light
-const wash = (id, x, y, r, o) => `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${f1(x)}" cy="${f1(y)}" r="${r}"><stop stop-color="var(--glow)" stop-opacity="${o}"/><stop offset=".5" stop-color="var(--glow)" stop-opacity="${(o * .36).toFixed(2)}"/><stop offset="1" stop-color="var(--glow)" stop-opacity="0"/></radialGradient>`;
+export const wash = (id, x, y, r, o) => `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${f1(x)}" cy="${f1(y)}" r="${r}"><stop stop-color="var(--glow)" stop-opacity="${o}"/><stop offset=".5" stop-color="var(--glow)" stop-opacity="${(o * .36).toFixed(2)}"/><stop offset="1" stop-color="var(--glow)" stop-opacity="0"/></radialGradient>`;
 // the nearest hill has a hut on it, and somebody has put a light in the window
 // (it stands on whole pixels, so that the two panes are the same)
 const hut = (x, y, n) => `<g transform="translate(${x} ${Math.round(y)})"><path class="smoke" fill="url(#${n}k)" d="M-7.6 -18C-9.400 -24 -5.400 -28 -5.600 -33C-5.800 -39 -1 -42 5 -50C3.200 -42 -.6 -39 -1.200 -33.500C-1.700 -28 -6.600 -24 -5.600 -18Z"/><path class="hut" d="M-12 6V-8.200L-13.600 -7.800 -9.600 -15H-8.400V-18.200H-5V-15H9.600L13.600 -7.800 12 -8.200V6Z"/><path class="pane" d="M1 -7.500h2.500v5h-2.500zM4.500 -7.500h2.500v5h-2.500z"/></g>`;
-const H = 230;                                   // how high the landscape is, trees and all
-// w: how wide; sx: where the sun went down; n: a name for its gradients
-export function foot(w, view, sx, n) {
+export const H = 230;                                   // how high the landscape is, trees and all
+// w: how wide; sx: where the sun went down; n: a name for its gradients. m, top: for the mountains, the room beside the
+// words and how high a wall may stand in it
+export function foot(w, view, sx, n, m = 0, top = CAP) {
+  if (MOUNTAINS.includes(view)) return mountain(w, view, sx, n, m, top);
   const wide = w > 1080, side = (x, r) => Math.max(0, 1 - x / r) + Math.max(0, 1 - (w - x) / r), sea = view === "coast";
   const grad = (i) => `<linearGradient id="${n}${i}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${[0, 92, 118, 150][i]}" y2="${[0, 160, 190, 230][i]}"><stop stop-color="var(--f${i}${sea && i === 2 ? "b" : ""})"/><stop offset="1" stop-color="var(--f${i}${sea && i === 2 ? "" : "b"})"/></linearGradient>`;        // (water is lightest far out)
   const a = land(31, 8, 520), b = land(57, 9, 640), c = land(83, 5, 900), hx = Math.round(wide ? w * .30 : w * .27);
@@ -180,12 +224,15 @@ export function foot(w, view, sx, n) {
     const R = dice(5);
     let tall = "";
     for (let i = 0; i < (wide ? 34 : 11); i++) for (const d of [0, 1]) { const u = R() ** 1.4, z = (wide ? 200 : 46) * u, x = d ? w - z : z; tall += spruce(x, C(x) + 7, (128 - u * 82) * (.6 + R() * .42) * (d ? 1 : .78), R); }
-    one = line(w, H, A) + wood(w, A, [2.5, 9], 1.2, 5);
-    two = line(w, H, B) + wood(w, B, [9, 30], 1, 6, (x) => side(x, 330) * .8 - .1);
-    three = line(w, H, C) + wood(w, C, [10, 34], 1, 77, (x) => side(x, 280) * 1.5 - .75 - (Math.abs(x - hx) < 40 ? 3 : 0)) + tall;
+    // far off only the edge of the forest; nearer, young trees close together under the old ones, with two clearings on
+    // the middle ridge: behind the hut, so that its smoke stays clear, and further along
+    const span = wide ? 74 : 46, glade = (x, at, r) => Math.exp(-(((x - at) / r) ** 4)), g2 = land(121, .3, 300), g3 = land(131, .5, 210);
+    one = canopy(w, A, 5);
+    two = grove(w, B, [4, 21], 106, (x) => 1.02 + g2(x) - glade(x, hx, span) - glade(x, w * .67, span * 1.2)) + wood(w, B, [9, 30], 1, 6, (x) => side(x, 330) * .8 - .1);
+    three = grove(w, C, [6, 18], 177, (x) => side(x, 300) * .7 + g3(x) * 1.2 - glade(x, hx, 64) * 2) + wood(w, C, [10, 34], 1, 77, (x) => side(x, 280) * 1.5 - .75 - (Math.abs(x - hx) < 40 ? 3 : 0)) + tall;
   }
   return `<svg class="hills" viewBox="0 0 ${w} ${H}"><defs>${[1, 2, 3].map(grad).join("")}<linearGradient id="${n}k" x1="0" x2="0" y1="1" y2="0"><stop stop-color="var(--smoke)" stop-opacity=".5"/><stop offset="1" stop-color="var(--smoke)" stop-opacity="0"/></linearGradient>${sea ? `<radialGradient id="${n}e" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="300" gradientTransform="translate(${sx} ${H - 104}) scale(1 .2)"><stop stop-color="var(--ember)" stop-opacity=".5"/><stop offset=".45" stop-color="var(--ember)" stop-opacity=".2"/><stop offset="1" stop-color="var(--ember)" stop-opacity="0"/></radialGradient>` : ""}${wash(n + "s", sx, 40, 360, .62)}<radialGradient id="${n}l"><stop stop-color="var(--lamp)" stop-opacity=".6"/><stop offset=".3" stop-color="var(--lamp)" stop-opacity=".3"/><stop offset=".62" stop-color="var(--lamp)" stop-opacity=".09"/><stop offset="1" stop-color="var(--lamp)" stop-opacity="0"/></radialGradient></defs>
-    <path d="${one}" fill="url(#${n}1)"/><path d="${one}" fill="url(#${n}s)"/>${sea ? on : ""}<path d="${two}" fill="url(#${n}2)"/><path d="${two}" fill="url(#${n}s)" opacity=".6"/><circle class="shine" cx="${hx + 3}" cy="${f1(C(hx) - 5)}" r="56" fill="url(#${n}l)"/>${hut(hx, C(hx), n)}<path d="${three}" fill="url(#${n}3)"/>${sea ? "" : on}</svg>`;
+    <path d="${one}" fill="url(#${n}1)"/><path d="${one}" fill="url(#${n}s)"/>${sea ? on : ""}<path d="${two}" fill="url(#${n}2)"/><path d="${two}" fill="url(#${n}s)" opacity=".6"/><circle class="shine" cx="${hx + 3}" cy="${f1(C(hx) - 5)}" r="56" fill="url(#${n}l)"/>${hut(hx, C(hx), n)}<path d="${three}" fill="url(#${n}3)"${view === "pines" ? ` data-tall="${wide ? 68 : 22}"` : ""}/>${sea ? "" : on}</svg>`;   // (data-tall: how many of its trees, the last ones, are the tall ones at the sides)
 }
 
 // ---------------- in the window ----------------
@@ -198,12 +245,18 @@ function sunAt() {
   const w = innerWidth, col = parseFloat(root().style.getPropertyValue("--col")) || 720, side = Math.max(0, (w - col) / 2);
   return w - side - (w <= 560 ? 78 : Math.max(52, 100 - side)) + 35;
 }
+// For the mountains: the room beside the words, on the left, and how high one may stand there (over a third of the window)
+function roomAt() {
+  if (!MOUNTAINS.includes(view)) return [];
+  const w = innerWidth, col = parseFloat(root().style.getPropertyValue("--col")) || 720;
+  return [Math.round(Math.max(0, (w - col) / 2) + 58 - 54), Math.round(Math.min(400, innerHeight * .38) / 10) * 10];
+}
 // Reading on from one season into the next, the hills take on the new colours slowly (.turning in static/upland.css); a key
 // that writes something ends that at once, and none begins under one.
 const writes = () => /insert|plain|replace/.test(root().dataset.mode);
 const turned = () => { clearTimeout(turning); turning = 0; document.getElementById("bezel").classList.remove("turning"); };
 function draw() {
-  const iso = day || today(), w = innerWidth, sx = Math.round(sunAt()), at = [w, sx, view].join(), box = document.getElementById("bezel");
+  const iso = day || today(), w = innerWidth, sx = Math.round(sunAt()), room = roomAt(), at = [w, sx, view, ...room].join(), box = document.getElementById("bezel");
   const now = season(iso), was = root().dataset.season;
   if (was !== now) {
     if (was && !(writes() && performance.now() - typedAt < 2000)) { clearTimeout(turning); turning = setTimeout(turned, 1800); box.classList.add("turning"); }
@@ -211,7 +264,7 @@ function draw() {
   }
   if (at === stood && box.querySelector(".hills")) return;
   stood = at;
-  box.innerHTML = foot(w, view, sx, "ft");
+  box.innerHTML = foot(w, view, sx, "ft", ...room);
 }
 // the lamp: all night in the dark look, and by day from sunset to sunrise
 function light() { root().dataset.lit = root().dataset.tone === "dark" || sunIsDown(Date.now(), today()) ? "1" : "0"; }
@@ -256,6 +309,8 @@ export function showUpland(on, kind) {
       stood = day = ""; delete root().dataset.season; delete root().dataset.lit;
     }
   }
+  // (a wall stands higher than a hill: static/upland.css and src/look.js keep the words clear of it)
+  if (on && MOUNTAINS.includes(kind)) root().dataset.walls = "1"; else delete root().dataset.walls;
   if (on) light();
 }
 
@@ -276,7 +331,9 @@ export function uplandPicture(box, kind, [date, was, now]) {
   if (!w || box.dataset.key === key) return;
   box.dataset.key = key;
   const n = +document.querySelector("#days > .entries:last-of-type .ubirds")?.dataset.n || 3;
-  box.innerHTML = `<div class="gr"></div><div class="land">${foot(Math.round(w / .72), kind, (w - 69) / .72, "fs")}</div>
+  // (a mountain stands only as high as the picture has room for, and its foot lies a little lower: .land.walls)
+  const walls = MOUNTAINS.includes(kind);
+  box.innerHTML = `<div class="gr"></div><div class="land${walls ? " walls" : ""}">${foot(Math.round(w / .72), kind, (w - 69) / .72, "fs", 0, 136)}</div>
     <div class="words"><b><span>${date}</span><span class="ubirds">${birds(iso, n)[0]}</span></b><p>The house is quiet. The oven is doing most of the work.</p><p class="more">I put a candle in the window, and it changed the whole room.</p></div>
     <div class="when"><span><b>${was[0]}</b>${was[1]}</span><span class="on"><b>${now[0]}</b>${now[1]}</span></div>`;
 }

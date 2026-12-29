@@ -34,6 +34,15 @@
 :is(html, .upl-pv)[data-style="upland"][data-tone="dark"][data-dusk="umber"] {
   --ember: #8D5729; --desk: #201915; --s1: #1B1613; --s2: #241C17; --s3: #452E1F; --glow: #57391F; --line: #44352A; --line-strong: #73593F; --tint: #30251C; --chosen: #3B2D22; --leaf: #2B211B;
   --f1: #33241A; --f1b: #45301F; --f2: #201711; --f2b: #2C1F16; --f3: #0F0A07; --f3b: #090604; }
+/* granite, in the two mountain views: the plane in the light, the one between, the one in the shade, and its cracks.
+   A little of the season, or of the night, is in all of them */
+:is(html, .upl-pv)[data-style="upland"] { --ra: color-mix(in srgb, #E9D2B6 88%, var(--f1)); --rm: color-mix(in srgb, #CDB8A6 82%, var(--f1)); --rb: color-mix(in srgb, #A99790 78%, var(--f2)); --rc: color-mix(in srgb, #75635F 80%, var(--f3)); --rl: #FBE9D0; --snow: #FBF5EC; --fall: #FFFAF0; }
+/* their conifers, and the grass on the bank. In autumn the firs do not turn with the hills, and the grass goes golden */
+:is(html, .upl-pv)[data-style="upland"] { --fir: var(--f2); --firb: var(--f2b); --bank: var(--f3); }
+:is(html, .upl-pv)[data-style="upland"][data-season="autumn"] { --fir: color-mix(in srgb, var(--f2) 45%, #7F7650); --firb: color-mix(in srgb, var(--f2b) 55%, #A79E72); --bank: #9A7443; }
+:is(html, .upl-pv)[data-style="upland"][data-tone="dark"] { --fir: var(--f2); --firb: var(--f2b); --bank: var(--f3); }
+:is(html, .upl-pv)[data-style="upland"][data-tone="dark"][data-season="autumn"] { --bank: color-mix(in srgb, #B98B45 22%, var(--f3)); }
+:is(html, .upl-pv)[data-style="upland"][data-tone="dark"] { --ra: color-mix(in srgb, #64503E 50%, var(--f1b)); --rm: color-mix(in srgb, #413A34 45%, var(--f1)); --rb: color-mix(in srgb, #25292B 35%, var(--f1)); --rc: var(--f2); --rl: color-mix(in srgb, #A37A56 72%, var(--ember)); --snow: #948F89; --fall: #A79F94; }
 
 html[data-style="upland"] {
   /* the rest of the page's colours follow from those */
@@ -52,6 +61,8 @@ html[data-style="upland"] {
 html[data-style="upland"][data-tone="light"] { color-scheme: light; }
 html[data-style="upland"][data-tone="dark"] { color-scheme: dark; --pole: #FFF; }
 @media (max-width: 560px) { html[data-style="upland"] { --in-l: 36px; --in-r: 78px; } }
+/* a mountain stands higher than the hills do: the words end higher too */
+html[data-style="upland"][data-walls] { --vb: 188px; scroll-padding: 56px 0 230px; main, .cw-tagpage { padding-bottom: 238px; } .cw-tagpage .hit { scroll-margin-bottom: 230px; } }
 
 /* what stands on the hills, in the window and in Settings */
 :is(html, .upl-pv)[data-style="upland"] .hills {
@@ -60,11 +71,30 @@ html[data-style="upland"][data-tone="dark"] { color-scheme: dark; --pole: #FFF; 
   .uglint { fill: var(--uglint); opacity: .7; }
   .pane { fill: var(--f2b); }
   .shine { opacity: 0; }
+  /* and on the mountains: the rock's shade, cracks and lit edge, snow, the fall, firs, the grass of the bank, and the
+     climbers' ledge with its lantern */
+  .rshade { fill: var(--rb); }
+  .rcrack { fill: var(--rc); opacity: .5; }
+  .rlit { fill: var(--rl); }
+  .usnow { fill: var(--snow); opacity: 0; }
+  .ufall { fill: var(--fall); opacity: 0; }
+  .fir { fill: var(--fir); }
+  .bank { fill: var(--bank); }
+  .ledge { fill: var(--rc); }
+  :is(.ledge, .light) { opacity: 0; }
+  &.walls .pane { fill: color-mix(in srgb, var(--f3) 84%, var(--f2b)); }
 }
+:is(html, .upl-pv)[data-style="upland"][data-season="winter"] .hills .usnow { opacity: .92; }
+:is(html, .upl-pv)[data-style="upland"][data-tone="dark"][data-season="winter"] .hills .usnow { opacity: .6; }
+/* the fall in the valley: a thread in autumn, full when the snow melts */
+:is(html, .upl-pv)[data-style="upland"] .hills .ufall.low { opacity: .8; }
+:is(html, .upl-pv)[data-style="upland"]:is([data-season="winter"], [data-season="summer"]) .hills .ufall.mid { opacity: .8; }
+:is(html, .upl-pv)[data-style="upland"][data-season="spring"] .hills .ufall { opacity: .9; }
 :is(html, .upl-pv)[data-style="upland"][data-tone="dark"] .hills .uglint { opacity: .5; }
 :is(html, .upl-pv)[data-style="upland"][data-tone="dark"] .hills .smoke { opacity: .5; }
 :is(html, .upl-pv)[data-style="upland"]:is([data-season="winter"], [data-season="autumn"]) .hills .uleaf { opacity: 0; }
-:is(html, .upl-pv)[data-style="upland"][data-lit="1"] .hills .pane { fill: var(--lamp); }
+:is(html, .upl-pv)[data-style="upland"][data-lit="1"] .hills :is(.pane, .light), :is(html, .upl-pv)[data-style="upland"][data-lit="1"] .hills.walls .pane { fill: var(--lamp); }
+:is(html, .upl-pv)[data-style="upland"][data-lit="1"] .hills :is(.ledge, .light) { opacity: 1; }
 :is(html, .upl-pv)[data-style="upland"][data-lit="1"] .hills .shine { opacity: .8; }
 
 html[data-style="upland"] {
@@ -270,6 +300,7 @@ html[data-style="upland"] {
 .upl-picture[data-style="upland"] { position: relative; height: 246px; margin-top: 28px; border-radius: 14px; overflow: hidden; color: var(--ink0); background: var(--desk); }
 .upl-picture[data-style="upland"] .gr { position: absolute; inset: 0; background: radial-gradient(ellipse 440px 66px at calc(100% - 69px) calc(100% - 28px), var(--ember), color-mix(in srgb, var(--ember) 62%, transparent) 40%, color-mix(in srgb, var(--ember) 18%, transparent) 75%, transparent), radial-gradient(ellipse 420px 200px at calc(100% - 69px) 96%, color-mix(in srgb, var(--glow) 60%, transparent), transparent), linear-gradient(var(--s1), var(--s2) 45%, var(--s3)); }
 .upl-picture[data-style="upland"] .land { position: absolute; left: 0; right: 0; bottom: -36px; height: 142px; }
+.upl-picture[data-style="upland"] .land.walls { bottom: -46px; }
 .upl-picture[data-style="upland"] .hills { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; overflow: visible; }
 .upl-picture[data-style="upland"] .words { position: absolute; left: 42px; top: 30px; right: 112px; height: 116px; font: 17px/29px var(--text); font-weight: var(--w); overflow: hidden; }
 .upl-picture[data-style="upland"] .words > b { display: flex; align-items: center; gap: 9px; font-weight: min(calc(var(--w) + 100), 900); white-space: nowrap; }
@@ -280,6 +311,12 @@ html[data-style="upland"] {
 .upl-picture[data-style="upland"] .when b { display: block; font: 500 20px/1.1 var(--serif); }
 .upl-picture[data-style="upland"] .when .on, .upl-picture[data-style="upland"] .when .on b { color: var(--ink0); }
 .upl-picture[data-style="upland"] .when .on b { color: var(--accent); }
+/* Settings → Look → The view: five views in one row, each as wide as its name, so that the row ends inside the pane at
+   every width */
+html[data-style="upland"] #view { grid-auto-columns: auto; }
+html[data-style="upland"] #view button { min-width: 0; padding: 0 11px; white-space: nowrap; }
+/* (closer together where the pane is narrow: in a small window, and where the topics still stand beside it) */
+@media (max-width: 560px), (min-width: 761px) and (max-width: 880px) { html[data-style="upland"] #view button { padding: 0 6px; } }
 @media (max-width: 480px) { .upl-picture[data-style="upland"] .when { display: none; } .upl-picture[data-style="upland"].upl-picture .words { right: 16px; } }
 @media (max-width: 560px) { .upl-picture[data-style="upland"] { height: 272px; margin-top: 24px; } .upl-picture[data-style="upland"] .words p { white-space: normal; } .upl-picture[data-style="upland"] .words .more { display: none; }
   .upl-picture[data-style="upland"] .words { left: 24px; right: 96px; } .upl-picture[data-style="upland"] .when { right: 24px; } }
