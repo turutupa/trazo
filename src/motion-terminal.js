@@ -100,7 +100,16 @@ export default (ctx) => {
     for (const o of away) { o.busy = o.fresh = false; strength(o, 0); ls.add(o.l); } away = [];
     for (const l of ls) if (!l.kids.some((x) => x.busy)) l.run?.cancel();
   }
-  const out = () => { for (const s of sparks) drop(s); sparks = []; putAway(); };
+  // everything has cooled: its kids are put by, and the layers with nothing lit go from the page and from the map (a
+  // writer's next burst makes them again, once; within a burst they stay), so that the work for a key is only with the
+  // cards that glow now, not every card that ever glowed while its day stays loaded
+  const out = () => {
+    for (const s of sparks) drop(s); sparks = []; putAway();
+    for (const [view, L] of layers) {
+      for (const [k, l] of Object.entries(L)) if (!l.kids.some((x) => x.busy) && !left.some((s) => s.view === view)) { l.run?.cancel(); l.n.remove(); delete L[k]; }
+      if (!Object.keys(L).length) { layers.delete(view); stale.delete(view); }
+    }
+  };
   // cooled ones go with the next key, or together a moment after the last (one timer, looked at again when it comes,
   // rather than one cleared and set anew for every key)
   let sweepAt = 0;
