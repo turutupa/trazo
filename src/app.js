@@ -2428,11 +2428,15 @@ function switchLook(key, v) {
   else go();
 }
 // Shows the look that is stored, whoever chose it. True when the style changed: the page is laid out anew then, and what
-// was in view stays in view.
+// was in view stays in view. So it does when only the view did and the new one is a mountain (data-walls): the words end
+// higher there, and a page that stood at its end has to go on to its new end.
 function showLook() {
-  const root = document.documentElement.dataset, was = root.style, spot = spotInView();
+  const root = document.documentElement.dataset, was = root.style, walls = root.walls, end = scrollY >= scrollRange() - 2;
+  let spot = spotInView();
   applyLook(); renderLook();
-  if (root.style === was) return false;
+  const rises = root.walls && !walls;
+  if (rises && end) spot = scrollRange;
+  if (root.style === was) { if (rises) keepPlace(spot, 1200); return false; }
   renderKeys(); gapLabel(); stopGlide(false); pin = null;
   for (const view of allViews()) view.requestMeasure();
   keepPlace(spot, 1200);

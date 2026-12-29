@@ -91,10 +91,12 @@ const UPLAND = {
   top: 56, rest: 104, bar: 148, foot: 180, slack: 208, margins: { top: 56, bottom: 182 }, pop: { top: 12, side: 16, bottom: 60, menu: 174, tip: 60, ask: 44 },
   day: { top: 56, low: 34 },
 };
+// (and where Upland's view is one of the mountains, which stand higher)
+const WALLS = { ...UPLAND, bar: 196, foot: 228, slack: 256, margins: { top: 56, bottom: 230 }, pop: { ...UPLAND.pop, menu: 222 } };
 // In Loom: the title bar's shadow and the end of the cloth, with the page's own fade before each.
 const LOOM = {
   top: 40, bar: 80, foot: 118, slack: 130, margins: { top: 54, bottom: 118 }, pop: { top: 14, side: 14, bottom: 60, menu: 60, tip: 60, ask: 20 },
   day: { top: 64, low: 30 },
 };
 const ROOMS = { terminal: TERMINAL, almanac: ALMANAC, upland: UPLAND, loom: LOOM };
-export const edges = () => ROOMS[root.style] || MODERN;
+export const edges = () => (root.walls ? WALLS : ROOMS[root.style] || MODERN);
