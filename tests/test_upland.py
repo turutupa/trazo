@@ -203,7 +203,7 @@ class Upland(unittest.TestCase):
         rule = re.search(r'html\[data-style="upland"\]\[data-walls\] \.kp-scroll \{ bottom: 130px; -webkit-mask: (linear-gradient\([^;]*\)); mask: (linear-gradient\([^;]*\)); \}', read("static/kept.css"))
         self.assertIsNotNone(rule)
         self.assertEqual(rule.group(1), rule.group(2))
-        tall = re.fullmatch(r"linear-gradient\(#000 calc\(100% - (\d+)px\), transparent\)", rule.group(1))
+        tall = re.fullmatch(r"linear-gradient\(var\(--kp-top\), #000 calc\(100% - (\d+)px\), transparent\)", rule.group(1))
         self.assertIsNotNone(tall, rule.group(1))
         self.assertGreaterEqual(int(tall.group(1)), 48)
 

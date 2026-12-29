@@ -14,13 +14,13 @@ import { EditorView, Decoration, WidgetType } from "@codemirror/view";
 import { Vim, getCM } from "@replit/codemirror-vim";
 import { deleteCharBackward } from "@codemirror/commands";
 import { openAtCaret } from "./blocks.js";
-import { parse, compose, renew, merge, apart, looseText } from "./lists.js";        // (two windows: each save names the page it was based on)
+import { parse, compose, renew, merge, apart, pair, looseText, isName, fenced, tidied, together, EMPTY } from "./lists.js";        // (two windows: each save names the page it was based on)
 import { saver, UNSAVED } from "./saver.js";
 
 const LINK = /\[([^\]]+)\]\((\d{4}-\d\d-\d\d)\.md\)/;
 const OLD = "diary.keptUnsaved";         // where a version before the saver put its words aside (see adopt)
 const LOOSE = "Not in a list";           // the row of what stands in no list
-const POINT = /^\s*(?:[-*+] (?:\[[ xX]\] ?)?|\d{1,3}[.)] |> )/, EMPTY = /^\s*(?:[-*+] (?:\[[ xX]\])?|\d{1,3}[.)] |> )\s*$/;       // a point's mark; a point with nothing in it
+const POINT = /^\s*(?:[-*+] (?:\[[ xX]\] ?)?|\d{1,3}[.)] |> )/;       // a point's mark
 const short = (iso, now) => new Date(iso + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(iso.slice(0, 4) !== now.slice(0, 4) ? { year: "numeric" } : {}) });
 const long = (iso) => new Date(iso + "T12:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 // A line of a day as words to keep: without its markup (list, task, quote, callout, note or heading marks), a table row as
@@ -63,7 +63,14 @@ export function kept(host) {
   let edit = null;             // a name being written: { list: null for a new one, input, keep: what goes into the new list }
   let touched = false;         // written in since it was opened
   let stay = false;            // left for the day with Ctrl+L: the next opening goes on where it was
-  const past = [];             // what u takes back on the first screen, one function each: true when it did something
+  const past = [];             // what u takes back on the first screen (see did)
+
+  // In Upland what is scrolled up fades out under the name (kept.css): how far, as it is scrolled; and what one is on is kept
+  // clear of it
+  const FADE = 26, soft = () => (style() === "upland" ? FADE + 14 : 0);
+  scroller.addEventListener("scroll", () => scroller.style.setProperty("--kp-up", Math.min(FADE, Math.max(0, scroller.scrollTop)) + "px"), { passive: true });
+  // an open list's name that is too long for one line has two
+  const fit = () => { box.classList.remove("two"); if (open && screen === "one") box.classList.toggle("two", name.scrollWidth > name.clientWidth + 1); };
 
   // ---- one list: the diary's own editor, and the days at the ends of its lines
   class Back extends WidgetType {
@@ -87,19 +94,30 @@ export function kept(host) {
   // those line by line, and a line cut in two would be walked twice)
   const days = StateField.define({ create: marks, update: (v, tr) => (tr.docChanged ? marks(tr.state) : v), provide: (f) => EditorView.decorations.from(f, (d) => () => d) });
   // "# " is how the file says that a list starts: written (or pasted) inside one it becomes a small heading, "## ", so
-  // that only "New list" makes a list
+  // that only "New list" makes a list. In a block of code it stays what it is; where such a block is opened up (its last
+  // line deleted), what was code in it is a line like any other. One "#" of a small heading's two taken away: the
+  // heading's mark goes, the words stay (put back, the "#" could never be deleted)
   const noName = EditorState.transactionFilter.of((tr) => {
     if (!tr.docChanged || tr.annotation(Transaction.remote)) return tr;
-    const at = [];
-    tr.changes.iterChangedRanges((a, b, from, to) => {
-      for (let p = from; p <= to;) { const L = tr.newDoc.lineAt(p); if (L.text.startsWith("# ") && at.at(-1)?.from !== L.from) at.push({ from: L.from, insert: "#" }); p = L.to + 1; }
+    const text = tr.newDoc.toString(), now = new Set(), less = new Set(), at = [];
+    if (!/^# /m.test(text)) return tr;
+    tr.changes.iterChanges((a, b, from, to, put) => {
+      const L = tr.startState.doc.lineAt(a);
+      if (!put.length && b - a === 1 && b <= L.to && a <= L.from + 1 && L.text.startsWith("## ")) less.add(tr.newDoc.lineAt(from).from);
+      for (let p = from; p <= to;) { const N = tr.newDoc.lineAt(p); now.add(N.from); p = N.to + 1; }
+    });
+    const lines = text.split("\n"), code = fenced(lines);
+    let p = 0;
+    lines.forEach((l, i) => {
+      if (!code[i] && (isName(l) || (l.startsWith("# ") && now.has(p)))) at.push(less.has(p) ? { from: p, to: p + l.match(/^# +/)[0].length } : { from: p, insert: "#" });
+      p += l.length + 1;
     });
     return at.length ? [tr, { changes: at, sequential: true }] : tr;
   });
   const extensions = [
     host.extensions(), days, noName,
     // the cursor's line keeps clear of the list's name at the top and of the fade at the foot
-    EditorView.scrollMargins.of(() => ({ top: scroller.offsetTop ? 0 : head.offsetTop + head.offsetHeight - 6, bottom: 26 })),
+    EditorView.scrollMargins.of(() => ({ top: scroller.offsetTop ? 0 : head.offsetTop + head.offsetHeight - 6 + soft(), bottom: 26 })),
     EditorView.contentAttributes.of(() => ({ "aria-label": cur ? titleOf(cur) : "Lists" })),
     EditorView.updateListener.of((u) => {
       if (u.focusChanged && u.view.hasFocus) host.showMode(u.view);
@@ -224,6 +242,7 @@ export function kept(host) {
     box.dataset.at = screen;
     name.textContent = single ? titleOf(cur) : "Lists";
     head.setAttribute("aria-label", single ? `${titleOf(cur)}: back to all lists` : "Lists"); head.setAttribute("aria-disabled", String(!single));
+    fit();
     if (!single) table();
     hints();
     const body = single ? one : all;
@@ -250,7 +269,7 @@ export function kept(host) {
     all.setAttribute("aria-activedescendant", "kp-row-" + i);
     if (caret) { edit.input.focus({ preventScroll: true }); edit.input.setSelectionRange(...caret); }
     // the row one is on in sight, clear of the name at the top and the fade at the foot
-    const r = all.children[i + (all.firstChild?.classList.contains("kp-for") ? 1 : 0)], s = scroller.getBoundingClientRect(), q = r?.getBoundingClientRect(), top = s.top + parseFloat(getComputedStyle(scroller).paddingTop);
+    const r = all.children[i + (all.firstChild?.classList.contains("kp-for") ? 1 : 0)], s = scroller.getBoundingClientRect(), q = r?.getBoundingClientRect(), top = s.top + parseFloat(getComputedStyle(scroller).paddingTop) + soft();
     if (open && q) scroller.scrollTop += q.top < top ? q.top - top : q.bottom > s.bottom - 44 ? q.bottom - s.bottom + 44 : 0;
   }
   // an empty list says how a point is added
@@ -289,7 +308,7 @@ export function kept(host) {
     normal();
     if (!cur || !touched) return;
     touched = false;
-    const L = cur.text.split("\n").filter((t) => !EMPTY.test(t));
+    const L = tidied(cur.text).split("\n");
     while (L.length > 1 && !L.at(-1).trim()) L.pop();
     write(cur, L.join("\n").trim() ? L.join("\n") : "", { annotations: Transaction.addToHistory.of(false) });
     touched = false;
@@ -305,11 +324,17 @@ export function kept(host) {
   // ---- the lists themselves: made, renamed, moved, deleted. Each can be undone on the first screen (u, or "Undo"), one
   // by one, and only what was done here is: what another window did meanwhile stays
   const lastOne = () => book.lists.at(-1);
-  // b into its place after `prev` (null: first; one that is gone: at i)
-  function putAt(b, prev, i = 0) {
+  // What was done: run(order) takes it back, true when it did something; order: the lists as they stood before
+  function did(run, order = null) { const e = { run, order: order && [...order] }; past.push(e); return e; }
+  // (a list brought back into another that had come in its place is that one from then on)
+  const real = (b) => { while (b.now) b = b.now; return b; }, has = (b) => book.lists.includes(real(b));
+  // the nearest list before b in `order` that is in `there` too (null: b is the first)
+  const before = (b, order, there) => { const O = order.map(real); return O.slice(0, Math.max(0, O.indexOf(b))).reverse().find((x) => x !== b && there.includes(x)) || null; };
+  // b into its place after `prev` (null: first)
+  function putAt(b, prev) {
     const L = book.lists, was = lastOne(), k = L.indexOf(b);
     if (k >= 0) L.splice(k, 1);
-    const n = prev && L.includes(prev) ? L.indexOf(prev) + 1 : prev ? Math.min(i, L.length) : 0;
+    const n = L.indexOf(prev) + 1;
     L.splice(n, 0, b);
     for (const x of [book.loose, was, b, L[n - 1]]) if (x && x !== lastOne() && (!x.loose || x.text.trim())) apart(x);
     sv.touch();
@@ -318,7 +343,7 @@ export function kept(host) {
     const b = { name: called, head: "# " + called, text, tail: "" }, was = lastOne();
     if (!book.loose.text.trim()) { if (cur === book.loose) unload(); book.loose = looseText(); }
     putAt(b, was || null);
-    past.push(() => book.lists.includes(b) && !b.text.split("\n").some((t) => t.trim() && !EMPTY.test(t)) && (takeOut(b), true));
+    did(() => has(b) && !real(b).text.split("\n").some((t) => t.trim() && !EMPTY.test(t)) && (takeOut(real(b)), true));
     return b;
   }
   function takeOut(b) {
@@ -328,36 +353,51 @@ export function kept(host) {
   }
   function remove(b) {
     if (!b) return;
-    const i = at(), k = book.lists.indexOf(b), prev = book.lists[k - 1] || null, called = titleOf(b);
+    const i = at(), order = [...book.lists], called = titleOf(b);
     takeOut(b);
-    past.push(() => { bring(b, prev, k); return true; });
+    const e = did((was) => { bring(b, was); return true; }, order);
     const R = rows(); sel = R[Math.min(i, R.length - 1)] || null;
     draw(); live.textContent = `Deleted ${called}`;
-    host.toast(`Deleted ${clip(called)}.`, { label: "Undo", run: () => { undo(); if (open) focus(); } });
+    const short = clip(called);
+    host.toast(`Deleted ${short}${/[….!?]$/.test(short) ? "" : "."}`, { label: "Undo", run: () => restore(e, b) });
   }
-  // a list (or what is in no list) deleted, back at its place
-  function bring(b, prev, k) {
-    if (!b.loose) putAt(b, prev, k);
+  // "Undo" in that message: this very deletion, whatever was done since and whichever screen is shown. What was done after
+  // it can still be taken back, each as if the list had been there all along
+  function restore(e, b) {
+    const k = past.indexOf(e);
+    if (k < 0) return;                      // (u was quicker)
+    past.splice(k, 1); e.run(e.order);
+    if (!b.loose) for (const x of past.slice(k)) if (x.order) { const O = x.order.map(real), l = real(b); if (!O.includes(l)) O.splice(O.indexOf(before(l, e.order, O)) + 1, 0, l); x.order = O; }
+    if (edit) sel = edit.list;
+    draw(); host.toast("Undone");
+    if (open && screen === "all" && !focusedDay()) focus();
+  }
+  // A list (or what is in no list) deleted, back at its place. Another window may have kept it by writing in it (it came
+  // back by itself then), or one of its name was made since: that one stays where it is, with the lines it lacks
+  function bring(b, order) {
+    let to = b;
+    if (b.loose) { if (book.loose.text.trim() || cur === book.loose) to = book.loose; else book.loose = b; }
     else {
-      const since = book.loose.text;         // (what came to stand in no list since stays, after it)
-      if (cur === book.loose) unload();
-      if (since.trim()) { b.text += (b.text ? "\n" : "") + since; b.state = null; }
-      book.loose = b; if (book.lists.length) apart(b); sv.touch();
+      const O = order.map(real), called = b.name.toLowerCase();
+      to = book.lists.find((l) => l.name.toLowerCase() === called) || (b.text.trim() && pair([b], book.lists.filter((l) => !O.includes(l))).keys().next().value) || b;
+      if (to === b) putAt(b, before(b, order, book.lists));
     }
-    sel = b;
+    if (to !== b) { write(to, together(b.text, to.text)); b.now = to; }
+    if (to !== lastOne() && (!to.loose || book.lists.length)) apart(to);
+    sv.touch(); sel = to;
   }
   function move(b, by) {
     const L = book.lists, k = L.indexOf(b), to = k + by;
-    if (k < 0 || to < 0 || to >= L.length) return;
-    const prev = L[k - 1] || null;
+    if (!by || k < 0 || to < 0 || to >= L.length) return;
+    const order = [...L];
     putAt(b, L.filter((x) => x !== b)[to - 1] || null);
-    past.push(() => has(b) && (putAt(b, prev, k), sel = b, true));
+    moved(b, order);
     pick(b); live.textContent = `${b.name}, ${to + 1} of ${book.lists.length}`;
   }
-  const has = (b) => book.lists.includes(b);
+  const moved = (b, order) => did((was) => has(b) && (putAt(real(b), before(real(b), was, book.lists)), sel = real(b), true), order);
   function undo() {
     if (screen !== "all") return;
-    while (past.length) if (past.pop()()) { host.toast("Undone"); if (sel && !rows().includes(sel)) sel = rows()[0] || null; return draw(); }
+    for (let e; (e = past.pop());) if (e.run(e.order)) { host.toast("Undone"); if (sel && !rows().includes(sel)) sel = rows()[0] || null; return draw(); }
     host.toast("Nothing to undo");
   }
 
@@ -390,11 +430,11 @@ export function kept(host) {
       const b = e.list, prev = lastOne() || null;
       if (cur === b) unload();
       book.loose = looseText(); delete b.loose; b.name = t; b.head = "# " + t; putAt(b, prev);
-      past.push(() => { if (!has(b)) return false; if (cur === b) unload(); book.lists.splice(book.lists.indexOf(b), 1); b.loose = true; delete b.name; delete b.head; bring(b); return true; });
+      did(() => { const x = real(b); if (!has(x)) return false; takeOut(x); x.loose = true; delete x.name; delete x.head; bring(x); return true; });
     } else if (ok && t && t !== e.list.name) {
       const b = e.list, was = [b.name, b.head];
       b.name = t; b.head = "# " + t; sv.touch();
-      past.push(() => { if (!has(b)) return false; [b.name, b.head] = was; sel = b; sv.touch(); return true; });
+      did(() => { const x = real(b); if (!has(x)) return false; [x.name, x.head] = was; sel = x; sv.touch(); return true; });
     }
     if (!e.list && !(ok && t)) sel = rows().at(-1) || null;
     draw();
@@ -412,7 +452,7 @@ export function kept(host) {
   all.onmousedown = (e) => { if (e.target !== edit?.input) { e.preventDefault(); if (!edit) all.focus({ preventScroll: true }); } };
   all.addEventListener("pointerdown", (e) => {
     const r = e.target.closest(".kp-row"), b = r && rows()[+r.dataset.i];
-    if (!e.button && b && !b.loose && !edit && e.pointerType !== "touch" && !e.target.closest(".more")) drag = { b, y: e.clientY, id: e.pointerId, from: book.lists.indexOf(b), prev: book.lists[book.lists.indexOf(b) - 1] || null, on: false };
+    if (!e.button && b && !b.loose && !edit && e.pointerType !== "touch" && !e.target.closest(".more")) drag = { b, y: e.clientY, id: e.pointerId, from: book.lists.indexOf(b), order: [...book.lists], on: false };
   });
   addEventListener("pointermove", (e) => {
     const d = drag;
@@ -430,7 +470,7 @@ export function kept(host) {
     const d = drag; drag = null;
     if (!d?.on) return;
     dragged = true; setTimeout(() => { dragged = false; }); box.classList.remove("sorting");
-    if (book.lists.indexOf(d.b) !== d.from) past.push(() => has(d.b) && (putAt(d.b, d.prev, d.from), sel = d.b, true));
+    if (book.lists.indexOf(d.b) !== d.from) moved(d.b, d.order);
     draw();
   };
   addEventListener("pointerup", drop); addEventListener("pointercancel", drop);
@@ -475,7 +515,7 @@ export function kept(host) {
     const fs = Math.max(14, Math.round(host.size() * 0.9));        // (a tenth smaller than the days, never under 14 px)
     s.setProperty("--kp-fs", fs + "px"); s.setProperty("--kp-L", Math.round(fs * 1.64) + "px"); s.setProperty("--kp-x", e + "px");
     s.setProperty("--kp-w", Math.round(beside ? Math.min(room, 420) : Math.min(innerWidth - e - 150, 452)) + "px");
-    view?.requestMeasure();
+    fit(); view?.requestMeasure();
   }
   addEventListener("resize", () => { if (open) { close(); place(); } });
   // a style, a tone or a text size chosen while it is open
@@ -707,6 +747,7 @@ export function kept(host) {
     else if (k === "Enter" || k === "l") { if (sel) enter(sel); else ask(null); }
     else if (k === "o") ask(null);
     else if (k === "r" || k === "F2") { if (sel) ask(sel); }
+    else if (/^(Delete|d)$/.test(k) && e.repeat);             // (a key held down deletes no more than one list)
     else if (k === "Delete" || (k === "d" && second("d"))) remove(sel);
     else if (k === "u") undo();
     else if (k === "Escape") show(false);
@@ -782,26 +823,29 @@ export function kept(host) {
   addEventListener("keydown", keys, true);
   Vim.defineAction("kpBack", (cm) => {
     const m = cm.cm6 === view && view.state.doc.lineAt(view.state.selection.main.head).text.match(LINK);
-    if (m) setTimeout(() => toDay(m[2])); else openAtCaret(cm.cm6);         // (elsewhere gx opens a link or a tag, as before)
+    if (m) toDay(m[2]); else openAtCaret(cm.cm6);         // (elsewhere gx opens a link or a tag, as before)
   });
   Vim.mapCommand("gx", "action", "kpBack", {}, { context: "normal" });
-  Vim.defineAction("kpAll", (cm) => { if (cm.cm6 === view) setTimeout(leave); });
+  Vim.defineAction("kpAll", (cm) => { if (cm.cm6 === view) leave(); });
   Vim.mapCommand("gO", "action", "kpAll", {}, { context: "normal" });
 
   // ---- vim's moves that the page gives to the window: inside a list they move its own sheet
   const owns = (v) => !!view && v === view;
-  // { and }: the list before, the list after, in the order of the first screen. True when it was Lists' own
+  // { and }: the list before, the list after, in the order of the first screen. At once, as from day to day: the keys typed
+  // right after it, or the rest of a macro, are for the list gone to, never for the one left. False when it was not Lists'
+  // own; else the editor, or null at the last list (or the first), where a macro ends
   function hop(v, d) {
     if (!owns(v)) return false;
     const R = rows(), i = R.indexOf(cur), to = R[Math.max(0, Math.min(R.length - 1, (i < 0 ? R.length : i) + d))];
-    setTimeout(() => { if (!to || to === cur) return view.dispatch({ selection: { anchor: start(view.state) }, scrollIntoView: true }); tidy(); enter(to, false, d < 0 ? "back" : "in"); });
-    return true;
+    if (!to || to === cur) { view.dispatch({ selection: { anchor: start(view.state) }, scrollIntoView: true }); return null; }
+    tidy(); enter(to, false, d < 0 ? "back" : "in");
+    return view;
   }
   // zz, zt, zb
   function scroll(v, where) {
     if (!owns(v)) return false;
     const c = view.coordsAtPos(view.state.selection.main.head), r = scroller.getBoundingClientRect();
-    if (c) scroller.scrollBy({ top: (c.top + c.bottom) / 2 - (where === "top" ? r.top + 60 : where === "bottom" ? r.bottom - 60 : (r.top + r.bottom) / 2), behavior: "instant" });
+    if (c) scroller.scrollBy({ top: (c.top + c.bottom) / 2 - (where === "top" ? r.top + 60 + soft() + (box.classList.contains("two") ? head.offsetHeight / 2 : 0) : where === "bottom" ? r.bottom - 60 : (r.top + r.bottom) / 2), behavior: "instant" });
     return true;
   }
   // Ctrl+D / Ctrl+U (Ctrl+F / Ctrl+B): half the sheet (or all of it) down or up, the column kept

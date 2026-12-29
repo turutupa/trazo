@@ -1450,7 +1450,8 @@ async function loadAndHop(w) {
 // either while older days load.
 let hopped;
 Vim.defineAction("cardHop", (cm, args) => {
-  if (keptPage.hop(cm.cm6, args.forward ? 1 : -1)) { hopped = undefined; return; }      // (in Kept: from list to list)
+  hopped = keptPage.hop(cm.cm6, args.forward ? 1 : -1);
+  if (hopped !== false) return;                                       // (in Lists: from list to list)
   hopped = hopCards(cm.cm6, args.forward ? 1 : -1, args.repeat);
   if (!hopped && hopWait?.view === cm.cm6) hopped = hopWait.done;
   // while a macro is recorded, its "recording @a" line sits in the card where that began, and closing it (q) would
@@ -2038,7 +2039,7 @@ tableHost({ keysMode, setMode, showMode, crossTo: (view, dir, insert) => crossTo
 function hopFromTable(view, dir, n) {
   const state = Vim.getVimGlobalState_().macroModeState;
   if (state.isRecording) Vim.getRegisterController().getRegister(state.latestRegister).pushText(`${n > 1 ? n : ""}${dir > 0 ? "}" : "{"}`);
-  if (!keptPage.hop(view, dir)) hopCards(view, dir, n);
+  if (keptPage.hop(view, dir) === false) hopCards(view, dir, n);
 }
 function addEntry(day, text, time, labels) {
   const { date } = day, first = !day.entries.length;

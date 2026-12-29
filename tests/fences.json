@@ -1,0 +1,16 @@
+[
+  { "why": "a comment in a script", "text": "# Commands\n```sh\n# install\nmake\n```\n- a\n\n# B\n- b\n", "lists": ["Commands", "B"] },
+  { "why": "a block that is never closed", "text": "# A\n```sh\n# B\n- b\n# C\n", "lists": ["A", "B", "C"] },
+  { "why": "one closed, one not", "text": "```\n# no\n```\n# A\n```\n# B\n", "lists": ["A", "B"] },
+  { "why": "tildes", "text": "~~~\n# no\n```\n# no\n~~~\n# A\n", "lists": ["A"] },
+  { "why": "the end is as long as the beginning, or longer", "text": "````\n# no\n```\n# no\n`````\n# A\n", "lists": ["A"] },
+  { "why": "a mark with a word after it ends nothing", "text": "```\n# no\n```sh\n# no\n```\n# A\n", "lists": ["A"] },
+  { "why": "blank after the end", "text": "```\n# no\n``` \t\n# A\n", "lists": ["A"] },
+  { "why": "three blanks before it", "text": "   ```\n# no\n   ```\n# A\n", "lists": ["A"] },
+  { "why": "four blanks are too many", "text": "    ```\n# A\n    ```\n# B\n", "lists": ["A", "B"] },
+  { "why": "code within a line", "text": "```a```\n# A\n```b```\n# B\n", "lists": ["A", "B"] },
+  { "why": "two marks are none", "text": "``\n# A\n``\n# B\n", "lists": ["A", "B"] },
+  { "why": "a mark in a point", "text": "- ```\n# A\n- ```\n# B\n", "lists": ["A", "B"] },
+  { "why": "a block across what looks like two lists", "text": "# A\n```\n# no\n- x\n\n# no\n```\n# B\n", "lists": ["A", "B"] },
+  { "why": "no text after the mark is no heading", "text": "# A\n- # b\n#c\n # d\n", "lists": ["A"] }
+]

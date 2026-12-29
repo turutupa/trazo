@@ -4,6 +4,8 @@ made-up diary; that part is skipped where node, its packages or a browser are mi
 import importlib
 import json
 import os
+import random
+import re
 import shutil
 import socket
 import subprocess
@@ -125,6 +127,165 @@ class Routes(Base):
         self.assertEqual(self.call(url + "/api/kept")[1]["text"], "# A\n## small\n- one\n")
         self.s = importlib.reload(self.s)
         self.assertEqual(self.s.read_kept()[0], "# A\n## small\n- one\n")
+
+    OLD, NEW = "# A\n- one\n## B\n- two\n", "# A\n- one\n# B\n- two\n"
+
+    def on(self, diary, home):
+        """The server as it starts with this diary and this home."""
+        os.environ["DIARY_DIR"], os.environ["CANDLEWICK_HOME"] = str(diary), str(home)
+        self.s = importlib.reload(self.s)
+        return self.s
+
+    def copies(self, home):
+        return [p.read_text(encoding="utf-8") for p in sorted(Path(home).glob("earlier/*/kept/*.md"))]
+
+    def test_older_headings_are_changed_once_wherever_the_diary_goes(self):
+        tmp, home = Path(self.tmp.name), Path(self.tmp.name) / "home"
+        (self.diary / "kept.md").write_text(self.OLD, encoding="utf-8")
+        text, v = self.s.read_kept()
+        self.assertEqual(text, self.NEW)
+        now = "# A\n## small\n- one\n### smaller\n- two\n"
+        self.assertTrue(self.s.write_kept(now, v)[0])
+        moved = tmp / "Documents" / "diary"
+        moved.parent.mkdir()
+        self.diary.rename(moved)
+        copied = tmp / "copied"
+        shutil.copytree(moved, copied)
+        for diary, h in ((moved, home), (moved, tmp / "another home"), (copied, tmp / "another computer")):
+            self.assertEqual(self.on(diary, h).read_kept()[0], now)
+            self.assertEqual((diary / "kept.md").read_text(encoding="utf-8"), now)
+
+    def test_a_new_diary_has_no_older_headings(self):
+        # nothing kept yet: marked at the first reading, at the first write, and when the server starts
+        tmp, now = Path(self.tmp.name), "# A\n## small\n- one\n"
+        self.assertEqual(self.s.read_kept(), ("", ""))
+        (self.diary / "kept.md").write_text(now, encoding="utf-8")
+        self.assertEqual(self.s.read_kept()[0], now)
+        s = self.on(tmp / "written first", tmp / "home")
+        self.assertTrue(s.write_kept(now, "")[0])
+        self.assertEqual(s.read_kept()[0], now)
+        s = self.on(tmp / "started", tmp / "home")
+        with mock.patch.object(s, "ThreadingHTTPServer"):
+            s.main()
+        (tmp / "started" / "kept.md").write_text(now, encoding="utf-8")
+        self.assertEqual(s.read_kept()[0], now)
+        # (and one that has older lists when the server starts is not marked by that)
+        s = self.on(tmp / "older", tmp / "home")
+        (tmp / "older").mkdir()
+        (tmp / "older" / "kept.md").write_text(self.OLD, encoding="utf-8")
+        with mock.patch.object(s, "ThreadingHTTPServer"):
+            s.main()
+        self.assertEqual(s.read_kept()[0], self.NEW)
+
+    def test_a_change_of_headings_stopped_at_any_point(self):
+        # every write of it fails in turn, before or after it did its work, once or again and again; then it all works, and
+        # small headings written since are left alone. At no time is the page as it was neither in the file nor kept
+        tmp, f, runs = Path(self.tmp.name), None, 0
+        for stop in range(8):
+            for after in (False, True):
+                for lasting in (False, True):
+                    with self.subTest(stop=stop, after=after, lasting=lasting):
+                        runs += 1
+                        diary, home = tmp / f"d{runs}", tmp / f"h{runs}"
+                        diary.mkdir()
+                        f = diary / "kept.md"
+                        f.write_text(self.OLD, encoding="utf-8")
+                        s, real, n = self.on(diary, home), {"replace": os.replace, "fsync": os.fsync}, [0]
+
+                        def failing(name):
+                            def g(*a):
+                                n[0] += 1
+                                hit = n[0] - 1 == stop or (lasting and n[0] - 1 > stop)
+                                if hit and not after:
+                                    raise OSError("stopped")
+                                real[name](*a)
+                                if hit:
+                                    raise OSError("stopped")
+                            return g
+                        for _ in range(2):
+                            with mock.patch.object(s.os, "replace", failing("replace")), mock.patch.object(s.os, "fsync", failing("fsync")), \
+                                    mock.patch.object(sys, "stderr"):
+                                got = s.read_kept()[0]
+                            self.assertIn(got, (self.OLD, self.NEW))
+                            self.assertTrue(got == self.OLD or self.OLD in self.copies(home))
+                            if got == self.OLD:
+                                self.assertNotIn("have their names", (diary / ".lists-named").read_text() if (diary / ".lists-named").exists() else "")
+                        s = self.on(diary, home)                      # (started again)
+                        text, v = s.read_kept()
+                        self.assertEqual(text, self.NEW)
+                        self.assertEqual(set(self.copies(home)), {self.OLD})
+                        now = self.NEW + "## small\n- three\n"
+                        self.assertTrue(s.write_kept(now, v)[0])
+                        self.assertEqual(self.on(diary, home).read_kept()[0], now)
+
+    def test_stopped_after_the_change_and_written_in_since(self):
+        # the page was replaced, the last step never came, and a small heading was written meanwhile
+        f, mark = self.diary / "kept.md", self.diary / ".lists-named"
+        f.write_text(self.OLD, encoding="utf-8")
+        whole = self.s._put_whole
+
+        def put(p, data):
+            if p == mark and not data.startswith(b"changing"):
+                raise OSError("stopped")
+            whole(p, data)
+        with mock.patch.object(self.s, "_put_whole", put), mock.patch.object(sys, "stderr"):
+            text, v = self.s.read_kept()
+            self.assertEqual(text, self.NEW)
+            now = self.NEW + "## small\n- three\n"
+            self.assertTrue(self.s.write_kept(now, v)[0])
+            self.assertEqual(self.s.read_kept()[0], now)
+        self.assertEqual(self.on(self.diary, Path(self.tmp.name) / "home").read_kept()[0], now)
+        self.assertNotIn("changing", mark.read_text(encoding="utf-8"))
+
+    def test_older_headings_stay_when_it_cannot_be_said_that_they_were_changed(self):
+        f = self.diary / "kept.md"
+        f.write_text(self.OLD, encoding="utf-8")
+        (self.diary / ".lists-named.tmp").mkdir()              # (nothing can be written there)
+        with mock.patch.object(sys, "stderr"):
+            self.assertEqual(self.s.read_kept()[0], self.OLD)
+        self.assertEqual(f.read_text(encoding="utf-8"), self.OLD)
+        (self.diary / ".lists-named.tmp").rmdir()
+        self.assertEqual(self.s.read_kept()[0], self.NEW)
+
+    def test_the_hidden_file_is_nothing_of_the_diary(self):
+        url = self.serve()
+        write(self.diary, "2026-12-15", "Tea with #lanterns\n")
+        (self.diary / "kept.md").write_text(self.OLD, encoding="utf-8")
+        before = [self.s.all_days(), self.call(url + "/api/days?limit=20")]
+        self.s.read_kept()
+        self.assertEqual(sorted(p.name for p in self.diary.iterdir()), [".lists-named", "2026", "kept.md"])
+        self.assertEqual([self.s.all_days(), self.call(url + "/api/days?limit=20")], before)
+        for path in ("/.lists-named", "/api/photo/.lists-named", "/api/photo/2026-12-15/.lists-named", "/api/photo/2026-12-15/../../.lists-named", "/../.lists-named"):
+            with self.assertRaises(urllib.error.HTTPError, msg=path) as e:
+                urllib.request.urlopen(url + path, timeout=5)
+            self.assertEqual(e.exception.code, 404, path)
+        self.assertEqual(self.s.earlier(".lists-named"), [])
+
+    def test_a_heading_in_a_block_of_code_is_none(self):
+        # the page has the same examples (tests/fences.mjs)
+        for x in json.loads((ROOT / "tests/fences.json").read_text(encoding="utf-8")):
+            for end in ("\n", "\r\n"):
+                with self.subTest(x["why"], end=end):
+                    old = re.sub("^# ", "## ", x["text"], flags=re.M).replace("\n", end)
+                    new = self.s.older_names(old)
+                    self.assertEqual([y[2:].strip() for y in new.split("\n") if y.startswith("# ")], x["lists"])
+                    self.assertEqual(re.sub("^#+ ", "# ", new, flags=re.M), x["text"].replace("\n", end))
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_blocks_of_code_are_the_same_to_the_page_and_the_server(self):
+        dice = random.Random(11)
+        marks = ["```", "```", "```sh", "````", "``` ", "   ```", "    ```", "~~~", "~~~~ x", "```a`", "- ```", "# A", "## b", "", "- one"]
+        texts = ["\n".join(dice.choice(marks) for _ in range(dice.randrange(14))) for _ in range(4000)]
+        texts += [x["text"] for x in json.loads((ROOT / "tests/fences.json").read_text(encoding="utf-8"))]
+        done = subprocess.run(["node", str(ROOT / "tests/fences.mjs")], input=json.dumps(texts), capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for t, page in zip(texts, json.loads(done.stdout), strict=True):
+            self.assertEqual(self.s.in_fences(t.split("\n")), page, t)
+
+    def test_a_long_page_of_marks_takes_no_time(self):
+        started = time.monotonic()
+        self.s.older_names("```sh\n" * 30000 + "~~~~ x\n" * 30000 + "## A\n")
+        self.assertLess(time.monotonic() - started, 3)
 
     def test_older_headings_stay_when_no_copy_can_be_kept(self):
         url, f = self.serve(), self.diary / "kept.md"
