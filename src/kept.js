@@ -229,7 +229,7 @@ export function kept(host) {
     if (!open) return;
     const s = document.documentElement.style, st = style(), e = EDGE[st] ?? 40, room = host.left() - e - (st === "terminal" ? 14 : 22);
     beside = room >= 236; D.kp = beside ? "beside" : "over";
-    const fs = Math.round(host.size() * 0.9);
+    const fs = Math.max(14, Math.round(host.size() * 0.9));        // (a tenth smaller than the days, never under 14 px)
     s.setProperty("--kp-fs", fs + "px"); s.setProperty("--kp-L", Math.round(fs * 1.64) + "px"); s.setProperty("--kp-x", e + "px");
     s.setProperty("--kp-w", Math.round(beside ? Math.min(room, 420) : Math.min(innerWidth - e - 150, 452)) + "px");
     view?.requestMeasure(); requestAnimationFrame(title);
