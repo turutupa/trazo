@@ -843,6 +843,15 @@ html[data-align="justify"] .adapt-pv p { text-align: justify; hyphens: auto; }
 .adapt-sum { flex: 1; min-width: 0; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 #pane-keys .sliders.adapt-fine { grid-template-columns: 112px 1fr 80px auto; gap: 6px 18px; margin-top: 6px; }
 .sliders.adapt-fine[hidden] { display: none; }
+/* in a narrow window (as the Look pane's rows do) a row's choices go under its name, and the sliders' names take the
+   room they need: nothing in Text or Keys is wider than the pane, so it never scrolls sideways */
+@media (max-width: 560px) {
+  .sliders { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px 16px; }
+  .sliders .seg { grid-column: 1 / -1; justify-self: stretch; margin: 0 0 6px; }
+  :is(.sliders, .adapt-top, .adapt-row) .seg button { min-width: 0; padding: 0 4px; }
+  .adapt-top, .adapt-row { flex-wrap: wrap; gap: 10px; }
+  :is(.adapt-top, .adapt-row) .seg { flex: 1 1 100%; }
+}
 .adapt-fine output { line-height: 1.6; }
 .adapt-fine .reset { padding: 2px 0; line-height: 1.7; }
 .adapt-fine .reset[aria-pressed="true"] { color: var(--ink); text-decoration-color: transparent; cursor: default; }
@@ -1012,7 +1021,7 @@ html, html:not([data-style="modern"]) #settings { --soft: color-mix(in srgb, var
 html[data-mode="insert"] #mode { color: var(--accent); }
 html[data-mode="insert"] #mode::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 html[data-mode="visual"] #mode { color: var(--voice); }
-#toast { flex: 1; text-align: center; }
+#toast { flex: 1; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }        /* (a long message stays on the bar's one line) */
 #bar .right { display: inline-flex; align-items: center; gap: 14px; }
 .gear { display: inline-flex; align-items: center; gap: 6px; font: 14px var(--sans); color: var(--muted); background: none;
   border: 1px solid transparent; border-radius: 8px; padding: 5px 8px; margin-right: -8px; cursor: pointer; }

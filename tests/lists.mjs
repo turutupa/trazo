@@ -127,6 +127,51 @@ try {
     }
     return [!bad.length, ...bad];
   });
+  // a long message (":font" with a name it does not know) stays on the bar's one line beside "Lists", in every style and width
+  await check("long-message", async () => {
+    const bad = [];
+    for (const style of ["terminal", "modern", "almanac", "upland", "loom"]) {
+      await load({ "diary.style": style, "diary.theme": "light" });
+      for (const w of [760, 980, 1300]) {
+        await size(w); await wait(120);
+        const seen = await run(() => {
+          const t = document.querySelector("#toast"), bar = document.querySelector("#bar").getBoundingClientRect(), was = t.textContent;
+          t.textContent = 'No font "nosuchfont". Fonts: literata, newsreader, source-serif, atkinson, atkinson-mono, xenon, courier, plex-mono, or any on this PC'; t.classList.add("now");
+          const r = t.getBoundingClientRect(), word = document.querySelector("#bar .kp-word").getBoundingClientRect(), right = document.querySelector("#bar .right").getBoundingClientRect(), lh = parseFloat(getComputedStyle(t).lineHeight) || 20;
+          const o = { tall: r.height, lh, inBar: r.top >= bar.top - 0.5 && r.bottom <= bar.bottom + 0.5, fromWord: r.left - word.right, toRight: right.left - r.right };
+          t.textContent = was; t.classList.remove("now");
+          return o;
+        });
+        if (seen.tall > seen.lh * 1.5 || !seen.inBar || seen.fromWord < 6 || seen.toRight < 0) bad.push([style, w, seen]);
+      }
+    }
+    return [!bad.length, ...bad];
+  });
+  // Settings in a narrow window: no pane is wider than itself (nothing to scroll sideways), every row's choices inside it
+  await check("narrow-settings", async () => {
+    const bad = [];
+    for (const style of ["terminal", "modern", "almanac", "upland", "loom"]) {
+      await load({ "diary.style": style, "diary.theme": "dark" });
+      await size(420, 900);
+      await run(() => document.querySelector("#open-settings").click()); await wait(300);
+      for (const pane of ["look", "text", "keys", "ai"]) {
+        await run((p) => document.getElementById("tab-" + p).click(), pane); await wait(250);
+        const seen = await run((p) => {
+          const P = document.getElementById("pane-" + p), r = P.getBoundingClientRect(), out = [];
+          for (const n of P.querySelectorAll(".seg, button, input, .lbl, label")) {
+            if (n.closest("[hidden], [aria-hidden=true]")) continue;
+            const b = n.getBoundingClientRect();
+            if (b.width && (b.left < r.left - 0.5 || b.right > r.right + 0.5)) out.push((n.id || n.textContent.trim()).slice(0, 30));
+          }
+          return { wide: P.scrollWidth - P.clientWidth, out };
+        }, pane);
+        if (seen.wide > 1 || seen.out.length) bad.push([style, pane, seen]);
+      }
+      await run(() => document.querySelector("#settings").close()); await wait(150);
+    }
+    await size(980);
+    return [!bad.length, ...bad];
+  });
   // a passing message in a small window has the bar to itself, and "not saved" is never hidden with the count
   await check("small-window", async () => {
     await load(); await size(420);

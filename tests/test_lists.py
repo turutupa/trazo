@@ -70,6 +70,8 @@ class Page(unittest.TestCase):
         self.assertTrue(ok, f"{name}: {more}")
 
     def test_the_word_at_the_foot_in_every_style(self): self.check("word")
+    def test_a_long_message_keeps_to_one_line(self): self.check("long-message")
+    def test_settings_fit_a_narrow_window(self): self.check("narrow-settings")
     def test_what_gives_way_in_a_small_window(self): self.check("small-window")
     def test_its_tooltip_names_the_key(self): self.check("tip")
     def test_open_browse_and_close_by_mouse(self): self.check("browse")
