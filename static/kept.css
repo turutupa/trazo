@@ -7,6 +7,8 @@
   --size: var(--kp-fs); --L: var(--kp-L); --lh: calc(var(--kp-L) / var(--kp-fs)); --gap: 0px; --blank: var(--L);
   position: fixed; z-index: 7; left: var(--kp-x); width: var(--kp-w); top: 40px; bottom: 62px; color: var(--past-ink); display: none; }
 .kp-sheet:is(.on, .leave) { display: block; }
+/* the timeline, opened over it, lies over it: in a narrow window its leaf reaches into the page */
+html[data-dt] .kp-sheet { z-index: 6; }
 .kp-back { position: absolute; inset: 0; }
 .kp-scroll { position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; padding: calc(var(--kp-py) + var(--L) + 10px) var(--kp-px) 0;
   -webkit-mask: linear-gradient(#000 calc(100% - 44px), transparent calc(100% - 8px)); mask: linear-gradient(#000 calc(100% - 44px), transparent calc(100% - 8px)); }

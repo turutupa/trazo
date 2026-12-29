@@ -232,7 +232,8 @@ try {
   // edge, its line ran beside the page's own as a double one. It stays inside the window.
   await check("menu-edge", async () => {
     const bad = [];
-    for (const style of ["terminal", "modern", "almanac", "upland", "loom"]) for (const tone of ["light", "dark"]) {
+    // (the tone changes no place: one each)
+    for (const style of ["terminal", "modern", "almanac", "upland", "loom"]) for (const tone of [style === "terminal" ? "dark" : "light"]) {
       await load({ "diary.style": style, "diary.theme": tone });
       for (const w of [420, 980]) {
         await size(w, 712); await wait(120); await point(WORD); await wait(150); await point(NAME);
@@ -241,6 +242,25 @@ try {
         if (!m || m.air < (style === "upland" ? 24 : 0) + 12 || Math.abs(m.hang) > 1 || !m.inside) bad.push([style, tone, w, m]);
         await point(NAME); await point(SHUT); await wait(250);
       }
+    }
+    await size(980);
+    return [!bad.length, ...bad];
+  });
+
+  // the timeline opened over the page lies over it, all of its leaf in sight, in a window narrow enough for them to meet;
+  // Escape closes the timeline first and gives the page back its place
+  await check("under-timeline", async () => {
+    const bad = [];
+    for (const style of ["terminal", "modern", "almanac", "upland", "loom"]) {
+      await load({ "diary.style": style }); await size(760, 712); await point(WORD); await wait(150);
+      await press("<C-g>"); await wait(400);
+      const seen = await run(() => { const r = document.querySelector(".dt-leaf").getBoundingClientRect(), s = document.querySelector(".kp-sheet").getBoundingClientRect();
+        const pts = [[r.left + 4, r.top + r.height / 2], [r.left + 4, r.top + 4], [r.left + r.width / 2, r.bottom - 4]];
+        return { meet: r.left < s.right, seen: pts.every(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".dt")) }; });
+      await press("<Esc>"); await wait(300);
+      const after = await run(() => [isOpen(), where(), getComputedStyle(document.querySelector(".kp-sheet")).zIndex]);
+      if (!seen.meet || !seen.seen || !after[0] || after[1] !== "lists") bad.push([style, seen, after]);
+      await point(SHUT); await wait(250);
     }
     await size(980);
     return [!bad.length, ...bad];

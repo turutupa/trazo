@@ -78,6 +78,7 @@ class Page(unittest.TestCase):
     def test_its_words_end_above_uplands_view(self): self.check("above-the-view")
     def test_a_list_gone_to_shows_its_name_once(self): self.check("one-name")
     def test_the_menu_of_lists_clear_of_the_page_edge(self): self.check("menu-edge")
+    def test_the_timeline_lies_over_the_page(self): self.check("under-timeline")
     def test_a_new_list_in_vim(self): self.check("new-vim")
     def test_a_new_list_with_plain_keys(self): self.check("new-plain")
     def test_a_new_list_with_emacs_keys(self): self.check("new-emacs")
