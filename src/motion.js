@@ -19,6 +19,7 @@ import terminal from "./motion-terminal.js";
 import almanac from "./motion-almanac.js";
 import upland from "./motion-upland.js";
 import { days } from "./day.js";
+import { systemDark } from "./look.js";
 // (Modern and Loom: nothing at rest, only what happens from day to day)
 const none = () => ({ stop() {} });
 const SCENES = { terminal, modern: none, loom: none, almanac, upland }, REST = 4000;
@@ -53,8 +54,9 @@ export function motion(host) {
   // another window in use, or this one again: a moment later, when the focus has settled
   let looking = 0;
   const look = () => { clearTimeout(looking); looking = setTimeout(() => { looking = 0; const was = away; away = !document.hasFocus(); if (away !== was) run?.rest?.(away); update(); }, 50); };
-  const AROUND = [[still, "change"], [document, "visibilitychange"], [window, "focus"], [window, "blur"], [window, "resize"]];
-  // only while it is on does it listen for the system's choice, a hidden window, the focus and the window's size
+  // (systemDark: with Auto light or dark, the page's tone has changed by then, look.js listening first; the scene is drawn again in it)
+  const AROUND = [[still, "change"], [systemDark, "change"], [document, "visibilitychange"], [window, "focus"], [window, "blur"], [window, "resize"]];
+  // only while it is on does it listen for the system's choices, a hidden window, the focus and the window's size
   function watch(want) {
     if (want === watching) return; watching = want;
     for (const [t, type] of AROUND) (want ? t.addEventListener : t.removeEventListener).call(t, type, type === "focus" || type === "blur" ? look : update);

@@ -220,6 +220,18 @@ try {
       await press("<Esc>"); await wait(100); await press("k"); await wait(300); await press("j"); await wait(900);
       return { made, glowed, gone: await run(() => window.__gone.filter((e) => !e.isConnected).length), kept: await run((q) => window.__gone.filter((e) => e.querySelector(q)).length, LAYERS), errors: errors.splice(0) };
     },
+    // Auto light or dark, the system going from light to dark and back while the scene runs: [the page's tone, the scene that runs]
+    async scheme({ style }) {
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }, { name: "prefers-color-scheme", value: "light" }] });
+      await open({ "diary.style": style, "diary.theme": "auto", "diary.motion": "on" });
+      const see = () => run(() => [document.documentElement.dataset.tone, window.__cwMotion.running()]);
+      const media = (v) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }, { name: "prefers-color-scheme", value: v }] });
+      const r = { light: await see() };
+      await media("dark"); await wait(400); r.dark = await see();
+      await media("light"); await wait(400); r.back = await see();
+      await send("Emulation.setEmulatedMedia", { features: [] });
+      return { ...r, errors: errors.splice(0) };
+    },
     // Settings' topics at one width, each topic open in turn: whether the row has more than it shows (and a bar to scroll
     // it), where each tab and the close chip stand, the tabs' names as read out, and which one has the focus
     async topics({ width }) {

@@ -120,6 +120,7 @@ class Motion(unittest.TestCase):
         cls.cross["plain"], cls.cross["emacs"] = got.pop(0), got.pop(0)
         cls.said = {(s, w): got.pop(0) for s in STYLES for w in (420, 760)}
         cls.released = real.run([["released"]])[0]
+        cls.scheme = dict(zip(("almanac", "terminal", "upland"), real.run([["scheme", {"style": s}] for s in ("almanac", "terminal", "upland")])))
         cls.topics = dict(zip((420, 520, 760, 1300), real.run([["topics", {"width": w}] for w in (420, 520, 760, 1300)])))
 
     # ---- off: nothing
@@ -227,6 +228,15 @@ class Motion(unittest.TestCase):
         r = self.released
         self.assertEqual([r["made"], r["glowed"], r["gone"], r["errors"]], [3, 3, 3, []])
         self.assertEqual(r["kept"], 0)
+
+    def test_auto_light_or_dark_draws_the_scene_again_in_the_new_tone(self):
+        for style, r in self.scheme.items():
+            with self.subTest(style):
+                self.assertEqual(r["errors"], [])
+                for tone in ("light", "dark"):
+                    when = "back" if tone == "light" else "dark"
+                    self.assertEqual(r[when][0], tone)
+                    self.assertTrue(r[when][1].startswith(f"{style},{tone},"), r[when])
 
     def test_the_topics_fit_with_no_bar_and_clear_of_the_close_chip(self):
         for width, panes in self.topics.items():
