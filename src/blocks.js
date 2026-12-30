@@ -450,13 +450,17 @@ function quoteBackspace(view) {
 // ---------------- links ----------------
 const MDLINK = /(?<!!)\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
 const BARE = /\bhttps?:\/\/[^\s<>"'`]+/g;
+const GLUED = /https?:\/\/[^\s<>"'`]+/g;        // (with marks never shown: the space before a link taken away does not bring its address out)
 // Every link in a line of text: { from, to, url, label, named } (offsets in the line).
 export function linkSpans(text) {
   const out = [];
   MDLINK.lastIndex = 0;
   for (let m; (m = MDLINK.exec(text));) out.push({ from: m.index, to: m.index + m[0].length, url: m[2], label: m[1], named: true });
-  BARE.lastIndex = 0;
-  for (let m; (m = BARE.exec(text));) {
+  const clean = cleanMarks(), bare = clean ? GLUED : BARE;
+  bare.lastIndex = 0;
+  for (let m; (m = bare.exec(text));) {
+    const over = clean && out.find((s) => s.named && m.index > s.from && m.index < s.to);
+    if (over) { bare.lastIndex = over.to; continue; }     // (that link's own address; another may stand right after it)
     let url = m[0];
     // trailing punctuation (and a closing ** or ~~) belongs to the sentence; a closing bracket only when the address has no opening one
     while (/[.,;:!?'")\]*~]$/.test(url) && !(url.endsWith(")") && (url.match(/\(/g) || []).length >= (url.match(/\)/g) || []).length)) url = url.slice(0, -1);
@@ -513,7 +517,7 @@ class LinkWidget extends WidgetType {
     a.textContent = this.label; a.insertAdjacentHTML("beforeend", ICON.out);
     a.onmousedown = (e) => { if (e.button === 0) e.preventDefault(); };
     a.onclick = (e) => { e.preventDefault(); hideTip(); openUrl(this.url); };
-    a.onmouseenter = () => showTip(a, this.url, view);
+    a.onmouseenter = (e) => { if (!e.buttons || !cleanMarks()) showTip(a, this.url, view); };      // (not while a selection is drawn over it: the note would be in its way)
     a.onmouseleave = leaveTip;
     return a;
   }

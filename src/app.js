@@ -148,7 +148,7 @@ function applyText() {
 }
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
-const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.bydate", MOTION_KEY, MARKS_KEY];
+const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.bydate", MARKS_KEY, MOTION_KEY];
 // Vim or Emacs keys are a choice, off unless picked in Settings → Keys. A compartment swaps them in and out of every
 // open day. The question keys (Ctrl-y, Ctrl-e) only act while a question shows, so Emacs keeps yank and end-of-line.
 const vimKeys = new Compartment();
@@ -304,10 +304,11 @@ class Tag extends WidgetType {
     el.innerHTML = this.kind === "feel" ? `${ICON.feel}Feeling` : `${ICON.lock}Private, the AI never reads this day`;
     return el;
   }
-  ignoreEvent() { return this.kind !== "memory"; }
+  ignoreEvent() { return this.kind !== "memory" && !cleanMarks(); }      // (with marks never shown a click on it goes to its words)
 }
 class Pause extends WidgetType {
   eq() { return true; }
+  ignoreEvent() { return !cleanMarks(); }
   toDOM() { const s = document.createElement("span"); s.className = "pause-dots"; s.textContent = "· · ·"; s.setAttribute("aria-label", "pause"); return s; }
 }
 // A day can hold several entries, only when the writer asks for one ("New entry" under today's last card, "/new" or
@@ -375,8 +376,6 @@ const TASK = /^(\s*)- \[( |x|X)\]\s?/;
 const hide = Decoration.replace({});
 const lineDeco = (cls) => Decoration.line({ class: cls });
 const NOTE = /^~(?!~)\s*/;             // a note under the date (not ~~struck~~ words)
-const noteOf = (t) => (cleanMarks() ? /^~(?!~)\s/ : NOTE).exec(t);      // (its mark never shown, a ~ is a letter until its space, and a further space is one of the words)
-const headOf = (t) => (cleanMarks() ? /^#{1,3}\s/ : /^#{1,3}\s+/).exec(t);
 const CALLOUT = /^>\s*\[!(feel|memory|q|private)\]\s?/i;
 
 // ---------------- lists: "- ", "* ", "1. ", "a. " at a line start; two spaces more per level ----------------
@@ -530,6 +529,10 @@ function inlineMarks(b, text, base, heads, margin) {
     i = j;
   }
 }
+// A heading's and a note's mark. With marks never shown one space ends it: a further one is of the words, where it can be
+// seen, and a ~ is a letter until its space.
+const headOf = (t) => (cleanMarks() ? /^#{1,3}\s/ : /^#{1,3}\s+/).exec(t);
+const noteOf = (t) => (cleanMarks() ? /^~(?!~)\s/ : NOTE).exec(t);
 // Where a line's own words start, after its bullet, #, ~ or "> "; -1 for a line with no words of its own to mark: a
 // table's, a photo's, a pause, a memory's link, an entry's time.
 function textStart(state, line) {
@@ -540,7 +543,8 @@ function textStart(state, line) {
   return (m || QUOTE.exec(t) || TASK.exec(t) || LIST.exec(t) || headOf(t) || noteOf(t) || [""])[0].length;
 }
 formatHost({ keysMode, textStart });
-blockHost({ ownWords: (state, line) => textStart(state, line) >= 0, textFrom: (line) => (cleanMarks() ? hiddenIn(line.text).lead : 0) });
+blockHost({ ownWords: (state, line) => textStart(state, line) >= 0, textFrom: (line) => (cleanMarks() ? hiddenIn(line.text).lead : 0),
+  linkIn: (line, p) => cleanMarks() && hiddenIn(line.text).links.find((l) => p > l.from && p < l.to) });
 
 // How a blank line is drawn, by the words around it alone, never by the cursor or a selection: moving about changes no
 // line's height. The first of a run of blank lines is the paragraph gap (Settings → Paragraph gap; with a gap of nothing
