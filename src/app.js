@@ -58,7 +58,7 @@ const FONTS = {
                     note: "IBM Plex Mono: a calm, open monospace made for long writing; the face iA Writer's own font grew from." },
 };
 const TEXT_DEFAULTS = { font: "literata", weight: 400, size: 19, lh: 1.65, track: 0, para: 0.7, col: 720, ink: "regular", align: "left",
-  cursor: "soft", caret: "smooth", line: 50 };
+  cursor: "soft", caret: "smooth", line: 50, follow: "early" };
 // The reading font, described like the ones above. The writer's own (font "own") is kept beside the choice, its name in
 // `own` and its weights in `ownw`, so it is still there after a while with another font. While it is not on this PC,
 // Literata, behind it in the CSS, stands in.
@@ -97,6 +97,13 @@ const SLIDERS = [
 // How far down the window the line being written may get before the page moves up with it, in % (100: the page only
 // moves at its lower edge).
 const LINE_HIGHEST = 10, LINE_OFF = 100;
+// How far from the window's edges the page begins to follow a cursor that is moved: that many lines, and never more than
+// that part of the window, so a low one keeps room to move in
+const FOLLOWS = { edge: [0, 0], early: [4, .25], earlier: [8, .38], centre: [Infinity, .5] };
+const FOLLOW_NAMES = [["edge", "Edge"], ["early", "Early"], ["earlier", "Earlier"], ["centre", "Centred"]];
+const FOLLOW_WHY = { edge: "the page waits until the cursor is at the edge.", early: "about four lines stay in sight above and below.",
+  earlier: "about eight lines stay in sight above and below.", centre: "the cursor stays in the middle." };
+const followRoom = (tall, line) => { const [n, most] = FOLLOWS[text.follow]; return Math.min(n * line, tall * most) || 0; };
 const lineLabel = (v) => (v === LINE_OFF ? "Off" : v === 50 ? "Middle" : `${v}% down`);
 function loadText() {
   let t = {};
@@ -112,6 +119,7 @@ function loadText() {
   t.weight = fitWeight(readingFont(t), t.weight);
   if (!["soft", "block", "line"].includes(t.cursor)) t.cursor = TEXT_DEFAULTS.cursor;
   if (!["instant", "smooth"].includes(t.caret)) t.caret = TEXT_DEFAULTS.caret;
+  if (!Object.hasOwn(FOLLOWS, t.follow)) t.follow = TEXT_DEFAULTS.follow;
   t.line = typeof t.line === "number" && t.line >= LINE_HIGHEST && t.line <= LINE_OFF ? t.line : TEXT_DEFAULTS.line;
   return t;
 }
@@ -618,7 +626,7 @@ const preview = ViewPlugin.fromClass(class {
 
 // ---------------- the slash menu: "/" at the start of a line offers the diary's pieces (src/slash.js) ----------------
 const slash = createSlash({
-  lineRests: (view, y) => (following?.view === view ? y - lineOff(view, y) : y),
+  lineRests: (view, y) => (following?.view === view && !following.moved ? y - lineOff(view, y) : y),
   svg, clock, months: MONTHS, longDate, shortDate, addDays, TASK, LIST, indentLevel, keysMode, toast,
   today: () => today || localToday(),
   addMonths: (d, n) => { const t = parse(d); const day = t.getUTCDate(); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() + n);
@@ -1692,20 +1700,40 @@ function lineOff(view, y) {
   const left = y - lineGoal(view);
   return left > 0 ? left : view.state.sliceDoc(view.state.selection.main.head).trim() ? 0 : Math.max(left, -scrollY);
 }
-function followLine(view) {
-  if (text.line === LINE_OFF || following?.view === view) { if (following) following.again = true; return; }
+// moved: the cursor went somewhere and nothing was written. The page then begins to follow before the line is at the window's
+// edge (Settings → Text → "Follow the cursor"): in step with it, line by line, also with a key held down, and by the
+// same glide only where there is further to go
+let keyAt = -1e9;                        // the last key pressed: only what a key moves is followed, never a click
+addEventListener("keydown", () => { keyAt = performance.now(); }, true);
+function moveOff(view, y) {
+  const { top, bar } = edges(), low = innerHeight - bar, room = cursorRoom(view), half = view.defaultLineHeight / 2, keep = followRoom(low - top, view.defaultLineHeight);
+  let hi = Math.max(room.top, top + keep) + half, lo = Math.min(innerHeight - room.bottom, low - keep) - half;
+  if (hi > lo) hi = lo = Math.max(room.top + half, Math.min((top + low) / 2, innerHeight - room.bottom - half));
+  // (the page is moved up only as far as there are days above, and down as far as there is page below)
+  return y < hi ? Math.max(y - hi, -scrollY) : y > lo ? Math.min(y - lo, Math.max(0, scrollRange() - scrollY)) : 0;
+}
+function followMove(view) {
+  const now = performance.now();
+  if (text.follow === "edge" || now - keyAt > 150 || glide || now - jumpedAt < 250) return;      // (a jump has its own place for the page)
+  followLine(view, true);
+}
+function followLine(view, moved = false) {
+  if (!moved && text.line === LINE_OFF) { if (following) following.stop(); return; }
+  if (following?.view === view) { following.again = true; following.moved = moved; return; }
   following?.stop();
   let raf = 0, t0 = 0, by = 0, short = 0, at = 0, seen = 0, off = () => {};
-  const f = following = { view, again: true, stop() { cancelAnimationFrame(raf); off(); if (following === f) following = null; } };
+  const f = following = { view, moved, again: true, stop() { cancelAnimationFrame(raf); off(); if (following === f) following = null; } };
   const step = (now) => {
     const { head } = view.state.selection.main;
-    if (glide || !writing(view) || (!f.again && head !== at)) return f.stop();     // (moved without writing: where it goes is its own)
+    if (glide || !(f.moved ? view.dom.isConnected && view.dom.contains(document.activeElement) : writing(view)) || (!f.again && head !== at)) return f.stop();     // (moved without writing: where it goes is its own)
     at = head;
-    const y = caretY(view, true), goal = lineGoal(view);
+    let y = caretY(view, true); const offNow = f.moved ? moveOff : lineOff, goal = y == null ? 0 : f.moved ? y - moveOff(view, y) : lineGoal(view);
     if (y == null) return f.stop();
     if (f.again) {                                   // a key since the last frame: on from here
-      const left = lineOff(view, y), due = t0 ? by * (1 - Math.min(1, (now - t0) / ms)) ** 3 : 0;
+      let left = offNow(view, y); const due = t0 ? by * (1 - Math.min(1, (now - t0) / ms)) ** 3 : 0;
       f.again = false;
+      // (a line further: that at once, and what is left of a glide goes on)
+      if (f.moved && Math.abs(left - due) <= 2.5 * view.defaultLineHeight) { const was = y; holdPage(left - due); y = caretY(view, true) ?? was; left = offNow(view, y); if (Math.abs(due) < 1) return f.stop(); }
       if (Math.abs(left) < 1) return f.stop();
       short = left - (y - goal);                     // (what the page above cannot give)
       letGo();
@@ -2020,6 +2048,7 @@ function crossTo(view, dir, insert = false) {
     if (t.day !== e.day) { turnSound(keyHeld); move.crossed(t, e, keyHeld); }    // into another day: its sound, as { and } have, and its gesture at the date
     putCursor(t.view, dir > 0 ? "start" : "end", insert);
     t.view.dispatch({ effects: EditorView.scrollIntoView(t.view.state.selection.main.head, { y: "nearest", yMargin: 90 }) });
+    followMove(t.view);
     return true;
   };
   const next = e.day.entries[e.day.entries.indexOf(e) + dir];
@@ -2137,6 +2166,7 @@ function addEntry(day, text, time, labels) {
               if (document.hasFocus() && !dlg.open && !timeline.isOpen() && !view.hasFocus && view.dom.isConnected && !view.state.doc.toString().trim()) removeEntry(card);
             }, 0);
           }
+          if (u.selectionSet && !u.docChanged && !u.transactions.some((t) => t.isUserEvent("select.pointer"))) followMove(u.view);
           if (!u.docChanged) return;
           if (atCaret(u)) followLine(u.view);
           keySound();
@@ -2417,9 +2447,16 @@ function shownText(line) {
 }
 // the AI's state has its own ember in the footer; the status names it only when there is no ember to show
 const wordsToday = () => `${wordsSaid(wordsOf(cards.get(today)))} today`;
+// ("questions off" is a button: a click opens Settings where they are turned on)
+const aiWord = Object.assign(document.createElement("button"), { type: "button", className: "ai-word" });
+aiWord.onmousedown = (e) => e.preventDefault();      // keep the writer's cursor where it was
+aiWord.onclick = () => openSettings("ai");
 function status(msg) {
   $("#status").classList.toggle("count", !msg || msg === "saving…");      // (only the word count: it gives way in a small window)
-  $("#status").textContent = msg || ($("#ai-chip").hidden && ai !== undefined ? `${wordsToday()} · ${aiState().chip}` : wordsToday());
+  const says = msg || wordsToday(), word = !msg && $("#ai-chip").hidden && ai !== undefined ? aiState().chip : "";
+  if ($("#status").textContent === (word ? `${says} · ${word}` : says)) return;      // (put in again, the button would lose a press or the focus)
+  aiWord.textContent = word;
+  $("#status").replaceChildren(word ? `${says} · ` : says, ...(word ? [aiWord] : []));
 }
 let modeTimerActive = false;
 // (act: { label, run }, something to do about it, a button after the words; they stay a little longer then)
@@ -3020,6 +3057,8 @@ function renderText() {
 // "While writing", at the foot of Text: how the cursor moves, and how far down the window the line may get
 function renderWriting() {
   segRadios($("#caret"), [["smooth", "Smooth"], ["instant", "Instant"]], text.caret, "w", (v) => setText({ caret: v }));
+  segRadios($("#follow"), FOLLOW_NAMES, text.follow, "f", (v) => setText({ follow: v }));
+  $("#follow-note").textContent = `When you move without writing, ${FOLLOW_WHY[text.follow]}`;
   const line = $("#line"), out = $("#line-out");
   const show = () => { out.textContent = lineLabel(text.line); line.setAttribute("aria-valuetext", out.textContent); line.style.setProperty("--f", String((text.line - LINE_HIGHEST) / (LINE_OFF - LINE_HIGHEST))); };
   line.value = text.line; show();
@@ -3897,6 +3936,7 @@ const smoothCursor = smoothCaret({
 let keptSaid = 0;
 const keptDay = () => focusedEntry() || (lastView?.dom.isConnected && entryOf(lastView)) || cards.get(today)?.entries.at(-1) || null;
 const keptPage = kept({
+  followRoom,
   extensions: () => [
     blockKeys, slashKeys, formatKeys, blockExtensions(), markTyped,
     Prec.highest(keymap.of([
@@ -3934,6 +3974,8 @@ const keptPage = kept({
   size: () => text.size,
   blocked: () => dlg.open || daysEl.hidden,
 });
+keptPage.tipped(aiWord, () => (ai && !settings.ai ? "Turn questions on in Settings" : "Open the AI settings"), () => "");
+keptPage.tipped($("#open-settings"), () => "Open settings", () => "Ctrl+,");        // (as the word "Notes" beside it has)
 // "Keep this" in the ⋯ of a table or a photo of a day
 keepHost({ can: (view) => !!cardOf(view)?.date, keep: (view, words, by) => keptPage.keepLine(words, cardOf(view).date, (by || view.dom).getBoundingClientRect()) });
 

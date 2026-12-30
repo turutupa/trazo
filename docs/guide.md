@@ -199,6 +199,11 @@ you write at the end of a card, the page moves up or down to keep it there (down
 When you change something further up in a card, the page moves only if the line would sink below that height. Clicking moves
 nothing, and in vim only insert mode does. "Off", at the right end, lets the line go down to the window's edge.
 
+"Follow the cursor" (Settings → Text, under "Writing line") is for when you only move about, with the arrows or with
+vim or Emacs keys: how near the window's edge the cursor comes before the page moves along. "Early", the default, keeps about
+four lines in sight above and below it, "Earlier" about eight, "Centred" keeps the cursor's line in the middle, and "Edge"
+waits as long as it can. In a low window it is less, so there is always room to move. A click never moves the page.
+
 "Cursor while writing" (Settings → Text, with any keys) is Smooth, the default, or Instant. Smooth: the cursor glides
 to its place as you type, delete, move or click, in every vim mode too, in about a tenth of a second (a little longer
 across the card), and keeps up with a held key. Scrolling and changes of font stay instant, and so does everything with

@@ -186,6 +186,24 @@ try {
     await size(980);
     return [seen.join() === "false,false,true,true", ...seen];
   });
+  // ---- "questions off" (or "on", with a model server of one's own) at the foot is a button: a click opens Settings on the AI's page, and the cursor stays with the day
+  await check("questions-off", async () => {
+    const out = [];
+    for (const style of ["terminal", "modern", "almanac", "upland", "loom"]) {
+      const off = style !== "modern";        // (the server the tests run has questions on: here the page is told they are off)
+      const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `if (${off}) { const g = window.fetch; window.fetch = async (u, o) => { const r = await g(u, o); return u === "/api/settings" ? new Response(JSON.stringify({ ...await r.json(), external: false, selected: "off", models: [] })) : r; }; }` });
+      await load({ "diary.style": style }); await size(1300); await wait(200);
+      const OFF = `document.querySelector("#status .ai-word")`, before = await run(() => [document.querySelector("#status").textContent, where()]);
+      await point(OFF, false); await wait(700);
+      const tip = await run(() => document.querySelector(".cw-tip")?.textContent);
+      await point(OFF); await wait(200);
+      const opened = await run(() => [!!document.querySelector("dialog[open]"), document.querySelector('#topics [aria-selected="true"]')?.dataset.pane || document.querySelector('#topics [aria-selected="true"]')?.textContent]);
+      await press("<Esc>"); await wait(400);
+      out.push([off, before, tip, opened, await run(() => where())]);
+      await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    }
+    return [out.every(([off, [says, at], tip, [open, pane], back]) => says.endsWith(off ? " · questions off" : " · questions on") && tip === (off ? "Turn questions on in Settings" : "Open the AI settings") && open && /^ai/i.test(pane.trim()) && back === at), ...out];
+  });
   await check("tip", async () => {
     await load();
     await point(WORD, false); await wait(700);
@@ -193,7 +211,10 @@ try {
     await mouse("mouseMoved", 5, 5); await wait(50); const gone = await run(() => !document.querySelector(".cw-tip"));
     await load({ "diary.keys": "emacs" }); await point(WORD, false); await wait(700);
     const b = await run(() => document.querySelector(".cw-tip")?.textContent);
-    return [!!a && a[0].includes("Ctrl+K") && a[1] && a[2] && gone && !!b && !b.includes("Ctrl"), a, gone, b];
+    // Settings, at the other end of the bar, has one like it (and not the system's own as well)
+    await mouse("mouseMoved", 5, 5); await wait(50); await point(`document.querySelector("#open-settings")`, false); await wait(700);
+    const c = await run(() => { const t = [...document.querySelectorAll(".cw-tip")], g = document.querySelector("#open-settings"), r = t[0]?.getBoundingClientRect(); return t.length && [t.length, t[0].textContent, r.bottom <= g.getBoundingClientRect().top, r.right <= innerWidth, g.hasAttribute("title")]; });
+    return [!!a && a[0].includes("Ctrl+K") && a[1] && a[2] && gone && !!b && !b.includes("Ctrl") && String(c) === "1,Open settingsCtrl+,,true,true,false", a, gone, b, c];
   });
 
   // ---- open, browse and close with the mouse; the day's words never move
@@ -370,7 +391,7 @@ try {
     await press("i/keep"); await wait(250); const hint = await run(() => document.querySelector(".pop.slash")?.textContent || "");
     await press("<CR>"); await wait(400); await press("<CR>"); await wait(1000);
     const text = fs.readFileSync(file, "utf8");
-    return [/^# Birds\n- The house is quiet\. \[[^\]]+\]\([^)]+\)\n\n# Films\n- a\n$/.test(text) && hint.includes("to a list") && !hint.includes("Kept"), text, hint];
+    return [/^# Birds\n- The house is quiet\. \[[^\]]+\]\([^)]+\)\n\n# Films\n- a\n$/.test(text) && hint.includes("to a note") && !hint.includes("Kept"), text, hint];
   });
   if (errors.length) out.errors = [false, ...errors];
 } catch (e) { failed = e; }

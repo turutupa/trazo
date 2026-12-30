@@ -4,7 +4,7 @@
 // A step is one of {keys: "gt14 mar 2025<CR>"} (vim's way of writing keys: <C-g>, <Esc>, <CR>, <BS>, <Up>, <Down>),
 // {js: "an expression"} (its value is kept), {until: "an expression", ms} (waits for it to be true; keeps whether it
 // was), {wait: ms}, {hold: "a regular expression"} (the page's requests to addresses that match it wait), {release: true}
-// (they go; keeps how many there were), {mouse: "an expression giving [x, y]"} (the pointer comes to rest there), {wheel: the same, dy} (the wheel turns there), {scroll: "top" | "bottom", until: "an expression"} (as a reader scrolling, a screenful at a time,
+// (they go; keeps how many there were), {mouse: "an expression giving [x, y]"} (the pointer comes to rest there), {click: the same}, {wheel: the same, dy} (the wheel turns there), {scroll: "top" | "bottom", until: "an expression"} (as a reader scrolling, a screenful at a time,
 // until the expression is true or the page ends), {shot: "a file"} (a picture of the window, PNG). Every fetch the page makes is kept in window.asked (its address).
 import { spawn } from "child_process";
 import fs from "fs";
@@ -77,6 +77,7 @@ try {
     for (const s of steps) {
       if (s.keys != null) { await press(s.keys); await wait(s.after ?? 60); }
       else if (s.mouse) { const [x, y] = await run(s.mouse); for (const d of [8, 4, 0]) await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x - d, y }); await wait(s.after ?? 60); }
+      else if (s.click) { const [x, y] = await run(s.click); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); await wait(s.after ?? 60); }
       else if (s.wheel) { const [x, y] = await run(s.wheel); await send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: s.dy || -100 }); await wait(s.after ?? 60); }
       else if (s.hold) { hold = new RegExp(s.hold); await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/*" }] }); }
       else if (s.release) { hold = null; const n = held.length; for (const requestId of held.splice(0)) await send("Fetch.continueRequest", { requestId }); await send("Fetch.disable"); keep(s, n); }

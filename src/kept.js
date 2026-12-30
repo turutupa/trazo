@@ -118,7 +118,11 @@ export function kept(host) {
   const extensions = [
     host.extensions(), days, noName,
     // the cursor's line keeps clear of the list's name at the top and of the fade at the foot
-    EditorView.scrollMargins.of(() => ({ top: scroller.offsetTop ? 0 : head.offsetTop + head.offsetHeight - 6 + soft(), bottom: 26 })),
+    // (and further, where the page follows the cursor sooner: Settings → Text)
+    EditorView.scrollMargins.of((v) => {
+      const top = scroller.offsetTop ? 0 : head.offsetTop + head.offsetHeight - 6 + soft(), more = Math.max(0, Math.min(host.followRoom(scroller.clientHeight - top - 26, v.defaultLineHeight), (scroller.clientHeight - top - 26 - v.defaultLineHeight) / 2));
+      return { top: top + more, bottom: 26 + more };
+    }),
     EditorView.contentAttributes.of(() => ({ "aria-label": cur ? titleOf(cur) : "Notes" })),
     EditorView.updateListener.of((u) => {
       if (u.focusChanged && u.view.hasFocus) host.showMode(u.view);
@@ -888,7 +892,7 @@ export function kept(host) {
 
   box.text = () => (book ? now() : null);         // (the whole page as it would be saved: the tests read it)
   rekey([]); box.dataset.at = "all"; name.textContent = "Notes";
-  return {
+  return { tipped,
     hop, scroll, page, owns, toName, keepFromSlash, keepLine, rekey, focus, save,
     show: (on = true) => show(on), keep: () => keep(),
     get view() { return view; }, get open() { return open; }, get beside() { return beside; }, get focused() { return inside(); },
