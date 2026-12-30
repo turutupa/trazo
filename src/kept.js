@@ -1,11 +1,11 @@
-// Lists: what stays, in two screens. One plain file beside the days (DIARY/kept.md, read and written through /api/kept;
+// Notes: what stays, in two screens. One plain file beside the days (DIARY/kept.md, read and written through /api/kept;
 // src/lists.js has its form), closed unless called for. It lies on the left: beside the page when the window has the
 // room, over it when not.
-// 1. All lists: a row for each, and "New list" after them. No text cursor: a list is opened, made, renamed, moved or
+// 1. All lists: a row for each, and "New note" after them. No text cursor: a list is opened, made, renamed, moved or
 //    deleted here, and a deletion can be undone.
 // 2. One list: its lines, in the days' own editor. Its name at the top is the way back (Escape, Ctrl+H, a click, or k from the
 //    first line and Enter).
-// Ctrl+K (or the word "Lists" at the foot) opens and closes it; Ctrl+H goes to it from the day and Ctrl+L back. "Keep this"
+// Ctrl+K (or the word "Notes" at the foot) opens and closes it; Ctrl+H goes to it from the day and Ctrl+L back. "Keep this"
 // (Ctrl+Shift+K in vim, the slash menu, or the ⋯ of a table or a photo) keeps the words selected, or the line the cursor
 // is on, in a list, with a plain link back to the day.
 // Nothing of it is built until it is first opened or something is kept.
@@ -14,12 +14,13 @@ import { EditorView, Decoration, WidgetType } from "@codemirror/view";
 import { Vim, getCM } from "@replit/codemirror-vim";
 import { deleteCharBackward } from "@codemirror/commands";
 import { openAtCaret } from "./blocks.js";
+// (In the code, and in the file's first comments, a note is a "list": they were called Lists until 2026-12-29.)
 import { parse, compose, renew, merge, apart, pair, looseText, isName, fenced, tidied, together, EMPTY } from "./lists.js";        // (two windows: each save names the page it was based on)
 import { saver, UNSAVED } from "./saver.js";
 
 const LINK = /\[([^\]]+)\]\((\d{4}-\d\d-\d\d)\.md\)/;
 const OLD = "diary.keptUnsaved";         // where a version before the saver put its words aside (see adopt)
-const LOOSE = "Not in a list";           // the row of what stands in no list
+const LOOSE = "Not in a note";           // the row of what stands in no list
 const POINT = /^\s*(?:[-*+] (?:\[[ xX]\] ?)?|\d{1,3}[.)] |> )/;       // a point's mark
 const short = (iso, now) => new Date(iso + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(iso.slice(0, 4) !== now.slice(0, 4) ? { year: "numeric" } : {}) });
 const long = (iso) => new Date(iso + "T12:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -39,14 +40,14 @@ const remote = { annotations: [Transaction.addToHistory.of(false), Transaction.r
 // day() ({ view, date } of the day being written, or null), go(date), say(text), toast(text, { label, run }), showMode(view),
 // mode(name) (vim's word at the foot, where no editor has the cursor), up(view, pos) (the place one row up on the screen,
 // or null), focusDay(), left() (where the page begins), size() (the text's size), today(), reduced(), blocked() (Settings or
-// the tag page is open: no keys of Lists), typed(update) (a key's sound, and the writing a scene in motion hears).
+// the tag page is open: no keys of Notes), typed(update) (a key's sound, and the writing a scene in motion hears).
 export function kept(host) {
   const D = document.documentElement.dataset, style = () => D.style || "modern";
-  const box = el("aside", "kp-sheet"), pop = el("div", "kp-pop"), live = el("div", "kp-live"), word = el("button", "kp-word", "Lists");
-  box.innerHTML = `<div class="kp-back"></div><div class="kp-scroll"><div class="kp-all" role="listbox" tabindex="-1" aria-label="All lists"></div>
+  const box = el("aside", "kp-sheet"), pop = el("div", "kp-pop"), live = el("div", "kp-live"), word = el("button", "kp-word", "Notes");
+  box.innerHTML = `<div class="kp-back"></div><div class="kp-scroll"><div class="kp-all" role="listbox" tabindex="-1" aria-label="All notes"></div>
     <div class="kp-one"><button class="kp-hint" type="button" tabindex="-1"></button><div class="kp-ed"></div></div></div>
-    <button class="kp-head" type="button" tabindex="-1"><b><i class="kp-mark"></i><span></span></b></button><button class="kp-x" type="button" tabindex="-1" aria-label="Close the lists"></button>`;
-  box.setAttribute("aria-label", "Lists"); box.inert = true;
+    <button class="kp-head" type="button" tabindex="-1"><b><i class="kp-mark"></i><span></span></b></button><button class="kp-x" type="button" tabindex="-1" aria-label="Close the notes"></button>`;
+  box.setAttribute("aria-label", "Notes"); box.inert = true;
   pop.setAttribute("role", "listbox"); live.setAttribute("aria-live", "polite");
   word.type = "button"; word.setAttribute("aria-expanded", "false");          // (its aria-keyshortcuts: see rekey)
   document.body.append(box, pop, live); document.querySelector("#mode").after(word);
@@ -58,7 +59,7 @@ export function kept(host) {
   let book = null;
   let screen = "all";          // "all" | "one"
   let cur = null;              // the list whose lines the editor has
-  let sel = null;              // on the first screen: the row one is on (null: "New list")
+  let sel = null;              // on the first screen: the row one is on (null: "New note")
   let last = null;             // the list last opened or kept in
   let edit = null;             // a name being written: { list: null for a new one, input, keep: what goes into the new list }
   let touched = false;         // written in since it was opened
@@ -94,7 +95,7 @@ export function kept(host) {
   // those line by line, and a line cut in two would be walked twice)
   const days = StateField.define({ create: marks, update: (v, tr) => (tr.docChanged ? marks(tr.state) : v), provide: (f) => EditorView.decorations.from(f, (d) => () => d) });
   // "# " is how the file says that a list starts: written (or pasted) inside one it becomes a small heading, "## ", so
-  // that only "New list" makes a list. In a block of code it stays what it is; where such a block is opened up (its last
+  // that only "New note" makes a list. In a block of code it stays what it is; where such a block is opened up (its last
   // line deleted), what was code in it is a line like any other. One "#" of a small heading's two taken away: the
   // heading's mark goes, the words stay (put back, the "#" could never be deleted)
   const noName = EditorState.transactionFilter.of((tr) => {
@@ -118,7 +119,7 @@ export function kept(host) {
     host.extensions(), days, noName,
     // the cursor's line keeps clear of the list's name at the top and of the fade at the foot
     EditorView.scrollMargins.of(() => ({ top: scroller.offsetTop ? 0 : head.offsetTop + head.offsetHeight - 6 + soft(), bottom: 26 })),
-    EditorView.contentAttributes.of(() => ({ "aria-label": cur ? titleOf(cur) : "Lists" })),
+    EditorView.contentAttributes.of(() => ({ "aria-label": cur ? titleOf(cur) : "Notes" })),
     EditorView.updateListener.of((u) => {
       if (u.focusChanged && u.view.hasFocus) host.showMode(u.view);
       if (!u.docChanged || !cur) return;
@@ -149,7 +150,7 @@ export function kept(host) {
       sel = rows()[0] || null;
       sv.begin();
       return view;
-    }, () => { loading = null; host.toast("The lists could not be read"); return null; });
+    }, () => { loading = null; host.toast("The notes could not be read"); return null; });
   }
   const vim = () => getCM(view)?.state.vim;
   const normal = () => { if (vim()?.insertMode || vim()?.visualMode) Vim.handleKey(getCM(view), "<Esc>", "user"); };
@@ -157,7 +158,7 @@ export function kept(host) {
   const tick = (pos) => { const L = view.state.doc.lineAt(pos), m = L.text.match(/^(\s*)- \[([ xX])\]/); if (m) view.dispatch({ changes: { from: L.from + m[1].length + 3, to: L.from + m[1].length + 4, insert: m[2] === " " ? "x" : " " }, userEvent: "input" }); return !!m; };
 
   // ---- saving, as safely as a day: a moment after the writing stops, at once when the window is left, again after a failure
-  // All of it is the saver's (src/saver.js, where the rules are): here is only how Lists is written, read and shown.
+  // All of it is the saver's (src/saver.js, where the rules are): here is only how Notes is written, read and shown.
   const now = () => compose(book);
   let diary = "";         // which diary the server serves (the storage belongs to the address, and another may be served there)
   // A write sent as the window is left must be allowed to outlive it (keepalive), but the browser takes no more than 64 KiB
@@ -179,7 +180,7 @@ export function kept(host) {
     get: () => fetch("/api/kept").then((r) => r.json()).then((r) => (diary && r.diary !== diary ? Promise.reject() : r)),
     show: (to) => replace(to),        // (what another window or hand wrote, joined with what is written here)
     // (the words are put aside at once, not only when the window is left: a window that dies now still leaves them)
-    on: (what, { aside }) => { if (what === "failed") host.say(aside ? "Lists not saved, will retry" : "Lists not saved, will retry; no copy could be put aside"); },
+    on: (what, { aside }) => { if (what === "failed") host.say(aside ? "Notes not saved, will retry" : "Notes not saved, will retry; no copy could be put aside"); },
   });
   const save = () => (book ? sv.save() : undefined);
   // Copies put aside by a version before the saver (under OLD: { id, text, base, sent, diary }): this diary's are handed
@@ -225,7 +226,7 @@ export function kept(host) {
     draw();
   }
   // The window is left, hidden or closed: what is not saved goes at once (keepalive lets it finish after a close), and is
-  // put aside too, in case it is refused while nobody is left: the next opening of Lists brings it in.
+  // put aside too, in case it is refused while nobody is left: the next opening of Notes brings it in.
   const flush = () => { if (book) sv.leave(); };
   // back in this window: what another window saved meanwhile is read in, when nothing here waits to be saved
   const fresh = () => { if (book) sv.refresh(); };
@@ -241,8 +242,8 @@ export function kept(host) {
     if (!book) return;
     const single = screen === "one";
     box.dataset.at = screen;
-    name.textContent = single ? titleOf(cur) : "Lists";
-    head.setAttribute("aria-label", single ? `${titleOf(cur)}: back to all lists` : "Lists"); head.setAttribute("aria-disabled", String(!single));
+    name.textContent = single ? titleOf(cur) : "Notes";
+    head.setAttribute("aria-label", single ? `${titleOf(cur)}: back to all notes` : "Notes"); head.setAttribute("aria-disabled", String(!single));
     fit();
     if (!single) table();
     hints();
@@ -258,7 +259,7 @@ export function kept(host) {
       const r = el("div", b ? "kp-row" : "kp-row kp-new");
       r.setAttribute("role", "option"); r.id = "kp-row-" + k; r.dataset.i = k; r.setAttribute("aria-selected", String(k === i));
       if (edit && edit.list === b) { r.classList.add("edit"); r.append(edit.input); } else {
-        r.append(el("span", "t", b ? titleOf(b) : "New list"));
+        r.append(el("span", "t", b ? titleOf(b) : "New note"));
         if (b) {
           const more = el("button", "more", "…"), n = countOf(b);
           more.type = "button"; more.tabIndex = -1; more.setAttribute("aria-label", "Rename or delete");
@@ -405,8 +406,8 @@ export function kept(host) {
   // ---- a name: written in its row
   function ask(list, keep = null) {
     settle(); close();
-    const input = el("input"); input.type = "text"; input.value = list && !list.loose ? list.name : ""; input.placeholder = "Name this list"; input.autocomplete = "off"; input.spellcheck = false;
-    input.setAttribute("aria-label", "Name this list");
+    const input = el("input"); input.type = "text"; input.value = list && !list.loose ? list.name : ""; input.placeholder = "Name this note"; input.autocomplete = "off"; input.spellcheck = false;
+    input.setAttribute("aria-label", "Name this note");
     input.onfocus = () => host.mode("insert");
     input.onkeydown = (e) => { if (!e.ctrlKey && !e.metaKey) e.stopPropagation(); };       // (its letters are for nobody else)
     edit = { list, input, keep }; sel = list;
@@ -418,7 +419,7 @@ export function kept(host) {
     const e = edit;
     if (!e) return true;
     const t = e.input.value.replace(/\s+/g, " ").trim(), twin = ok && t && book.lists.find((l) => l !== e.list && l.name.toLowerCase() === t.toLowerCase());
-    if (twin) { host.toast(`You already have a list called ${twin.name}`); live.textContent = `You already have a list called ${twin.name}`; return false; }
+    if (twin) { host.toast(`You already have a note called ${twin.name}`); live.textContent = `You already have a note called ${twin.name}`; return false; }
     edit = null;
     if (ok && t && !e.list) {
       const b = make(t, e.keep || quiet ? "" : undefined);
@@ -613,9 +614,9 @@ export function kept(host) {
     on.addEventListener("pointerleave", untip);
   }
   const emacs = () => host.keysMode() === "emacs";
-  tipped(word, () => (open ? "Close your lists" : "Open your lists"), () => (emacs() ? "" : "Ctrl+K"));
+  tipped(word, () => (open ? "Close your notes" : "Open your notes"), () => (emacs() ? "" : "Ctrl+K"));
   tipped(shut, () => "Close", () => (screen === "all" ? "Esc" : emacs() ? "" : "Ctrl+K"));
-  tipped(head, () => (screen === "one" ? "All lists" : ""), () => "Esc");
+  tipped(head, () => (screen === "one" ? "All notes" : ""), () => "Esc");
   for (const type of ["pointerdown", "keydown", "wheel"]) addEventListener(type, () => { if (tipTimer) untip(); }, { capture: true, passive: true });
   addEventListener("pointerdown", (e) => {
     if (menu && !pop.contains(e.target)) { close(); if (e.target.closest?.(".more")) return; }
@@ -631,12 +632,12 @@ export function kept(host) {
     if (end || !scroller.contains(e.target)) e.preventDefault();
   }, { passive: false });
 
-  // ---- one small menu, for each choice there is: which list to keep in ("New list" after them, as the last row), and what
+  // ---- one small menu, for each choice there is: which list to keep in ("New note" after them, as the last row), and what
   // a row's "…" has
   function choose(kind, label, items, where, pick, i = 0) { menu = { kind, label, items, pick, i, where }; pop.scrollTop = 0; menuDraw(); }
   function menuDraw() {
     const { label, items, i, where } = menu;
-    pop.setAttribute("aria-label", label || "Lists");
+    pop.setAttribute("aria-label", label || "Notes");
     pop.innerHTML = `${label ? "<p></p>" : ""}${items.map((t, k) => `<div role="option" aria-selected="${k === i}" data-i="${k}"></div>`).join("")}`;
     if (label) pop.firstChild.textContent = label;
     pop.querySelectorAll("[data-i]").forEach((n, k) => { n.textContent = items[k]; });
@@ -650,7 +651,7 @@ export function kept(host) {
     pop.scrollTop = Math.max(row.offsetTop + row.offsetHeight + 6 + foot - pop.clientHeight, Math.min(pop.scrollTop, row.offsetTop - 6));
     pop.style.left = Math.round(Math.max(14, Math.min(where.left, innerWidth - pop.offsetWidth - 40))) + "px";
     pop.style.top = Math.round(up ? where.top - 8 - pop.offsetHeight : where.bottom + 8) + "px";
-    live.textContent = `${label || "Lists"}: ${items[i]}, ${i + 1} of ${items.length}`;
+    live.textContent = `${label || "Notes"}: ${items[i]}, ${i + 1} of ${items.length}`;
   }
   const close = () => { if (!menu) return; menu = null; pop.classList.remove("on"); live.textContent = ""; };
   const take = (i = menu.i) => { const m = menu; close(); m.pick(m.items[i], i); };
@@ -679,14 +680,14 @@ export function kept(host) {
     if (!text) return host.say("Nothing on this line to keep");
     settle();
     const L = [...book.lists];
-    choose("keep", "Keep in", [...L.map((l) => l.name), "New list"], where, (t, i) => {
+    choose("keep", "Keep in", [...L.map((l) => l.name), "New note"], where, (t, i) => {
       if (i === L.length) return named({ text, iso, then });
       const b = book.lists.includes(L[i]) ? L[i] : book.lists.find((l) => l.name === t);
-      if (!b) return host.say("That list is gone");         // (deleted in another window meanwhile)
+      if (!b) return host.say("That note is gone");         // (deleted in another window meanwhile)
       add(b, text, iso); last = b; then?.(); if (open) draw(); host.say("Kept in " + t);
     }, Math.max(0, L.indexOf(last)));
   }
-  // "New list" there: its name is asked for on the first screen
+  // "New note" there: its name is asked for on the first screen
   function named(keep) {
     keep.shut = !open;
     if (!open) set(true, false); else if (screen === "one") { tidy(); screen = "all"; }
@@ -843,7 +844,7 @@ export function kept(host) {
   // ---- vim's moves that the page gives to the window: inside a list they move its own sheet
   const owns = (v) => !!view && v === view;
   // { and }: the list before, the list after, in the order of the first screen. At once, as from day to day: the keys typed
-  // right after it, or the rest of a macro, are for the list gone to, never for the one left. False when it was not Lists'
+  // right after it, or the rest of a macro, are for the list gone to, never for the one left. False when it was not Notes'
   // own; else the editor, or null at the last list (or the first), where a macro ends
   function hop(v, d) {
     if (!owns(v)) return false;
@@ -886,7 +887,7 @@ export function kept(host) {
   }
 
   box.text = () => (book ? now() : null);         // (the whole page as it would be saved: the tests read it)
-  rekey([]); box.dataset.at = "all"; name.textContent = "Lists";
+  rekey([]); box.dataset.at = "all"; name.textContent = "Notes";
   return {
     hop, scroll, page, owns, toName, keepFromSlash, keepLine, rekey, focus, save,
     show: (on = true) => show(on), keep: () => keep(),

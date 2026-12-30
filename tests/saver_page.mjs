@@ -86,13 +86,13 @@ const HELPERS = `window.__cwStart = Date.now() - 6000;
   window.dayV = () => viewOf(document.querySelector(".day.today .cm-content"));
   window.dayText = () => { const v = dayV(); return v ? v.state.doc.toString() : null; };
   window.keptV = () => viewOf(document.querySelector(".kp-sheet .cm-content"));
-  // (the whole page of Lists as it would be saved, and the list that holds line n of it opened, by a click on its row; gives
+  // (the whole page of Notes as it would be saved, and the list that holds line n of it opened, by a click on its row; gives
   // where that line is among the list's own)
   window.keptText = () => document.querySelector(".kp-sheet")?.text?.() ?? null;
   window.listAt = (n) => {
     const L = keptText().split("\\n"), name = (l) => /^# +\\S/.test(l), one = () => document.querySelector(".kp-sheet").dataset.at === "one";
     let h = n - 1; while (h >= 0 && !name(L[h])) h--;
-    const called = h < 0 ? "Not in a list" : L[h].slice(2).trim(), k = L.slice(0, h + 1).filter(name).length - 1;
+    const called = h < 0 ? "Not in a note" : L[h].slice(2).trim(), k = L.slice(0, h + 1).filter(name).length - 1;
     if (one() && document.querySelector(".kp-head span").textContent !== called) document.querySelector(".kp-head").click();
     if (!one()) { const rows = [...document.querySelectorAll(".kp-row:not(.kp-new)")]; (k < 0 ? rows.at(-1) : rows[k]).click(); }
     return Math.max(1, n - 1 - h);
@@ -161,7 +161,7 @@ export async function tab(target) {
     },
     // the window closed: pagehide, keepalive requests go out, the page is gone
     async close() { await send("Page.navigate", { url: "about:blank" }); await until(() => location.href === "about:blank", 5000); },
-    // Lists opened (as the word "Lists" at the foot is clicked) and read
+    // Notes opened (as the word "Notes" at the foot is clicked) and read
     async lists() {
       if (await run(() => isOpen() && !!keptV())) return true;
       await run(() => document.querySelector(".kp-word").click());

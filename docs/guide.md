@@ -69,7 +69,7 @@ and the page shows only the days that carry it, each reduced to the lines with t
 move, Enter opens that day at the line, Esc ("All days") goes back to where you were.
 
 Type `/` at the start of a line for the menu of pieces, in four groups that keep their order: Diary (Feeling,
-Memory, Note under the date), Write (Heading, Bullet list, Numbered list, Task, Quote, Pause), Add (Photo, Table) and
+Memory, Line under the date), Write (Heading, Bullet list, Numbered list, Task, Quote, Pause), Add (Photo, Table) and
 This day (New entry, Private day, Keep this). It opens on the piece you used last. A line under the list says what the
 highlighted piece does, with the keys of your key mode (↑ ↓, or `Ctrl+J/K` with vim, `Ctrl+N/P` with emacs; all of
 them always work), `Enter` to insert and `Esc` to close. Typing after the `/` filters, with short names (`/h1` `/h2`
@@ -103,32 +103,32 @@ Markdown, Edit as Markdown (back with Esc or "Show as table"), add or remove a r
 Ctrl+Z undoes any of it. On disk the table stays plain markdown, re-padded on every change so it reads well in any
 editor, and a column of numbers gets `----:` (right-aligned) by itself.
 
-**Lists.** Beside the days there is one page for what stays: films to see, quotes, things for the cottage. Click
-"Lists" at the foot of the window (or press `Ctrl+K`) to open it, and again to close it; the small cross in its corner
+**Notes.** Beside the days there is a place for what stays: films to see, quotes, things for the cottage, or a page
+about anything. Click "Notes" at the foot of the window (or press `Ctrl+K`) to open it, and again to close it; the small cross in its corner
 closes it too. It lies on the left: beside the day when the window has room, over it when not, and the day never moves.
 
-- **All your lists** come first, a row for each, with how many things it holds. Click one to open it; its name at the top
+- **All your notes** come first, a row for each, with how many things it holds. Click one to open it; its name at the top
   is the way back to all of them. With keys: `j` `k` (or the arrows), `Enter` to open, `Ctrl+H` to go back.
-  `Ctrl+L` goes back to the day, where you were, even in the middle of a word, and `Ctrl+H` to the list you left.
-- **To start one,** click "New list", the last row, or press `o`. Write its name, and `Enter` opens it with its first
-  point begun. `Esc` lets it go. Two lists cannot have the same name.
+  `Ctrl+L` goes back to the day, where you were, even in the middle of a word, and `Ctrl+H` to the note you left.
+- **To start one,** click "New note", the last row, or press `o`. Write its name, and `Enter` opens it with its first
+  point begun. `Esc` lets it go. Two notes cannot have the same name.
 - **To put them in your order,** drag a row, or press `J` / `K` (or `Alt+↓` / `Alt+↑`). **To rename or delete one,** use the
   … on its row, or `r` (`F2`) and `dd` (`Delete`). Deleting asks nothing: "Undo" in the message at the foot, or `u`,
   brings it back, and `u` takes back a move or a new name too.
-- **Inside a list** you write as in a day, with all of vim if you use it. From the first line, `k` (or `↑`) goes on up to the
-  list's name: `Enter` there goes back to all lists, `j` (or `↓`) returns to the text. `Esc` goes back to all
-  lists too, once there is nothing left for it to end (in vim: from normal mode), and from there to the day. `# ` in a list makes a small heading
+- **Inside a note** you write as in a day, with all of vim if you use it. From the first line, `k` (or `↑`) goes on up to the
+  note's name: `Enter` there goes back to all notes, `j` (or `↓`) returns to the text. `Esc` goes back to all
+  notes too, once there is nothing left for it to end (in vim: from normal mode), and from there to the day. `# ` in a note makes a small heading
   (between two lines of ```` ``` ```` it stays as it is).
 - **To keep a line of a day,** type `/keep` at the start of the empty line under it, or, with vim keys, put the cursor
   on it, or select some words, and press `Ctrl+Shift+K`. The ⋯ of a table or a photo has "Keep this" too: it keeps that
-  row, or the photo's caption. Pick the list, or "New list", and it goes at the end of it with a small date after it, while the day
+  row, or the photo's caption. Pick the note, or "New note", and it goes at the end of it with a small date after it, while the day
   itself is left exactly as it was. Click that date (vim: `gx` on the line) to go back to the day it came from.
 
-A list holds points, tasks or quotes; a click on a task's box, or `Ctrl+Enter` on its line, ticks it. In a very small
-window the word count at the foot makes room for "Lists". All of it is a single file, `DIARY_DIR/kept.md`, made the
-first time you write something there: each `# ` heading starts a list, `## ` is a small heading inside one. What
-you write there by hand above the first heading is shown as "Not in a list"; give it a name and it is one. (In earlier
-versions every heading was a list. The first time such a file is read, its `##` and `###` headings become `#`, after a
+A note holds whatever a day can: plain text, lists, tasks, quotes, tables, photos. A click on a task's box, or `Ctrl+Enter` on its line, ticks it. In a very small
+window the word count at the foot makes room for "Notes". All of it is a single file, `DIARY_DIR/kept.md`, made the
+first time you write something there: each `# ` heading starts a note, `## ` is a small heading inside one. What
+you write there by hand above the first heading is shown as "Not in a note"; give it a name and it is one. (In earlier
+versions every heading was one. The first time such a file is read, its `##` and `###` headings become `#`, after a
 copy of it is put with the earlier versions of your days; what stands between two lines of ```` ``` ```` is left alone. A small
 hidden file beside it, `.lists-named`, says that this was done: when you move the diary, move it along.) It saves as a day does, and two windows open at once each keep what
 the other wrote. It is never part of the diary's days: it is not counted, not tagged, not searched, and the AI never
@@ -299,7 +299,7 @@ copy of Python, shows the diary in one window titled "Trazo", colours the title 
 opens outside links in your browser, and stops the server and the AI model when the window closes. Only one copy
 runs at a time. Entries stay in `~/diary`; choices made in Settings are kept in `~/.trazo/prefs.json`.
 
-Earlier versions: before a save takes words out of a day or out of Lists, or removes a day, what was there is kept as
+Earlier versions: before a save takes words out of a day or out of Notes, or removes a day, what was there is kept as
 plain markdown in `~/.trazo/earlier/<the diary's 12 signs>/<the day, or kept>/<date and time>.md`, never in the diary's
 folder (a save that could not be written is there too, as `... not written.md`). To bring something back, open the
 file and copy from it; they are thinned to everything of the last two days, then the newest of each day for 90 days.
@@ -331,12 +331,12 @@ editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
 | `Ctrl+Shift+L` | change the list under the cursor: bullets, numbers, letters or tasks |
 | `Ctrl+.` | the ⋯ menu of the block under the caret (a table or a photo); vim: `g.` too |
 | `Ctrl+Enter` | open the link or the tag under the caret; vim: `gx` |
-| `Ctrl+K` | open or close your lists (with Emacs keys `Ctrl+K` stays kill-line: click "Lists" at the foot instead) |
-| `Ctrl+H` / `Ctrl+L` | go to the lists / back to the day; in a list, `Ctrl+H` goes back to all of them. With Emacs keys both stay Emacs's |
-| on all lists | `Enter` open, `o` new, `r` or `F2` rename, `dd` or `Delete` delete, `u` undo, `J` / `K` or `Alt+↓` / `Alt+↑` move |
-| `↑` on a list's first line | its name; `Enter` there goes back to all lists, `↓` to the text (vim: `k` and `j`) |
-| `Esc` in the lists | from a list back to all of them (in vim: from normal mode), and from there back to the day |
-| `/keep` at a line start | keep the line in one of your lists (on an empty line, the line above) |
+| `Ctrl+K` | open or close your notes (with Emacs keys `Ctrl+K` stays kill-line: click "Notes" at the foot instead) |
+| `Ctrl+H` / `Ctrl+L` | go to the notes / back to the day; in a note, `Ctrl+H` goes back to all of them. With Emacs keys both stay Emacs's |
+| on all notes | `Enter` open, `o` new, `r` or `F2` rename, `dd` or `Delete` delete, `u` undo, `J` / `K` or `Alt+↓` / `Alt+↑` move |
+| `↑` on a note's first line | its name; `Enter` there goes back to all notes, `↓` to the text (vim: `k` and `j`) |
+| `Esc` in the notes | from a note back to all of them (in vim: from normal mode), and from there back to the day |
+| `/keep` at a line start | keep the line in one of your notes (on an empty line, the line above) |
 | `Ctrl+G` (vim: `gt` too) | the timeline: the whole diary up the right side, to go to any day (see above). Not with Emacs keys, where `Ctrl+G` stays "quit": rest the pointer on the dates instead |
 
 With vim on, also:
@@ -355,9 +355,9 @@ With vim on, also:
 | `:weight 450`, `:size 20` | set the text weight or size (no number: show it) |
 | `:w` | save now (it also saves by itself) |
 | `:entry` | start another entry today, in a card of its own |
-| `Ctrl+Shift+K` | keep the line, or the selected words, in one of your lists |
-| `{` / `}` in a list | the previous / next list; `gO` goes back to all of them |
-| `gx` in the lists | on a kept line, go back to the day it came from |
+| `Ctrl+Shift+K` | keep the line, or the selected words, in one of your notes |
+| `{` / `}` in a note | the previous / next note; `gO` goes back to all of them |
+| `gx` in the notes | on a kept line, go back to the day it came from |
 
 ## The AI
 

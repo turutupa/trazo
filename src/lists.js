@@ -1,4 +1,4 @@
-// The page of Lists (DIARY/kept.md) as its parts, and two windows' pages joined. One plain file: "# Films" starts a list,
+// The page of Notes (DIARY/kept.md) as its parts, and two windows' pages joined. One plain file: "# Films" starts a list,
 // what follows is that list's, and what stands before the first of them is in no list ("loose"). A smaller heading ("## ")
 // is a line of its list, and so is every line of a block of code (see fenced). Plain text in, plain text out: nothing of
 // the page (tests/kept.mjs runs it in node).

@@ -1,4 +1,4 @@
-// node two_screens.mjs [browser]: Lists' two screens (src/kept.js) in the real page with real keys and a real mouse: a list's
+// node two_screens.mjs [browser]: Notes' two screens (src/kept.js) in the real page with real keys and a real mouse: a list's
 // name reached and left, lists sorted, renamed, deleted and brought back, what stands in no list, and above all that no
 // word is lost on the way. First its text alone (src/lists.js), without a page. Prints {check: [ok, what was seen…]} for
 // test_two_screens.py. Every check has a diary, a server and an address of its own. TWO_ONLY=a,b runs a few.
@@ -110,11 +110,11 @@ const run = (f, ...a) => T.run(f, ...a), press = (k) => T.press(k), seen = () =>
 async function fresh(mode, kept = PAGE, { today = "Tea", open = true, home } = {}) {
   const diary = makeDiary(path.join(TMP, `two-${++made}`), today, kept), srv = await startServer(app, diary, home), c = { diary, srv, address: `http://127.0.0.1:${srv.port}`, file: () => readKept(diary) };
   await T.open(c.address, mode);
-  if (open && !(await T.lists())) throw new Error("Lists did not open");
+  if (open && !(await T.lists())) throw new Error("Notes did not open");
   await run(() => { document.querySelector(".kp-all").focus(); });
   return c;
 }
-const again = async (c, mode) => { await T.open(c.address, mode); if (!(await T.lists())) throw new Error("Lists did not open again"); await run(() => { document.querySelector(".kp-all").focus(); }); };
+const again = async (c, mode) => { await T.open(c.address, mode); if (!(await T.lists())) throw new Error("Notes did not open again"); await run(() => { document.querySelector(".kp-all").focus(); }); };
 const done = async (c) => { await T.close(); await c.srv.stop(); };
 const mouse = (type, x, y, button = "left") => T.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : button, buttons: type === "mouseReleased" ? 0 : 1, ...(type === "mouseMoved" ? {} : { clickCount: 1 }) });
 const middle = (f, ...a) => run(`(...a) => { const r = (${f})(...a).getBoundingClientRect(); return [r.left + Math.min(r.width / 2, 40), r.top + r.height / 2]; }`, ...a);
@@ -191,7 +191,7 @@ try {
     await done(c);
     return [steps && held === "all,rows" && shut === "shut,day", held, shut, ...got];
   });
-  // vim chosen in Settings before Lists has been opened: a list has it too
+  // vim chosen in Settings before Notes has been opened: a list has it too
   await check("keys-chosen-first", async () => {
     const c = await fresh("plain", PAGE, { open: false }), got = [];
     const choose = async (name) => {
@@ -200,7 +200,7 @@ try {
       await wait(100); await press("<Esc>"); await wait(500); return hit;
     };
     got.push(await choose("vim"));
-    if (!(await T.lists())) throw new Error("Lists did not open");
+    if (!(await T.lists())) throw new Error("Notes did not open");
     await run(() => { document.querySelector(".kp-all").focus(); }); await press("<CR>"); await wait(100);
     await press("A!"); await wait(50); got.push(await run(() => mode())); await press("<Esc>"); got.push(await run(() => mode()), await run(() => list().split("\n")[0]));
     await wait(450); await press("<Esc>"); await wait(60); got.push(await seen());
@@ -240,7 +240,7 @@ try {
       const lines = await run(() => list()); await press("<Esc>"); await press("<C-h>"); await wait(60); got.push([lines, await run(() => names())]);
       await until(() => c.file().includes("Twice")); got.at(-1).push(parse(c.file()).lists.length); await done(c);
     }
-    return [got.every((g) => /\n## For later\n## Pasted\n- a\n## Twice$/.test(g[0]) && g[1] === "Films,Birds,Quotes,New list" && g[2] === 3), ...got];
+    return [got.every((g) => /\n## For later\n## Pasted\n- a\n## Twice$/.test(g[0]) && g[1] === "Films,Birds,Quotes,New note" && g[2] === 3), ...got];
   });
 
   // ---- code in a list: its "# " lines are its own, pasted, typed, saved and read again; opened up they are small headings
@@ -252,7 +252,7 @@ try {
     await press("<CR>Go# after<Esc>"); got.push(await run(() => list()));
     await press("Gkdd"); got.push(await run(() => list())); await press("u"); got.push(await run(() => list()));
     await done(c);
-    return [same(got, ["- a\n" + code, "# Commands\n- a\n" + code + "\n\n# B\n- x\n", "Commands,B,New list", "Commands,B,New list", "- a\n" + code + "\n## after", "- a\n```sh\n## install\nmake\n## after", "- a\n" + code + "\n## after"]), got];
+    return [same(got, ["- a\n" + code, "# Commands\n- a\n" + code + "\n\n# B\n- x\n", "Commands,B,New note", "Commands,B,New note", "- a\n" + code + "\n## after", "- a\n```sh\n## install\nmake\n## after", "- a\n" + code + "\n## after"]), got];
   });
   // a mark of code begun in one list while a later one has code too: the lists between them stay lists, in the file too
   await check("code-begun", async () => {
@@ -300,7 +300,7 @@ try {
     c = await fresh("vim"); await press("dd"); await press("<Esc>"); got.push(await seen()); await button(); got.push(await seen(), (await run(() => keptText())) === PAGE); await done(c);
     // two deleted, the first brought back by its own button; and one that u brought back already does nothing more
     c = await fresh("vim"); await press("dd"); await hold(); await press("dd"); got.push(await names()); await press1(); got.push(await names()); await press("u"); got.push((await run(() => keptText())) === PAGE); await press1(); got.push((await run(() => keptText())) === PAGE); await done(c);
-    return [same(got, ["Quotes,Birds,New list", "Films,Quotes,Birds,New list", "Films,Birds,Quotes,New list", true, "Nothing to undo", "one,text", "Birds", "one,text", "Birds", true, true, "shut,day", "shut,day", true, "Quotes,New list", "Films,Quotes,New list", true, true]), got];
+    return [same(got, ["Quotes,Birds,New note", "Films,Quotes,Birds,New note", "Films,Birds,Quotes,New note", true, "Nothing to undo", "one,text", "Birds", "one,text", "Birds", true, true, "shut,day", "shut,day", true, "Quotes,New note", "Films,Quotes,New note", true, true]), got];
   });
   // a deletion taken back after another window kept the list by writing in it: one list, each line once
   await check("undo-kept-elsewhere", async () => {
@@ -311,7 +311,7 @@ try {
       got.push(await run(() => names())); if (how === "u") await press("u"); else await run(() => held.click()); await wait(1300); got.push(await run(() => [names(), chosen()]), bare(c.file()), (await run(() => keptText())) === c.file()); await done(c);
     }
     const page = (name) => bare(PAGE.replace("# Birds", "# " + name).replace("- wren", "- wren\n- jay"));
-    const right = (i, name, order) => got[i * 4] === `Films,${name},Quotes,New list` && same(got[i * 4 + 1], [got[i * 4], name]) && (order || [page(name)]).includes(got[i * 4 + 2]) && got[i * 4 + 3];
+    const right = (i, name, order) => got[i * 4] === `Films,${name},Quotes,New note` && same(got[i * 4 + 1], [got[i * 4], name]) && (order || [page(name)]).includes(got[i * 4 + 2]) && got[i * 4 + 3];
     return [right(0, "Birds") && right(1, "Birds") && right(2, "Birds") && right(3, "Fowl"), got];
   });
   // d (or Delete) held down
@@ -319,7 +319,7 @@ try {
     const got = [], key = (key, code, times) => (async () => { for (let i = 0; i < times; i++) await T.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: key === "d" ? 68 : 46, ...(key === "d" ? { text: "d" } : {}), autoRepeat: i > 0 }); await T.send("Input.dispatchKeyEvent", { type: "keyUp", key, code }); })();
     let c = await fresh("vim"); await key("d", "KeyD", 6); got.push(await run(() => names())); await wait(800); await press("d"); await key("d", "KeyD", 6); got.push(await run(() => names())); await done(c);
     c = await fresh("plain"); await key("Delete", "Delete", 6); got.push(await run(() => names())); await done(c);
-    return [same(got, ["Films,Birds,Quotes,New list", "Birds,Quotes,New list", "Birds,Quotes,New list"]), got];
+    return [same(got, ["Films,Birds,Quotes,New note", "Birds,Quotes,New note", "Birds,Quotes,New note"]), got];
   });
   await check("delete-undo", async () => {
     const c = await fresh("vim"), got = [];
@@ -333,8 +333,8 @@ try {
     await press("u"); got.push(await run(() => said())); await again(c, "vim"); got.push(await run(() => names()));
     await done(c);
     const all = parse(got[6]);
-    return [same(got[0], ["Films,Quotes,New list", "Deleted Birds. Undo", "Quotes"]) && got[1] === "# Films\n- Paterson\n- Columbus\n\n# Quotes\n- It was the right blue.\n" && same(got[2].slice(0, 2), ["Films,Birds,Quotes,New list", "Birds"]) && got[3]
-      && got[4] === "New list" && got[5] === "Garden,New list" && ["Paterson", "Columbus", "heron", "wren", "right blue", "beans"].every((w) => got[7].includes(w)) && parse(got[7]).lists.length === 4 && got[9] === got[6], all.lists.length, got];
+    return [same(got[0], ["Films,Quotes,New note", "Deleted Birds. Undo", "Quotes"]) && got[1] === "# Films\n- Paterson\n- Columbus\n\n# Quotes\n- It was the right blue.\n" && same(got[2].slice(0, 2), ["Films,Birds,Quotes,New note", "Birds"]) && got[3]
+      && got[4] === "New note" && got[5] === "Garden,New note" && ["Paterson", "Columbus", "heron", "wren", "right blue", "beans"].every((w) => got[7].includes(w)) && parse(got[7]).lists.length === 4 && got[9] === got[6], all.lists.length, got];
   });
   // a list open here is deleted in another window: said, and back at all lists; with words here not saved yet, it stays
   await check("deleted-elsewhere", async () => {
@@ -344,7 +344,7 @@ try {
     writeOutside(path.join(c.diary, "kept.md"), PAGE); await run(() => { window.hide(); window.show(); }); await wait(600);
     await press("ggj<CR>"); got.push(await run(() => called())); writeOutside(path.join(c.diary, "kept.md"), without); await press("Aons"); await until(() => c.file().includes("heronons")); await wait(300);
     got.push(await seen(), c.file()); await done(c);
-    return [got[0] === "all,rows" && got[1][0] === "Films,Quotes,New list" && /Birds was deleted in another window/.test(got[1][1]) && got[2] === "Birds" && got[3] === "one,text" && got[4].includes("# Birds\n- heronons\n- wren") && got[4].includes("Columbus"), got];
+    return [got[0] === "all,rows" && got[1][0] === "Films,Quotes,New note" && /Birds was deleted in another window/.test(got[1][1]) && got[2] === "Birds" && got[3] === "one,text" && got[4].includes("# Birds\n- heronons\n- wren") && got[4].includes("Columbus"), got];
   });
 
   // ---- sorted
@@ -363,8 +363,8 @@ try {
     await mouse("mouseReleased", to[0], to[1]); await wait(80); got.push(await run(() => [names(), seen(), chosen()]));
     await until(() => c.file().startsWith("# Quotes") && c.file().includes("jay")); got.push(c.file());
     await done(c);
-    return [same(got.slice(0, 7), ["Birds,Films,Quotes,New list", "Films,Birds,Quotes,New list", "Birds,Quotes,Films,New list", "Films,Birds,Quotes,New list", "Films,Birds,Quotes,New list", true, "Birds,Films,Quotes,New list"])
-      && same(got[7], ["Quotes,Birds,Films,New list", "Quotes"]) && same(got[8], ["Quotes,Birds,Films,New list", "all,rows", "Quotes"]) && got[9] === "# Quotes\n- It was the right blue.\n\n# Birds\n- heron\n- wren\n- jay\n\n# Films\n- Paterson\n- Columbus\n", got];
+    return [same(got.slice(0, 7), ["Birds,Films,Quotes,New note", "Films,Birds,Quotes,New note", "Birds,Quotes,Films,New note", "Films,Birds,Quotes,New note", "Films,Birds,Quotes,New note", true, "Birds,Films,Quotes,New note"])
+      && same(got[7], ["Quotes,Birds,Films,New note", "Quotes"]) && same(got[8], ["Quotes,Birds,Films,New note", "all,rows", "Quotes"]) && got[9] === "# Quotes\n- It was the right blue.\n\n# Birds\n- heron\n- wren\n- jay\n\n# Films\n- Paterson\n- Columbus\n", got];
   });
 
   // ---- renamed: a name another list has is refused, whatever its capitals
@@ -376,7 +376,7 @@ try {
     // the menu of a row: the right button, Rename
     await click(await rowOf("Quotes"), "right"); await wait(80); got.push(await run(() => [...document.querySelectorAll(".kp-pop.on [data-i]")].map((n) => n.textContent).join())); await press("<CR>"); await press("Said<CR>"); got.push(await run(() => names()));
     await press("uu"); await until(() => c.file() === PAGE); got.push(c.file() === PAGE); await done(c);
-    return [same(got, [["all,naming", "Films"], ["all,naming", "You already have a list called Birds"], ["all,rows", "Films to see,Birds,Quotes,New list", "Films to see"], PAGE.replace("# Films", "# Films to see"), "Films to see,Birds,Quotes,New list", "Rename,Delete", "Films to see,Birds,Said,New list", true]), got];
+    return [same(got, [["all,naming", "Films"], ["all,naming", "You already have a note called Birds"], ["all,rows", "Films to see,Birds,Quotes,New note", "Films to see"], PAGE.replace("# Films", "# Films to see"), "Films to see,Birds,Quotes,New note", "Rename,Delete", "Films to see,Birds,Said,New note", true]), got];
   });
 
   // ---- what stands in no list: a row of its own while there is some, and never lost
@@ -388,8 +388,8 @@ try {
     await press("rOdds<CR>"); await until(() => c.file().includes("# Odds")); got.push(await run(() => names()), c.file());
     await press("u"); await until(() => !c.file().includes("Odds")); got.push(c.file()); await done(c);
     const three = page.replace("- and a point\n", "- and a point\nthird\n"), last = got[7];
-    return [got[0] === "Films,Birds,Quotes,Not in a list,New list" && got[1][0] === "Not in a list" && got[1][1] === got[0] && same(got[2], ["Not in a list", "First words, by hand\n- and a point"]) && got[3] === three && got[4] === PAGE && got[5] === three
-      && got[6] === "Films,Birds,Quotes,Odds,New list" && last.startsWith("# Films") && last.trimEnd().endsWith("\n\n# Odds\nFirst words, by hand\n- and a point\nthird") && got[8] === three, got];
+    return [got[0] === "Films,Birds,Quotes,Not in a note,New note" && got[1][0] === "Not in a note" && got[1][1] === got[0] && same(got[2], ["Not in a note", "First words, by hand\n- and a point"]) && got[3] === three && got[4] === PAGE && got[5] === three
+      && got[6] === "Films,Birds,Quotes,Odds,New note" && last.startsWith("# Films") && last.trimEnd().endsWith("\n\n# Odds\nFirst words, by hand\n- and a point\nthird") && got[8] === three, got];
   });
 
   // ---- words not saved yet, and back to all lists at once: saved, also when the window dies there
@@ -435,7 +435,7 @@ try {
     const old = "# A\n- one\n## B\n- two\n### C\n- three\n", home = path.join(TMP, "older-home"), c = await fresh("vim", old, { home }), got = [await run(() => names()), c.file()];
     const copies = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? copies(path.join(dir, e.name)) : [fs.readFileSync(path.join(dir, e.name), "utf8")]));
     got.push(copies(path.join(home, "earlier")).filter((t) => t === old).length); await done(c);
-    return [got[0] === "A,B,C,New list" && got[1] === "# A\n- one\n# B\n- two\n# C\n- three\n" && got[2] === 1, got];
+    return [got[0] === "A,B,C,New note" && got[1] === "# A\n- one\n# B\n- two\n# C\n- three\n" && got[2] === 1, got];
   });
 
   // ---- "Keep this" into a new list: named on the first screen, the day untouched, the lists closed again
@@ -445,7 +445,7 @@ try {
     await press("<Up><CR>"); got.push(await seen()); await press("<Esc>"); await wait(400); got.push(await seen(), await run(() => keptText()) === PAGE);
     await press("<C-S-K>"); await wait(200); await press("<Up><CR>"); await press("Teas<CR>"); await until(() => c.file().includes("Teas")); await wait(300);
     got.push(await seen(), c.file().slice(PAGE.length), readDay(c.diary)); await done(c);
-    return [got[0] === "Films,Birds,Quotes,New list" && got[1] === "all,naming" && got[2] === "shut,day" && got[3] && got[4] === "shut,day" && /^\n# Teas\n- Tea \[\d+ \w+\]\(\d{4}-\d\d-\d\d\.md\)\n?$/.test(got[5]) && got[6] === "Tea", got];
+    return [got[0] === "Films,Birds,Quotes,New note" && got[1] === "all,naming" && got[2] === "shut,day" && got[3] && got[4] === "shut,day" && /^\n# Teas\n- Tea \[\d+ \w+\]\(\d{4}-\d\d-\d\d\.md\)\n?$/.test(got[5]) && got[6] === "Tea", got];
   });
   // an empty list says how a point is added, and a click there or the key does it
   await check("empty-list", async () => {

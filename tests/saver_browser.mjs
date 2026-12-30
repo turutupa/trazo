@@ -13,7 +13,7 @@
 //   B  whenever the page said "Saved" after :w, the file held what the editor showed (at :w or at that moment), unless a
 //      write of the day was being held, refused, lost or answered late by the proxy since that :w;
 //   C  after a close and an opening, the page shows what the editors showed before closing; and the editors' text never
-//      changes but by the keys (Lists: in runs with no outside edit);
+//      changes but by the keys (Notes: in runs with no outside edit);
 //   D  every point added from outside is in kept.md and on the page under the heading it was put under, every line typed
 //      and not deleted or undone by the keys is there too (in its list), and no line the keys took away comes back.
 // Prints a line a run (the seed, the mode, which checks failed), the steps and what was seen for each failed run (--quiet:
@@ -81,7 +81,7 @@ async function oneRun(W, seed) {
 
   const open = async () => {
     await T.open(px.address, mode);
-    if (!(await T.lists())) throw new Error("Lists did not open");
+    if (!(await T.lists())) throw new Error("Notes did not open");
   };
   // the texts before a key step: anything changed since the last one was not the keys
   const before = async (label) => {
@@ -116,7 +116,7 @@ async function oneRun(W, seed) {
       await after(was);
     },
     async typeKept() {
-      const was = await before("type in Lists"), t = tok(), list = r.pick(["# Shop", "# Books"]);
+      const was = await before("type in Notes"), t = tok(), list = r.pick(["# Shop", "# Books"]);
       const ls = (was.kept || "").split("\n"); let h = ls.indexOf(list);
       if (h < 0) { steps.push(`(no list ${list})`); return; }
       let k = h; for (let i = h + 1; i < ls.length && !/^#{1,3} /.test(ls[i]); i++) if (ls[i].trim()) k = i;
@@ -191,12 +191,12 @@ async function oneRun(W, seed) {
       steps.push("window opened again");
       await open(); closed = false;
       const want = W.closedWith;
-      // C: what the editors showed before closing (Lists: in runs with no outside edit so far)
+      // C: what the editors showed before closing (Notes: in runs with no outside edit so far)
       const same = (x) => x.day === want.day && (outsideDone || x.kept === want.kept);
       let now = await texts();
       for (const end = Date.now() + 3000; !same(now) && Date.now() < end; now = await texts()) await wait(100);
       if (now.day !== want.day) fails.C.push({ step: steps.length, what: "today after opening again", before: short(want.day), now: short(now.day) });
-      if (!outsideDone && now.kept !== want.kept) fails.C.push({ step: steps.length, what: "Lists after opening again", before: short(want.kept), now: short(now.kept) });
+      if (!outsideDone && now.kept !== want.kept) fails.C.push({ step: steps.length, what: "Notes after opening again", before: short(want.kept), now: short(now.kept) });
       last = now;
     },
   };

@@ -430,7 +430,7 @@ const freshPoint = StateField.define({
 // A mark typed into a point Enter has just begun is that point's mark, not words after the one already there: "- "
 // typed there makes it a plain point ("- [ ] " typed after Enter makes a task, not a point whose words are "- [ ]"), and
 // "[ ] " typed into a new task makes one task. Only such a point: a line written before ("- [x] -") just gets its space.
-// (in a day and in Lists)
+// (in a day and in Notes)
 const markTyped = [freshPoint, EditorView.inputHandler.of((view, from, to, text) => {
   if (text !== " " || from !== to) return false;
   const fresh = view.state.field(freshPoint, false), line = view.state.doc.lineAt(from);
@@ -923,7 +923,7 @@ function showQuestion(v, data, open) {
 }
 // Ctrl+?, vim's g? and /ask: open the question that waits, or ask for one now.
 function askNow(view) {
-  if (!entryOf(view)) return false;          // (Lists: questions are the days' own, one waiting there stays there)
+  if (!entryOf(view)) return false;          // (Notes: questions are the days' own, one waiting there stays there)
   if (openWhisper(view)) return true;
   const there = waiting();
   if (there) { unfold(view, there.w, view.state.selection.main.head); return true; }
@@ -1047,7 +1047,7 @@ async function maybeAsk(date) {
 }
 
 // ---------------- saving ----------------
-// Each day has its saver, and Lists has one (src/saver.js, where the rules are): here is only how a day is written.
+// Each day has its saver, and Notes has one (src/saver.js, where the rules are): here is only how a day is written.
 // `saving`: what the savers of this window share: its id, the numbers of its writes, the storage for what is put aside.
 const saving = {
   id: Math.random().toString(36).slice(2), numbers: numbers(localStorage, () => Date.now()), store: localStorage,
@@ -1369,7 +1369,7 @@ function sortedDates() { return [...cards.keys()].sort(); }
 function step(fromView, dir) {
   const ds = sortedDates();
   const i = ds.indexOf(cardOf(fromView)?.date);
-  if (i < 0) return;            // (Lists has no days before or after it: the cursor stays there)
+  if (i < 0) return;            // (Notes has no days before or after it: the cursor stays there)
   const j = i + dir;
   const seam = j >= 0 && j < ds.length && seamOnWay(ds[i], ds[j]);   // days missing between: they come first
   const w = (seam || (j < 0 && dir < 0 && older)) && whileWaiting();
@@ -1379,7 +1379,7 @@ function step(fromView, dir) {
 }
 Vim.defineAction("prevDay", (cm) => step(cm.cm6, -1));
 Vim.defineAction("nextDay", (cm) => step(cm.cm6, 1));
-Vim.defineAction("toToday", (cm) => { if (!keptPage.owns(cm.cm6)) focusCard(today); });    // (from Lists: it stays there)
+Vim.defineAction("toToday", (cm) => { if (!keptPage.owns(cm.cm6)) focusCard(today); });    // (from Notes: it stays there)
 Vim.mapCommand("[d", "action", "prevDay", {}, { context: "normal" });
 Vim.mapCommand("]d", "action", "nextDay", {}, { context: "normal" });
 Vim.mapCommand("]D", "action", "toToday", {}, { context: "normal" });
@@ -1453,7 +1453,7 @@ async function loadAndHop(w) {
 let hopped;
 Vim.defineAction("cardHop", (cm, args) => {
   hopped = keptPage.hop(cm.cm6, args.forward ? 1 : -1);
-  if (hopped !== false) return;                                       // (in Lists: from list to list)
+  if (hopped !== false) return;                                       // (in Notes: from list to list)
   hopped = hopCards(cm.cm6, args.forward ? 1 : -1, args.repeat);
   if (!hopped && hopWait?.view === cm.cm6) hopped = hopWait.done;
   // while a macro is recorded, its "recording @a" line sits in the card where that began, and closing it (q) would
@@ -1926,7 +1926,7 @@ Vim.defineEx("size", "size", (cm, p) => {
   toast(`Size ${text.size} px`);
 });
 Vim.defineEx("write", "w", async (cm) => {
-  if (keptPage.owns(cm.cm6)) return keptPage.save();     // Lists at once (a failure says so itself, and is tried again)
+  if (keptPage.owns(cm.cm6)) return keptPage.save();     // Notes at once (a failure says so itself, and is tried again)
   const c = cardOf(cm.cm6);
   if (c) toast((await save(c.date)) ? "Saved" : "Not saved yet, trying again");
 });
@@ -2034,7 +2034,7 @@ function crossTo(view, dir, insert = false) {
   return false;
 }
 // tables (tables.js) move on into the next card, show their key mode in the footer and use the toast
-// (]D in a table in Lists stays in Lists, as it does from Lists' text; crossTo and hopCards find no day there. Up from one at the top
+// (]D in a table in Notes stays in Notes, as it does from Notes' text; crossTo and hopCards find no day there. Up from one at the top
 // of a list is the list's name)
 tableHost({ keysMode, setMode, showMode, crossTo: (view, dir, insert) => crossTo(view, dir, insert) || (dir < 0 && keptPage.toName(view)), toast, hopCards: hopFromTable, gliding: () => !!glide, toToday: (view) => { if (!keptPage.owns(view)) focusCard(today); } });
 // The cells take their keys before vim sees them, so a { or } pressed there is added to a macro being recorded here.
@@ -2387,7 +2387,7 @@ function setMode(mode, sub) {
   const m = (mode || "normal").toLowerCase();
   document.documentElement.dataset.mode = m;  // CSS shows the mode (accent dot in insert, placeholder hint)
   // no vim: no mode to show. V and Ctrl+V say VISUAL LINE and VISUAL BLOCK, as vim's own line does, short enough to end
-  // before "Lists" beside it (static/kept.css)
+  // before "Notes" beside it (static/kept.css)
   $("#mode").textContent = m === "plain" ? "" : (sub ? `${m} ${{ linewise: "line", blockwise: "block" }[sub] || sub}` : m).toUpperCase();
 }
 function showMode(view) {
@@ -2458,7 +2458,7 @@ async function checkDay() {
   const g = gapEl(prev, today, {}); if (g) daysEl.append(g);
   daysEl.append(makeCard(today, text, labels));
   // Someone writing past midnight keeps their place (the footer then says "editing Sun 20 Dec"), in whichever day it is
-  // (a table's cell too) and in Lists, and Lists open over the days keeps it; otherwise the new day takes focus.
+  // (a table's cell too) and in Notes, and Notes open over the days keeps it; otherwise the new day takes focus.
   const wasWriting = daysEl.contains(document.activeElement) || keptPage.focused || (keptPage.open && !keptPage.beside);
   status(); editingLabel(); buildRail();
   if (!wasWriting) focusCard(today);
@@ -3092,7 +3092,7 @@ $("#topics").onkeydown = (e) => {
   showPane(tabs[(i + step + tabs.length) % tabs.length].dataset.pane, true);
 };
 
-let returnTo = null;       // what had the focus when Settings opened: a day's editor (its selection kept), or Lists
+let returnTo = null;       // what had the focus when Settings opened: a day's editor (its selection kept), or Notes
 function openSettings(pane) {
   if (dlg.classList.contains("closing")) { dlg.classList.remove("closing"); clearTimeout(closeTimer); }
   if (pane) showPane(pane);
@@ -3116,7 +3116,7 @@ function closeSettings() {
 dlg.addEventListener("cancel", (e) => { e.preventDefault(); closeSettings(); });   // Esc
 dlg.addEventListener("close", () => {
   clearInterval(pollTimer);
-  // (Lists still open over the days: never today's card behind it, where the words would go unseen)
+  // (Notes still open over the days: never today's card behind it, where the words would go unseen)
   if (returnTo !== keptPage && returnTo?.dom.isConnected) returnTo.focus();
   else if (keptPage.open && keptPage.view) keptPage.focus();
   else focusCard(today);

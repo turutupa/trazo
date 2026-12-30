@@ -1,4 +1,4 @@
-// Two windows on Lists (src/kept.js): each save names the page it was based on; when another window saved since, the two
+// Two windows on Notes (src/kept.js): each save names the page it was based on; when another window saved since, the two
 // are joined here, line by line: what either added stays, what either took away goes, and the same addition made on both
 // sides comes once. Plain text in, plain text out: nothing of the page (tests/kept.mjs runs it in node).
 

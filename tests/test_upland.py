@@ -197,7 +197,7 @@ class Upland(unittest.TestCase):
         self.assertIn(f"scroll-padding: {margins.group(1)}px 0 {margins.group(2)}px", css)
 
     def test_lists_in_the_high_views_fades_a_line_whole(self):
-        """Lists' words end higher in Valley and Tarn, over a leaf that runs on behind the rock: their fade is a line tall
+        """Notes' words end higher in Valley and Tarn, over a leaf that runs on behind the rock: their fade is a line tall
         (48 px, more than a heading's 36) and runs to the very end, so that the last line is dimmed whole and not cut in half
         where a short fade had already ended."""
         rule = re.search(r'html\[data-style="upland"\]\[data-walls\] \.kp-scroll \{ bottom: 130px; -webkit-mask: (linear-gradient\([^;]*\)); mask: (linear-gradient\([^;]*\)); \}', read("static/kept.css"))

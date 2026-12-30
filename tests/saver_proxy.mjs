@@ -7,12 +7,12 @@
 //   drop     forward (the server writes), then cut the connection: the page sees a failed fetch, the file was written;
 //   late     forward, and answer after `ms`.
 // Rules are one-shot (next), taken in order by the next write of their kind ("day", "kept" or "any"), or stay (every).
-// A rule may also name "read", the reading of Lists (GET /api/kept): "late" there answers what the file was, late. `target` may be changed at
+// A rule may also name "read", the reading of Notes (GET /api/kept): "late" there answers what the file was, late. `target` may be changed at
 // any time (another server, another diary, at the same address). Every write is logged with what became of it.
 import http from "http";
 
 const KINDS = { day: /^\/api\/day\/\d{4}-\d\d-\d\d$/, kept: /^\/api\/kept$/ };
-// (the reading of Lists, GET /api/kept, is "read": it passes straight through unless a rule names it)
+// (the reading of Notes, GET /api/kept, is "read": it passes straight through unless a rule names it)
 const kindOf = (req) => (req.method === "GET" ? (req.url === "/api/kept" ? "read" : null)
   : req.method !== "PUT" ? null : Object.keys(KINDS).find((k) => KINDS[k].test(req.url.split("?")[0])) || null);
 

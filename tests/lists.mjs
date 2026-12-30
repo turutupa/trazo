@@ -118,7 +118,7 @@ try {
           return Math.max(r(L[0], mid), r(L.at(-1), mid));
         }, png);
         delete seen.clip;
-        const ok = seen.text === "Lists" && seen.shown && seen.size >= 14 && seen.same && seen.contrast >= 4.5 && seen.modeGap >= 6 && seen.toastGap >= 6 && !seen.cut && seen.rightGap >= 6 && Math.abs(seen.moved) < 0.5 && !seen.title;
+        const ok = seen.text === "Notes" && seen.shown && seen.size >= 14 && seen.same && seen.contrast >= 4.5 && seen.modeGap >= 6 && seen.toastGap >= 6 && !seen.cut && seen.rightGap >= 6 && Math.abs(seen.moved) < 0.5 && !seen.title;
         if (!ok) bad.push([style, tone, w, seen]);
       }
       await size(980);
@@ -129,7 +129,7 @@ try {
     }
     return [!bad.length, ...bad];
   });
-  // a long message (":font" with a name it does not know) stays on the bar's one line beside "Lists", in every style and width
+  // a long message (":font" with a name it does not know) stays on the bar's one line beside "Notes", in every style and width
   await check("long-message", async () => {
     const bad = [];
     for (const style of ["terminal", "modern", "almanac", "upland", "loom"]) {
@@ -205,8 +205,8 @@ try {
     await point(NAME); await wait(200); await still(); seen.push(await run(() => [where(), names().join(), document.querySelector(".kp-row[aria-selected=true] .t").textContent, keptText()]));
     await point(SHUT); await wait(400); await still(); seen.push(await run(() => [isOpen(), where()]));
     await point(WORD); await wait(100); await point(WORD); await wait(400); await still(); seen.push(await run(() => [isOpen(), where()]));
-    const all = "Quotes,Films to see,For the cottage,New list";
-    const ok = seen[0].join("|") === `true|lists|${all}|Lists|0` && seen[1].join("|") === "lists|- [ ] Paterson|Films to see|true" && seen[2].join("|") === `lists|${all}|Films to see|${START}` && !seen[3][0] && seen[3][1] === today && !seen[4][0] && seen[4][1] === today;
+    const all = "Quotes,Films to see,For the cottage,New note";
+    const ok = seen[0].join("|") === `true|lists|${all}|Notes|0` && seen[1].join("|") === "lists|- [ ] Paterson|Films to see|true" && seen[2].join("|") === `lists|${all}|Films to see|${START}` && !seen[3][0] && seen[3][1] === today && !seen[4][0] && seen[4][1] === today;
     return [ok && moved.every(Boolean), moved, ...seen];
   });
 
@@ -297,9 +297,9 @@ try {
     await run(() => { document.activeElement.value = ""; }); await press("Someday"); await point(SHUT); await until(() => fs.readFileSync(file, "utf8").includes("Someday"));
     const bare = fs.readFileSync(file, "utf8");
     await point(WORD); const all = await run(() => [names().join(), document.querySelector(".kp-sheet").dataset.at]);
-    const ok = seen[0].join() === `Name this list,${keys === "vim" ? "INSERT" : ""},Lists` && again.every((a) => a[0] && a[1] && a[2] === 0)
-      && text === START + "\n# Birds seen\n- heron\n- wren" && seen[1][0] === "You already have a list called Birds seen" && seen[1][1] === "birds SEEN" && seen[1][2] === 4
-      && /- wren\n\n# Someday$/.test(bare.trimEnd()) && all.join("|") === "Quotes,Films to see,For the cottage,Birds seen,Someday,New list|all";
+    const ok = seen[0].join() === `Name this note,${keys === "vim" ? "INSERT" : ""},Notes` && again.every((a) => a[0] && a[1] && a[2] === 0)
+      && text === START + "\n# Birds seen\n- heron\n- wren" && seen[1][0] === "You already have a note called Birds seen" && seen[1][1] === "birds SEEN" && seen[1][2] === 4
+      && /- wren\n\n# Someday$/.test(bare.trimEnd()) && all.join("|") === "Quotes,Films to see,For the cottage,Birds seen,Someday,New note|all";
     return [ok, seen, again, text.slice(-60), bare.slice(-30), all];
   });
   // u on the first screen takes a new list with nothing in it away again: the page is as it was
@@ -333,7 +333,7 @@ try {
     await run(() => dispatchEvent(Object.assign(new KeyboardEvent("keydown", { key: "K", code: "KeyK", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })))); await wait(300);
     const fits = () => run(() => { const p = document.querySelector(".kp-pop"), r = p.getBoundingClientRect(), n = p.querySelector(".kp-new").getBoundingClientRect(), s = p.querySelector("[aria-selected=true]").getBoundingClientRect(); return [r.top >= 0 && r.bottom <= innerHeight - 40, n.bottom <= r.bottom, s.top >= r.top && s.bottom <= r.bottom, p.querySelector("[aria-selected=true]").textContent]; });
     const a = await fits(); await press("<Up>"); const b = await fits(); await press("<Up>"); const c = await fits(); await press("<Esc>");
-    return [seen.every((s) => s[0]) && seen.map((s) => s[1]).join() === "New list,List 40,List 20,List 1,List 16" && [a, b, c].every((x) => x[0] && x[1] && x[2]) && a[3] === "List 1" && b[3] === "New list" && c[3] === "List 40", seen, a, b, c];
+    return [seen.every((s) => s[0]) && seen.map((s) => s[1]).join() === "New note,List 40,List 20,List 1,List 16" && [a, b, c].every((x) => x[0] && x[1] && x[2]) && a[3] === "List 1" && b[3] === "New note" && c[3] === "List 40", seen, a, b, c];
   });
 
   // ---- the first time: no file, one line of what it is for, and nothing written until he writes
@@ -345,7 +345,7 @@ try {
     await press("<Esc>"); await wait(900); const c = await shown(), gone = disk(), puts = await run(() => __puts);
     await press("<CR>"); await press("Films<CR>Paterson"); await until(() => disk().includes("Paterson"));
     const text = disk().split("|")[0];
-    return [/^For what stays: films, quotes, things to get\.\n+New list$/.test(a) && none === "none" && b === "Name this list" && still === "none" && c === a && gone === "none" && puts === 0 && text === "# Films\n- Paterson", a, none, b, still, c, gone, puts, text];
+    return [/^For what stays: films, quotes, things to get\.\n+New note$/.test(a) && none === "none" && b === "Name this note" && still === "none" && c === a && gone === "none" && puts === 0 && text === "# Films\n- Paterson", a, none, b, still, c, gone, puts, text];
   });
 
   // ---- "Keep this" with the mouse: the ⋯ of a table (its row) and of a photo (its caption); the day stays as it is
@@ -360,7 +360,7 @@ try {
       await point(row("For the cottage")); await wait(1200);
     }
     const text = fs.readFileSync(file, "utf8"), now = [fs.readFileSync(day, "utf8"), fs.statSync(day).mtimeMs].join("|"), link = ` \\[\\d+ \\w+\\]\\(${today}\\.md\\)`;
-    return [seen.every((s) => s[0] === "Keep in" && s[1].join() === "Quotes,Films to see,For the cottage,New list") && new RegExp(`the grey one\\n- Tue, 7 h${link}\\n- The weir at four${link}`).test(text) && now === was, seen, text.slice(-140), now === was];
+    return [seen.every((s) => s[0] === "Keep in" && s[1].join() === "Quotes,Films to see,For the cottage,New note") && new RegExp(`the grey one\\n- Tue, 7 h${link}\\n- The weir at four${link}`).test(text) && now === was, seen, text.slice(-140), now === was];
   });
   // a line kept in a list with only an empty point goes into that point
   await check("keep-in-empty", async () => {
