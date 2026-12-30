@@ -1,21 +1,32 @@
 //! Trazo, the desktop app: one window around the diary page, with the diary's server inside.
 //!
 //! Layout next to the exe:  python\  (the official embeddable Python)   app\  (server.py, ai_engine.py, static\ …)
-//! The app starts the server unless one already answers on 127.0.0.1:7450, shows a paper-coloured loading page,
-//! then opens the diary. The server and anything it starts (the AI's llama-server) live in a Windows job object
-//! that is closed when the app exits, so closing the window stops all of it.
+//! The app starts the server unless one already answers on 127.0.0.1:7450, then opens the diary. Its window cannot be
+//! seen until it stands in its place with the page painted (see `opener`); a server that takes long is waited for on the
+//! app's own opening page. The server and anything it starts (the AI's llama-server) live in a Windows job object that
+//! is closed when the app exits, so closing the window stops all of it.
+//!
+//! To run a second one beside the diary in use, with everything of its own: TRAZO_PORT, TRAZO_HOME and DIARY_DIR.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::fs::{File, OpenOptions};
-use std::net::{SocketAddr, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-const PORT: u16 = 7450;
+/// The diary's address on this computer: 7450, or TRAZO_PORT.
+fn port() -> u16 {
+    static PORT: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
+    *PORT.get_or_init(|| own_port().unwrap_or(7450))
+}
+fn own_port() -> Option<u16> {
+    std::env::var("TRAZO_PORT").ok()?.parse().ok()
+}
 const TITLE: &str = "Trazo"; // GlazeWM's scratchpad rule matches this title
 
 static SERVER: Mutex<Option<Child>> = Mutex::new(None);
@@ -52,9 +63,15 @@ document.addEventListener("click", (e) => {
 })();
 "#;
 
+fn answers(within: u64) -> bool {
+    let addr: SocketAddr = ([127, 0, 0, 1], port()).into();
+    TcpStream::connect_timeout(&addr, Duration::from_millis(within)).is_ok()
+}
+
+/// Whether a diary server runs already. (Windows only gives up on a port nobody listens to after the whole time given:
+/// taking the port for a moment tells at once that it is free.)
 fn listening() -> bool {
-    let addr: SocketAddr = ([127, 0, 0, 1], PORT).into();
-    TcpStream::connect_timeout(&addr, Duration::from_millis(300)).is_ok()
+    TcpListener::bind(("127.0.0.1", port())).is_err() && answers(300)
 }
 
 fn exe_dir() -> PathBuf {
@@ -62,6 +79,9 @@ fn exe_dir() -> PathBuf {
 }
 
 fn data_dir() -> PathBuf {
+    if own_port().is_some() {
+        return qd_home().join("app");
+    }
     let base = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
     base.join("trazo")
 }
@@ -117,7 +137,7 @@ fn start_server() -> Result<(), String> {
         .or_else(|_| File::create(std::env::temp_dir().join("trazo-server.log")))
         .map_err(|e| e.to_string())?;
     let mut cmd = Command::new(&python);
-    cmd.arg(&server).current_dir(dir.join("app")).env("PORT", PORT.to_string())
+    cmd.arg(&server).current_dir(dir.join("app")).env("PORT", port().to_string())
         .stdin(Stdio::null()).stdout(log.try_clone().map_err(|e| e.to_string())?).stderr(log);
     #[cfg(windows)]
     {
@@ -130,7 +150,7 @@ fn start_server() -> Result<(), String> {
     note("server started");
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(25) {
-        if listening() {
+        if answers(50) {
             note("server answers");
             *SERVER.lock().unwrap() = Some(child);
             return Ok(());
@@ -138,7 +158,7 @@ fn start_server() -> Result<(), String> {
         if let Ok(Some(status)) = child.try_wait() {
             return Err(format!("The diary server stopped ({status}). Its log is {}.", log_path.display()));
         }
-        std::thread::sleep(Duration::from_millis(25));
+        std::thread::sleep(Duration::from_millis(15));
     }
     let _ = child.kill();
     Err(format!("The diary server did not answer. Its log is {}.", log_path.display()))
@@ -205,6 +225,40 @@ fn look_script() -> String {
              window.__cwDusk = '{dusk}'; window.__cwDye = '{dye}';")
 }
 
+/// The paper in the light and in the dark, for the diary's page to have before its styles are there.
+fn paper_script() -> String {
+    let hex = |dark| {
+        let (r, g, b) = paper(dark);
+        format!("#{r:02X}{g:02X}{b:02X}")
+    };
+    format!("window.__cwPaper = {{ light: '{}', dark: '{}' }};", hex(false), hex(true))
+}
+
+/// The colour of the page's paper, or of what is behind it.
+fn paper(dark: bool) -> (u8, u8, u8) {
+    match (style(), dark) {
+        ("terminal", true) => (0x06, 0x04, 0x03),
+        ("terminal", false) => (0x2A, 0x21, 0x1A),
+        ("almanac", true) => match night() {
+            "verdigris" => (0x09, 0x10, 0x11),
+            "ink" => (0x0B, 0x09, 0x08),
+            _ => (0x09, 0x0D, 0x16),
+        },
+        ("almanac", false) => (0xE2, 0xD3, 0xC0),
+        ("upland", true) => match dusk() {
+            "lastlight" => (0x0D, 0x0B, 0x0F),
+            "spruce" => (0x08, 0x0C, 0x0B),
+            "umber" => (0x0D, 0x0A, 0x07),
+            _ => (0x08, 0x0C, 0x0D),
+        },
+        ("upland", false) => (0xEF, 0xE1, 0xD3),
+        ("loom", true) => (0x2A, 0x21, 0x1B),
+        ("loom", false) => (0xEC, 0xE1, 0xD0),
+        (_, true) => (0x1C, 0x1A, 0x17),
+        (_, false) => (0xF2, 0xEE, 0xE6),
+    }
+}
+
 fn wants_dark(win: &WebviewWindow) -> bool {
     match page_theme().as_str() {
         "dark" => true,
@@ -237,42 +291,147 @@ fn allowed(url: &Url) -> bool {
     match url.scheme() {
         "tauri" | "about" | "data" => true,
         "http" | "https" => matches!(url.host_str(), Some("tauri.localhost") | Some("127.0.0.1") | Some("localhost"))
-            && (url.host_str() == Some("tauri.localhost") || url.port() == Some(PORT)),
+            && (url.host_str() == Some("tauri.localhost") || url.port() == Some(port())),
         _ => false,
     }
+}
+
+/// What happens while the app opens.
+enum Step {
+    Server(Result<(), String>),
+    /// A page is painted: the app's own ("shell") or the diary's.
+    Painted { diary: bool },
+}
+
+/// How long the diary's page is waited for before the app's own opening page is shown instead.
+const SLOW: Duration = Duration::from_millis(2500);
+/// After this the window is shown whatever is in it.
+const LATEST: Duration = Duration::from_secs(8);
+
+/// Sees the opening through: the diary's page is opened as soon as the server answers, the window is shown once a page is
+/// painted in it, and the stroke begins as it comes up.
+fn opener(win: &WebviewWindow, steps: &Receiver<Step>) {
+    let start = Instant::now();
+    let (mut shown, mut shell, mut failed): (Option<Instant>, bool, Option<String>) = (None, false, None);
+    loop {
+        let wait = match shown {
+            Some(_) => Duration::from_secs(3600),
+            None if start.elapsed() < SLOW => SLOW - start.elapsed(),
+            None => Duration::from_millis(100),
+        };
+        let mut painted = false;
+        match steps.recv_timeout(wait) {
+            Ok(Step::Server(Ok(()))) => {
+                note("opening the diary page");
+                let url: Url = format!("http://127.0.0.1:{}/", port()).parse().expect("diary url");
+                if let Err(e) = win.navigate(url) {
+                    failed = Some(format!("Could not open the diary: {e}"));
+                }
+            }
+            Ok(Step::Server(Err(msg))) => failed = Some(msg),
+            Ok(Step::Painted { diary }) => {
+                note(if diary { "the diary is painted" } else { "the opening page is painted" });
+                shell |= !diary;
+                painted = diary;
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+        if shell {
+            if let Some(msg) = &failed {
+                show_error(win, msg);
+            }
+        }
+        let late = start.elapsed() >= LATEST || (shell && (failed.is_some() || start.elapsed() >= SLOW));
+        if painted || late {
+            // (a page that comes after the window was shown carries on where the stroke is)
+            let ms = shown.map_or(0, |t| t.elapsed().as_millis());
+            if shown.is_none() {
+                shown = Some(Instant::now());
+                in_place(win);
+                let _ = win.eval("window.__cwGo && window.__cwGo(0)");
+                come_up(win);
+                note("the window is shown");
+            } else if painted {
+                let _ = win.eval(format!("window.__cwGo && window.__cwGo({ms})"));
+            }
+        }
+    }
+}
+
+/// Waits until nobody moves the window any more: a window manager puts it in its place just after it opens.
+fn in_place(win: &WebviewWindow) {
+    let at = || (win.outer_position().ok(), win.outer_size().ok());
+    let (mut last, mut still) = (at(), 0);
+    for _ in 0..25 {
+        std::thread::sleep(Duration::from_millis(16));
+        let now = at();
+        still = if now == last { still + 1 } else { 0 };
+        last = now;
+        if still == 3 {
+            return;
+        }
+    }
+}
+
+/// The window, unseen until now, comes up in a sixth of a second.
+fn come_up(win: &WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(h) = win.hwnd() {
+        for step in 1..=10 {
+            let left = 1.0 - step as f32 / 10.0;
+            win::see_through(h.0 as _, (255.0 * (1.0 - left * left)) as u8);
+            std::thread::sleep(Duration::from_millis(16));
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = win.show();
 }
 
 fn main() {
     T0.get_or_init(Instant::now);
     move_old_folders();
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let mut builder = tauri::Builder::default();
+    if own_port().is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
                 let _ = w.show();
                 let _ = w.set_focus();
             }
-        }))
+        }));
+    }
+    builder
         .setup(|app| {
             note("---- app start");
             // The server starts while the window and its webview are being created (each takes about a second).
             let (tx, rx) = std::sync::mpsc::channel();
+            let painted = tx.clone();
             std::thread::spawn(move || {
-                let _ = tx.send(start_server());
+                let _ = tx.send(Step::Server(start_server()));
             });
-            // when the opening page began, so the diary's page goes on with the same stroke instead of writing it again
-            let began = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-            let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
+            if own_port().is_some() {
+                window = window.data_directory(data_dir().join("webview"));
+            }
+            let win = window
                 .title(TITLE)
                 .inner_size(920.0, 1000.0)
                 .min_inner_size(420.0, 420.0)
+                .visible(false)
                 .initialization_script(LINKS_OUTSIDE)
-                .initialization_script(format!("window.__cwStart = {began};"))
+                // the pages say when they are painted and wait for the word before the stroke begins
+                .initialization_script("window.__cwHold = true;")
+                .initialization_script(paper_script())
                 // the opening page follows Settings → Look too, not only the system's light or dark
                 .initialization_script(look_script())
-                .on_navigation(|url| {
+                .on_navigation(move |url| {
                     if allowed(url) {
                         return true;
+                    }
+                    if url.scheme() == "trazo" {
+                        let _ = painted.send(Step::Painted { diary: url.path() == "painted-diary" });
+                        return false;
                     }
                     if matches!(url.scheme(), "https" | "http" | "tel" | "mailto") {
                         #[cfg(windows)]
@@ -282,40 +441,24 @@ fn main() {
                 })
                 .build()?;
             note("window created");
-            // the colour under the pages: no white flash between the opening page and the diary
-            let (r, g, b) = match (style(), wants_dark(&win)) {
-                ("terminal", true) => (0x06, 0x04, 0x03),
-                ("terminal", false) => (0x2A, 0x21, 0x1A),
-                ("almanac", true) => match night() {
-                    "verdigris" => (0x09, 0x10, 0x11),
-                    "ink" => (0x0B, 0x09, 0x08),
-                    _ => (0x09, 0x0D, 0x16),
-                },
-                ("almanac", false) => (0xE2, 0xD3, 0xC0),
-                ("upland", true) => match dusk() {
-                    "lastlight" => (0x0D, 0x0B, 0x0F),
-                    "spruce" => (0x08, 0x0C, 0x0B),
-                    "umber" => (0x0D, 0x0A, 0x07),
-                    _ => (0x08, 0x0C, 0x0D),
-                },
-                ("upland", false) => (0xEF, 0xE1, 0xD3),
-                ("loom", true) => (0x2A, 0x21, 0x1B),
-                ("loom", false) => (0xEC, 0xE1, 0xD0),
-                (_, true) => (0x1C, 0x1A, 0x17),
-                (_, false) => (0xF2, 0xEE, 0xE6),
-            };
+            // the colour under the pages, for wherever one is not painted yet
+            let dark = wants_dark(&win);
+            let (r, g, b) = paper(dark);
             let _ = win.set_background_color(Some(tauri::window::Color(r, g, b, 255)));
+            // Open, but seen through: the page is painted and a window manager finds the window and puts it in its place,
+            // and none of it shows. (The cloak covers the moment before the window can be seen through.)
+            #[cfg(windows)]
+            if let Ok(h) = win.hwnd() {
+                let h = h.0 as _;
+                win::paint_frame(h, dark, style(), if style() == "upland" { dusk() } else { night() }, dye());
+                win::cloak(h, true);
+                let _ = win.show();
+                win::see_through(h, 0);
+                win::cloak(h, false);
+                let _ = win.set_focus();
+            }
             follow_theme(win.clone());
-            std::thread::spawn(move || match rx.recv().unwrap_or_else(|_| Err("The diary server did not start.".into())) {
-                Ok(()) => {
-                    note("opening the diary page");
-                    let url: Url = format!("http://127.0.0.1:{PORT}/").parse().expect("diary url");
-                    if let Err(e) = win.navigate(url) {
-                        show_error(&win, &format!("Could not open the diary: {e}"));
-                    }
-                }
-                Err(msg) => show_error(&win, &msg),
-            });
+            std::thread::spawn(move || opener(&win, &rx));
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -338,7 +481,7 @@ mod win {
 
     use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::Graphics::Dwm::{
-        DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
+        DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_CLOAK, DWMWA_TEXT_COLOR,
         DWMWA_USE_IMMERSIVE_DARK_MODE,
     };
     use windows_sys::Win32::System::JobObjects::{
@@ -346,7 +489,10 @@ mod win {
         SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
-    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowLongPtrW, GWL_EXSTYLE, LWA_ALPHA, SW_SHOWNORMAL,
+        WS_EX_LAYERED,
+    };
 
     struct Job(isize);
     static JOB: OnceLock<Job> = OnceLock::new();
@@ -365,6 +511,23 @@ mod win {
         });
         if job.0 != 0 {
             unsafe { AssignProcessToJobObject(job.0 as _, child.as_raw_handle() as _) };
+        }
+    }
+
+    /// A cloaked window is open and draws, but is not on the screen.
+    pub fn cloak(hwnd: HWND, on: bool) {
+        let on = on as i32;
+        unsafe { DwmSetWindowAttribute(hwnd, DWMWA_CLOAK as _, &on as *const i32 as *const c_void, 4) };
+    }
+
+    /// How much of the window is seen, frame and all: 0 nothing, 255 all of it.
+    pub fn see_through(hwnd: HWND, seen: u8) {
+        unsafe {
+            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            if style & WS_EX_LAYERED as isize == 0 {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED as isize);
+            }
+            SetLayeredWindowAttributes(hwnd, 0, seen, LWA_ALPHA);
         }
     }
 

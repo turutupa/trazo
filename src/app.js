@@ -3969,11 +3969,14 @@ async function start() {
 }
 // The opening page stays until the days are drawn in their own font, and long enough for the stroke to be
 // written; then its light grows and the page fades in. Today's card already has the caret, so typing early is never lost.
-const OPENING_MIN = 900, WRITTEN = 1700;       // ms on this page at least; ms from the first stroke at least
+const OPENING_MIN = 900, WRITTEN = 2100;       // ms on this page at least; ms from the first stroke at least (1550 to write it, and a rest)
 async function opened() {
   const el = $("#opening"), wait = (ms) => new Promise((done) => setTimeout(done, ms));
   if (!el) return;
-  await Promise.all([Promise.race([document.fonts?.ready, wait(1500)]), wait(Math.max(OPENING_MIN, WRITTEN + (parseFloat(el.style.getPropertyValue("--o-skip")) || 0)) - performance.now())]);
+  await Promise.race([document.fonts?.ready, wait(1500)]);
+  window.__cwPainted?.();                      // the app may show its window now, and says when it does
+  const [from, before] = window.__cwWent ? await window.__cwWent : [0, -parseFloat(el.style.getPropertyValue("--o-skip")) || 0];
+  await wait(from + Math.max(OPENING_MIN, WRITTEN - before) - performance.now());
   el.classList.add("awake");
   await wait(220);
   el.classList.add("gone");

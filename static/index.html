@@ -18,6 +18,7 @@
     try { d.night = JSON.parse(get("diary.almanac")).night || "midnight"; } catch { d.night = "midnight"; }
     try { d.dusk = JSON.parse(get("diary.upland")).night || "northern"; } catch { d.dusk = "northern"; }
     try { d.dye = JSON.parse(get("diary.loom")).dye || "madder"; } catch { d.dye = "madder"; }
+    if (window.__cwPaper) document.write(`<style>html { background: ${window.__cwPaper[d.tone]}; }</style>`);       // (the app's window: no other colour before the styles are there)
   })();
 </script>
 <link rel="stylesheet" href="/style.css">
@@ -58,6 +59,7 @@
   html[data-style="modern"] #opening .stop.dot { display: block; fill: #D3925F; }
   #opening .ridge { display: none; fill: var(--o-paper); stroke: var(--o-mark); stroke-opacity: .55; stroke-width: 1.2; stroke-linecap: round; stroke-dasharray: 1; }
   #opening.gone { opacity: 0; pointer-events: none; }
+  #opening.held, #opening.held * { animation-play-state: paused !important; }
   #opening p { margin: 0; text-align: center; max-width: 30em; }
   @keyframes o-line { from { stroke-dashoffset: 1; opacity: 0; } 4% { opacity: 1; } to { stroke-dashoffset: 0; } }
   @keyframes o-stop { from { transform: scale(0); opacity: 0; } 30% { opacity: 1; } }
@@ -215,11 +217,22 @@
   window.__cwBezel();
 </script>
 <script>
-  // In the app this block is shown twice, by the app's page and then by the diary's. The second carries on where the
-  // first was, so the stroke is written once. __cwStart: when the app made its window, .4 s before its page is on screen.
-  if (window.__cwStart && location.hostname !== "tauri.localhost") {
-    document.getElementById("opening").style.setProperty("--o-skip", -Math.max(0, Date.now() - window.__cwStart - 400) + "ms");
-  }
+  // In the app (desktop/src/main.rs) nobody sees the window until its page is painted: the page says when that is, and the
+  // app shows the window and says go, so the stroke begins when it can be seen. ms: how much of it was already written,
+  // by the app's own page (seen only when the server is slow) or before a reload.
+  (() => {
+    const el = document.getElementById("opening"), skip = (ms) => el.style.setProperty("--o-skip", -Math.max(0, ms) + "ms");
+    if (window.__cwStart) skip(Date.now() - window.__cwStart);
+    if (!window.__cwHold) return;
+    const shell = location.hostname === "tauri.localhost";
+    let said = false, went;
+    el.classList.add("held");
+    window.__cwWent = new Promise((done) => { went = done; });
+    window.__cwGo = (ms = 0) => { if (!el.classList.contains("held")) return; skip(ms); el.classList.remove("held"); went([performance.now(), ms]); };
+    window.__cwPainted = () => { if (said) return; said = true; requestAnimationFrame(() => requestAnimationFrame(() => location.assign(`trazo:painted-${shell ? "shell" : "diary"}`))); };
+    if (shell) window.__cwPainted(); else setTimeout(window.__cwPainted, 1200);       // (the days take long: the opening is shown meanwhile)
+    setTimeout(window.__cwGo, 9000);
+  })();
 </script>
 <!-- /opening -->
 <h1 class="sr-only">Trazo, your diary</h1>
