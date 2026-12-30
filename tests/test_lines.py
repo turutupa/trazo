@@ -135,6 +135,7 @@ PRIVATE = {
         ":d": (f"|a\n{P}\nb", ":%d<CR>", f"{P}|"),
         ":s": (f"|a\n{P} b", ":%s/.*/x/<CR>", f"x\n{P} |x"),
         "dd": (f"a\n{P}|\nb", "dd", "a\n|b"),
+        "dd above another one, and p": (f"|{P} a\n{P} b\nc", "ddp", f"{P} b\n{P} |a\nc"),
         "2dd and .": (f"|a\n{P}\nb\n{P}\nc\nd", "2ddj.", "b\n|d"),
         "V and d": (f"a\n{P}|\nb", "Vd", "a\n|b"),
         "dd, undone": (f"a\n{P}|\nb", "ddu", f"a\n{P}|\nb"),
@@ -162,6 +163,7 @@ T = "[tide](https://a.example/P)"
 STYLED = {
     "vim md": {
         "capitals": (f"|a **b {T} c** d", "gU$", "A **B [TIDE](https://a.example/P) C** D"),
+        "capitals like a register's": ("*|AB* **ab**", "yewgUw", "*AB* **AB**"),
         "~": (f"**|{T}** b", "~", "**[TIDE](https://a.example/P)** b"),
         "r": (f"so **|{T}** b", "rx", "so **x** b"),
         "r over styled words": ("# |a **b**", "Vrx", "# xx**x**"),
@@ -200,6 +202,7 @@ STYLED = {
         "a bold one after a plain address": ("https://a.example/b| c", "<C-b>x", "[a.example](https://a.example/b)**x** c"),
         "the box": (f"a **|{T}** b", "<C-Dot>*new*<CR>", "a **[*new*](https://a.example/P)** b"),
         "the box, and no address": (f"a **|{T}** b", "<C-Dot>*new*<Tab><BS><CR>", "a **\\*new\\*** b"),
+        "over a letter and an address beside it": ("https://b.example/|\nb**https://www.a.example/x**", "<S-Left><C-x><Down><Home><S-End><C-v>", "\n[ba.example](https://b.example/)"),
         "an address pasted over bold words": ("https://a.example/a_b*c|\n**tide** x", "<S-Left><C-x><Down><Home><C-S-Right><C-v>", "\n**[tide](https://a.example/a_b*c)** x"),
         "a backslash before an address": ("a\\https://a.example/b| c", "x", "a\\[a.example](https://a.example/b)x c"),
         "a star before a link": (f"\\*|{T} b*", "x", f"\\*x{T} b*"),

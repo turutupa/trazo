@@ -283,7 +283,9 @@ const BLOCK_KEYS = { I: { act: "insert" }, A: { act: "append" }, c: { act: "chan
 function putContext() {
   const vim = asking?.state.vim, name = vim?.inputState.registerName;
   if (!vim || name === "+") return NEVER;
-  return vim.visualBlock || Vim.getRegisterController().getRegister(name).blockwise ? (vim.visualMode ? "visual" : "normal") : NEVER;
+  // (looked at, not asked for: asking says that its words are put in now, and how they look)
+  const { unnamedRegister, registers } = Vim.getRegisterController(), reg = name ? registers[name.toLowerCase()] : unnamedRegister;
+  return vim.visualBlock || reg?.blockwise ? (vim.visualMode ? "visual" : "normal") : NEVER;
 }
 // (called once vim's other keys are set: a later one comes first)
 export function vimBlockKeys() {

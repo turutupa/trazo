@@ -685,7 +685,7 @@ const blockEvents = EditorView.domEventHandlers({
       const line = view.state.doc.lineAt(sel.from), from = cleanMarks() ? Math.max(sel.from, Math.min(sel.to, line.from + hiddenIn(line.text).lead)) : sel.from;
       let words = view.state.sliceDoc(from, sel.to);
       // (a link among them is its words, as it is read)
-      if (cleanMarks() && /\S\s|\]\(/.test(words)) for (const l of linkSpans(words).reverse()) words = words.slice(0, l.from) + l.label + words.slice(l.to);
+      if (cleanMarks() && !/^\s*https?:[^\s\]]*\s*$/i.test(words)) for (const l of linkSpans(words).reverse()) words = words.slice(0, l.from) + l.label + words.slice(l.to);
       if (from < sel.to && !words.includes("\n") && !/^https?:\/\//.test(words.trim())) {
         e.preventDefault();
         const md = `[${words.replace(/[[\]]/g, "")}](${text})`;
