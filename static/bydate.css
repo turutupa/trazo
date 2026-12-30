@@ -49,8 +49,10 @@ html[data-tone="dark"] .bd-fl { fill: #E6D9C2; }
 .bd-sb { fill: var(--lit); stroke: var(--eng); stroke-width: .8; }
 .bd-sd { fill: none; stroke: var(--eng); stroke-width: .5; opacity: .6; }
 
-/* Almanac and Loom: the mark before the date, where their own stand; the rest at the end of the fine line, or the thread */
+/* Almanac and Loom: the mark before the date, after their own (the rings, then the moon; the moon, then the sun: the order
+   of their names in Settings); the rest at the end of the fine line, or the thread */
 html:is([data-style="almanac"], [data-style="loom"]) .day h2 .bd { order: -1; }
+html[data-style="almanac"] .day h2 .moon, html[data-style="loom"] .day h2 .lm-fig { order: -2; }
 /* (it takes what it asks for before the line gets more than its least, and never makes the heading break: --back is all it
    has when there is no room, its padding and the gap before it, taken off again. So it begins that much farther left, and
    what it holds counts with that) */
@@ -164,6 +166,7 @@ html[data-tone="dark"] .bd-seg button[aria-checked="true"]::before { background-
 html[data-style="almanac"]:not([data-bydate~="moon"]) .alm-picture .moon, html[data-style="upland"]:not([data-bydate~="birds"]) .upl-picture .ubirds,
   html[data-style="loom"]:not([data-bydate~="rings"]) .lm-picture .lm-fig { display: none; }
 html[data-style="almanac"] .alm-picture .bd, html[data-style="loom"] .lm-picture .bd { order: -1; }
+html[data-style="almanac"] .alm-picture .moon, html[data-style="loom"] .lm-picture .lm-fig { order: -2; }
 html[data-style="almanac"] .alm-picture .bd-ct, html[data-style="upland"] .upl-picture :is(.bd-ct, .bd-ph) { font: italic 400 15px/1 var(--serif); }
 html:is([data-style="almanac"], [data-style="upland"]) :is(.alm-picture, .upl-picture) .be { margin-left: auto; }
 html[data-style="loom"] .lm-picture .be { order: 2; }

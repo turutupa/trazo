@@ -22,7 +22,7 @@ setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.TR
 // (each by itself, nothing, two together and all of them)
 const SIGNS = { modern: ["moon", "count", "words"], terminal: ["moon", "count", "words", "size"], almanac: ["moon", "sun", "count", "words"], upland: ["birds", "moon", "count", "words"], loom: ["rings", "moon", "count", "words"] };
 const CHOICES = Object.fromEntries(Object.entries(SIGNS).map(([s, l]) => [s, [...l, "none", `${l[0]} words`, l.join(" ")]]));
-const out = { heads: {}, later: null, picked: null, settings: {} };
+const out = { heads: {}, order: {}, later: null, picked: null, settings: {} };
 let failed = null;
 try {
   let port;
@@ -69,6 +69,20 @@ try {
       else await run(async (v) => { localStorage.setItem("diary.bydate", v); dispatchEvent(new StorageEvent("storage", { key: "diary.bydate" })); await new Promise((r) => setTimeout(r, 300)); }, JSON.stringify({ [style]: c }));
       out.heads[`${style} ${c || "stored nothing"} ${tag}`] = { on: await run(() => document.documentElement.dataset.bydate), heads: await heads() };
     }
+  }
+  // the marks before the date from left to right, on today's heading and in the larger picture in Settings
+  await size(1000, 900);
+  for (const [style, list, own] of [["loom", "rings moon", ".lm-fig"], ["almanac", "moon sun", ".moon"]]) {
+    await open(style, JSON.stringify({ [style]: list }));
+    out.order[style] = await run(async (own) => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const across = (h, date) => [["own", h.querySelector(own)], ["other", h.querySelector(".bd > :is(svg, canvas)")], ["date", h.querySelector(date)]]
+        .map(([n, el]) => [n, el.getBoundingClientRect()]).filter(([, r]) => r.width > 0).sort((a, b) => a[1].left - b[1].left).map(([n]) => n);
+      const page = across(document.querySelector("#days .day.today h2"), "time");
+      document.querySelector("#open-settings").click(); await sleep(500); document.querySelector("#tab-look").click(); await sleep(600);
+      const pic = [...document.querySelectorAll("#alm-picture, #loom-picture")].find((n) => n.offsetParent);
+      return [page, across(pic.querySelector(".words b, .page b"), "span:not(.bd, .be), time")];
+    }, own);
   }
   // 2. the days loaded later, when the page is scrolled to its top
   await size(760, 900);

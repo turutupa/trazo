@@ -197,6 +197,12 @@ class ByTheDateInThePage(unittest.TestCase):
         got = self.got["heads"][f"{style} {choice} {tag}"]
         return got["on"], {h["id"]: h for h in got["heads"]}
 
+    def test_the_marks_stand_in_the_order_of_their_names(self):
+        for style, saw in self.got["order"].items():
+            with self.subTest(style=style):
+                self.assertEqual(saw, [["own", "other", "date"]] * 2)
+        self.assertEqual(set(self.got["order"]), {"loom", "almanac"})
+
     def test_with_nothing_stored_each_style_shows_what_it_always_showed(self):
         for style, first in FIRST.items():
             for tag in ("760", "420 large"):
