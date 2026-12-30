@@ -146,19 +146,32 @@ try {
   // ---------------- the cursor's hint: in every look, nothing moves ----------------
   await check("hint", async () => {
     const r = [];
-    for (const style of ["modern", "terminal", "almanac", "upland", "loom"]) {
+    for (const keys of ["plain", "vim"]) for (const style of ["modern", "terminal", "almanac", "upland", "loom"]) {
+      if (style === "modern") await open({ "diary.keys": keys });
       await run((s) => pref("diary.style", s), style); await wait(250);
-      await run(() => put("so far |\nand more")); await wait(60);
+      if (keys === "vim") await press("<Esc>");
+      await run(() => put("so far |\nand more")); if (keys === "vim") await press("i"); await wait(60);
       const look = () => run(() => { const v = card(), c = v.dom.querySelector(".cm-cursor-primary, .cm-cursor"), cs = getComputedStyle(c), b = v.dom.getBoundingClientRect(), p = v.coordsAtPos(v.state.doc.length);
         return { place: [b.height, b.width, p.left - b.left, p.top - b.top].map((x) => Math.round(x * 10) / 10).join(), hint: [cs.transform, cs.rotate, cs.boxShadow, cs.borderLeftWidth, cs.clipPath].join(" "), cls: [...v.dom.classList].filter((x) => x.startsWith("cw-next")).join() }; });
       const plain = await look();
       await press("<C-b>"); await wait(30); const bold = await look();
       await press("<C-b><C-i>"); await wait(30); const lean = await look();
       await press("<C-i>");
-      if (new Set([plain.hint, bold.hint, lean.hint]).size !== 3 || new Set([plain.place, bold.place, lean.place]).size !== 1) r.push([style, plain, bold, lean]);
+      if (new Set([plain.hint, bold.hint, lean.hint]).size !== 3 || new Set([plain.place, bold.place, lean.place]).size !== 1) r.push([keys, style, plain, bold, lean]);
     }
-    await run(() => pref("diary.style", "modern"));
     return [!r.length, ...r];
+  });
+
+  await check("vim and the system's clipboard", async () => {
+    await open({ "diary.keys": "vim" });
+    const r = [];
+    await press("<Esc>"); await run(() => put("so **he|y** _i_\nand")); await press('"+yy'); await wait(50); r.push(await run(() => clip));
+    await press('G"+p'); await wait(100); r.push(await run(() => trazoMd.of(card())));
+    await press('gg0w"+yiw'); await wait(50); r.push(await run(() => clip));
+    await run(() => { clip = "*x* \\*y"; }); await press("G$a <Esc>"); await press('"+p'); await wait(600); r.push(await run(() => trazoMd.of(card())));
+    await press("u"); r.push(await run(() => trazoMd.of(card())));
+    await open();
+    return same(r, ["so **hey** _i_\n", "so **hey** _i_\nand\nso **hey** _i_", "**hey**", "so **hey** _i_\nand\nso **hey** *i* *x* *y", "so **hey** _i_\nand\nso **hey** _i_"]);
   });
 
   // ---------------- the other setting, and back ----------------
