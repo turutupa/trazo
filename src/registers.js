@@ -189,6 +189,8 @@ function kill(name, keep) {
   const command = commands[name], { exec } = command || {};         // (a build without --ignore-annotations leaves them out)
   if (!exec) return;
   command.exec = (handler, ...how) => {
+    // (the first kill of all took nothing: the package would add the next one to an entry that is not there, and lose it)
+    if (!ring.length && isClean(handler.view.state)) handler.$data.lastCommand = null;
     const more = handler.$data.lastCommand === "killLine", was = killed, looks = killed = [];
     try { exec(handler, ...how); } finally { killed = was; }
     keep(looks, more);

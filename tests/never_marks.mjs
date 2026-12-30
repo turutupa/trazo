@@ -162,7 +162,7 @@ try {
     return [!r.length, ...r];
   });
 
-  // ---------------- what the keys of three modes do to styled words: [the text, | the cursor; keys, {paste} or {clip}; its markdown then] ----------------
+  // ---------------- what the keys of three modes do to styled words: [the text, | the cursor; keys, {paste}, {clip} or {put}; its markdown then] ----------------
   const long = "x".repeat(19995);
   const HARD = {
     plain: [
@@ -176,7 +176,7 @@ try {
       ["|", ["`__init__`"], "`__init__`"],
       ["|", ["`a **b** _c_` **d**"], "`a **b** _c_` **d**"],
       ["Intro **|@ 9:00**\nmore", ["<CR>"], "Intro \n**@ 9:00**\nmore"],
-      ["x|\n**# T**", ["<Down><Home><BS>"], "x**# T**".replace("**# T**", "**# T**")],
+      ["x|\n**# T**", ["<Down><Home><BS>"], "x**# T**"],
       ["so **|- x**", ["<CR>"], "so \n**- x**"],
       ["x**|# T** y", ["<BS>"], "**# T** y"],
       ["**ze|bra**\n_apple_", ["<A-Down>"], "_apple_\n**zebra**"],
@@ -217,6 +217,7 @@ try {
       ["**a** |b", ["i~~x~~ <Esc>u"], null],
     ],
     emacs: [
+      ["|", ["<C-k>", { put: "|so **a**" }, "<C-k><C-y>"], "so **a**"],
       ["|**a**\na", ["<C-k><C-End><BS><C-y>"], "\n**a**"],
       ["|**a** b", ["<C-k><C-y><C-y>"], "**a** b**a** b"],
       ["**a**|b", ["<C-t>"], "b**a**"],
@@ -230,7 +231,7 @@ try {
         if (keys === "vim") await press("<Esc><Esc>");
         await run((m) => { trazoMd.fresh(card(), ""); put(m); }, from);
         for (const s of steps) {
-          if (typeof s === "string") await press(s); else if (s.paste) await run((t) => void fire("paste", t), s.paste); else await run((t) => void (clip = t), s.clip);
+          if (typeof s === "string") await press(s); else if (s.put) await run((m) => put(m), s.put); else if (s.paste) await run((t) => void fire("paste", t), s.paste); else await run((t) => void (clip = t), s.clip);
           await wait(40);
         }
         const got = await run(() => [...seen(), trazoMd.same(card())]);
