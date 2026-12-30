@@ -2849,27 +2849,53 @@ async function hear() {
 }
 
 // ---------------- the Terminal's key sounds (src/sound.js) ----------------
-// Only written text is heard: a key counts once it has changed a day, a table's cell or a caption (whose field
-// has no modes), and never in vim's normal or visual mode or on its command line. (src/sound.js stays silent in Modern and with sound off.)
+// Written text is heard once a key has changed a day, a table's cell or a caption (whose field has no modes). The keys
+// that only move or command are heard in Terminal alone, at MOVING of that: the arrows, and with vim every key of its
+// normal and visual mode, Esc and its command line. (src/sound.js stays silent in Modern and with sound off.)
 // With Ctrl or Alt only what deletes is heard, as Backspace is: Ctrl+W and Ctrl+U, Ctrl or Alt with Backspace or Delete.
 let struck = null;
+const MOVING = .5;
+// a key that writes nothing: its name among the sounds, or null for what is not heard (Shift alone, the app's own shortcuts)
+function moving(e, command) {
+  const keys = keysMode(), at = e.target;
+  if (!terminal() || !at.closest?.(".cm-content, .cm-panels")) return null;
+  if (command) return e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (keys === "emacs" ? /^[npfbae]$/ : keys === "vim" && document.documentElement.dataset.mode !== "insert" ? /^[dufbey]$/ : /^Arrow|^(Home|End)$/).test(e.key) ? "key" : null;
+  if (/^(Arrow|Home$|End$|Page)/.test(e.key)) return "key";
+  if (keys !== "vim") return null;
+  if (e.key === "Escape") return "key";
+  return { Enter: "enter", Backspace: "back", Delete: "back", " ": "space" }[e.key] || (e.key.length === 1 ? "key" : null);
+}
 const DELETES = (e) => /^(Backspace|Delete)$/.test(e.key) || (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && /^[wu]$/i.test(e.key));
 document.addEventListener("keydown", (e) => {
+  if (struck?.gain) { if (e.repeat && e.code === struck.code) return; keySound(); }     // (one still to be heard: a busy page got both at once)
   struck = null;
   const command = (e.ctrlKey || e.altKey || e.metaKey) && !e.getModifierState("AltGraph");
   const writes = e.target.closest?.(".cw-cap-input") || ["insert", "plain", "replace"].includes(document.documentElement.dataset.mode);
-  const deletes = command && DELETES(e);
-  if (!framed() || (command && !deletes) || !writes) return;
-  if (e.target.closest?.("#settings, .cm-panels")) return;
+  const deletes = command && DELETES(e), panel = e.target.closest?.(".cm-panels");
+  if (!framed() || e.target.closest?.("#settings")) return;
+  if ((command && !deletes) || !writes || panel || /^(Arrow|Home$|End$|Page|Escape$)/.test(e.key)) {
+    const name = moving(e, command);
+    if (!name) return;
+    // after the key has done its work, and what vim leaves for the moment after it (j over a card's edge): going into
+    // another day has a sound of its own, and then this one is not heard
+    const mine = struck = { name, soft: e.repeat, code: e.code, gain: MOVING };
+    setTimeout(() => setTimeout(() => { if (struck === mine) keySound(); }));
+    return;
+  }
   const name = deletes ? "back" : { Enter: "enter", Backspace: "back", Delete: "back", " ": "space" }[e.key] || (e.key.length === 1 || e.key === "Dead" || e.key === "Process" ? "key" : null);
   if (name) struck = { name, soft: e.repeat, code: e.code };
 }, true);
-function keySound() { if (struck) play(struck.name, struck); struck = null; }
+function keySound() {
+  const s = struck;
+  struck = null;
+  if (s) { play(s.name, s); if (s.up) lift(s.code); }
+}
 document.addEventListener("input", keySound, true);
-document.addEventListener("keyup", (e) => lift(e.code), true);       // and the key coming up again
+document.addEventListener("keyup", (e) => { if (struck?.gain && struck.code === e.code) struck.up = true; else lift(e.code); }, true);       // and the key coming up again
 let turnedAt = -1e9;
 function turnSound(held) {
   const now = performance.now();
+  if (struck?.gain) struck = null;
   if (now - turnedAt < 90) return;       // a held { or }
   turnedAt = now; play("turn", { gain: held ? 0.5 : 1 });
 }

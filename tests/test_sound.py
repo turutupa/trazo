@@ -98,7 +98,7 @@ KEYS = {"vim": ("k", "j"), "plain": ("<Up>", "<Down>"), "emacs": ("<C-p>", "<C-n
 @unittest.skipUnless(shutil.which("node"), "needs node")
 class TurnSound(unittest.TestCase):
     """j and k (the arrows, Ctrl+P and Ctrl+N) over a card's edge into another day turn the page as { and } do, once;
-    into the next entry of the same day they don't. With gentle motion on or off alike. (In the real page: tests/motion.mjs.)"""
+    into the next entry of the same day it is only the key that is heard, down and up. With gentle motion on or off alike. (In the real page: tests/motion.mjs.)"""
 
     @classmethod
     def setUpClass(cls):
@@ -118,7 +118,7 @@ class TurnSound(unittest.TestCase):
         for (motion, keys), heard in self.heard.items():
             with self.subTest(keys=keys, motion=motion):
                 # [up into yesterday, up into yesterday's first entry, down into today, down into yesterday's last entry]
-                self.assertEqual(heard, [1, 0, 1, 0])
+                self.assertEqual(heard, [1, 2, 1, 2])
 
 
 
@@ -167,6 +167,59 @@ class Deleting(unittest.TestCase):
     def test_nothing_else_with_ctrl_is(self):
         self.assertEqual(self.saw[0]["normal"], [0, self.saw[0]["normal was"]])
         self.assertEqual(self.saw[1]["bold"][0], 0)
+
+
+class Moving(unittest.TestCase):
+    """The keys that only move, in the real page: heard in Terminal, down and up, at half the loudness of writing; a held
+    key once; not in Almanac, and not for a key that is no movement."""
+    @classmethod
+    def setUpClass(cls):
+        from test_motion import Diary
+        from test_writing import ESBUILD, browser
+        if not (shutil.which("node") and ESBUILD.exists() and browser()):
+            raise unittest.SkipTest("needs node, npm's packages and a browser")
+        cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.addClassCleanup(cls.tmp.cleanup)
+        diary = Diary(cls.tmp.name, "moving")
+        cls.addClassCleanup(diary.stop)
+        # the loudness each sound starts with, kept beside the count
+        gains = """(() => { window.loud = []; const f = AudioParam.prototype, d = Object.getOwnPropertyDescriptor(f, "value"), g = AudioContext.prototype.createBufferSource;
+          AudioContext.prototype.createBufferSource = function () { const s = g.call(this), c = s.connect; s.connect = function (to) { if (to.gain) setTimeout(() => window.loud.push(d.get.call(to.gain))); return c.apply(this, arguments); }; return s; }; return true; })()"""
+        key = lambda k, code, repeat="false", kind="keydown": f"document.activeElement.dispatchEvent(new KeyboardEvent('{kind}', {{key: '{k}', code: '{code}', repeat: {repeat}, bubbles: true, cancelable: true}}))"
+
+        def run(keys, style, begin, cases):
+            steps = [{"js": COUNT}, {"js": gains}, {"js": "put(shownDays().at(-1), true)"}, {"keys": begin, "after": 1500}]
+            for name, press in cases:
+                steps += [{"js": "(window.heard = 0, window.loud = [], true)"}, {**press, "after": 300}, {"wait": 300}, {"js": "[window.heard, Math.max(0, ...window.loud)]", "name": name}]
+            return {"address": f"http://127.0.0.1:{diary.port}", "keys": keys, "width": 980, "height": 712, "steps": steps,
+                    "prefs": {"diary.style": style, f"diary.{style}": json.dumps({"on": True})}}
+        held = {"js": f"({key('h', 'KeyH')}, {', '.join([key('h', 'KeyH', 'true')] * 5)}, new Promise((r) => setTimeout(() => r({key('h', 'KeyH', kind='keyup')}), 100)))"}
+        shift = {"js": f"({key('Shift', 'ShiftLeft')}, {key('Shift', 'ShiftLeft', kind='keyup')})"}
+        vim = [("write", {"keys": "x"}), ("esc", {"keys": "<Esc>"}), *((k, {"keys": k}) for k in "hljkwb0"), ("delete", {"keys": "x"}), ("held", held), ("shift", shift)]
+        runs = [run("vim", "terminal", "Aone two three<CR>four five six", vim), run("plain", "terminal", "one two", [("up", {"keys": "<Up>"}), ("write", {"keys": "x"})]),
+                run("vim", "almanac", "Aone two three", [("esc", {"keys": "<Esc>"}), ("h", {"keys": "h"})])]
+        done = subprocess.run(["node", str(ROOT / "tests/timeline.mjs"), browser()], input=json.dumps(runs), capture_output=True, text=True, encoding="utf-8", timeout=120)
+        if done.returncode:
+            raise AssertionError(done.stderr)
+        cls.vim, cls.plain, cls.almanac = json.loads(done.stdout)
+
+    def test_every_key_in_the_text_once_down_and_up(self):
+        for name in ["write", "esc", *"hljkwb0", "delete"]:
+            with self.subTest(name):
+                self.assertEqual(self.vim[name][0], 2)
+        self.assertEqual((self.plain["up"][0], self.plain["write"][0]), (2, 2))
+
+    def test_moving_is_softer_than_writing(self):
+        for name in ["esc", *"hljkwb0", "delete"]:
+            self.assertLess(self.vim[name][1], self.vim["write"][1] * .75, name)
+            self.assertGreater(self.vim[name][1], 0, name)
+
+    def test_a_held_key_is_heard_once_and_shift_never(self):
+        self.assertEqual(self.vim["held"][0], 2)
+        self.assertEqual(self.vim["shift"][0], 0)
+
+    def test_the_pen_is_silent_when_nothing_is_written(self):
+        self.assertEqual((self.almanac["esc"][0], self.almanac["h"][0]), (0, 0))
 
 
 if __name__ == "__main__":
