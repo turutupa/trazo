@@ -1343,7 +1343,7 @@ def _family_name(table: bytes) -> str:
 # ---------- http ----------
 
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".flac": "audio/flac"}
+         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".flac": "audio/flac", ".ogg": "audio/ogg"}
 
 
 # The page's own choices (text, look, how many questions have shown their key hints) are kept here on disk, so

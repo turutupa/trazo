@@ -36,7 +36,7 @@ Each one comes in light and dark, and each is a place to write in, not only a se
 | | |
 |:---:|:---:|
 | <img src="docs/pictures/almanac-dark.png" alt="Almanac"><br>**Almanac**: an engraved plate with the evening sky, and the moon as it stood each day | <img src="docs/pictures/terminal-dark.png" alt="Terminal"><br>**Terminal**: a lit tube in amber, copper, cream or green, with real keyboard sounds if you want them |
-| <img src="docs/pictures/upland-dark.png" alt="Upland"><br>**Upland**: open sky over hills that follow the seasons, and a light in the hut after sunset | <img src="docs/pictures/loom-light.png" alt="Loom"><br>**Loom**: one long piece of cloth, with a dyed figure woven in for every date |
+| <img src="docs/pictures/upland-dark.png" alt="Upland"><br>**Upland**: open sky over hills that follow the seasons, and a light in the hut after sunset | <img src="docs/pictures/loom-light.png" alt="Loom"><br>**Loom**: one long piece of cloth, with a dyed figure woven in for every date; sunlight, a breath of air or rain on the window can pass over it |
 | <img src="docs/pictures/modern-light.png" alt="Modern in light"><br>**Modern**: paper cards, and nothing else | <img src="docs/pictures/modern-dark.png" alt="Modern in dark"><br>**Modern**, in the evening |
 
 Sound and motion are off until you turn them on. Each look writes the opening stroke in its own material:
@@ -133,5 +133,5 @@ flowchart LR
 | `brand/` | the mark. `python3 brand/mark.py` draws every icon and the opening stroke again |
 | `tests/` | run one with `python3 tests/test_server.py`; the ones that open the real page need Chromium |
 
-The keyboard sounds are recordings by other people, credited in
+The keyboards and the rain are recordings by other people, credited in
 [`static/sounds/CREDITS.md`](static/sounds/CREDITS.md).

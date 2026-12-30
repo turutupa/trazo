@@ -74,11 +74,11 @@ body > .mo-light { position: fixed; z-index: -1; }
 /* while the timeline or Kept is open, nothing passes behind them */
 html:is([data-dt], [data-kp]) body > .mo-screen :is(.roll, .sweep) { opacity: 0; }
 
-/* ============ the picker beside the switch (Settings → Look) ============ */
-.switch-row:has(#screen:not([hidden])) { flex-wrap: nowrap; }
-.switch-row:has(#screen:not([hidden])) .why { margin-left: auto; text-align: right; white-space: nowrap; }
-.switch-row #screen button { min-width: 0; padding: 0 11px; }
-@media (max-width: 1000px) { .switch-row:has(#screen:not([hidden])) { gap: 12px; } .switch-row #screen button { padding: 0 8px; } }
-@media (min-width: 561px) and (max-width: 739px) { .switch-row:has(#screen:not([hidden])) .why { display: none; } }        /* (no room for them beside the picker) */
+/* ============ the picker beside the switch (Settings → Look): the Terminal's kinds of screen, or what moves in Loom ============ */
+.switch-row:has(:is(#screen, #weave):not([hidden])) { flex-wrap: nowrap; }
+.switch-row:has(:is(#screen, #weave):not([hidden])) .why { margin-left: auto; text-align: right; white-space: nowrap; }
+.switch-row :is(#screen, #weave) button { min-width: 0; padding: 0 11px; }
+@media (max-width: 1000px) { .switch-row:has(:is(#screen, #weave):not([hidden])) { gap: 12px; } .switch-row :is(#screen, #weave) button { padding: 0 8px; } }
+@media (min-width: 561px) and (max-width: 739px) { .switch-row:has(:is(#screen, #weave):not([hidden])) .why { display: none; } }        /* (no room for them beside the picker) */
 /* (little room: its words stand at the end of the row's name, the line above, so the row stays as high as in the other styles) */
-@media (max-width: 560px) { .switch-row:has(#screen:not([hidden])) { position: relative; } .switch-row #screen { flex: 1; margin: 0; } .switch-row #screen button { padding: 0 2px; } .switch-row:has(#screen:not([hidden])) .why { position: absolute; right: 0; bottom: calc(100% + 6px); line-height: 24px; } }
+@media (max-width: 560px) { .switch-row:has(:is(#screen, #weave):not([hidden])) { position: relative; } .switch-row :is(#screen, #weave) { flex: 1; margin: 0; } .switch-row :is(#screen, #weave) button { padding: 0 2px; } .switch-row:has(:is(#screen, #weave):not([hidden])) .why { position: absolute; right: 0; bottom: calc(100% + 6px); line-height: 24px; } }

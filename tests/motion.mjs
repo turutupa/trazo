@@ -222,6 +222,74 @@ try {
       await press("<Esc>"); await wait(100); await press("k"); await wait(300); await press("j"); await wait(900);
       return { made, glowed, gone: await run(() => window.__gone.filter((e) => !e.isConnected).length), kept: await run((q) => window.__gone.filter((e) => e.querySelector(q)).length, LAYERS), errors: errors.splice(0) };
     },
+    // one of Loom's motions (src/motion-loom.js): whether its picture changes by itself, while he writes, when he has
+    // stopped, and while another window is in use; how many frames are asked for in a second of writing; what is left of it
+    async weave({ move, sun = false, tone = "light" }) {
+      await open({ "diary.style": "loom", "diary.theme": tone, "diary.motion": "on", "diary.loom": JSON.stringify({ move, sun }) });
+      const look = () => run(() => { const c = document.querySelector(".mo-loom"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0; return h; });
+      const moves = async () => { const a = await look(); await wait(700); return a !== (await look()); };
+      const r = { first: await now(), under: await run(() => [...document.querySelectorAll(".mo-loom")].every((c) => getComputedStyle(c).zIndex === "-1" && getComputedStyle(c).pointerEvents === "none")), rest: await moves() };
+      await press("i"); for (let i = 0; i < 8; i++) { await press("a"); await wait(250); }
+      await run(() => { window.__cw.calls.frame = 0; }); r.writing = await moves(); r.frames = await run(() => window.__cw.calls.frame);
+      await wait(4600); r.after = await moves(); await press("<Esc>u"); await wait(4300);
+      await run(() => { document.hasFocus = () => false; window.dispatchEvent(new Event("blur")); });
+      await wait(2000); r.away = await moves();
+      await run(() => { delete document.hasFocus; window.dispatchEvent(new Event("focus")); });
+      await wait(900); r.again = await moves();
+      await run(() => { localStorage.setItem("diary.motion", "off"); dispatchEvent(new StorageEvent("storage", { key: "diary.motion", newValue: "off" })); }); await wait(300);
+      r.off = await now(); r.errors = errors.splice(0);
+      return r;
+    },
+    // how well the quietest text reads over the light: the least contrast of the foot's words, the word counts and the
+    // text with the worst spot of the pictures over the yarn, in a tone and a dye, through the day and in each motion
+    async reads({ tone, dye, hours }) {
+      const least = (what) => run((what) => {
+        const g = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true }), rgb = (c) => { g.clearRect(0, 0, 1, 1); g.fillStyle = c; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+        const lum = (c) => { const [r, gr, b] = c.map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * gr + .0722 * b; }, over = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+        const D = document.documentElement.dataset, dark = D.tone === "dark", yarn = { madder: ["#F4EBDB", "#312922"], indigo: ["#F3EBDE", "#2F2A25"], walnut: ["#F4EBDC", "#302922"] }[D.dye][+dark], rgb0 = rgb(yarn);
+        const all = [...document.querySelectorAll(".mo-loom")].map((c) => c.getContext("2d").getImageData(0, 0, c.width, c.height).data); let worst = null;
+        // (on the pale cloth its own light, at its darkest, counts too)
+        for (let z = 0; z < all[0].length; z += 4) { let c = dark ? rgb0 : over(rgb0, [70, 36, 0], .09); for (const d of all) c = over(c, [d[z], d[z + 1], d[z + 2]], d[z + 3] / 255); const l = lum(c); if (worst === null || (dark ? l > worst : l < worst)) worst = l; }
+        return Math.min(...["#bar .right", ".count", ".cm-line"].map((s) => document.querySelector(s)).filter(Boolean).map((el) => { const l = lum(rgb(getComputedStyle(el).color)); return (Math.max(l, worst) + .05) / (Math.min(l, worst) + .05); }));
+      }, what);
+      const r = {};
+      for (const [move, sun] of [["light", false], ["draught", false], ["rain", false], ["light", true]]) {
+        await open({ "diary.style": "loom", "diary.theme": tone, "diary.motion": "on", "diary.loom": JSON.stringify({ dye, move, sun }) });
+        if (sun) for (const h of hours) { await run((h) => { window.__cwMotion.tune.hour = h; }, h); await wait(120); r[h] = await least(h); }
+        else { let v = 99; for (let i = 0; i < (move === "draught" ? 8 : 2); i++) { await wait(500); v = Math.min(v, await least(move)); } r[move] = v; }
+      }
+      r.errors = errors.splice(0);
+      return r;
+    },
+    // Settings → Look in Loom at one width: the picker, the row that goes with what is picked, and what is kept; and the
+    // rain's sound: nothing is asked for until it is on, it plays while the rain is on the page, and stops with it
+    async weaves({ width }) {
+      await open({ "diary.style": "loom", "diary.loom": "" }, { width, height: 900 });
+      await run(() => document.querySelector("#open-settings").click()); await wait(300);
+      await run(() => document.querySelector("#tab-look").click()); await wait(500);
+      const see = () => run(() => {
+        const at = (s) => { const n = document.querySelector(s), b = n.getBoundingClientRect(); return b.height && getComputedStyle(n).visibility === "visible" ? [b.left, b.top, b.right, b.bottom].map(Math.round) : null; };
+        const pane = document.querySelector("#pane-look").getBoundingClientRect();
+        return { running: window.__cwMotion.running(), kept: JSON.parse(localStorage.getItem("diary.loom") || "{}"), motion: localStorage.getItem("diary.motion"),
+          picked: [...document.querySelectorAll('#weave [aria-checked="true"]')].map((b) => b.textContent), names: [...document.querySelectorAll("#weave button")].map((b) => b.textContent),
+          picker: at("#weave"), title: at("#weave-title") && document.querySelector("#weave-title").textContent, sun: at("#sun-on"), sound: at("#rain-on"), volume: at("#rain-volume"), picture: at("#loom-picture"),
+          why: document.querySelector("#motion-why").textContent, pane: [Math.round(pane.left), Math.round(pane.right)], rain: window.__cwRain() };
+      });
+      const pick = async (name) => { await run((n) => [...document.querySelectorAll("#weave button")].find((b) => b.textContent === n).click(), name); await wait(400); return see(); };
+      const click = async (s) => { await run((s) => document.querySelector(s).click(), s); await wait(400); return see(); };
+      const r = { off: await see() };
+      r.light = await pick("Light"); r.sun = await click("#sun-on"); r.draught = await pick("Draught"); r.rain = await pick("Rain");
+      await press("a"); await wait(200);                  // (a key: a page may only make a sound once there was one)
+      r.heard = await click("#rain-on"); for (let i = 0; i < 40 && !(await run(() => window.__cwRain().playing)); i++) await wait(100);
+      await wait(1500); r.playing = await see();
+      await run(() => { const v = document.querySelector("#rain-volume"); v.value = 80; v.dispatchEvent(new Event("input", { bubbles: true })); }); await wait(300); r.louder = await see();
+      await run(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
+      await wait(3600); r.hidden = await run(() => window.__cwRain());
+      await run(() => { delete document.hidden; document.dispatchEvent(new Event("visibilitychange")); }); await wait(900); r.shown = await run(() => window.__cwRain());
+      await pick("Light"); await wait(3600); r.dry = await run(() => window.__cwRain());
+      r.errors = errors.splice(0);
+      return r;
+    },
     // the cursor put in each of five days in turn and moved a word, then everything let cool: [the layers of the afterglow
     // on the page right after the last key, and once all has cooled]
     async cooled() {

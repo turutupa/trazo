@@ -1,7 +1,7 @@
 # Where the sounds come from
 
 Every sound here is cut from a recording. The takes were trimmed, faded, brought nearer to one level and packed into one
-file for each keyboard; the changes named below are the only others. The CC0 recordings were taken from Freesound's public
+file for each keyboard, and one for the rain's single drops; the changes named below are the only others. The CC0 recordings were taken from Freesound's public
 high-quality previews (Ogg Vorbis, 192 kbit/s; the fan's 110 kbit/s).
 
 | File | What it is | Recording | By | Licence |
@@ -12,3 +12,6 @@ high-quality previews (Ogg Vorbis, 192 kbit/s; the fan's 110 kbit/s).
 | `set.flac` | Another day: levers and switches of the same IBM | [Typewriter typing test (typewriter turned off)](https://freesound.org/s/586853/) | zrrion | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `set.flac` | Switching on: a monitor's tube, with a contact microphone | [CRT Monitor Powering On/Off](https://freesound.org/s/879835/) | sammerz_ | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `fan.flac` | The fan, darkened and looped | [Computer fan](https://freesound.org/s/712876/) | vicleb | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `rain-far.ogg` | Rain outside: steady rain heard from inside a parked car, darkened, its level evened out, looped | [Rain_insideCar](https://freesound.org/s/855678/) | Brikaro | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `rain-pane.ogg` | Light rain on a window, from indoors; its level evened out, looped | [RAIN on glass window](https://freesound.org/s/648529/) | nicoproson | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `rain-drops.flac` | Single drops on a kitchen window, a little darker | [Window light rain](https://freesound.org/s/672695/) | Cinetony | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |

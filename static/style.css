@@ -701,7 +701,7 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .snd input[type="range"] { flex: 0 1 170px; min-width: 60px; }
 .snd .fan { margin-left: auto; display: flex; align-items: center; gap: 12px; }
 .snd input, #kit { transition: opacity var(--t-base) var(--ease); }
-.quiet :is(.snd input, #kit) { opacity: .5; }
+:is(.quiet :is(.snd input, #kit), .snd.quiet input) { opacity: .5; }
 :is(.night, .dyes) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 :is(.night, .dyes) .why { font-size: 14px; color: var(--muted); }
 .sw { position: relative; flex: none; width: 42px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: var(--line-strong); cursor: pointer;

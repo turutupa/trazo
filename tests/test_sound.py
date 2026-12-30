@@ -33,7 +33,7 @@ class Sound(unittest.TestCase):
 
     def test_the_recordings_are_there_small_and_credited(self):
         credits = (SOUNDS / "CREDITS.md").read_text(encoding="utf-8")
-        self.assertEqual({f"/sounds/{p.name}" for p in SOUNDS.glob("*.flac")}, set(self.r["files"].values()))
+        self.assertEqual({f"/sounds/{p.name}" for p in SOUNDS.glob("*.flac") if not p.name.startswith("rain-")}, set(self.r["files"].values()))
         for name, url in self.r["files"].items():
             file = SOUNDS / url.rsplit("/", 1)[1]
             self.assertLess(file.stat().st_size, 400_000, file.name)

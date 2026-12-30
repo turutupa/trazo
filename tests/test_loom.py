@@ -95,7 +95,7 @@ class Loom(unittest.TestCase):
         self.assertEqual(node("L.DYES.map(([d]) => d)"), DYES)
         # whatever is stored, only one of the three comes out, and choosing one keeps the rest
         load = re.search(r"export function loadLoom\(\) \{.*?\n\}", look, re.S).group(0).replace("export ", "")
-        self.assertEqual(run(f"let stored; const DYES = {json.dumps([[d] for d in DYES])}; {load} console.log(JSON.stringify([{{}}, {{ dye: 'indigo' }}, {{ dye: 'plaid' }}, {{ dye: 7 }}].map((t) => {{ stored = () => t; return loadLoom().dye; }})));"),
+        self.assertEqual(run(f"let stored; const WEAVES = [], volume = () => .5, DYES = {json.dumps([[d] for d in DYES])}; {load} console.log(JSON.stringify([{{}}, {{ dye: 'indigo' }}, {{ dye: 'plaid' }}, {{ dye: 7 }}].map((t) => {{ stored = () => t; return loadLoom().dye; }})));"),
                          ["madder", "indigo", "madder", "madder"])
         self.assertIn("{ ...loadLoom(), dye: v }", app)
         self.assertIn('chosen("diary.loom", "dye", &["madder", "indigo", "walnut"])', rust)

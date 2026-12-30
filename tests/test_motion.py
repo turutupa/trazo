@@ -90,7 +90,7 @@ STYLES = ["modern", "terminal", "almanac", "upland", "loom"]
 LOOKS = [("terminal", "light"), ("terminal", "dark"), ("modern", "light"), ("modern", "dark"), ("loom", "light"), ("loom", "dark"),
          ("almanac", "light"), ("almanac", "dark"), ("upland", "light")]
 GESTURE = {"terminal", "modern", "loom", "almanac"}          # (Upland has no gesture at the date)
-HOLDS = {"terminal", "almanac", "upland"}                            # scenes with rest(on): held still while another window is in use (Terminal: its default kind of screen)
+HOLDS = {"terminal", "almanac", "upland", "loom"}                            # scenes with rest(on): held still while another window is in use (Terminal: its default kind of screen)
 
 
 @needs_browser
@@ -293,6 +293,9 @@ class Motion(unittest.TestCase):
                     self.assertEqual([r[when]["seen"], r[when]["told"]], ["Off unless you like it"] * 2, when)
                 if style == "terminal":
                     self.assertEqual([r["on"]["seen"], r["on"]["told"]], ["On since 1957"] * 2)
+                elif style == "loom":
+                    self.assertEqual([r["on"]["seen"], r["on"]["told"]], ["The sun through a window"] * 2)
+                    self.assertEqual([r["on"]["row"], r["on"]["next"]], [r["off"]["row"], r["off"]["next"]])
                 else:
                     self.assertEqual([r["on"]["seen"], r["on"]["told"]], ["", ""])
                     self.assertEqual([r["on"]["row"], r["on"]["next"]], [r["off"]["row"], r["off"]["next"]])

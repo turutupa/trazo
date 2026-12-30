@@ -27,6 +27,7 @@ import { keepHost } from "./popover.js";
 import { dates, firstWords } from "./dates.js";
 import { motion, MOTION_KEY } from "./motion.js";
 import { SCREENS, SCREEN_WHY, screenPicture } from "./motion-screen.js";
+import { WEAVES, WEAVE_WHY } from "./motion-loom.js";
 
 // ---------------- settings ----------------
 const PAUSE_MS = 15000;         // stillness after a finished thought before a question may come
@@ -1188,7 +1189,8 @@ let keyHeld = false, jumpedAt = -1e9;
 addEventListener("keydown", (e) => { keyHeld = e.repeat; }, true);
 addEventListener("keyup", () => { keyHeld = false; }, true);
 // Gentle motion (src/motion.js, Settings → Look): off unless chosen, and then told of what the writer does
-const move = motion({ entry: entryOf, current: () => focusedEntry() || (lastView && entryOf(lastView)), landing, setPref, screen: () => loadTerminal().screen, screens: showScreens });
+const move = motion({ entry: entryOf, current: () => focusedEntry() || (lastView && entryOf(lastView)), landing, setPref, screen: () => loadTerminal().screen, screens: showScreens,
+  weave: () => { const l = loadLoom(); return { kind: l.move, sun: l.sun }; } });
 // Keeps the page where place() says while its cards still change height (photos arriving, a new style), each time before
 // it is painted, until the writer moves or types.
 const LONE = ["Shift", "AltGraph", "Control", "Alt", "Meta"];
@@ -2799,7 +2801,7 @@ function renderLook() {
   renderByDate(segChecks, (v) => switchLook("diary.bydate", v));        // (its row, and its signs in the larger picture)
   move.show();
 }
-// The Loom's dye and its picture lie where the other styles' rows are (it has no sound).
+// The Loom's dye and its picture lie where the other styles' rows are.
 function renderLoom(tone) {
   const { dye } = loadLoom(), box = $("#loom-box"), pic = $("#loom-picture"), on = loom();
   for (const el of [$("#style .lm-pv"), pic]) Object.assign(el.dataset, { tone, dye });
@@ -2822,6 +2824,7 @@ function setTerminal(patch) { setPref("diary.terminal", JSON.stringify({ ...load
 // calm: the system asks for less motion, so there is nothing to choose; runs: it is on the page now; away: another window
 // is in use, and it holds still. Picking one turns gentle motion on.
 function showScreens({ calm, runs, away }) {
+  showWeaves(calm);
   const box = $("#screen"), { screen } = loadTerminal(), on = localStorage.getItem(MOTION_KEY) === "on";
   screenPicture($("#set-picture"), dlg.open && runs && terminal() ? screen : "", document.documentElement.dataset.tone, away);
   box.hidden = !terminal() || calm;
@@ -2829,6 +2832,26 @@ function showScreens({ calm, runs, away }) {
   segRadios(box, SCREENS, on ? screen : "", "c", (v) => { setPref("diary.terminal", JSON.stringify({ ...loadTerminal(), screen: v })); setPref(MOTION_KEY, "on"); move.update(); });
   if (on) $("#motion-why").textContent = SCREEN_WHY[screen];
 }
+// What moves in Loom (src/motion-loom.js), beside the switch, and in a row of its own what goes with it: for the light
+// whether it follows the time of day, for the rain its sound. (Draught has nothing to choose: the row keeps its room.)
+function showWeaves(calm) {
+  const box = $("#weave"), l = loadLoom(), on = localStorage.getItem(MOTION_KEY) === "on" && !calm, wet = l.move === "rain";
+  box.hidden = !loom() || calm;
+  if (!loom() || !dlg.open) return;
+  segRadios(box, WEAVES, on ? l.move : "", "w", (v) => { setPref(MOTION_KEY, "on"); setLoom({ move: v }); });
+  if (on) $("#motion-why").textContent = WEAVE_WHY[l.move];
+  for (const el of [$("#weave-title"), $("#weave-row")]) el.classList.toggle("away", !on || l.move === "draught");
+  $("#weave-title").textContent = wet ? "Sound" : "Time of day";
+  $("#sun-row").hidden = wet; $("#rain-row").hidden = !wet;
+  $("#sun-on").setAttribute("aria-checked", String(l.sun)); $("#rain-on").setAttribute("aria-checked", String(l.on));
+  const vol = $("#rain-volume");
+  vol.value = Math.round(l.vol * 100); vol.style.setProperty("--f", String(l.vol)); vol.setAttribute("aria-valuetext", `${vol.value} %`);
+  $("#rain-row").classList.toggle("quiet", !l.on);
+}
+function setLoom(patch) { setPref("diary.loom", JSON.stringify({ ...loadLoom(), ...patch })); applyLook(); move.update(); renderLook(); }
+$("#sun-on").onclick = () => setLoom({ sun: !loadLoom().sun });
+$("#rain-on").onclick = () => setLoom({ on: !loadLoom().on });
+$("#rain-volume").oninput = (e) => setLoom({ vol: e.target.value / 100 });
 function setAlmanac(patch) { setPref("diary.almanac", JSON.stringify({ ...loadAlmanac(), ...patch })); applyLook(); renderLook(); }
 const setSounds = (patch) => (almanac() ? setAlmanac : setTerminal)(patch);       // (each style has its own)
 $("#sound-on").onclick = () => { const on = !(almanac() ? loadAlmanac() : loadTerminal()).on; if (!on) stopHearing(); setSounds({ on }); };

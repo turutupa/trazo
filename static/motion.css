@@ -103,6 +103,12 @@ html[data-lit="0"] #bezel :is(.mo-upland-lamp, .mo-upland-dim) { visibility: hid
 #bezel .mo-upland-swell { fill: var(--glow); opacity: 0; }
 html[data-tone="dark"] #bezel .mo-upland-swell { fill: color-mix(in srgb, var(--day) 45%, transparent); }
 
+/* ============ loom: light on the cloth (src/motion-loom.js), over the cloth and its one light, under the words ============ */
+.mo-loom { position: fixed; left: 0; top: 0; z-index: -1; pointer-events: none; animation: mo-loom-in .9s ease-out; }
+@keyframes mo-loom-in { from { opacity: 0; } }
+/* (the threads of the cloth are 2 px thick: every other one catches the light) */
+.mo-loom-sheen { --threads: repeating-linear-gradient(rgb(0 0 0 / .15) 0 2px, #000 2px 4px); -webkit-mask: var(--threads) 0 0 / 100% 400px; mask: var(--threads) 0 0 / 100% 400px; }
+
 /* ============ from day to day (src/day.js): what passes at the date for two thirds of a second. Not in the page at any other time ============ */
 .mo-day-way { position: absolute; height: 5px; margin-top: -2.5px; overflow: hidden; pointer-events: none; }
 .mo-day-way.on { -webkit-mask: linear-gradient(90deg, #000 40%, transparent); mask: linear-gradient(90deg, #000 40%, transparent); }

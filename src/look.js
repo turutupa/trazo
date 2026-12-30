@@ -6,11 +6,13 @@
 // data-night, data-dusk and data-dye, first set by the script in index.html before anything is drawn; each style's own
 // sheet (static/terminal.css and so on) reads them. (And data-bydate, what stands by the dates: src/bydate.js.)
 import { setSound } from "./sound.js";
+import { setRain } from "./rain.js";
 import { showAlmanac, EDGES } from "./almanac.js";
 import { showUpland, VIEWS, DUSKS } from "./upland.js";
 import { showLoom, ground, DYES } from "./loom.js";
 import { showByDate } from "./bydate.js";
 import { SCREENS } from "./motion-screen.js";
+import { WEAVES } from "./motion-loom.js";
 
 export const GLOWS = [["amber", "Amber"], ["copper", "Copper"], ["cream", "Cream"], ["green", "Green"]];
 export const NIGHTS = [["midnight", "Midnight"], ["verdigris", "Verdigris"], ["ink", "Ink"]];
@@ -46,10 +48,11 @@ export function loadUpland() {
   const t = stored("diary.upland");
   return { view: VIEWS.some(([v]) => v === t.view) ? t.view : "pines", night: DUSKS.some(([n]) => n === t.night) ? t.night : "northern" };
 }
-// How the Loom is set: { dye (of the wool in it) }. It has no sound.
+// How the Loom is set: { dye (of the wool in it), move (what moves with gentle motion on), sun (its light follows the time
+// of day), on (the rain is heard), vol }
 export function loadLoom() {
   const t = stored("diary.loom");
-  return { dye: DYES.some(([d]) => d === t.dye) ? t.dye : "madder" };
+  return { dye: DYES.some(([d]) => d === t.dye) ? t.dye : "madder", move: WEAVES.some(([m]) => m === t.move) ? t.move : "light", sun: t.sun === true, on: t.on === true, vol: volume(t.vol) };
 }
 
 export function applyLook() {
@@ -69,6 +72,7 @@ export function applyLook() {
     loom: ground(l.dye),
   }[root.style][+dark];
   setSound(almanac() ? { on: a.on, vol: a.vol, kit: "candle", room: false } : { on: terminal() && t.on, vol: t.vol, kit: t.kit, room: t.room });
+  setRain({ on: loom() && l.on, vol: l.vol });
 }
 systemDark.addEventListener("change", applyLook);
 
