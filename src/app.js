@@ -11,6 +11,7 @@ import { MARKS_KEY, applyMarks, onCleanMarks } from "./clean.js";
 import { changed, drawStyles, isClean, mdOf, openMd, setMd, styling, toMode, undoSteps } from "./styles.js";
 import { formatHost, formatKeys, vimFormatKeys } from "./format.js";
 import { blockHost, blockKeys, blockSelection, vimBlockKeys } from "./block.js";
+import { emacsLook, vimLook, vimLooks } from "./registers.js";
 import { createSlash } from "./slash.js";
 import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, inkHeight, weightsOf, findFont, openFontPicker } from "./fonts.js";
 import { smoothCaret } from "./caret.js";
@@ -156,7 +157,7 @@ const vimKeys = new Compartment();
 const keysMode = () => { const k = localStorage.getItem("diary.keys"); return k === "vim" || k === "emacs" ? k : "plain"; };
 const usesVim = () => keysMode() === "vim";
 // (Emacs' Ctrl+H deletes backwards: the Emacs keys leave it out, and CodeMirror has it on a Mac only)
-const keyExt = () => ({ vim: [vim(), blockSelection], emacs: [emacs(), keymap.of([{ key: "Ctrl-h", run: deleteCharBackward }])] })[keysMode()] || [];
+const keyExt = () => ({ vim: [vim(), blockSelection, vimLook], emacs: [emacs(), emacsLook, keymap.of([{ key: "Ctrl-h", run: deleteCharBackward }])] })[keysMode()] || [];
 // The standard shortcuts run before the Emacs keys, so in Emacs mode the ones that clash step aside:
 // Ctrl+A (select all, not line start), Ctrl+Y (redo, not yank) and Ctrl+/ (comment, not undo).
 const baseKeys = new Compartment();
@@ -1832,6 +1833,7 @@ Vim.mapCommand("<C-u>", "motion", "pageMove", { forward: false });
 Vim.mapCommand("<C-f>", "motion", "pageMove", { forward: true, full: true });
 Vim.mapCommand("<C-b>", "motion", "pageMove", { forward: false, full: true });
 vimBlockKeys();
+vimLooks();
 vimFormatKeys();         // in visual mode Ctrl-b and Ctrl-i are bold and italic
 
 // A kept question, a feeling or memory band, a table, a photo or a pause can't be typed after on its own line: when

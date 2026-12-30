@@ -36,7 +36,7 @@ try {
   const press = async (keys) => {
     for (const k of keys.match(/<[\w-]+>|[^]/gu)) {
       const [, held, ctrl, shift, name] = /^<(Held-)?(C-)?(S-)?(\w+)>$/.exec(k) || [, , , , k], [key, code, text] = VK[name] || [name, /[a-z0-9]/i.test(name) ? name.toUpperCase().charCodeAt(0) : 0, ctrl ? undefined : name];
-      const e = { key, windowsVirtualKeyCode: code, modifiers: (ctrl ? 2 : 0) + (shift ? 8 : 0), text };
+      const e = { key, code: /^[a-z]$/i.test(name) ? "Key" + name.toUpperCase() : key, windowsVirtualKeyCode: code, modifiers: (ctrl ? 2 : 0) + (shift ? 8 : 0), text };
       for (let i = 0; i < (held ? 2 : 1); i++) await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", autoRepeat: i > 0, ...e });
       await send("Input.dispatchKeyEvent", { type: "keyUp", ...e, text: undefined });
     }
@@ -48,6 +48,7 @@ try {
     await send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("diary.keys", ${JSON.stringify(mode)}); localStorage.setItem("diary.marks", ${JSON.stringify(marks)}); window.__cwStart = Date.now() - 6000;` });     // (and no opening scene)
     await send("Page.navigate", { url: `${address}/?${mode}${marks}` });
     for (let i = 0; i < 100; i++) { await wait(100); if (await run((m) => location.search === m && !document.querySelector("#opening") && !!document.querySelector(".day.today .cm-content"), `?${mode}${marks}`).catch(() => false)) break; }
+    if (errors.length) throw new Error(errors[0]);
     await wait(300);
     out[name] = [];
     for (const [from, keys, height] of list) {

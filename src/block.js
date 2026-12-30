@@ -9,6 +9,8 @@ import { EditorView, ViewPlugin, keymap } from "@codemirror/view";
 import { EditorSelection, EditorState, Prec, StateEffect, StateField, Transaction } from "@codemirror/state";
 import { deleteCharBackward, deleteCharForward, deleteGroupBackward, insertNewline, isolateHistory, undo } from "@codemirror/commands";
 import { CodeMirror, Vim, getCM } from "@replit/codemirror-vim";
+import { cutLook, isClean, likeGone, putLook } from "./styles.js";
+import { lookIn, noteRead } from "./registers.js";
 
 const P = CodeMirror.Pos;             // vim's places: { line, ch }
 
@@ -131,14 +133,14 @@ function rowsOf({ state }, { top, bottom, left, right }) {
   }
   return rows;
 }
-const textOf = (view, rows) => rows.map((r) => view.state.sliceDoc(r.from, r.to)).join("\n");
+const textOf = (view, rows) => noteRead(view.state, rows.map((r) => [r.from, r.to]));
 // (the package forgets that it was a block when it goes to a register with a name, and p would split the line)
 function keep(name, act, text) {
   const registers = Vim.getRegisterController();
   registers.pushText(name, act, text, false, true);
   if (name && name !== "_") registers.unnamedRegister.setText(registers.getRegister(name).toString(), false, true);
 }
-const step = (view, changes) => view.dispatch({ changes, userEvent: "input", annotations: isolateHistory.of("before") });
+const step = (view, changes, effects = []) => view.dispatch({ changes, effects, userEvent: "input", annotations: isolateHistory.of("before") });
 const spaces = (n) => " ".repeat(Math.max(n, 0));
 
 // Insert mode with a cursor at each spot. Vim is sent an i, and told to forget it: . repeats the block's own command.
@@ -149,6 +151,7 @@ function writeAt(cm, spots, info) {
   Object.assign(vim, { lastEditInputState, lastEditActionCommand });
   Vim.getVimGlobalState_().macroModeState.lastInsertModeChanges.visualBlock = 0;
   view.dispatch({ selection: EditorSelection.create(spots.map((p) => EditorSelection.cursor(p)), 0), effects: startWriting.of(info), scrollIntoView: true });
+  if (info.act === "change") likeGone(view);
 }
 Vim.defineOperator("cwBlock", (cm, args) => {
   const view = cm.cm6, box = boxOf(view, cm.state.vim.sel), { act } = args;
@@ -198,12 +201,12 @@ Vim.defineMotion("cwRight", (cm, head, args, vim) =>
 // go into every line of it, as in vim.
 Vim.defineAction("cwPut", (cm, args, vim) => {
   const view = cm.cm6, registers = Vim.getRegisterController(), reg = registers.getRegister(args.registerName);
-  const { blockwise, linewise } = reg, text = reg.toString().repeat(blockwise ? 1 : args.repeat);
+  const { blockwise, linewise } = reg, look = isClean(view.state) && lookIn(reg), text = reg.toString().repeat(blockwise ? 1 : args.repeat);
   let at = cm.getCursor(), begun = false;
-  const change = (changes) => {        // all of it is one step for undo
+  const change = (changes, effects) => {        // all of it is one step for undo
     changes = view.state.changes(changes);
     if (changes.empty) return;
-    if (begun) view.dispatch({ changes, userEvent: "input.type.compose" }); else step(view, changes);
+    if (begun) view.dispatch({ changes, effects, userEvent: "input.type.compose" }); else step(view, changes, effects);
     begun = true;
   };
   if (!text) return;
@@ -232,17 +235,24 @@ Vim.defineAction("cwPut", (cm, args, vim) => {
   } else if (!blockwise) change({ from: cm.indexFromPos(at), insert: text });
   else {
     const pieces = text.split("\n"), width = Math.max(...pieces.map((s) => s.length)), { doc } = view.state, changes = [];
-    let below = "";
+    let below = "", next = 0, past = 0;
+    // (how each line of the column looks, where it comes to lie in the new text)
+    const looks = [], dressed = (s, start, from) => { if (look) for (let k = 0; k < args.repeat; k++) looks.push(putLook(cutLook(look, from, from + s.length), start + k * width)); };
     pieces.forEach((s, i) => {
+      const from = next;
+      next += s.length + 1;
       const words = s.padEnd(width).repeat(args.repeat), n = at.line + 1 + i;
-      if (n > doc.lines) { below += `\n${(spaces(at.ch) + words).trimEnd()}`; return; }
+      if (n > doc.lines) { dressed(s, doc.length + past + below.length + 1 + at.ch, from); below += `\n${(spaces(at.ch) + words).trimEnd()}`; return; }
       const line = doc.line(n);
       if (!host.ownWords(view.state, line)) return;
+      if (at.ch >= line.length && !words.trim()) return;
+      dressed(s, line.from + at.ch + past, from);
       if (at.ch < line.length) changes.push({ from: line.from + at.ch, insert: words });
-      else if (words.trim()) changes.push({ from: line.to, insert: spaces(at.ch - line.length) + words.trimEnd() });
+      else changes.push({ from: line.to, insert: spaces(at.ch - line.length) + words.trimEnd() });
+      past += changes.at(-1).insert.length;
     });
     if (below) changes.push({ from: doc.length, insert: below });
-    change(changes);
+    change(changes, looks);
   }
   cm.setCursor(at);
 });

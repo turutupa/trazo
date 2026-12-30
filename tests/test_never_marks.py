@@ -49,6 +49,49 @@ PLAIN = {
     "a style goes on over a space": ("**hey|**", " you", "hey you|", "**hey you**"),
     "the same words, styled, are an edit": ("|hey", "<C-b>", "|hey", "**hey**"),
 }
+VIM = {
+    "bold": ("a |", "i**hey** you<Esc>", "a hey yo|u", "a **hey** you"),
+    "undo gives the marks back": ("|", "i**hey**<Esc>u", "|**hey**", "\\**hey**"),
+    "undo twice takes it all": ("|a", "ibc **hey**<Esc>uu", "|a", "a"),
+    ". writes it again": ("|\nb", "iso **hey** you<Esc>j0.", "so hey you\nso hey yo|ub", "so **hey** you\nso **hey** youb"),
+    "a count too": ("|", "3i*ha* <Esc>", "ha ha ha| ", "*ha* *ha* *ha* "),
+    "a macro too": ("|a\nb", "qqi**x** <Esc>j0q@q", "x a\n|x b", "**x** a\n**x** b"),
+    "Backspace gives the marks back": ("|", "i**hey**<BS>.<Esc>", "**hey**|.", "\\**hey**."),
+    "ciw in bold": ("so **go|od** x", "ciwbad<Esc>", "so ba|d x", "so **bad** x"),
+    "ciw where only a part is": ("so **go**|od x", "ciwbad<Esc>", "so ba|d x", "so bad x"),
+    "cw, then plain": ("**|hey you**", "cwbye<Esc>", "by|e you", "**bye you**"),
+    "r and ~": ("**|hey** *you*", "rj~", "J|ey you", "**Jey** *you*"),
+    "gU over styles": ("|a **b *c*** d", "gU$", "|A B C D", "A **B *C*** D"),
+    "J": ("**he|y**\n  *you*", "J", "hey| you", "**hey** *you*"),
+    ">>": ("**he|y** a", ">>", "  |hey a", "  **hey** a"),
+    "x and p": ("**|hey** you", "xp", "e|hy you", "**ehy** you"),
+    "dd and p": ("a\n|so **hey** _you_\nb", "ddp", "a\nb\n|so hey you", "a\nb\nso **hey** _you_"),
+    "a word to a plain place": ("**h|ey** you", "yiw$p", "hey youhe|y", "**hey** you**hey**"),
+    "three times": ("*|a* b", "yl$3p", "a baa|a", "*a* b*aaa*"),
+    "a named register, added to": ("*a* **|b** c", "\"ayl0\"Ayl$\"ap", "a b cb|a", "*a* **b** c**b***a*"),
+    "the register before the last": ("**|a** b\nc\nd", "yyjddk\"0p", "a b\n|a b\nd", "**a** b\n**a** b\nd"),
+    "a numbered one": ("**|a**\n*b*\nc", "dddd\"2p", "c\n|a", "c\n**a**"),
+    "a small one": ("**|a**b\nc", "xjyl0\"-p", "b\nc|a", "b\nc**a**"),
+    "p over a selection, and the words from there": ("**|a** *b*", "ylwvp$p", "a a|b", "**a** **a***b*"),
+    "a column": ("**|ab** x\n*cd* y", "<C-v>jld$p", " x|ab\n ycd", " x**ab**\n y*cd*"),
+    "a macro of words that are cut": ("**|ab** x\n**cd** y", "qqx$p0jq@q", "b xa\n|d yc", "**b** x**a**\n**d** y**c**"),
+    "a visual change": ("so **|hey you** x", "vecbye<Esc>", "so by|e you x", "so **bye you** x"),
+    "bold in visual mode": ("|hey you", "ve<C-b>", "|hey you", "**hey** you"),
+    "and again with .": ("|hey you", "ve<C-b>w.", "hey |you", "**hey** **you**"),
+    "bold in insert mode": ("|", "i<C-b>hey<C-b> you<Esc>0", "|hey you", "**hey** you"),
+    "and with .": ("|\n", "i<C-b>hey<C-b> you<Esc>j.", "hey you\nhey yo|u", "**hey** you\n**hey** you"),
+    ":s": ("**h|ey** hey", ":s/hey/bye/g<CR>", "bye |bye", "**bye** bye"),
+    "o is plain": ("**he|y**", "oa<Esc>", "hey\n|a", "**hey**\na"),
+    "A at a bold end": ("**he|y**", "A you<Esc>", "hey yo|u", "**hey you**"),
+    "Ctrl+R": ("*|a* b", "yl$a<C-r>\"<Esc>", "a b|a", "*a* b*a*"),
+    "a block written on": ("**|ab**\ncd", "<C-v>jIx<Esc>", "|xab\nxcd", "**xab**\nxcd"),
+    "a block changed": ("**|ab** x\n**cd** y", "<C-v>jlcq<Esc>", "|q x\nq y", "**q** x\n**q** y"),
+}
+EMACS = {
+    "bold": ("a |", "**hey** you", "a hey you|", "a **hey** you"),
+    "C-k and C-y": ("so |*hey* you\n", "<C-k><Down><C-y>", "so \nhey you|", "so \n*hey* you"),
+    "C-k twice": ("|*hey* you\n**b**", "<C-k><C-k><Down><C-y>", "bhey you\n|", "**b***hey* you\n"),
+}
 
 
 @unittest.skipUnless(shutil.which("node") and ESBUILD.exists() and browser(), "needs node, npm's packages and a browser")
@@ -58,7 +101,7 @@ class Never(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         cls.addClassCleanup(tmp.cleanup)
         address = serve(cls, tmp.name)
-        cases = {"plain md": [c[:2] for c in PLAIN.values()]}
+        cases = {f"{mode} md": [c[:2] for c in of.values()] for mode, of in (("plain", PLAIN), ("vim", VIM), ("emacs", EMACS))}
         done = subprocess.run(["node", str(ROOT / "tests/page.mjs"), browser(), address], input=json.dumps(cases), capture_output=True, text=True, encoding="utf-8",
                               timeout=230, env={**os.environ, "TRAZO_PAGE_SECONDS": "220"})
         if done.returncode:
@@ -73,6 +116,12 @@ class Never(unittest.TestCase):
 
     def test_writing(self):
         self.check(PLAIN, self.got["plain md"])
+
+    def test_vim(self):
+        self.check(VIM, self.got["vim md"])
+
+    def test_emacs(self):
+        self.check(EMACS, self.got["emacs md"])
 
 
 if __name__ == "__main__":

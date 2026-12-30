@@ -9,7 +9,7 @@ import { atCaret, emptyPair, joinMarks, look, openLength, restyle, splitMarks, w
 import { vimAsked } from "./block.js";
 import { linkSpans, tagSpans } from "./blocks.js";
 import { BITS } from "./inline.js";
-import { isClean, planStyle, putStyle, takeBack } from "./styles.js";
+import { cutLook, isClean, lookAt, planStyle, putStyle, stylesHost, takeBack } from "./styles.js";
 
 // keysMode(); textStart(state, line): where a line's own words start, after a bullet, a # or a "> " (-1: a line with
 // no words to mark, such as a table's or a photo's)
@@ -196,13 +196,9 @@ function joinLines(view, e) {
 function forDot(view, run, pair) {
   const cm = getCM(view), global = Vim.getVimGlobalState_().macroModeState, vim = cm?.state.vim;
   if (host.keysMode() !== "vim" || !(vim?.insertMode || pair) || global.isPlaying) return run();
-  const last = global.lastInsertModeChanges, was = last.maybeReset && !pair ? [] : [...last.changes], { doc, selection } = view.state;
-  const typed = !cm.state.overwrite && (pair || selection.main.empty) ? written(was) : null, p = pair ? pair.p : selection.main.head;
-  let a = 0, z = -1;
-  if (typed) {
-    a = p - typed.left.length; z = p + typed.right.length;
-    if (a < 0 || doc.sliceString(a, p) !== typed.left || doc.sliceString(p, z) !== typed.right) z = -1;
-  }
+  const last = global.lastInsertModeChanges, was = last.maybeReset && !pair ? [] : [...last.changes];
+  const p = pair ? pair.p : view.state.selection.main.head, at = !cm.state.overwrite && (pair || view.state.selection.main.empty) && stands(view.state, was, p);
+  let [a, z] = at || [0, -1];
   const did = run(), { changes, wrote } = did;
   if (!changes) return;
   if (did.from < a) z = -1;            // (Enter in words that were there before: . splits those it comes to)
@@ -210,13 +206,39 @@ function forDot(view, run, pair) {
   const now = view.state, c = pair ? changes.mapPos(p) : now.selection.main.head, from = z < 0 ? 0 : changes.mapPos(a, -1), to = z < 0 ? -1 : changes.mapPos(z, 1);
   did.noted = true;
   if (c >= from && c <= to) {
-    const left = now.sliceDoc(from, c), right = now.sliceDoc(c, to), nl = right ? left.lastIndexOf("\n") + 1 : left.length;
-    last.changes = nl ? [left.slice(0, nl)] : [];
-    if (right) last.changes.push(Object.assign([left.slice(nl) + right, right.length], { toString() { return this[0]; } }));
+    last.changes = asWritten(now.sliceDoc(from, c), now.sliceDoc(c, to));
   } else { last.changes = wrote ? [...was, wrote] : was; did.noted = false; }
   last.maybeReset = !!pair?.moved;
   last.expectCursorActivityForChange = false; last.ignoreCount = 0;
 }
+function asWritten(left, right) {
+  const nl = right ? left.lastIndexOf("\n") + 1 : left.length, changes = nl ? [left.slice(0, nl)] : [];
+  if (right) changes.push(Object.assign([left.slice(nl) + right, right.length], { toString() { return this[0]; } }));
+  return changes;
+}
+// Where in the text a record's words stand, around p: [from, to], or null when they do not
+function stands(state, changes, p) {
+  const typed = written(changes), a = typed && p - typed.left.length, z = typed && p + typed.right.length;
+  return typed && a >= 0 && state.sliceDoc(a, p) === typed.left && state.sliceDoc(p, z) === typed.right ? [a, z] : null;
+}
+// As insert mode is left, the record also keeps how its words look, for . and macros to write them so (registers.js)
+export function keepLooks(cm) {
+  const { state } = cm.cm6, last = Vim.getVimGlobalState_().macroModeState.lastInsertModeChanges, { changes } = last;
+  if (!isClean(state) || last.maybeReset || !changes?.length || changes.looks) return;
+  const p = state.selection.main.head, at = stands(state, changes, p), look = at && at[1] > at[0] && lookAt(state, [at]);
+  if (!look?.runs.length) return;
+  const left = look.text.slice(0, p - at[0]), nl = p < at[1] ? left.lastIndexOf("\n") + 1 : 0;
+  last.changes = Object.assign(asWritten(left, look.text.slice(left.length)), { looks: nl ? [cutLook(look, 0, nl), cutLook(look, nl, look.text.length)] : [look] });
+}
+stylesHost({
+  converting(view, run, changes) {
+    if (changes) { forDot(view, () => { run(); return { changes }; }); return; }
+    const did = joining = { changes: null };
+    try { forDot(view, () => { run(); return did; }); } finally { joining = null; }
+  },
+  quiet: (view) => !!(Vim.getVimGlobalState_().macroModeState.isPlaying || getCM(view)?.state.overwrite),
+  writing: (view) => inserting(view),
+});
 // What a record writes: the text before and after the cursor, or null when it holds more than text.
 function written(changes) {
   let left = "", right = "";

@@ -50,6 +50,7 @@ export const dress = StateEffect.define({
     return z < a ? undefined : { from: a, to: z, runs: move(runs), lines: move(lines || []) };
   },
 });
+const byCommand = Annotation.define();                // (vim's own doing in normal mode, not letters that are written)
 const setNext = StateEffect.define(), justMade = StateEffect.define(), setMode = StateEffect.define();
 export const switching = Annotation.define();          // (the same day in the other form: nothing was written)
 
@@ -72,9 +73,10 @@ const styles = StateField.define({
       if (e.is(dress)) (put ||= []).push(e.value);
     }
     if (!v.clean) return v;
-    const typed = tr.isUserEvent("input.type"), made = tr.effects.some((e) => e.is(justMade));
+    const typed = tr.isUserEvent("input.type") && !tr.annotation(byCommand), made = tr.effects.some((e) => e.is(justMade));
     let { runs, lines, next, gone } = v;
-    if (tr.docChanged || (tr.selection && (!tr.newSelection.eq(tr.startState.selection) || tr.isUserEvent("select.pointer")))) next = gone = null;
+    if (tr.docChanged || (tr.selection && (!tr.newSelection.eq(tr.startState.selection) || tr.isUserEvent("select.pointer")))) next = null;
+    if (tr.docChanged) gone = null;
     if (tr.docChanged || put) {
       const { doc: old } = tr.startState, doc = tr.newDoc, spots = [], came = [];
       if (tr.docChanged) {
@@ -91,12 +93,19 @@ const styles = StateField.define({
             const oldText = old.sliceString(c.fromA, c.toA), oldBits = bitsIn(v, c.fromA, c.toA);
             if (!c.ins) {
               const b = common(oldText, oldBits);
-              if (b !== null) gone = { at: c.from, bits: b };
+              if (b !== null) gone = gone ? { at: gone.at, bits: gone.bits & b } : { at: c.from, bits: b };
               if (b && tr.isUserEvent("delete.backward")) next = goesOn(text, bits, c.from - from, b);
               continue;
             }
             const b = arriving(c, { typed, next: v.next, text, bits, at: c.from - from, oldText, oldBits });
             bits.set(b, c.from - from);
+            // (the blanks after a word that c took out were plain only while there was none)
+            if (typed && v.gone?.bits && v.gone.at === c.fromA) {
+              const e = c.to - from;
+              let k = e;
+              while (k < text.length && blank(text[k]) && text[k] !== "\n") k++;
+              if (k > e && k < text.length) for (const both = bits[k] & b[b.length - 1] & ~CODE; k-- > e;) bits[k] |= both;
+            }
             const last = b.length - 1;
             if (typed && !c.ins.includes("\n") && blank(c.ins[last]) && (b[last] || v.next !== null)) next = b[last] & ~CODE;
           }
@@ -249,7 +258,7 @@ export function piece(state, md, start = true) {
     text.push(r.text); at += r.text.length + 1;
   });
   const by = (l, n) => l.map((x) => ({ ...x, from: x.from + n, to: x.to + n }));
-  return { text: text.join("\n"), styled: runs.length > 0, effect: (n) => [dress.of({ from: n, to: n + at - 1, runs: by(runs, n), lines: by(lines, n) })] };
+  return { text: text.join("\n"), styled: runs.length > 0, look: { text: text.join("\n"), runs, lines }, effect: (n) => [dress.of({ from: n, to: n + at - 1, runs: by(runs, n), lines: by(lines, n) })] };
 }
 // The words of markdown as they would be seen here
 export const wordsOfMd = (state, md) => (isClean(state) ? md.split("\n").map((l) => readLine(l).text).join("\n") : md);
@@ -347,7 +356,9 @@ export function asTyped(state, p) {
 // When the sign that closes them is written by hand, the marks go and the words get the style, in a step of its own: undo
 // (or Backspace, right then) gives them back, as letters.
 let byHand = null;          // the editor a letter was just written in
-const listener = { converting: (view, run) => run(), quiet: () => false };
+// converting(view, run, changes): what vim's . keeps; quiet(view): nothing is written by hand just now; writing(view): in
+// vim, insert mode; looks(): how the letters look that a command puts in now; command(): and whether it is one of vim's
+const listener = { converting: (view, run) => run(), quiet: () => false, writing: () => true, looks: () => [], command: () => false };
 export function stylesHost(h) { Object.assign(listener, h); }
 export function convert(view) {
   const { state } = view, v = of(state), { ranges, mainIndex } = state.selection;
@@ -468,8 +479,67 @@ export function drawStyles(b, state, from, to, markOf) {
 }
 // The cursor says how the next letter will look: it leans for italics and is a little heavier for bold (style.css)
 const hint = EditorView.editorAttributes.of((view) => {
-  const b = view.hasFocus && view.state.selection.main.empty ? nextStyle(view.state) : 0;
+  const b = view.hasFocus && view.state.selection.main.empty && listener.writing(view) ? nextStyle(view.state) : 0;
   return b & 3 ? { class: `${b & 1 ? "cw-next-strong" : ""} ${b & 2 ? "cw-next-em" : ""}`.trim() } : null;
 });
 
-export const styling = [back, copying, pasted, typing, hint];
+
+// ---------------- words that are cut and put in elsewhere ----------------
+// Letters and how they look, apart from any page: { text, runs, lines } from their own start, and md, their markdown.
+// parts: [from, to] of each piece, one to a line
+export function lookAt(state, parts) {
+  const v = of(state), runs = [], lines = [], text = [];
+  let at = 0;
+  for (const [a, z] of parts) {
+    for (const r of runsIn(v, a, z)) runs.push({ from: r.from - a + at, to: r.to - a + at, bits: r.bits });
+    for (const l of linesIn(v, a, z)) if (l.from >= a && l.to <= z) lines.push({ from: l.from - a + at, to: l.to - a + at, md: l.md });
+    text.push(state.sliceDoc(a, z)); at += z - a + 1;
+  }
+  return { text: text.join("\n"), runs, lines, md: () => parts.map(([a, z]) => mdSlice(state, a, z)).join("\n") };
+}
+const moved = (l, by) => l.map((r) => ({ ...r, from: r.from + by, to: r.to + by }));
+export function cutLook({ text, runs, lines }, from, to) {
+  const part = (l) => l.filter((r) => r.from < to && r.to > from).map((r) => ({ ...r, from: Math.max(r.from, from) - from, to: Math.min(r.to, to) - from }));
+  return { text: text.slice(from, to), runs: part(runs), lines: part(lines.filter((l) => l.from >= from && l.to <= to)) };
+}
+export const joinLooks = (a, b) => ({ text: a.text + b.text, runs: [...a.runs, ...moved(b.runs, a.text.length)], lines: [...a.lines, ...moved(b.lines, a.text.length)] });
+export const putLook = (look, at) => dress.of({ from: at, to: at + look.text.length, runs: moved(look.runs, at), lines: moved(look.lines, at) });
+// Where in `ins` the letters of `look` are: once, several times, as lines of their own, or each line with other blanks
+// before it. The effects for them, null when they are not what is there
+function laid(look, ins, at) {
+  const { text } = look, out = [];
+  if (!text || !(look.runs.length || look.lines.length)) return null;
+  let i = ins[0] === "\n" && text[0] !== "\n" ? 1 : 0;
+  for (; i < ins.length; i += text.length) {
+    if (ins.startsWith(text, i)) { out.push(putLook(look, at + i)); continue; }
+    if (text.endsWith("\n") && ins.slice(i) === text.slice(0, -1)) return [...out, putLook(cutLook(look, 0, text.length - 1), at + i)];
+    break;
+  }
+  if (i >= ins.length) return out;
+  out.length = 0;
+  const rows = [];
+  let n = 0;
+  for (const s of text.split("\n")) { if (s.trim()) rows.push([n + s.length - s.trimStart().length, n + s.length]); n += s.length + 1; }
+  n = i = 0;
+  for (const s of ins.split("\n")) {
+    if (s.trim()) {
+      const [a, z] = rows[i++ % rows.length] || [0, 0];
+      if (s.trimStart() !== text.slice(a, z)) return null;
+      out.push(putLook(cutLook(look, a, z), at + n + s.length - (z - a)));
+    }
+    n += s.length + 1;
+  }
+  return out;
+}
+const asPut = EditorState.transactionExtender.of((tr) => {
+  if (!tr.docChanged || !isClean(tr.startState)) return null;
+  const looks = tr.effects.some((e) => e.is(dress)) ? [] : listener.looks(), effects = [], command = listener.command();
+  if (looks.length) tr.changes.iterChanges((fromA, toA, from, to, ins) => {
+    const text = ins.toString();
+    if (!text || asTyped(tr.startState, fromA)) return;
+    for (const look of looks) { const e = laid(look, text, from); if (e) { effects.push(...e); return; } }
+  });
+  return effects.length || command ? { effects, annotations: command ? byCommand.of(true) : [] } : null;
+});
+
+export const styling = [back, copying, pasted, asPut, typing, hint];

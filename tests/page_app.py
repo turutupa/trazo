@@ -19,7 +19,7 @@ def serve(case, tmp):
     shutil.copytree(ROOT / "static", app / "static", ignore=shutil.ignore_patterns("app.js"))
     for name in ("server.py", "ai_engine.py", "catalog.json"):
         shutil.copy(ROOT / name, app)
-    build = {"entryPoints": [str(ROOT / "src/app.js")], "outfile": str(app / "static/app.js"), "bundle": True, "format": "esm", "target": "es2022"}
+    build = {"entryPoints": [str(ROOT / "src/app.js")], "outfile": str(app / "static/app.js"), "bundle": True, "format": "esm", "target": "es2022", "ignoreAnnotations": True}
     subprocess.run(["node", "--input-type=module", "-"], input=f'import esbuild from "{ESBUILD.as_uri()}"; await esbuild.build({json.dumps(build)});', text=True, check=True, timeout=60)
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
