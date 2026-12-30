@@ -46,7 +46,8 @@ Each day is a markdown file, `DIARY_DIR/YYYY/YYYY-MM-DD.md`. The pieces:
 | `**bold**`, `*italic*`, `~~struck~~`, `` `code` `` | **bold**, *italic*, ~~struck~~ and `code`; the marks show only around the words your cursor is in (`Ctrl+B`, `Ctrl+I`: see Keys) |
 
 **A new paragraph** is one Enter: the cursor goes to a line with the paragraph gap already over it, and its first letter
-moves nothing. Each further Enter goes down again, and Backspace takes them back one by one.
+moves nothing. Each further Enter goes down again, and Backspace takes them back one by one. (An empty line left between
+two paragraphs is their gap when the day is opened again.)
 
 **Photos.** Paste a picture (Ctrl+V) or drag one onto a day: a line shows where it will land, and it goes in on its
 own line with the caret in its caption. The file is copied next to the day's file, in a folder named after the day

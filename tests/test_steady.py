@@ -13,7 +13,7 @@ read = lambda path: (ROOT / path).read_text(encoding="utf-8")
 class Steady(unittest.TestCase):
     def test_a_blank_line_is_as_tall_with_the_cursor_on_it(self):
         gap = read("src/gap.js")
-        rule = gap[gap.index("export function gapUnder("):gap.index("// ---------------- Enter and Backspace")]
+        rule = gap[gap.index("export function gapUnder("):]
         self.assertIn("blankLines(doc, opened)", rule)           # it is given the words and the lines opened to write on, and nothing else
         for word in ("editing", "focus", "picked", "inPick", "selection", "view"):
             self.assertNotIn(word, re.sub(r"//.*", "", rule))
@@ -24,7 +24,7 @@ class Steady(unittest.TestCase):
         the first is the gap, the others are full lines. A line opened to write on, and the last of an entry, stand where
         they do with a letter on them, and so does everything under them."""
         gap = read("src/gap.js")
-        rule = gap[gap.index("export function gapUnder("):gap.index("// ---------------- Enter and Backspace")].replace("export ", "")
+        rule = gap[gap.index("export function gapUnder("):].replace("export ", "")
         script = """
           const QUOTE = /^> /, feelCard = () => null, empty = (l) => !l.text.trim(), host = { plainLine: (t) => !!t.trim() && !/^[#>]/.test(t) };
           const docOf = (ls) => { let at = 0; const rows = ls.map((text) => { const from = at; at += text.length + 1; return { text, from }; }); return { lines: ls.length, line: (n) => rows[n - 1] }; };

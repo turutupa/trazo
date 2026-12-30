@@ -19,7 +19,8 @@ LONG = "Words that go on for long enough to need a second row on the page, as a 
 # what is there (| is the cursor)
 PLACES = {
     "at the end": f"First.\n\n{LONG}|",
-    "words below": "First.|\nSecond.\nThird.",
+    "on a last line without words": "First.\n|",
+    "words below":"First.|\nSecond.\nThird.",
     "a blank line, then words below": "First.|\n\nSecond.",
     "before words": "First.\n|Second.",
     "before words after a blank line": "First.\n\n|Second.",
@@ -35,6 +36,23 @@ KEYS = {
     "plain": {"write": [E, X, B] * 4 + [B] * 4, "undo": [E, X, B, E, X, *["<C-z>"] * 4, *["<C-y>"] * 4], "move": [E, E, E, "<Up>", "<Up>", "<Up>", "<Down>", "<Down>"]},
     "vim": {"write": ["o", X, B, "<Esc>", "o", X, B, B], "over": ["O", X, B, "<Esc>"], "undo": ["o", "<Esc>", "o", X, "<Esc>", "u", "u", "<C-r>", "<C-r>"], "move": ["o", "<Esc>", "k", "j"]},
 }
+PHOTO = "![](2026-12-20/a.jpg)"
+# what is there, the keys, and the words after them: every newline is one the keys wrote or took, also when they are replayed
+WORDS = {
+    "plain": {
+        "Backspace under a photo": (f"{PHOTO}\n\n|B", [B], f"{PHOTO}\n|B"),
+        "back into an old blank line": ("A\n|\nB", [E, B], "A\n|\nB"),
+        "redo, then back": ("A|", [E, E, "<C-z>", "<C-y>", B], "A\n|"),
+        "two Enters and words": ("A|\nB", [E, E, X], "A\n\nx|\nB"),
+    },
+    "vim": {
+        ".": ("|A\nB", ["i", E, B, X, "<Esc>", "G", "0", "."], "xA\n|xB"),
+        "a macro": ("|A\nB", ["q", "a", "i", E, B, X, "<Esc>", "q", "G", "0", "@", "a"], "xA\n|xB"),
+        "a count": ("|A", ["3", "o", E, B, X, "<Esc>"], "A\nx\nx\n|x"),
+        "r Enter": ("A\n|BC", ["r", E], "A\n\n|BC"),         # (outside insert mode Enter is the page's own: r does not get it)
+        "a block": ("A\n|B\nC", ["<C-v>", "j", "I", E], "A\n\n|B\n\nC"),
+    },
+}
 # (the look, the paragraph gap, the keys)
 RUNS = [("modern", .7, "plain"), ("modern", .7, "vim"), ("modern", .3, "plain"), ("modern", 0, "plain"), ("upland", .7, "plain"), ("terminal", 1.5, "plain"), ("loom", .3, "vim"), ("almanac", 2, "plain")]
 # each line's top (its words', not its box's), the height of all of them, the middle of the cursor's row, a line's height
@@ -42,6 +60,7 @@ SEE = """window.card = () => viewOf(document.querySelector(".day.today"));
 window.see = () => { const v = card(); v.measure(); const all = v.contentDOM.getBoundingClientRect(), { doc, selection: { main: { head } } } = v.state, at = v.coordsAtPos(head, 1);
   const tops = [...v.contentDOM.querySelectorAll(":scope > .cm-line")].map((l) => l.getBoundingClientRect().top + parseFloat(getComputedStyle(l).paddingTop) - all.top);
   return { text: doc.sliceString(0, head) + "|" + doc.sliceString(head), at: [...tops, all.height], y: (at.top + at.bottom) / 2 - all.top, L: parseFloat(getComputedStyle(v.scrollDOM).lineHeight) }; };
+window.kept = () => card().state.values.find((f) => f?.done && f.undone).done.reduce((n, e) => n + (e.effects?.length || 0), 0);
 window.start = (s) => { const v = card(), at = s.indexOf("|"); v.focus(); v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: s.replace("|", "") } }); v.dispatch({ selection: { anchor: at } }); return see(); }; true"""
 
 
@@ -64,6 +83,12 @@ class Gap(unittest.TestCase):
                     steps += [{"js": f"start({json.dumps(text)})", "name": f"{place}/{what}/0"}, {"wait": 520 if what == "undo" else 0}]
                     for i, k in enumerate(keys, 1):          # (typed at once a letter is one step for undo with what came before)
                         steps += [{"wait": 510 if what == "undo" and k in (E, X, "o") else 0}, {"keys": k, "after": 10}, {"js": "see()", "name": f"{place}/{what}/{i}"}]
+            for what, (text, keys, _) in WORDS[mode].items():
+                steps += [{"keys": "<Esc><Esc>", "after": 0}] if mode == "vim" else []
+                steps += [{"js": f"start({json.dumps(text)})", "name": f"{what}/0"}, {"wait": 520}, *({"keys": k, "after": 10} for k in keys), {"js": "see()", "name": f"{what}/1"}]
+            steps += [{"keys": "<Esc><Esc>"}] if mode == "vim" else []
+            if mode == "plain":      # what undo keeps of the opened lines, for a word typed under one
+                steps += [{"js": "start('A|\\nB')"}, {"keys": E}, {"js": "(card().dispatch({ selection: { anchor: card().state.doc.length } }), kept())", "name": "kept0"}, {"keys": "letters" * 6}, {"js": "kept()", "name": "kept1"}]
             # an old day's look: these are the words of a day read from its file, and what is saved of a line left empty
             steps += [{"js": "start('One.\\n\\nTwo.|')", "name": "old"}, {"keys": "A<CR><Esc>" if mode == "vim" else E}, {"js": "see().text", "name": "left"}]
             # and in Notes, whose lines have no gap but whose blank lines are lower in some looks
@@ -121,6 +146,23 @@ class Gap(unittest.TestCase):
             for place in ("at the end", "words below", "before words", "before words after a blank line", "in the middle of a sentence", "after a heading"):
                 with self.subTest(run, place=place):
                     self.assertEqual(self.got[run][f"{place}/write/16"]["text"], PLACES[place])
+
+    def test_every_newline_is_one_the_keys_wrote(self):
+        for run, saw in self.got.items():
+            for what, (_, _, words) in WORDS[run[2]].items():
+                with self.subTest(run, what=what):
+                    self.assertEqual(saw[f"{what}/1"]["text"], words)
+            if run[2] == "vim":      # both lines of a block, and the one under r Enter, are seen to go down
+                (a, b, c, _), after = saw["a block/0"]["at"], saw["a block/1"]["at"]
+                L = saw["a block/0"]["L"]
+                self.assertGreater(after[2] - b, .6 * L, run)
+                self.assertGreater(after[4] - after[2] - (c - b), .6 * L, run)
+                self.assertGreater(saw["r Enter/1"]["at"][2] - saw["r Enter/0"]["at"][1], .6 * L, run)
+
+    def test_undo_keeps_nothing_for_a_letter(self):
+        for run, saw in self.got.items():
+            if run[2] == "plain":
+                self.assertEqual(saw["kept0"], saw["kept1"], run)
 
     def test_undo_and_redo_bring_the_lines_back_where_they_were(self):
         n = 0

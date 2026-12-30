@@ -7,7 +7,7 @@ import { tables, tableHost, inTable } from "./tables.js";
 import { blockExtensions, linkSpans, feelCard, QUOTE, isPhoto, host as blocksHost } from "./blocks.js";
 import { markPieces, unmarked } from "./marks.js";
 import { formatHost, formatKeys, vimFormatKeys } from "./format.js";
-import { blankLines, gapHost, openBelow, openedLines, seenSteps } from "./gap.js";
+import { blankLines, gapHost, openedLines } from "./gap.js";
 import { blockHost, blockKeys, blockSelection, vimBlockKeys } from "./block.js";
 import { createSlash } from "./slash.js";
 import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, inkHeight, weightsOf, findFont, openFontPicker } from "./fonts.js";
@@ -537,10 +537,7 @@ function textStart(state, line) {
 formatHost({ keysMode, textStart });
 blockHost({ ownWords: (state, line) => textStart(state, line) >= 0 });
 
-// How empty lines are drawn, and what Enter and Backspace write there: src/gap.js. The gap, and the height of a blank line
-// drawn as it, in lines of the text (style.css, --gap and --blank):
-gapHost({ plainLine });
-const gapRoom = () => { const gap = gapLines(text.para); return { gap, blank: gap ? Math.max(gap, .5 / text.lh) : 1 }; };
+gapHost({ plainLine });      // (how empty lines are drawn: src/gap.js)
 function buildPreview(view) {
   const b = new RangeSetBuilder();
   // the lines with a cursor, and its places: one, or one on every line of a block (vim's Ctrl+V, I)
@@ -1860,7 +1857,7 @@ const plainNewline = CodeMirror.commands.newlineAndIndent;
 CodeMirror.commands.newlineAndIndent = (cm) => {
   const view = cm.cm6, head = view.state.selection.main.head, line = view.state.doc.lineAt(head);
   const card = feelCard(view.state.doc, line.number), above = cm.state.vim?.lastEditActionCommand?.actionArgs?.after === false;
-  if (!card || head !== line.to || (above && line.number === card.z)) return above ? plainNewline(cm) : openBelow(() => plainNewline(cm));
+  if (!card || head !== line.to || (above && line.number === card.z)) return plainNewline(cm);
   view.dispatch({ changes: { from: head, insert: "\n> " }, selection: { anchor: head + 3 }, scrollIntoView: true, userEvent: "input" });
 };
 
@@ -2137,7 +2134,7 @@ function addEntry(day, text, time, labels) {
         whisperField, whisperBubble,
         tables,
         listCursor,
-        openedLines, seenSteps(gapRoom),      // (the second not in Notes: its lines have no gap between them, so no Enter there is dead)
+        openedLines,
         preview,
         adaptiveFont,
         smoothCursor,
