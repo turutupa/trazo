@@ -73,7 +73,8 @@ cursor passes over a link in one step, and Backspace right after it takes it awa
 is one letter, so `x` deletes it and `cw` writes in its place. `Ctrl+.` on it (vim: `g.`), or Edit in the note that shows
 when the mouse rests on it, opens a small box with its words and its address: Enter keeps them, Esc leaves it as it was.
 What you type turns into a link when you go on, with a space or by moving away. Pasting an address over selected words
-makes `[words](https://…)`.
+makes `[words](https://…)`. A word written right after an address does not become part of it: the file then has the link
+as `[site](https://…)`.
 
 **Tags.** `#` and a word (not a number, and not `# ` with a space) is a tag. Click it (or `Ctrl+Enter` / `gx` on it)
 and the page shows only the days that carry it, each reduced to the lines with the tag, newest first. ↑ ↓ (or j k)
