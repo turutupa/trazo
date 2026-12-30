@@ -446,19 +446,21 @@ function quoteBackspace(view) {
 
 // ---------------- links ----------------
 const MDLINK = /(?<!!)\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
-const BARE = /\bhttps?:\/\/[^\s<>"'`]+/g;
+const BARE = /\bhttps?:\/\/[^\s<>"'`\\]+/g;         // (a \ is no part of it: it may stand before a sign, see marks.js)
 // Every link in a line of text: { from, to, url, label, named } (offsets in the line).
 export function linkSpans(text) {
   const out = [];
   MDLINK.lastIndex = 0;
   for (let m; (m = MDLINK.exec(text));) out.push({ from: m.index, to: m.index + m[0].length, url: m[2], label: m[1], named: true });
+  // (a bare address ends where a named link begins)
+  for (const { from, to } of out) text = text.slice(0, from) + " ".repeat(to - from) + text.slice(to);
   BARE.lastIndex = 0;
   for (let m; (m = BARE.exec(text));) {
     let url = m[0];
     // trailing punctuation (and a closing ** or ~~) belongs to the sentence; a closing bracket only when the address has no opening one
     while (/[.,;:!?'")\]*~]$/.test(url) && !(url.endsWith(")") && (url.match(/\(/g) || []).length >= (url.match(/\)/g) || []).length)) url = url.slice(0, -1);
     const from = m.index, to = from + url.length;
-    if (to - from > 8 && !out.some((s) => from < s.to && to > s.from)) out.push({ from, to, url, label: siteName(url), named: false });
+    if (to - from > 8) out.push({ from, to, url, label: siteName(url), named: false });
   }
   return out.sort((a, b) => a.from - b.from);
 }

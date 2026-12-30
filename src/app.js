@@ -6,6 +6,7 @@ import { emacs } from "@replit/codemirror-emacs";
 import { tables, tableHost, inTable } from "./tables.js";
 import { blockExtensions, linkSpans, feelCard, QUOTE, isPhoto, host as blocksHost } from "./blocks.js";
 import { markPieces, unmarked } from "./marks.js";
+import { CALLOUT, ENTRY, LIST, NOTE, TASK } from "./inline.js";
 import { formatHost, formatKeys, vimFormatKeys } from "./format.js";
 import { blockHost, blockKeys, blockSelection, vimBlockKeys } from "./block.js";
 import { createSlash } from "./slash.js";
@@ -309,7 +310,6 @@ class Pause extends WidgetType {
 // A day can hold several entries, only when the writer asks for one ("New entry" under today's last card, "/new" or
 // ":entry"). Each entry is its own card under the date. On disk the day stays one file: a line that is only
 // "@ 21:40" starts the next entry, so search, the AI and older files work as before.
-const ENTRY = /^@ ?(\d{1,2}:\d{2})\s*$/;
 const clock = () => { const n = new Date(); return `${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`; };
 // A day's file → its entries, and back: splitDay and joinDay (src/saver.js, "a day's form").
 const dayText = (day) => joinDay(day.entries.map((e) => ({ time: e.time, text: e.view.state.doc.toString() })));
@@ -367,14 +367,10 @@ class Check extends WidgetType {
   }
   ignoreEvent() { return true; }
 }
-const TASK = /^(\s*)- \[( |x|X)\]\s?/;
 const hide = Decoration.replace({});
 const lineDeco = (cls) => Decoration.line({ class: cls });
-const NOTE = /^~(?!~)\s*/;             // a note under the date (not ~~struck~~ words)
-const CALLOUT = /^>\s*\[!(feel|memory|q|private)\]\s?/i;
 
 // ---------------- lists: "- ", "* ", "1. ", "a. " at a line start; two spaces more per level ----------------
-const LIST = /^(\s*)([-*+]|\d{1,3}[.)]|[a-z][.)])(\s+)/;
 // plain running text: not a heading, callout, ~ note, task, pause or list line
 const plainLine = (t) => !!t.trim() && !/^(#{1,3}\s|~(?!~)|>|-{3,}\s*$|\s*\|)/.test(t) && !TASK.test(t) && !LIST.test(t);
 const indentLevel = (ws) => Math.floor(ws.replace(/\t/g, "    ").length / 2);
