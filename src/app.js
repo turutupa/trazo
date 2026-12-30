@@ -9,7 +9,8 @@ import { markPieces, unmarked } from "./marks.js";
 import { formatHost, formatKeys, vimFormatKeys } from "./format.js";
 import { blockHost, blockKeys, blockSelection, vimBlockKeys } from "./block.js";
 import { MARKS_KEY, applyMarks, cleanMarks, onCleanMarks } from "./clean.js";
-import { hiddenIn, pauseAt, vimLineKeys } from "./lines.js";
+import { hiddenIn, pauseAt, times, vimLineKeys } from "./lines.js";
+import { isPrivate } from "./private.js";
 import { createSlash } from "./slash.js";
 import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, inkHeight, weightsOf, findFont, openFontPicker } from "./fonts.js";
 import { smoothCaret } from "./caret.js";
@@ -376,7 +377,7 @@ const TASK = /^(\s*)- \[( |x|X)\]\s?/;
 const hide = Decoration.replace({});
 const lineDeco = (cls) => Decoration.line({ class: cls });
 const NOTE = /^~(?!~)\s*/;             // a note under the date (not ~~struck~~ words)
-const CALLOUT = /^>\s*\[!(feel|memory|q|private)\]\s?/i;
+const CALLOUT = /^(?:\s*(?=>\s*\[!private))?>\s*\[!(feel|memory|q|private)\]\s?/i;       // (a private line as src/private.js knows it)
 
 // ---------------- lists: "- ", "* ", "1. ", "a. " at a line start; two spaces more per level ----------------
 const LIST = /^(\s*)([-*+]|\d{1,3}[.)]|[a-z][.)])(\s+)/;
@@ -544,7 +545,7 @@ function textStart(state, line) {
 }
 formatHost({ keysMode, textStart });
 blockHost({ ownWords: (state, line) => textStart(state, line) >= 0, textFrom: (line) => (cleanMarks() ? hiddenIn(line.text).lead : 0),
-  linkIn: (line, p) => cleanMarks() && hiddenIn(line.text).links.find((l) => p > l.from && p < l.to) });
+  linkIn: (line, p) => cleanMarks() && hiddenIn(line.text).links.find((l) => p > l.from && p < l.to), times: (text, n) => (cleanMarks() ? times(text, n) : text.repeat(n)) });
 
 // How a blank line is drawn, by the words around it alone, never by the cursor or a selection: moving about changes no
 // line's height. The first of a run of blank lines is the paragraph gap (Settings → Paragraph gap; with a gap of nothing
@@ -895,7 +896,7 @@ function starter(kind) {
 // When a starter may come: the AI is on (Off means no questions at all), and either the writer is in their first
 // week or the model can't answer right now (asleep, still loading, or an error).
 // (never on a private day)
-const starterAllowed = (text) => !/^\s*> ?\[!private\]/im.test(text);
+const starterAllowed = (text) => !isPrivate(text);
 const starterFor = (text) => starter(text.split(/\s+/).filter(Boolean).length < 25 ? "empty" : "more");
 const starterFits = (data) => settings.ai && data && data.kind === "none" && !data.off && !data.style
   && (newWriter() || data.asleep || data.error);
