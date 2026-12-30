@@ -199,6 +199,7 @@ function forDot(view, run, pair) {
   const last = global.lastInsertModeChanges, was = last.maybeReset && !pair ? [] : [...last.changes];
   const p = pair ? pair.p : view.state.selection.main.head, at = !cm.state.overwrite && (pair || view.state.selection.main.empty) && stands(view.state, was, p);
   let [a, z] = at || [0, -1];
+  const { closes } = last.changes;
   const did = run(), { changes, wrote } = did;
   if (!changes) return;
   if (did.from < a) z = -1;            // (Enter in words that were there before: . splits those it comes to)
@@ -207,7 +208,7 @@ function forDot(view, run, pair) {
   did.noted = true;
   if (c >= from && c <= to) {
     last.changes = asWritten(now.sliceDoc(from, c), now.sliceDoc(c, to));
-  } else { last.changes = wrote ? [...was, wrote] : was; did.noted = false; }
+  } else { last.changes = Object.assign(wrote ? [...was, wrote] : was, closes || did.closes ? { closes: true } : {}); did.noted = false; }
   last.maybeReset = !!pair?.moved;
   last.expectCursorActivityForChange = false; last.ignoreCount = 0;
 }
@@ -232,11 +233,13 @@ export function keepLooks(cm) {
 }
 stylesHost({
   converting(view, run, changes) {
-    if (changes) { forDot(view, () => { run(); return { changes }; }); return; }
+    // (a mark that closed one of words that were there before is a sign in the record: . writes it so, and it closes one there)
+    if (changes) { forDot(view, () => { run(); return { changes, closes: !changes.empty }; }); return; }
     const did = joining = { changes: null };
     try { forDot(view, () => { run(); return did; }); } finally { joining = null; }
   },
   quiet: (view) => !!(Vim.getVimGlobalState_().macroModeState.isPlaying || getCM(view)?.state.overwrite),
+  closing: (view) => playing() && !!Vim.getVimGlobalState_().macroModeState.lastInsertModeChanges.changes?.closes && getCM(view) === vimAsked(),
   writing: (view) => inserting(view),
 });
 // What a record writes: the text before and after the cursor, or null when it holds more than text.
@@ -258,9 +261,8 @@ Vim.defineOperator("cwMark", (cm, args, ranges) => {
   const rs = ranges.map((r) => [index(r.anchor), index(r.head)].sort((x, y) => x - y)).map(([from, to]) => ({ from, to })).sort((x, y) => x.from - y.from);
   if (isClean(view.state)) {           // (only their look changes: every place stays where it is)
     const plan = planStyle(view.state, rs, BITS[args.kind]);
-    if (!plan) return cm.posFromIndex(rs[0].from);
-    view.dispatch({ ...step, effects: plan.effects });
-    return cm.posFromIndex(Math.min(...[...plan.spots.values()].map((s) => s[0])));
+    if (plan) view.dispatch({ ...step, effects: plan.effects });
+    return cm.posFromIndex(plan ? Math.min(...[...plan.spots.values()].map((s) => s[0])) : rs[0].from);
   }
   const plan = planRanges(view.state, rs, args.kind);
   if (!plan) return cm.posFromIndex(rs[0].from);

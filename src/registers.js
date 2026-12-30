@@ -1,10 +1,11 @@
 // What is cut or copied by vim's and Emacs's own commands keeps how it looks (styles.js). Their registers and the kill ring
-// hold the words alone; the look is kept beside them here, and counts only as long as the words are the same: anything that
-// comes from elsewhere is plain. The system's clipboard gets markdown and gives it.
+// hold the words alone; the look is kept beside them here, put there by the same command and for as long as the words stay
+// what they were. It is letters and styles only, nothing of the page they came from. The system's clipboard gets markdown
+// and gives it.
 import { EditorView, ViewPlugin } from "@codemirror/view";
 import { CodeMirror, Vim, getCM } from "@replit/codemirror-vim";
 import { EmacsHandler } from "@replit/codemirror-emacs";
-import { asTyped, isClean, joinLooks, likeGone, lookAt, piece, stylesHost } from "./styles.js";
+import { asTyped, isClean, joinLooks, likeGone, lookAt, mdAt, piece, stylesHost } from "./styles.js";
 import { keepLooks } from "./format.js";
 
 const plain = (text) => ({ text, runs: [], lines: [] }), styled = (look) => look.runs.length || look.lines.length;
@@ -18,7 +19,7 @@ export function noteRead(state, parts) {
   if (asking && isClean(state)) reads.push({ text, state, parts });
   return text;
 }
-const { getRange, getSelections } = CodeMirror.prototype;
+const { getRange, getSelections, getSearchCursor } = CodeMirror.prototype;
 CodeMirror.prototype.getRange = function (s, e) {
   const text = getRange.call(this, s, e);
   if (asking === this) { const from = this.indexFromPos(s); noteRead(this.cm6.state, [[from, from + text.length]]); }
@@ -30,11 +31,11 @@ CodeMirror.prototype.getSelections = function () {
 };
 // How words look that go into a register: they were read by the same key (cw leaves off the blanks after a word, and a
 // whole line gets its line's end)
-function lookOf(text) {
+function lookOf(text) { const r = readAs(text); return r && { ...lookAt(r.state, r.parts), text }; }
+function readAs(text) {
   for (const r of [...reads].reverse()) {
-    if (r.text === text) return lookAt(r.state, r.parts);
-    if (r.text && r.text + "\n" === text) { const l = lookAt(r.state, r.parts); return { ...l, text, md: () => l.md() + "\n" }; }
-    if (text && r.parts.length === 1 && r.text.trimEnd() === text) return lookAt(r.state, [[r.parts[0][0], r.parts[0][0] + text.length]]);
+    if (r.text === text || (r.text && r.text + "\n" === text)) return r;
+    if (text && r.parts.length === 1 && r.text.trimEnd() === text) return { ...r, parts: [[r.parts[0][0], r.parts[0][0] + text.length]] };
   }
   return null;
 }
@@ -52,13 +53,16 @@ Register.pushText = function (text, linewise) {
   this.look = joinLooks(joinLooks(had || plain(was), between), more || plain(text));
 };
 const intoRegister = registers.pushText;
+let written = null;         // what vim last gave the system's clipboard: { md, linewise, blockwise }
 registers.pushText = function (name, operator, text, linewise, blockwise) {
   changing ||= operator === "change";
-  if (name === "+" && reads.length) {                 // (as vim's own does, but markdown for the others)
-    const reg = this.getRegister("+");
+  if (name === "+") {                                 // (as vim's own does, but markdown for the others)
+    const reg = this.getRegister("+"), read = readAs(text);
     reg.setText(linewise && !text.endsWith("\n") ? text + "\n" : text, linewise, blockwise);
-    navigator.clipboard.writeText(reg.look?.md?.() ?? reg.toString());
-    this.unnamedRegister.setText(reg.toString(), linewise);
+    const words = reg.toString(), md = read ? mdAt(read.state, read.parts) : words;
+    written = { md: words.endsWith("\n") && !md.endsWith("\n") ? md + "\n" : md, linewise, blockwise };
+    navigator.clipboard.writeText(written.md);
+    this.unnamedRegister.setText(words, linewise);
     return;
   }
   const was = { ...this.registers };
@@ -71,16 +75,17 @@ registers.getRegister = function (name) {
   if (asking) asked = lookIn(reg);
   return reg;
 };
-// p and its like; from the system's clipboard, markdown
+// p and its like; from the system's clipboard, markdown. What another program put there is lines when it ends with one,
+// whatever vim had copied before
 Vim.defineAction("paste", function (cm, args, vim) {
   const reg = registers.getRegister(args.registerName);
   if (args.registerName !== "+") { this.continuePaste(cm, args, vim, reg.toString(), reg); return; }
-  navigator.clipboard.readText().then((md) => {
-    const { state } = cm.cm6;
-    if (!md || !isClean(state) || asTyped(state, state.selection.main.head)) { this.continuePaste(cm, args, vim, md, reg); return; }
-    const p = piece(state, md, reg.linewise), was = [asking, asked];
+  navigator.clipboard.readText().then((got) => {
+    const { state } = cm.cm6, md = got?.replace(/\r\n?/g, "\n"), shape = written?.md === md ? written : { linewise: /[^]\n$/.test(md || ""), blockwise: false };
+    if (!md || !isClean(state) || asTyped(state, state.selection.main.head)) { this.continuePaste(cm, args, vim, md, shape); return; }
+    const p = piece(state, md, shape.linewise), was = [asking, asked];
     asking = cm; asked = p.look;
-    try { this.continuePaste(cm, args, vim, p.text, reg); } finally { [asking, asked] = was; }
+    try { this.continuePaste(cm, args, vim, p.text, shape); } finally { [asking, asked] = was; }
   });
 });
 const LEAVES = /^<(Esc|C-c|C-o|C-\[)>$/;
@@ -98,13 +103,59 @@ export function vimLooks() {
     } finally { [asking, reads, asked, changing] = was; }
   };
 }
+
+// Vim's own changes, also those of its command line (:sort, :s), which no key is behind
+let acting = null;
+for (const name of ["replaceRange", "replaceSelection", "replaceSelections"]) {
+  const old = CodeMirror.prototype[name];
+  CodeMirror.prototype[name] = function (...args) {
+    const was = acting;
+    acting = this;
+    try { return old.apply(this, args); } finally { acting = was; }
+  };
+}
+// :s puts in what it found (&), parts of it ($1), and words of its own: the first two look as they did where they stood
+let said = null;
+CodeMirror.prototype.getSearchCursor = function (query, pos) {
+  const cursor = getSearchCursor.call(this, query, pos), { replace } = cursor;
+  cursor.replace = (text) => {
+    const was = [acting, said];
+    acting = this;
+    try { said = isClean(this.cm6.state) ? substituted(this, query, cursor, text) : null; replace(text); } finally { [acting, said] = was; }
+  };
+  return cursor;
+};
+function substituted(cm, query, cursor, text) {
+  const { state } = cm.cm6, as = Vim.getVimGlobalState_().lastSubstituteReplacePart, { match } = cursor;
+  if (!as || !match || !/\$[\d&]/.test(as)) return null;
+  const from = cm.indexFromPos(cursor.from()), to = from + match[0].length, line = state.doc.lineAt(from), body = state.sliceDoc(line.from, state.doc.lineAt(to).to);
+  const re = new RegExp(query.source, `dym${query.ignoreCase ? "i" : ""}`);
+  re.lastIndex = from - line.from;
+  const found = re.exec(body);
+  if (!found || found[0] !== match[0]) return null;
+  const parts = [], own = (s) => { if (s) parts.push({ text: s, runs: [], lines: [], own: true }); };
+  let at = 0;
+  for (const m of as.matchAll(/\$(\d{1,3}|[$&])/g)) {               // (as the package reads them)
+    own(as.slice(at, m.index)); at = m.index + m[0].length;
+    let n = m[1] === "&" ? "0" : m[1];
+    if (n === "$") { own("$"); continue; }
+    while (+n >= match.length && n) n = n.slice(0, -1);
+    if (!n) { own(m[0]); continue; }
+    const rest = m[1] === "&" ? "" : m[1].slice(n.length), [a, z] = found.indices[+n] || [0, 0];
+    if (z > a) parts.push(lookAt(state, [[a + line.from, z + line.from]])); else if (!found.indices[+n]) own("undefined");
+    own(rest);
+  }
+  own(as.slice(at));
+  return parts.map((p) => p.text).join("") === text ? parts : null;
+}
 stylesHost({
   looks() {
+    if (said) return [{ parts: said }];
     if (!asking) return cut ? [cut] : [];
     const { isPlaying, lastInsertModeChanges: { changes } } = Vim.getVimGlobalState_().macroModeState;
     return [...(asked ? [asked] : []), ...(isPlaying && asking.state.vim?.insertMode && changes?.looks || [])];
   },
-  command: () => !!asking && !asking.state.vim?.insertMode,
+  command: () => { const cm = asking || acting; return !!cm?.state.vim && !cm.state.vim.insertMode; },
 });
 // c has taken words out: those written in their place look like them. (And the cursor shows it only while it writes.)
 const modes = ViewPlugin.fromClass(class {
@@ -116,39 +167,57 @@ const modes = ViewPlugin.fromClass(class {
     });
   }
 });
+// Undo gives back what was selected as well, and where only a look came back vim would not know of it: in normal mode
+// nothing is selected
+const unselect = EditorView.updateListener.of((u) => {
+  if (!u.transactions.some((tr) => tr.isUserEvent("undo") || tr.isUserEvent("redo"))) return;
+  const vim = getCM(u.view)?.state.vim, { main } = u.view.state.selection;
+  if (vim && !vim.insertMode && !vim.visualMode && !main.empty) u.view.dispatch({ selection: { anchor: main.from } });
+});
 
 // ---------------- Emacs ----------------
-// The kill ring is out of reach: what was cut or copied last is found again by its words. C-k over and over joins what it took.
-let cut = null;
-const cuts = [], KEPT = 60;
-const keepCut = (look) => { cuts.push(look); if (cuts.length > KEPT) cuts.shift(); };
-const cutting = EditorView.updateListener.of((u) => {
-  if (!u.docChanged || !isClean(u.startState)) return;
-  u.changes.iterChanges((from, to, a, z) => { if (a === z) keepCut(lookAt(u.startState, [[from, to]])); });
+// The kill ring itself is out of reach: this one goes along with it, kill by kill (its add, append and rotate).
+const ring = [], KEPT = 30;
+let cut = null, killed = null;          // what a yank puts in now; what the kill at hand has taken out so far
+const kills = EditorView.updateListener.of((u) => {
+  if (killed && u.docChanged && isClean(u.startState)) u.changes.iterChanges((from, to) => { if (to > from) killed.push(lookAt(u.startState, [[from, to]])); });
 });
-function cutOf(text) {
-  for (let i = cuts.length - 1; i >= 0; i--) if (cuts[i].text === text) return cuts[i];
-  for (let e = cuts.length; e > 0; e--) {
-    let i = e, n = text.length;
-    while (i > 0 && cuts[i - 1].text && text.slice(0, n).endsWith(cuts[i - 1].text)) n -= cuts[--i].text.length;
-    if (!n && i < e) return cuts.slice(i, e).reduce(joinLooks);
-  }
-  return null;
+const { onPaste, getCopyText } = EmacsHandler.prototype, { commands } = EmacsHandler;
+const add = (look) => { if (look.text) { ring.push(look); if (ring.length > KEPT) ring.shift(); } };
+const together = (looks) => (looks.length ? looks.reduce((a, b) => joinLooks(joinLooks(a, plain("\n")), b)) : plain(""));
+function kill(name, keep) {
+  const command = commands[name], { exec } = command || {};         // (a build without --ignore-annotations leaves them out)
+  if (!exec) return;
+  command.exec = (handler, ...how) => {
+    const more = handler.$data.lastCommand === "killLine", was = killed, looks = killed = [];
+    try { exec(handler, ...how); } finally { killed = was; }
+    keep(looks, more);
+  };
 }
-const { onPaste, getCopyText } = EmacsHandler.prototype;
+kill("killLine", (looks, more) => { if (more && ring.length) ring.push(joinLooks(ring.pop(), together(looks))); else add(together(looks)); });
+kill("killWord", (looks) => looks.forEach(add));
+kill("killRegion", (looks) => add(together(looks)));
+let saving = null;
 EmacsHandler.prototype.getCopyText = function () {
-  const { state } = this.view;
-  if (isClean(state)) keepCut(lookAt(state, state.selection.ranges.map((r) => [r.from, r.to])));
-  return getCopyText.call(this);
+  const { state } = this.view, text = getCopyText.call(this);
+  // (killRingSave is the one that takes nothing out: it asks for the words and puts them on the ring itself)
+  if (saving && isClean(state)) { const parts = state.selection.ranges.map((r) => [r.from, r.to]); add({ ...lookAt(state, parts), text }); saving.md = mdAt(state, parts); }
+  return text;
+};
+const save = commands.killRingSave || {}, saveIt = save.exec;
+save.exec = (handler, ...how) => {
+  saving = {};
+  try { saveIt(handler, ...how); if (saving.md) navigator.clipboard.writeText(saving.md); } finally { saving = null; }
+};
+const rotate = commands.yankRotate || {}, rotateIt = rotate.exec;
+rotate.exec = (handler, ...how) => {
+  if (handler.$data.lastCommand === "yank" && ring.length) ring.unshift(ring.pop());
+  rotateIt(handler, ...how);
 };
 EmacsHandler.prototype.onPaste = function (text) {
-  cut = isClean(this.view.state) ? cutOf(text) : null;
+  const look = ring.at(-1);
+  cut = isClean(this.view.state) && look?.text === text ? look : null;
   try { onPaste.call(this, text); } finally { cut = null; }
 };
-const save = EmacsHandler.commands.killRingSave || {}, { exec } = save;       // (a build without --ignore-annotations leaves it out)
-save.exec = (handler, ...how) => {
-  exec(handler, ...how);
-  if (isClean(handler.view.state) && cuts.at(-1)?.text) navigator.clipboard.writeText(cuts.at(-1).md());
-};
 
-export const vimLook = modes, emacsLook = cutting;
+export const vimLook = [modes, unselect], emacsLook = kills;

@@ -36,10 +36,11 @@ const writing = StateField.define({
     return tr.selection ? { ...v, over: true } : v;
   },
 });
-// All that is written until Escape is one step for undo, together with what c took out.
+// All that is written until Escape is one step for undo, together with what c took out. (Marks that turn into a style are
+// one of their own, as everywhere: Backspace gives just those back.)
 const oneStep = EditorState.transactionFilter.of((tr) => {
   const v = tr.startState.field(writing, false);
-  if (!tr.docChanged || !(v?.typed || v?.filled) || v.over || !(tr.isUserEvent("input") || tr.isUserEvent("delete"))) return tr;
+  if (!tr.docChanged || !(v?.typed || v?.filled) || v.over || !(tr.isUserEvent("input") || tr.isUserEvent("delete")) || tr.isUserEvent("input.mark")) return tr;
   return { changes: tr.changes, selection: tr.selection, effects: tr.effects, scrollIntoView: tr.scrollIntoView, userEvent: "input.type.compose" };
 });
 // A block passes over the lines that are not words, and no cursor or selection ends inside an emoji.
@@ -236,17 +237,19 @@ Vim.defineAction("cwPut", (cm, args, vim) => {
   else {
     const pieces = text.split("\n"), width = Math.max(...pieces.map((s) => s.length)), { doc } = view.state, changes = [];
     let below = "", next = 0, past = 0;
-    // (how each line of the column looks, where it comes to lie in the new text)
-    const looks = [], dressed = (s, start, from) => { if (look) for (let k = 0; k < args.repeat; k++) looks.push(putLook(cutLook(look, from, from + s.length), start + k * width)); };
+    // (how each line of the column looks, where it comes to lie in the new text; room: the blanks at a line's end are not put in)
+    const looks = [], dressed = (s, start, from, room) => {
+      if (look) for (let k = 0; k < args.repeat; k++) { const n = Math.min(s.length, room - k * width); if (n > 0) looks.push(putLook(cutLook(look, from, from + n), start + k * width)); }
+    };
     pieces.forEach((s, i) => {
       const from = next;
       next += s.length + 1;
       const words = s.padEnd(width).repeat(args.repeat), n = at.line + 1 + i;
-      if (n > doc.lines) { dressed(s, doc.length + past + below.length + 1 + at.ch, from); below += `\n${(spaces(at.ch) + words).trimEnd()}`; return; }
+      if (n > doc.lines) { dressed(s, doc.length + past + below.length + 1 + at.ch, from, words.trimEnd().length); below += `\n${(spaces(at.ch) + words).trimEnd()}`; return; }
       const line = doc.line(n);
       if (!host.ownWords(view.state, line)) return;
       if (at.ch >= line.length && !words.trim()) return;
-      dressed(s, line.from + at.ch + past, from);
+      dressed(s, line.from + at.ch + past, from, at.ch < line.length ? words.length : words.trimEnd().length);
       if (at.ch < line.length) changes.push({ from: line.from + at.ch, insert: words });
       else changes.push({ from: line.to, insert: spaces(at.ch - line.length) + words.trimEnd() });
       past += changes.at(-1).insert.length;

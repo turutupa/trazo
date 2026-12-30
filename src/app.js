@@ -1,6 +1,6 @@
 import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder, drawSelection, layer, RectangleMarker } from "@codemirror/view";
-import { EditorState, EditorSelection, Compartment, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
-import { defaultKeymap, historyKeymap, deleteCharBackward, undo } from "@codemirror/commands";
+import { EditorState, EditorSelection, Compartment, Prec, StateField, StateEffect, RangeSetBuilder, Transaction } from "@codemirror/state";
+import { defaultKeymap, historyKeymap, deleteCharBackward, redo, undo } from "@codemirror/commands";
 import { vim, Vim, getCM, CodeMirror } from "@replit/codemirror-vim";
 import { emacs } from "@replit/codemirror-emacs";
 import { tables, tableHost, inTable } from "./tables.js";
@@ -183,7 +183,7 @@ function applyKeys() {
   adaptiveRefresh();
 }
 // (for the tests: a card's markdown, putting another in, also with no steps to undo, and what a key does)
-window.trazoMd = { of: (view) => mdOf(view.state), set: setMd, same: (view) => readsBack(view.state), style: putStyle, convert, undo,
+window.trazoMd = { of: (view) => mdOf(view.state), set: setMd, same: (view) => readsBack(view.state), style: putStyle, convert, undo, redo, elsewhere: Transaction.addToHistory.of(false),
   fresh: (view, md) => { setMd(view, md); view.dispatch({ effects: forget() }); view.dispatch({ effects: forget(true) }); } };
 // Settings → Show marks: every open text goes into its other form where it stands
 onCleanMarks(() => { for (const v of allViews()) toMode(v); keptPage.toMode(); adaptiveRefresh(); });

@@ -4,10 +4,12 @@
 //
 // Everything that means markdown goes through mdOf, setMd and openMd; the text of the editor is only what is seen.
 import { EditorView } from "@codemirror/view";
-import { Annotation, Compartment, EditorSelection, EditorState, Prec, RangeSet, RangeValue, StateEffect, StateField, Transaction } from "@codemirror/state";
-import { history, invertedEffects, isolateHistory, undo } from "@codemirror/commands";
+import { Annotation, ChangeSet, Compartment, EditorSelection, EditorState, Prec, RangeSet, RangeValue, StateEffect, StateField, Transaction } from "@codemirror/state";
+import { history, historyField, invertedEffects, isolateHistory, undo } from "@codemirror/commands";
 import { cleanMarks } from "./clean.js";
-import { CODE, closed, fit, kindOf, reach, readLine, readPiece, restyled, sameRuns, styled, toBits, toRuns, word, writeLine, writePiece } from "./inline.js";
+import { CODE, closed, fit, isRaw, kindOf, overMark, reach, readLine, readPiece, restyled, sameRuns, styled, toBits, toRuns, tooLong, withMarks, word, writeLine, writePiece } from "./inline.js";
+import { fenced } from "./lists.js";
+import { whence } from "./whence.js";
 
 // ---------------- what goes with a text ----------------
 // A stretch of one look, and a line as the file has it (only where it would be written another way: _x_, \*). Letters
@@ -17,37 +19,79 @@ class Source extends RangeValue { constructor(md) { super(); this.md = md; } eq(
 Run.prototype.startSide = Source.prototype.startSide = 1; Run.prototype.endSide = Source.prototype.endSide = -1;
 const EMPTY = RangeSet.empty;
 // clean: this text is without its marks; next: the style the next letter gets, null for the one it stands in; fresh: marks
-// have just turned into a style, by the last key; gone: { at, bits } the style of what was just taken out
-const NEAR = { clean: false, runs: EMPTY, lines: EMPTY, next: null, fresh: false, gone: null };
+// have just turned into a style, by the last key; gone: { at, bits } the style of what was just taken out; code: its blocks
+// of code (between two lines of ```, src/lists.js), where every sign is a letter: list, [from, to] of each, and open: where
+// the first ``` stands that nothing closes yet
+const NO_CODE = { list: [], open: Infinity };
+const NEAR = { clean: false, runs: EMPTY, lines: EMPTY, next: null, fresh: false, gone: null, code: NO_CODE };
 const REST = { ...NEAR, clean: true };
 const own = (set, C) => (from, to) => { const out = []; set.between(from, to, (f, t, v) => { if (f < to && t > from) out.push(C(f, t, v)); }); return out; };
 const runsIn = (v, from, to) => own(v.runs, (f, t, r) => ({ from: Math.max(f, from), to: Math.min(t, to), bits: r.bits }))(from, to);
 const linesIn = (v, from, to) => own(v.lines, (f, t, s) => ({ from: f, to: t, md: s.md }))(from, to);
 const bitsIn = (v, from, to) => toBits(to - from, runsIn(v, from, to), from);
 
-// A whole text in markdown: { text, runs, lines }
-function read(md) {
+const FENCY = /^ {0,3}(?:`{3}|~{3})/m;
+function codeIn(text) {
+  if (!FENCY.test(text)) return NO_CODE;
+  const rows = text.split("\n"), inside = fenced(rows), list = [];
+  let at = 0, open = Infinity;
+  rows.forEach((l, i) => {
+    if (!inside[i]) { if (open === Infinity && kindOf(l).kind === "fence") open = at; }
+    else if (inside[i - 1]) list.at(-1)[1] = at + l.length;
+    else list.push([at, at + l.length]);
+    at += l.length + 1;
+  });
+  return { list, open };
+}
+const inCode = ({ code }, p) => code.list.some(([a, z]) => p >= a && p <= z);
+const codeLine = (state, line) => inCode(of(state), line.from);
+function codeAfter({ code }, tr) {
+  const { doc: old } = tr.startState, doc = tr.newDoc, whole = (d, a, z) => d.sliceString(d.lineAt(a).from, d.lineAt(z).to), at = (p, by) => (p === Infinity ? p : tr.changes.mapPos(p, by));
+  let same = true;
+  tr.changes.iterChangedRanges((a, z, from, to) => { same &&= !FENCY.test(whole(old, a, z)) && !FENCY.test(whole(doc, from, to)); });
+  return !same ? codeIn(doc.toString()) : code === NO_CODE ? code : { list: code.list.map(([a, z]) => [at(a, 1), at(z, -1)]), open: at(code.open, 1) };
+}
+
+// Lines of markdown: { text, runs, lines }. inside: which of them are in a block of code; start: the first begins a line
+function looksOf(rows, inside = fenced(rows), start = true) {
   const runs = [], lines = [], text = [];
   let at = 0;
-  for (const l of md.split(/\r\n?|\n/)) {
-    const r = readLine(l);
+  rows.forEach((l, i) => {
+    const r = inside[i] ? { text: l, runs: [] } : i || start ? readLine(l) : readPiece(l);
     for (const x of r.runs) runs.push({ from: x.from + at, to: x.to + at, bits: x.bits });
-    if (r.text !== l && writeLine(r.text, r.runs) !== l) lines.push({ from: at, to: at + r.text.length, md: l });
+    if ((i || start) && r.text !== l && writeLine(r.text, r.runs) !== l) lines.push({ from: at, to: at + r.text.length, md: l });
     text.push(r.text); at += r.text.length + 1;
-  }
+  });
   return { text: text.join("\n"), runs, lines };
 }
+const read = (md) => looksOf(md.split(/\r\n?|\n/));
 const runSet = (runs) => (runs.length ? RangeSet.of(runs.map((r) => new Run(r.bits).range(r.from, r.to))) : EMPTY);
 const lineSet = (lines) => (lines.length ? RangeSet.of(lines.map((l) => new Source(l.md).range(l.from, l.to))) : EMPTY);
-const valueOf = ({ runs, lines }, md) => ({ ...REST, runs: runSet(runs), lines: lineSet(lines), whole: /\r/.test(md) ? { md } : null });
+const valueOf = ({ text, runs, lines }, md) => ({ ...REST, runs: runSet(runs), lines: lineSet(lines), code: codeIn(text), whole: /\r/.test(md) ? { md } : null });
 
 // ---------------- changes ----------------
-// These styles, and no others, from…to: { from, to, runs, lines }. What undo puts back, what is pasted, what a key does
+// (nothing changes: said before all, as an effect of a change that follows another is asked with the length of the text before)
+const still = (m) => m.empty;
+// These styles, and no others, from…to: { from, to, runs, lines }. What is pasted, what a key does
 export const dress = StateEffect.define({
-  map({ from, to, runs, lines }, m) {
+  map(v, m) {
+    if (still(m)) return v;
+    const { from, to, runs, lines } = v;
     const move = (l) => l.map((r) => ({ ...r, from: m.mapPos(r.from, 1), to: m.mapPos(r.to, -1) })).filter((r) => r.to > r.from);
     const a = m.mapPos(from, 1), z = m.mapPos(to, -1);
     return z < a ? undefined : { from: a, to: z, runs: move(runs), lines: move(lines || []) };
+  },
+});
+// Undo: of the letters in each part the styles in `mask` are as they were, and no other ({ parts: [{ from, to, mask, bits }],
+// lines: how the file had them, md null for nothing of its own }). So what was written or styled beside them meanwhile, here or in another window, stays.
+const mend = StateEffect.define({
+  map(v, m) {
+    if (still(m)) return v;
+    // (a change from elsewhere is told as it is in the text now, and these places are in the one that undo gives back)
+    const own = m instanceof ChangeSet, by = own ? m : v.undo && m.mapDesc(v.undo, true), { parts, lines } = v;
+    if (!by) return undefined;
+    const move = (l) => l.map((r) => ({ ...r, from: by.mapPos(r.from, 1), to: by.mapPos(r.to, -1) })).filter((r) => r.to > r.from);
+    return { parts: move(parts), lines: move(lines), undo: own ? null : v.undo.mapDesc(m) };
   },
 });
 const byCommand = Annotation.define();                // (vim's own doing in normal mode, not letters that are written)
@@ -67,76 +111,158 @@ function around(doc, spots) {
 const styles = StateField.define({
   create: () => (cleanMarks() ? REST : NEAR),
   update(v, tr) {
-    let put = null;
-    for (const e of tr.effects) {
-      if (e.is(setMode)) return e.value;
-      if (e.is(dress)) (put ||= []).push(e.value);
-    }
-    if (!v.clean) return v;
-    const typed = tr.isUserEvent("input.type") && !tr.annotation(byCommand), marked = tr.effects.some((e) => e.is(justMade));
-    let { runs, lines, next, gone } = v;
-    if (tr.docChanged || (tr.selection && (!tr.newSelection.eq(tr.startState.selection) || tr.isUserEvent("select.pointer")))) next = null;
-    if (tr.docChanged) gone = null;
-    if (tr.docChanged || put) {
-      const { doc: old } = tr.startState, doc = tr.newDoc, spots = [], came = [];
-      if (tr.docChanged) {
-        if (runs.size) runs = runs.map(tr.changes);
-        if (lines.size) lines = lines.map(tr.changes);
-        tr.changes.iterChanges((fromA, toA, from, to, ins) => { came.push({ fromA, toA, from, to, ins: ins.toString() }); spots.push([from, to]); });
-      }
-      for (const { from, to } of put || []) spots.push([from, to]);
-      const now = { runs, lines };
-      if (runs.size || v.runs.size || put || v.next !== null) {
-        for (const { from, to } of around(doc, spots)) {
-          const text = doc.sliceString(from, to), bits = bitsIn(now, from, to), mine = came.filter((c) => c.from >= from && c.to <= to);
-          for (const c of mine) {
-            const oldText = old.sliceString(c.fromA, c.toA), oldBits = bitsIn(v, c.fromA, c.toA);
-            if (!c.ins) {
-              const b = common(oldText, oldBits);
-              if (b !== null) gone = gone ? { at: gone.at, bits: gone.bits & b } : { at: c.from, bits: b };
-              if (b && tr.isUserEvent("delete.backward")) next = goesOn(text, bits, c.from - from, b);
-              continue;
-            }
-            const b = arriving(c, { typed, next: v.next, text, bits, at: c.from - from, oldText, oldBits });
-            bits.set(b, c.from - from);
-            // (the blanks after a word that c took out were plain only while there was none)
-            if (typed && v.gone?.bits && v.gone.at === c.fromA) {
-              const e = c.to - from;
-              let k = e;
-              while (k < text.length && blank(text[k]) && text[k] !== "\n") k++;
-              if (k > e && k < text.length) for (const both = bits[k] & b[b.length - 1] & ~CODE; k-- > e;) bits[k] |= both;
-            }
-            const last = b.length - 1;
-            if (typed && !c.ins.includes("\n") && blank(c.ins[last]) && (b[last] || v.next !== null)) next = b[last] & ~CODE;
-          }
-          for (const p of put || []) {
-            if (p.from > to || p.to < from) continue;
-            bits.fill(0, Math.max(p.from, from) - from, Math.min(p.to, to) - from);
-            for (const r of p.runs) bits.fill(r.bits, Math.max(r.from - from, 0), Math.max(r.to - from, 0));
-          }
-          // what the lines can not have is seen to go now, not tomorrow
-          for (let a = 0; a <= text.length;) {
-            const n = text.indexOf("\n", a), z = n < 0 ? text.length : n, near = mine.filter((c) => c.from - from <= z && c.to - from >= a);
-            if (z < text.length) bits[z] = 0;
-            const f = near.length ? Math.max(0, near[0].from - from - a) : 0, t = near.length ? Math.min(z - a, near.at(-1).to - from - a) : z - a;
-            bits.set(fit(text.slice(a, z), bits.slice(a, z), f, t), a);
-            a = z + 1;
-          }
-          // (two stretches of one look that have come to touch are one)
-          const made = toRuns(bits, from);
-          if (!sameRuns(made, runsIn(now, from, to))) runs = runs.update({ filterFrom: from, filterTo: to, filter: (f, t) => t <= from || f >= to, add: made.map((r) => new Run(r.bits).range(r.from, r.to)) });
-        }
-      }
-      for (const p of put || []) {
-        const add = (p.lines || []).filter((l) => l.to > l.from).map((l) => new Source(l.md).range(l.from, l.to));
-        if (lines.size || add.length) lines = lines.update({ filterFrom: p.from, filterTo: p.to, filter: (f, t) => t <= p.from || f >= p.to, add, sort: true });
-      }
-    }
-    for (const e of tr.effects) if (e.is(setNext)) next = e.value;
-    if (marked) next = 0;
-    const fresh = marked || (v.fresh && !tr.docChanged && next === v.next);
-    return runs === v.runs && lines === v.lines && next === v.next && fresh === v.fresh && gone === v.gone ? v : { ...v, runs, lines, next, fresh, gone };
+    for (const e of tr.effects) if (e.is(setMode)) return e.value;
+    return v.clean ? turn(v, tr).value : v;
   },
+});
+const sources = (lines, add) => (add.length ? lines.update({ add: add.map((l) => new Source(l.md).range(l.from, l.to)), sort: true }) : lines);
+// What a transaction makes of the styles: { value, others: the lines that can not stay as they would be then (see `other`) }
+const turns = new WeakMap();           // (asked twice: by the filter that sees to those lines, and by the field)
+function turn(v, tr) {
+  let t = turns.get(tr);
+  if (t?.v !== v) turns.set(tr, t = { v, ...work(v, tr) });
+  return t;
+}
+function work(v, tr) {
+  const put = tr.effects.filter((e) => e.is(dress) || e.is(mend)), others = [];
+  const typed = tr.isUserEvent("input.type") && !tr.annotation(byCommand), marked = tr.effects.some((e) => e.is(justMade)), again = tr.isUserEvent("undo") || tr.isUserEvent("redo");
+  let { runs, lines, next, gone, code } = v;
+  if (tr.docChanged || (tr.selection && (!tr.newSelection.eq(tr.startState.selection) || tr.isUserEvent("select.pointer")))) next = null;
+  if (tr.docChanged) { gone = null; code = codeAfter(v, tr); }
+  if (tr.docChanged || put.length) {
+    const { doc: old } = tr.startState, doc = tr.newDoc, spots = [], came = [], add = [], inv = tr.changes.invertedDesc;
+    if (tr.docChanged) {
+      if (runs.size) runs = runs.map(tr.changes);
+      if (lines.size) lines = lines.map(tr.changes);
+      tr.changes.iterChanges((fromA, toA, from, to, ins) => { came.push({ fromA, toA, from, to, ins: ins.toString() }); spots.push([from, to]); });
+    }
+    const dressed = [];
+    for (const { value } of put) for (const { from, to } of value.parts ? [...value.parts, ...value.lines] : [value]) { spots.push([from, to]); if (!value.parts) dressed.push([from, to]); }
+    const now = { runs, lines }, touched = around(doc, spots), placed = !typed && came.length ? elsewhere(v, tr, came) : null;
+    const seen = (from, to, bits, mine) => {        // each line of a piece, once its styles are known
+      const text = doc.sliceString(from, to);
+      for (let a = 0; a <= text.length;) {
+        const n = text.indexOf("\n", a), z = n < 0 ? text.length : n, at = from + a, near = mine.filter((c) => c.from <= from + z && c.to >= at), line = text.slice(a, z), mybits = bits.slice(a, z);
+        if (z < text.length) bits[z] = 0;
+        const o = tr.docChanged && !again && other(v, tr, { at, text: line, bits: mybits, near, typed, code, dressed, old, inv, lines });
+        if (o) others.push(o);
+        // what the lines can not have is seen to go now, not tomorrow
+        const f = near.length ? Math.max(0, near[0].from - at) : 0, t = near.length ? Math.min(z - a, near.at(-1).to - at) : z - a;
+        bits.set(o || inCode({ code }, at) ? new Uint8Array(z - a) : fit(line, mybits, f, t), a);
+        a = z + 1;
+      }
+      // (two stretches of one look that have come to touch are one)
+      const made = toRuns(bits, from);
+      if (!sameRuns(made, runsIn(now, from, to))) runs = runs.update({ filterFrom: from, filterTo: to, filter: (f, t) => t <= from || f >= to, add: made.map((r) => new Run(r.bits).range(r.from, r.to)) });
+    };
+    for (const { from, to } of touched) {
+      const text = doc.sliceString(from, to), bits = bitsIn(now, from, to), mine = came.filter((c) => c.from >= from && c.to <= to);
+      for (const c of mine) {
+        const oldText = old.sliceString(c.fromA, c.toA), oldBits = bitsIn(v, c.fromA, c.toA);
+        if (!c.ins) {
+          const b = common(oldText, oldBits);
+          if (b !== null) gone = gone ? { at: gone.at, bits: gone.bits & b } : { at: c.from, bits: b };
+          if (b && tr.isUserEvent("delete.backward")) next = goesOn(text, bits, c.from - from, b);
+          continue;
+        }
+        const b = arriving(c, { typed, next: v.next, text, bits, at: c.from - from, oldText, oldBits, v, add, look: placed?.(c), pasted: ["input.paste", "input.drop", "move.drop"].some((n) => tr.isUserEvent(n)) });
+        bits.set(b, c.from - from);
+        // (the blanks after a word that c took out were plain only while there was none)
+        if (typed && v.gone?.bits && v.gone.at === c.fromA) {
+          const e = c.to - from;
+          let k = e;
+          while (k < text.length && blank(text[k]) && text[k] !== "\n") k++;
+          if (k > e && k < text.length) for (const both = bits[k] & b[b.length - 1] & ~CODE; k-- > e;) bits[k] |= both;
+        }
+        const last = b.length - 1;
+        if (typed && !c.ins.includes("\n") && blank(c.ins[last]) && (b[last] || v.next !== null)) next = b[last] & ~CODE;
+      }
+      for (const { value: p } of put) {
+        for (const { from: a, to: z, mask, bits: b } of p.parts || []) for (let i = Math.max(a, from); i < Math.min(z, to); i++) bits[i - from] = (bits[i - from] & ~mask) | b;
+        if (p.parts || p.from > to || p.to < from) continue;
+        bits.fill(0, Math.max(p.from, from) - from, Math.min(p.to, to) - from);
+        for (const r of p.runs) bits.fill(r.bits, Math.max(r.from - from, 0), Math.max(r.to - from, 0));
+      }
+      seen(from, to, bits, mine);
+    }
+    // the lines that are in a block of code now, or no more, because of a \`\`\` further up or down
+    if (code !== v.code && (code.list.length || v.code.list.length)) {
+      let k = 0;
+      for (let n = 1, at = 0; n <= doc.lines; n++) {
+        const { from, to } = doc.line(n);
+        while (touched[k] && touched[k].to < from) k++;
+        if (!(touched[k]?.from <= from) && inCode({ code }, from) !== inCode(v, inv.mapPos(from, 1))) seen(from, to, bitsIn(now, from, to), []);
+      }
+    }
+    lines = sources(lines, add);
+    for (const { value: p } of put) {
+      const own = (p.lines || []).filter((l) => l.to > l.from), over = p.parts ? own : [p];
+      for (const o of over) if (lines.size) lines = lines.update({ filterFrom: o.from, filterTo: o.to, filter: (f, t) => t <= o.from || f >= o.to });
+      lines = sources(lines, own.filter((l) => l.md !== null));
+    }
+  }
+  for (const e of tr.effects) if (e.is(setNext)) next = e.value;
+  if (marked) next = 0;
+  const fresh = marked || (v.fresh && !tr.docChanged && next === v.next);
+  const same = runs === v.runs && lines === v.lines && next === v.next && fresh === v.fresh && gone === v.gone && code === v.code;
+  return { value: same ? v : { ...v, runs, lines, next, fresh, gone, code }, others };
+}
+// A line that can not stay as it would be after a change, and what it is then: { from, to, text, runs, lines }, or null.
+// - One of which a part stood there as in the file, marks and all, is read anew, as the file would be.
+// - In a block of code every sign is a letter: styles become the marks they are in the file.
+// - Styled words that come to a line's start by another way than writing there, and would be a time, a title or a bullet,
+//   keep to being words by their marks; so does a line that is too long to be read back.
+function other(v, tr, { at, text, bits, near, typed, code, dressed, old, inv, lines }) {
+  const end = at + text.length, parts = [], runs = toRuns(bits);
+  let p = at, q = near[0]?.from <= at ? 0 : inv.mapPos(at, 1);
+  for (const c of [...near, null]) {
+    const z = c ? Math.min(Math.max(c.from, p), end) : end;
+    if (z > p) parts.push({ a: p - at, z: z - at, line: old.lineAt(q) });
+    if (!c) break;
+    p = Math.min(c.to, end); q = c.toA;
+    if (p > z) parts.push({ a: z - at, z: p - at, line: null });
+  }
+  const inside = inCode({ code }, at), asFile = (l) => inCode(v, l.from) || (isRaw(l.text) && !runsIn(v, l.from, l.to).length), raw = parts.some((x) => x.line && asFile(x.line));
+  const exact = dressed.some(([f, t]) => f <= at && t >= end);
+  if (exact && (!runs.length || parts.some((x) => x.line))) return null;            // (a whole line put there as it is to be)
+  let md = null;
+  if (raw) {
+    md = "";
+    for (const { a, z, line } of parts) {
+      const mine = line ? asFile(line) : !dressed.some(([f, t]) => f < at + z && t > at + a);
+      md += mine ? text.slice(a, z) : writePiece(text.slice(a, z), toRuns(bits.slice(a, z)));
+    }
+  }
+  let to;
+  if (inside) {
+    if (md === null) {
+      const src = linesIn({ lines }, at, end).find((l) => readLine(l.md).text === text && sameRuns(readLine(l.md).runs, runs));
+      // (letters that were written behind the first ``` are what they look like)
+      md = src ? src.md : !runs.length && !parts.some((x) => x.line && x.line.from <= v.code.open) ? text : withMarks(text, bits);
+    }
+    to = { text: md, runs: [], lines: [] };
+  } else if (raw) to = looksOf([md], [false]);
+  else {
+    const byHand = typed && !near.some((c) => c.ins.includes("\n") || old.lineAt(c.fromA).to < c.toA);
+    if (!(!byHand && overMark(text, bits)) && !((runs.length || parts.some((x) => x.line)) && tooLong(text, runs))) return null;
+    to = looksOf([withMarks(text, bits)], [false]);
+  }
+  return to.text === text && sameRuns(to.runs, runs) ? null : { from: at, to: end, ...to };
+}
+// (last of all that see to a change: what it will be is known here)
+const settling = EditorState.transactionFilter.of((tr) => {
+  const v = of(tr.startState);
+  if (!tr.docChanged || !v.clean || tr.effects.some((e) => e.is(setMode))) return tr;
+  const { others } = turn(v, tr);
+  if (!others.length) return tr;
+  const changes = [], effects = [];
+  let by = 0;
+  for (const o of others.sort((a, b) => a.from - b.from)) {
+    changes.push(...lineChanges(tr.newDoc.sliceString(o.from, o.to), o.text, o.from));
+    effects.push(putLook(o, o.from + by));
+    by += o.text.length - (o.to - o.from);
+  }
+  return [tr, { changes, effects, sequential: true }];
 });
 // The one style all the letters of a text have; null for no letters
 function common(text, bits) {
@@ -151,22 +277,36 @@ function goesOn(text, bits, at, b) {
   return at > 0 && text[at - 1] !== "\n" && bits[at - 1] === b ? b & ~CODE : null;
 }
 // The styles of letters that come in at `at`. A letter that is written has the style it stands in (`next`, or that of the
-// letter before it, at a line's start the one after); one that takes the place of another looks as that did; and what is
-// put in otherwise is plain, except in the middle of a style.
-function arriving({ ins, to, from }, { typed, next, text, bits, at, oldText, oldBits }) {
+// letter before it, at a line's start the one after). Letters that a command only moved, or wrote in capitals, are the same
+// letters: they keep their styles, wherever it put them. What takes the place of other words has the style all of those
+// had, and what is put in otherwise is plain, except in the middle of a style.
+function arriving({ ins, to, from, fromA }, { typed, next, text, bits, at, oldText, oldBits, v, add, look, pasted }) {
   const out = new Uint8Array(ins.length), z = at + to - from;
-  if (ins.includes("\n")) return out;
+  if (look) { for (const r of look.runs) out.fill(r.bits, r.from, r.to); add.push(...look.lines.map((l) => ({ ...l, from: l.from + from, to: l.to + from }))); return out; }
+  const same = !typed && !pasted && oldText ? whence(oldText, ins) : null;
+  if (ins.includes("\n") && !same) return out;
   const a0 = text.lastIndexOf("\n", at - 1) + 1, z0 = text.indexOf("\n", at), first = a0 + Math.max(0, kindOf(text.slice(a0, z0 < 0 ? undefined : z0)).start);       // (after a bullet)
   const L = at > first ? bits[at - 1] : null, N = z < text.length && text[z] !== "\n" ? bits[z] : null;
   const inside = (L ?? 0) & (N ?? 0), was = oldText ? common(oldText, oldBits) : null;
   if (typed && next !== null) out.fill(next);
-  else if (was !== null && ins.length === oldText.length) return oldBits.slice();
-  else if (was !== null) {
+  else if (same) {
+    for (let i = 0; i < ins.length;) {
+      if (same[i] >= 0) { out[i] = oldBits[same[i]]; i++; continue; }
+      let e = i;
+      while (e < ins.length && same[e] < 0) e++;
+      out.fill((i ? out[i - 1] : L ?? 0) & (e < ins.length ? oldBits[same[e]] : N ?? 0), i, e); i = e;
+    }
+    for (const l of linesIn(v, fromA, fromA + oldText.length)) {
+      const i = same.indexOf(l.from - fromA);
+      if (l.from >= fromA && l.to <= fromA + oldText.length && i >= 0 && !oldText.slice(l.from - fromA, l.to - fromA).includes("\n")) add.push({ from: from + i, to: from + i + l.to - l.from, md: l.md });
+    }
+  } else if (was !== null) {
     let a = 0, e = 0;
-    while (!typed && a < ins.length && a < oldText.length && ins[a] === oldText[a]) out[a] = oldBits[a++];
-    while (!typed && e < ins.length - a && e < oldText.length - a && ins.at(-1 - e) === oldText.at(-1 - e)) { e++; out[ins.length - e] = oldBits[oldText.length - e]; }
+    const kept = !typed && !pasted;
+    while (kept && a < ins.length && a < oldText.length && ins[a] === oldText[a]) out[a] = oldBits[a++];
+    while (kept && e < ins.length - a && e < oldText.length - a && ins.at(-1 - e) === oldText.at(-1 - e)) { e++; out[ins.length - e] = oldBits[oldText.length - e]; }
     const mid = oldText.slice(a, oldText.length - e);
-    out.fill(common(mid, oldBits.slice(a, oldText.length - e)) ?? inside, a, ins.length - e);
+    out.fill(common(mid, oldBits.slice(a, oldText.length - e)) ?? (kept ? inside : was), a, ins.length - e);
   } else out.fill(!typed ? inside : (L ?? N ?? 0) & ~CODE | inside & CODE);
   // (the space written before this letter was plain only until it came)
   if (typed && out[0] && !blank(ins[0])) {
@@ -176,29 +316,80 @@ function arriving({ ins, to, from }, { typed, next, text, bits, at, oldText, old
   }
   return out;
 }
+// A command that puts in what it takes out elsewhere, or what stands there already, whole lines or not (Alt+Down, a copy of
+// a line, Ctrl+T): c → how those letters look, { runs, lines } from its own start; null for words that are nowhere else
+function elsewhere(v, tr, came) {
+  const { doc: old, selection } = tr.startState, from = came.filter((c) => c.toA > c.fromA).map((c) => [c.fromA, c.toA]);
+  if (tr.isUserEvent("input.copyline")) for (const r of selection.ranges) from.push([old.lineAt(r.from).from, old.lineAt(r.to).to]);
+  if (!from.length || tr.isUserEvent("input.paste")) return null;
+  const bare = (t) => [t[0] === "\n" ? 1 : 0, t.length - (t.length > 1 && t.endsWith("\n") ? 1 : 0)];
+  return (c) => {
+    if (c.toA > c.fromA && !tr.isUserEvent("move.character")) return null;
+    const [a, z] = bare(c.ins), words = c.ins.slice(a, z);
+    if (!words.trim()) return null;
+    if (c.toA > c.fromA) {             // (two letters that change places)
+      const t = old.sliceString(c.fromA, c.toA), k = [...t].map((_, i, l) => l.slice(0, i).join("").length).find((i) => i && t.slice(i) + t.slice(0, i) === c.ins), l = k && lookIn(v, old, c.fromA, c.toA);
+      return l && joinLooks(cutLook(l, k, t.length), cutLook(l, 0, k));
+    }
+    for (const [f, t] of from) {
+      const text = old.sliceString(f, t), [b, y] = bare(text);
+      if (text.slice(b, y) !== words) continue;
+      const l = lookIn(v, old, f + b, f + y);
+      return { runs: moved(l.runs, a), lines: moved(l.lines, a) };
+    }
+    return null;
+  };
+}
 
-// Undo: the styles the touched lines had, and how the file had them. (Letters that only came in leave nothing to put back.)
+// Undo: the styles the letters had that were taken out, and what was changed of the others. (Letters that only came in
+// leave nothing to put back.)
 const back = invertedEffects.of((tr) => {
   const v = tr.startState.field(styles, false), now = tr.state.field(styles, false);
-  if (!v?.clean || !now?.clean || (v.runs === now.runs && v.lines === now.lines)) return [];
-  const { doc } = tr.startState, spots = [], inv = tr.changes.invertedDesc;
-  let only = true;
-  tr.changes.iterChanges((a, z, from, to) => { spots.push([a, z]); if (z > a) only = false; });
-  for (const e of tr.effects) if (e.is(dress)) { spots.push([inv.mapPos(e.value.from, -1), inv.mapPos(e.value.to, 1)]); only = false; }
-  const out = [];
-  for (const { from, to } of around(doc, spots)) {
-    const runs = runsIn(v, from, to), lines = linesIn(v, from, to), a = tr.changes.mapPos(from, -1), z = tr.changes.mapPos(to, 1), after = runsIn(now, a, z);
-    if (!runs.length && !lines.length && !after.length && !linesIn(now, a, z).length) continue;
-    if (only) {
-      const old = toBits(to - from, runs, from), nb = toBits(z - a, after, a);
-      let same = true, k = 0;
-      tr.changes.iterGaps((fa, fb, length) => { for (let i = Math.max(fa, from); same && i < Math.min(fa + length, to); i++) { same = nb[i - fa + fb - a] === old[i - from]; k++; } });
-      if (same && k === to - from) continue;
+  if (!v?.clean || !now?.clean) return [];
+  const out = tr.docChanged && v.next !== null ? [setNext.of(v.next)] : [];
+  if (v.runs === now.runs && v.lines === now.lines) return out;
+  const { doc } = tr.startState, spots = [], parts = [], lines = [];
+  tr.changes.iterChanges((a, z, from, to) => {
+    spots.push([from, to]);
+    if (z > a && (v.runs.size || now.runs.size)) for (const [f, t, b] of stretch(bitsIn(v, a, z))) parts.push({ from: a + f, to: a + t, mask: 15, bits: b });
+  });
+  for (const e of tr.effects) if (e.is(dress)) spots.push([e.value.from, e.value.to]); else if (e.is(mend)) for (const p of [...e.value.parts, ...e.value.lines]) spots.push([p.from, p.to]);
+  const touched = around(tr.newDoc, spots);
+  tr.changes.iterGaps((a, b, length) => {
+    for (const t of touched) {
+      const from = Math.max(b, t.from), to = Math.min(b + length, t.to);
+      if (from >= to) continue;
+      const is = bitsIn(now, from, to), was = bitsIn(v, from - b + a, to - b + a), both = is.map((x, i) => ((x ^ was[i]) << 4) | (was[i] & (x ^ was[i])));
+      for (const [f, z, x] of stretch(both)) if (x) parts.push({ from: from - b + a + f, to: from - b + a + z, mask: x >> 4, bits: x & 15 });
     }
-    out.push(dress.of({ from, to, runs, lines }));
+  });
+  const inv = tr.changes.invertedDesc, old = v.lines.size || now.lines.size ? around(doc, touched.map((t) => [inv.mapPos(t.from, -1), inv.mapPos(t.to, 1)])) : [];
+  for (const { from, to } of old) {
+    const had = linesIn(v, from, to), has = linesIn(now, tr.changes.mapPos(from, -1), tr.changes.mapPos(to, 1));
+    // (still its own only on the same line, and that unchanged: a copy of it has the same markdown, and one that says
+    // something else by now may be dropped by any change after this)
+    const stays = (l, x) => x.md === l.md && inv.mapPos(l.from, 1) === x.from && inv.mapPos(l.to, -1) === x.to
+      && tr.newDoc.lineAt(l.from).text === doc.sliceString(x.from, x.to) && bitsIn(now, l.from, l.to).every((b, i) => b === bitsIn(v, x.from, x.to)[i]);
+    for (const l of has) if (!had.some((x) => stays(l, x))) { const a = doc.lineAt(inv.mapPos(l.from, 1)); lines.push({ from: a.from, to: a.to, md: null }); }
+    for (const l of had) if (!has.some((x) => stays(x, l)) || lines.some((x) => x.md === null && x.from <= l.from && x.to >= l.to)) lines.push(l);
   }
+  if (parts.length || lines.length) out.push(mend.of({ parts, lines }));
   return out;
 });
+// What undo will put back moves along when another window writes into the same text. The history package asks each effect to,
+// but not with which change it goes: that is noted here, for the last step of undo and of redo (only those are moved)
+const stepsKnown = Prec.highest(EditorView.updateListener.of((u) => {
+  const h = u.state.field(historyField, false);
+  for (const steps of h ? [h.done, h.undone] : []) {
+    for (let i = steps.length - 1, n = 0; i >= 0 && n < 4; i--, n++) for (const e of steps[i].effects) if (e.is(mend)) e.value.undo = steps[i].changes;
+  }
+}));
+// Stretches of one number: [from, to, what]
+function stretch(bits) {
+  const out = [];
+  for (let i = 0, k; i < bits.length; i = k) { for (k = i + 1; bits[k] === bits[i] && k < bits.length;) k++; out.push([i, k, bits[i]]); }
+  return out;
+}
 
 // ---------------- reading and writing it ----------------
 const of = (state) => state.field(styles, false) || NEAR;
@@ -209,6 +400,7 @@ export const wasTyped = (u) => changed(u) && !u.transactions.every((t) => t.anno
 // A line's styles, from its own start
 export const lineRuns = (state, line) => runsIn(of(state), line.from, line.to).map((r) => ({ from: r.from - line.from, to: r.to - line.from, bits: r.bits }));
 function lineMd(v, line) {
+  if (v.code.list.length && inCode(v, line.from)) return line.text;
   const runs = v.runs.size ? runsIn(v, line.from, line.to).map((r) => ({ from: r.from - line.from, to: r.to - line.from, bits: r.bits })) : [];
   if (v.lines.size) for (const { md } of linesIn(v, line.from, line.to)) { const r = readLine(md); if (r.text === line.text && sameRuns(r.runs, runs)) return md; }
   if (!runs.length && !/[*_~`]/.test(line.text)) return line.text;
@@ -247,6 +439,7 @@ export function mdSlice(state, from, to) {
   for (let at = from; ;) {
     const line = state.doc.lineAt(at), end = Math.min(line.to, to);
     if (at === line.from && end === line.to) out.push(lineMd(v, line));
+    else if (inCode(v, line.from)) out.push(state.sliceDoc(at, end));
     else {
       const text = line.text.slice(at - line.from, end - line.from), runs = runsIn(v, at, end).map((r) => ({ from: r.from - at, to: r.to - at, bits: r.bits }));
       out.push((at === line.from ? writeLine(text, runs) : null) ?? writePiece(text, runs));
@@ -258,21 +451,13 @@ export function mdSlice(state, from, to) {
 }
 export const mdLine = (state, n) => (isClean(state) ? lineMd(of(state), state.doc.line(n)) : state.doc.line(n).text);
 // Markdown to be put into a text at `at`: { text, effect(where it is put): its styles }. `start`: it begins a line there
-export function piece(state, md, start = true) {
+export function piece(state, md, start = true, inside = undefined) {
   if (!isClean(state)) return { text: md, styled: false, effect: () => [] };
-  const runs = [], lines = [], text = [];
-  let at = 0;
-  md.split("\n").forEach((l, i) => {
-    const r = i || start ? readLine(l) : readPiece(l);
-    for (const x of r.runs) runs.push({ from: x.from + at, to: x.to + at, bits: x.bits });
-    if ((i || start) && r.text !== l && writeLine(r.text, r.runs) !== l) lines.push({ from: at, to: at + r.text.length, md: l });
-    text.push(r.text); at += r.text.length + 1;
-  });
-  const by = (l, n) => l.map((x) => ({ ...x, from: x.from + n, to: x.to + n }));
-  return { text: text.join("\n"), styled: runs.length > 0, look: { text: text.join("\n"), runs, lines }, effect: (n) => [dress.of({ from: n, to: n + at - 1, runs: by(runs, n), lines: by(lines, n) })] };
+  const look = looksOf(md.split("\n"), inside, start);
+  return { text: look.text, styled: look.runs.length > 0, look, effect: (n) => [putLook(look, n)] };
 }
 // The words of markdown as they would be seen here
-export const wordsOfMd = (state, md) => (isClean(state) ? md.split("\n").map((l) => readLine(l).text).join("\n") : md);
+export const wordsOfMd = (state, md) => (isClean(state) ? read(md).text : md);
 // Whether what would be saved reads back as what is seen: always so (every edit sees to it, see `fit`)
 export function readsBack(state) {
   const v = of(state), r = read(mdOf(state));
@@ -288,14 +473,15 @@ export function openMd(md) {
 export function setMd(view, md, spec = {}) {
   const { state } = view, { doc } = state;
   if (!isClean(state)) return change(view, 0, doc.length, md, [], spec);
-  const was = mdOf(state).split("\n"), now = md.split(/\r\n?|\n/);
+  const v = of(state), was = mdOf(state).split("\n"), now = md.split(/\r\n?|\n/), inside = fenced(now), some = v.code.list.length > 0;
+  const same = (i, k) => was[i] === now[k] && inside[k] === (some && inCode(v, doc.line(i + 1).from));
   let a = 0, z = 0;
-  while (a < was.length && a < now.length && was[a] === now[a]) a++;
+  while (a < was.length && a < now.length && same(a, a)) a++;
   if (a === was.length && a === now.length) return false;
-  while (z < was.length - a && z < now.length - a && was.at(-1 - z) === now.at(-1 - z)) z++;
+  while (z < was.length - a && z < now.length - a && same(was.length - 1 - z, now.length - 1 - z)) z++;
   // (whole lines; where all the old ones stay, or all the new ones are there, the line before or after goes along)
   if (a + z === was.length || a + z === now.length) { if (a) a--; else z--; }
-  const from = doc.line(a + 1).from, to = doc.line(was.length - z).to, p = piece(state, now.slice(a, now.length - z).join("\n"));
+  const from = doc.line(a + 1).from, to = doc.line(was.length - z).to, p = piece(state, now.slice(a, now.length - z).join("\n"), true, inside.slice(a, now.length - z));
   return change(view, from, to, p.text, p.effect(from), spec);
 }
 function change(view, from, to, text, effects, spec) {
@@ -354,6 +540,7 @@ const pasted = EditorState.transactionFilter.of((tr) => {
   tr.changes.iterChanges((fromA, toA, from, to, ins) => {
     const text = ins.toString();
     if (!text || asTyped(tr.startState, fromA)) return;
+    if (!text.includes("\n") && isRaw(tr.startState.doc.lineAt(fromA).text)) return;       // (it is read with the line)
     const p = piece(tr.startState, text, doc.lineAt(from).from === from);
     if (p.text === text && !p.styled) return;         // (plain words look like those they come between)
     if (p.text !== text) changes.push({ from, to, insert: p.text });
@@ -364,8 +551,9 @@ const pasted = EditorState.transactionFilter.of((tr) => {
 // In code and in a table a sign is a letter
 export function asTyped(state, p) {
   const line = state.doc.lineAt(p);
-  if (["row", "fence"].includes(kindOf(line.text).kind)) return true;
-  const v = of(state), at = (q) => (runsIn(v, q, q + 1)[0]?.bits || 0) & CODE;
+  const v = of(state);
+  if (["row", "fence"].includes(kindOf(line.text).kind) || inCode(v, line.from)) return true;
+  const at = (q) => (runsIn(v, q, q + 1)[0]?.bits || 0) & CODE;
   return p > line.from && p < line.to && !!at(p - 1) && !!at(p);
 }
 
@@ -375,9 +563,10 @@ export const hasCode = (state, from, to) => isClean(state) && runsIn(of(state), 
 // When the sign that closes them is written by hand, the marks go and the words get the style, in a step of its own: undo
 // (or Backspace, right then) gives them back, as letters.
 let byHand = null;          // the editor a letter was just written in
-// converting(view, run, changes): what vim's . keeps; quiet(view): nothing is written by hand just now; writing(view): in
+// converting(view, run, changes): what vim's . keeps; quiet(view): nothing is written by hand just now; closing(view): but a mark
+// is written again that closed one of a line's own; writing(view): in
 // vim, insert mode; looks(): how the letters look that a command puts in now; command(): and whether it is one of vim's
-const listener = { converting: (view, run) => run(), quiet: () => false, writing: () => true, looks: () => [], command: () => false };
+const listener = { converting: (view, run) => run(), quiet: () => false, closing: () => false, writing: () => true, looks: () => [], command: () => false };
 export function stylesHost(h) { Object.assign(listener, h); }
 export function convert(view) {
   const { state } = view, v = of(state), { ranges, mainIndex } = state.selection;
@@ -387,19 +576,17 @@ export function convert(view) {
     const line = state.doc.lineAt(head);
     if (seen.has(line.from) || !/[*_~`]/.test(line.text[head - line.from - 1] || "")) continue;
     seen.add(line.from);
+    if (inCode(v, line.from) || line.from > v.code.open) continue;        // (behind a ``` that is not closed yet it is code already)
     const c = closed(line.text, lineRuns(state, line), head - line.from);
     if (!c) continue;
-    const at = (p) => p + line.from, code = c.bits & CODE;
-    if (code && c.text !== line.text.slice(c.open[1], c.close[0])) changes.push({ from: at(c.open[0]), to: at(c.close[1]), insert: c.text });
-    else changes.push({ from: at(c.open[0]), to: at(c.open[1]) }, { from: at(c.close[0]), to: at(c.close[1]) });
-    found.push({ head, from: at(c.open[0]), length: c.text.length, bits: c.bits, was: code ? [] : runsIn(v, at(c.open[1]), at(c.close[0])), open: at(c.open[1]) });
+    for (const [from, to] of c.cuts) changes.push({ from: from + line.from, to: to + line.from });
+    found.push({ from: c.from + line.from, bits: c.bits });
   }
   if (!found.length) return false;
   const set = state.changes(changes);
   const effects = found.map((f) => {
-    const from = set.mapPos(f.from, -1), b = new Uint8Array(f.length).fill(f.bits);
-    for (const r of f.was) for (let i = r.from; i < r.to; i++) b[i - f.open] |= r.bits;
-    return dress.of({ from, to: from + f.length, runs: toRuns(b, from) });
+    const from = set.mapPos(f.from, -1);
+    return dress.of({ from, to: from + f.bits.length, runs: toRuns(f.bits, from) });
   });
   const selection = EditorSelection.create(ranges.map((r) => EditorSelection.cursor(set.mapPos(r.head, 1))), mainIndex);
   listener.converting(view, () => view.dispatch({ changes: set, effects: [...effects, justMade.of(null)], selection, annotations: isolateHistory.of("full"), userEvent: "input.mark", scrollIntoView: true }), set);
@@ -409,9 +596,9 @@ const typing = [
   Prec.highest(EditorView.inputHandler.of((view) => { byHand = view; queueMicrotask(() => { if (byHand === view) byHand = null; }); return false; })),
   Prec.lowest(EditorView.updateListener.of((u) => {       // (after everyone else has seen the letter)
     if (!u.docChanged) return;
-    const mine = byHand === u.view;
+    const mine = byHand === u.view || listener.closing(u.view);
     byHand = null;
-    if (!mine || !isClean(u.state) || listener.quiet(u.view)) return;
+    if (!mine || !isClean(u.state) || (listener.quiet(u.view) && !listener.closing(u.view))) return;
     if (u.view.composing || u.view.compositionStarted) { looks.add(u.view); return; }
     convert(u.view);
   })),
@@ -429,7 +616,7 @@ export function takeBack(view) {
 // The style a letter written now would have
 export function nextStyle(state) {
   const v = of(state), { head } = state.selection.main;
-  if (!v.clean) return 0;
+  if (!v.clean || inCode(v, head)) return 0;
   if (v.next !== null) return v.next;
   if (!v.runs.size) return 0;
   const line = state.doc.lineAt(head), at = (p) => runsIn(v, p, p + 1)[0]?.bits || 0;
@@ -442,7 +629,7 @@ export function planStyle(state, ranges, bit) {
   const rows = [], v = of(state), { doc } = state;
   for (let n = doc.lineAt(ranges[0].from).number; n <= doc.lineAt(ranges.at(-1).to).number; n++) {
     const line = doc.line(n), { start, kind } = kindOf(line.text);
-    if (start < 0) continue;
+    if (start < 0 || inCode(v, line.from)) continue;
     const bits = bitsIn(v, line.from, line.to), picked = [];
     for (const r of ranges) {
       const a = Math.max(r.from, line.from) - line.from, z = Math.min(r.to, line.to) - line.from, t = z > a ? reach(line.text, bits, start, a, z) : null;
@@ -455,7 +642,7 @@ export function planStyle(state, ranges, bit) {
   for (const { line, bits, picked } of parts) {
     const now = restyled(line.text, bits, picked.map((p) => p.t), bit, on);
     if (!now) continue;
-    effects.push(dress.of({ from: line.from, to: line.to, runs: toRuns(now, line.from), lines: linesIn(v, line.from, line.to) }));
+    effects.push(dress.of({ from: line.from, to: line.to, runs: toRuns(now, line.from), lines: linesIn(v, line.from, line.to).filter((l) => l.from >= line.from && l.to <= line.to) }));
     for (const { r, t: [a, z] } of picked) { const s = spots.get(r); spots.set(r, s ? [s[0], line.from + z] : [line.from + a, line.from + z]); }
   }
   return spots.size ? { effects, spots } : null;
@@ -471,7 +658,7 @@ export function putStyle(view, bit) {
     return;
   }
   const line = state.doc.lineAt(main.head), p = main.head - line.from, { start } = kindOf(line.text);
-  if (start < 0 || p < start) return;
+  if (start < 0 || p < start || codeLine(state, line)) return;
   const bits = bitsIn(of(state), line.from, line.to);
   if (p > 0 && bits[p - 1] & bits[p] & CODE) return;
   const [a, z] = word(line.text, p, p + 1), at = reach(line.text, bits, start, Math.max(p - 1, start), p + 1);
@@ -483,7 +670,7 @@ export function putStyle(view, bit) {
     if (plan) listener.converting(view, () => view.dispatch({ ...once, effects: plan.effects }), state.changes([]));
     return;
   }
-  view.dispatch({ effects: setNext.of(nextStyle(state) & ~CODE ^ bit) });
+  view.dispatch({ effects: setNext.of(nextStyle(state) & ~CODE ^ bit), annotations: isolateHistory.of("full") });      // (undo stops here, where the key was pressed)
 }
 // What c took out was all of one look: so is what is written in its place
 export function likeGone(view) {
@@ -504,18 +691,14 @@ const hint = EditorView.editorAttributes.of((view) => {
 
 
 // ---------------- words that are cut and put in elsewhere ----------------
-// Letters and how they look, apart from any page: { text, runs, lines } from their own start, and md, their markdown.
-// parts: [from, to] of each piece, one to a line
-export function lookAt(state, parts) {
-  const v = of(state), runs = [], lines = [], text = [];
-  let at = 0;
-  for (const [a, z] of parts) {
-    for (const r of runsIn(v, a, z)) runs.push({ from: r.from - a + at, to: r.to - a + at, bits: r.bits });
-    for (const l of linesIn(v, a, z)) if (l.from >= a && l.to <= z) lines.push({ from: l.from - a + at, to: l.to - a + at, md: l.md });
-    text.push(state.sliceDoc(a, z)); at += z - a + 1;
-  }
-  return { text: text.join("\n"), runs, lines, md: () => parts.map(([a, z]) => mdSlice(state, a, z)).join("\n") };
+// Letters and how they look, apart from any page: { text, runs, lines } from their own start. parts: [from, to] of each
+// piece, one to a line
+export const lookAt = (state, parts) => parts.map(([a, z]) => lookIn(of(state), state.doc, a, z)).reduce((x, y) => joinLooks(joinLooks(x, { text: "\n", runs: [], lines: [] }), y));
+function lookIn(v, doc, a, z) {
+  const lines = linesIn(v, a, z).filter((l) => l.from >= a && l.to <= z);
+  return { text: doc.sliceString(a, z), runs: moved(runsIn(v, a, z), -a), lines: moved(lines, -a) };
 }
+export const mdAt = (state, parts) => parts.map(([a, z]) => mdSlice(state, a, z)).join("\n");
 const moved = (l, by) => l.map((r) => ({ ...r, from: r.from + by, to: r.to + by }));
 export function cutLook({ text, runs, lines }, from, to) {
   const part = (l) => l.filter((r) => r.from < to && r.to > from).map((r) => ({ ...r, from: Math.max(r.from, from) - from, to: Math.min(r.to, to) - from }));
@@ -550,15 +733,21 @@ function laid(look, ins, at) {
   }
   return out;
 }
-const asPut = EditorState.transactionExtender.of((tr) => {
-  if (!tr.docChanged || !isClean(tr.startState)) return null;
+const asPut = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || !isClean(tr.startState)) return tr;
   const looks = tr.effects.some((e) => e.is(dress)) ? [] : listener.looks(), effects = [], command = listener.command();
   if (looks.length) tr.changes.iterChanges((fromA, toA, from, to, ins) => {
     const text = ins.toString();
     if (!text || asTyped(tr.startState, fromA)) return;
+    if (looks[0].parts) {             // (letters whose places are known, and words between them: those look as all did that was there)
+      const { parts } = looks[0], b = common(tr.startState.sliceDoc(fromA, toA), bitsIn(of(tr.startState), fromA, toA)) ?? 0;
+      if (parts.map((p) => p.text).join("") === text) effects.push(putLook(parts.map((p) => (p.own && b ? { ...p, runs: [{ from: 0, to: p.text.length, bits: b }] } : p)).reduce(joinLooks), from));
+      return;
+    }
     for (const look of looks) { const e = laid(look, text, from); if (e) { effects.push(...e); return; } }
   });
-  return effects.length || command ? { effects, annotations: command ? byCommand.of(true) : [] } : null;
+  return effects.length || command ? [tr, { effects, annotations: command ? byCommand.of(true) : [], sequential: true }] : tr;
 });
 
-export const styling = [back, copying, pasted, asPut, typing, hint];
+// (a filter that comes first here is asked last)
+export const styling = [Prec.highest([settling, asPut]), stepsKnown, back, copying, pasted, typing, hint];

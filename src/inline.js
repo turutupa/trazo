@@ -6,22 +6,25 @@
 // line without its marks (**# Title**, **@ 9:00**).
 import { MARK, escapable, parseMarks } from "./marks.js";
 import { QUOTE, isPhoto, linkSpans, tagSpans } from "./blocks.js";
+import { PRIVATE } from "./private.js";
 
 export const STRONG = 1, EM = 2, STRIKE = 4, CODE = 8;
 export const BITS = { strong: STRONG, em: EM, strike: STRIKE, code: CODE };
 const KINDS = ["strike", "strong", "em"];
-const LONG = 20000;            // a line longer than this is left as it is (as the page leaves it undrawn)
+const LONG = 20000;            // a line longer than this in the file is left as it is (as the page leaves it undrawn)
 
 // ---------------- the kinds of line ----------------
 export const ENTRY = /^@ ?(\d{1,2}:\d{2})\s*$/;        // a line that is only a time starts the next entry of a day
 export const TASK = /^(\s*)- \[( |x|X)\]\s?/;
 export const NOTE = /^~(?!~)\s*/;             // a note under the date (not ~~struck~~ words)
-export const CALLOUT = /^>\s*\[!(feel|memory|q|private)\]\s?/i;
+export const CALLOUT = /^(?:\s*(?=>\s*\[!private))?>\s*\[!(feel|memory|q|private)\]\s?/i;       // (a private line as src/private.js knows it)
 export const LIST = /^(\s*)([-*+]|\d{1,3}[.)]|[a-z][.)])(\s+)/;
 const HEAD = /^#{1,3}\s+/, PAUSE = /^-{3,}\s*$/, ROW = /^ {0,3}\|/, FENCE = /^ {0,3}(?:`{3,}[^`]*$|~{3,})/;
 // { kind, start: where its own words begin, -1 for a line whose text is never styled }
 export function kindOf(t) {
   if (!t.trim()) return { kind: "blank", start: 0 };
+  const p = PRIVATE.exec(t);               // (its mark is no word: nothing styles it, or the day would not be private any more)
+  if (p) return { kind: "private", start: p[0].length };
   if (ROW.test(t)) return { kind: "row", start: -1 };
   if (isPhoto(t)) return { kind: "photo", start: -1 };
   if (ENTRY.test(t)) return { kind: "entry", start: -1 };
@@ -96,6 +99,14 @@ export const readLine = remember((md) => {
   const r = apart(md);
   return r.text === md || writeLine(r.text, r.runs) !== null ? r : plain(md);
 }, (md) => md);
+// Whether a line stands on the page as it does in the file, marks and all: letters put into it are markdown too
+export function isRaw(text) {
+  if (!SIGN.test(text)) return false;
+  if (text.length > LONG) return true;
+  if (readLine(text).text !== text) return false;
+  const body = text.slice(Math.max(0, kindOf(text).start)), { spans, code, escapes } = parseMarks(body, linkSpans(body));
+  return !!(spans.length || code.length || escapes.length);
+}
 // A piece out of the middle of a line, where nothing it starts with is a bullet or a #
 export function readPiece(md) {
   const r = md.length > LONG ? null : readBody(md);
@@ -106,12 +117,13 @@ export function readPiece(md) {
 // The text in pieces that marks can stand between: letters of one look, a sign or a backslash, a piece of code, a link.
 // Null when a style ends inside a letter, a link or code.
 const LETTERS = /[^*_~`\\]+/y;
+const halved = (text, i) => i > 0 && /[\udc00-\udfff]/.test(text[i] || "") && /[\ud800-\udbff]/.test(text[i - 1]);      // (between the two halves of a sign)
 function units(text, bits) {
   const links = linkSpans(text), us = [];
   for (let i = 0, l = 0; i < text.length;) {
     let z, solid = null;
     if (links[l]?.from === i) { z = links[l].to; solid = "link"; if (bits[i] & CODE) return null; }
-    else if (bits[i] & CODE) { solid = "code"; z = i + 1; while (z < text.length && bits[z] === bits[i]) z++; if (bits[z] & CODE) return null; }
+    else if (bits[i] & CODE) { solid = "code"; z = i + 1; while (z < text.length && bits[z] === bits[i]) z++; if (bits[z] & CODE || halved(text, z) || halved(text, i)) return null; }
     else {
       LETTERS.lastIndex = i;
       z = LETTERS.test(text) ? Math.min(LETTERS.lastIndex, links[l]?.from ?? Infinity) : i + 1;
@@ -193,10 +205,16 @@ const keyOf = (bits) => (none(bits) ? "" : toRuns(bits).map((r) => `${r.from},${
 
 // One line written: its markdown, or null where no markdown says exactly this. (What `fit` gives can always be written.)
 export function writeLine(text, runs) {
+  if (text.length > LONG) return runs.length ? null : text;
+  const md = written(text, runs);
+  return md !== null && md !== text && md.length > LONG ? null : md;
+}
+// The same, however long it comes out
+function written(text, runs) {
   if (!runs.length && !SIGN.test(text)) return text;
   const { start } = kindOf(text);
-  if (!runs.length && readLine(text).text === text) return text;
-  if (start < 0 || text.length > LONG) return runs.length ? null : text;
+  if (!runs.length && text.length <= LONG && readLine(text).text === text) return text;
+  if (start < 0) return runs.length ? null : text;
   if (runs.some((r) => r.from < start)) return null;
   const body = writeBody(text.slice(start), toBits(text.length - start, runs, start));
   return body === null ? null : sameKind(text.slice(0, start) + body, text) ? text.slice(0, start) + body : null;
@@ -206,8 +224,17 @@ export function writePiece(text, runs) {
   const bits = toBits(text.length, runs);
   return writeBody(text, bits) ?? writeBody(text, fitted(text, bits, 0, 0, text.length, (b) => writeBody(text, b) !== null)) ?? text;
 }
-// The same words as code has them: marks written, but no backslashes, for they are letters there
-export const literal = (text, runs) => marked(units(text, toBits(text.length, runs)) || [{ s: text, bits: 0 }], KINDS, "*").map((t) => t.s).join("");
+// Whether the styles of a line reach over what makes it another kind of line (a time, a #, a bullet)
+export function overMark(text, bits) {
+  const { start } = kindOf(text);
+  for (let i = start < 0 ? text.length : start; i-- > 0;) if (bits[i] && !/\s/.test(text[i])) return true;
+  return false;
+}
+// The markdown of a line where it can not be shown without: with its marks as letters it stays what it was. That is one
+// with styled words that come to its start and would be a time, a title or a bullet there, one too long to be read, and one
+// in a block of code.
+export const withMarks = (text, bits) => (overMark(text, bits) ? null : written(text, toRuns(bits))) ?? writePiece(text, toRuns(bits));
+export const tooLong = (text, runs) => text.length > LONG || (text.length * 8 > LONG && (written(text, runs)?.length ?? 0) > LONG);
 
 // ---------------- styles that can be written ----------------
 // The styles nearest to `bits` that this line can have. Where markdown can not say them (part of a word to part of another
@@ -230,15 +257,25 @@ function fitted(text, was, start, from, to, can) {
     const t = tidy(text, b, start, links);
     if (can(t)) return t;
   }
-  let done = new Uint8Array(text.length);
-  for (const s of all) {
-    for (const g of [(t, a, z) => [a, z], ...(s.bit === CODE ? [] : grow)]) {
-      const b = done.slice();
-      put(b, ...g(text, s.a, s.z), s.bit);
-      const t = tidy(text, b, start, links);
-      if (can(t)) { done = t; break; }
-    }
-  }
+  // All the others at once, as they were; where that can not be, half of them, and so on: a line may have hundreds, and each
+  // try reads all of it. Then those at the change, one by one.
+  let done = new Uint8Array(text.length), tries = 300;
+  const add = (list, g = (t, a, z) => [a, z]) => {
+    const b = done.slice();
+    for (const s of list) put(b, ...g(text, s.a, s.z), s.bit);
+    const t = tidy(text, b, start, links);
+    return tries-- > 0 && can(t) && !!(done = t);
+  };
+  const one = (s) => add([s]) || (s.bit !== CODE && grow.some((g) => add([s], g)));
+  const some = (list) => {
+    if (!list.length || add(list)) return;
+    if (list.length === 1) { one(list[0]); return; }
+    const half = list.length >> 1;
+    some(list.slice(0, half)); some(list.slice(half));
+  };
+  const at = new Set(near);
+  some(all.filter((s) => !at.has(s)));
+  near.forEach(one);
   return done;
 }
 const put = (bits, a, z, bit) => { for (let i = a; i < z; i++) bits[i] |= bit; };
@@ -276,6 +313,8 @@ function tidy(text, was, start, links) {
     if (bits[i] & CODE) {
       let z = i, all = 0;
       while (z < text.length && bits[z] & CODE && text[z] !== "`") all |= bits[z++];
+      if (halved(text, z)) z++;
+      if (halved(text, i)) i--;
       bits.fill(all, i, z);
       if (text[z] === "`" && bits[z] & CODE) { let k = z; while (k < text.length && bits[k] & CODE) bits[k++] &= ~CODE; }
       i = Math.max(i, z - 1);
@@ -299,7 +338,7 @@ function tidy(text, was, start, links) {
 // nothing to style, and for a place inside code or an address.
 export function reach(text, bits, start, from, to) {
   const body = text.slice(start), links = linkSpans(body), tags = tagSpans(body, links);
-  from = Math.max(from, start);
+  from = Math.max(from, start); to = Math.min(to, text.length);
   for (const t of tags) if (t.from + start < to && t.to + start > from) { from = Math.min(from, t.from + start); to = Math.max(to, t.to + start); }
   while (from < to && /\s/.test(text[from])) from++;
   while (to > from && /\s/.test(text[to - 1])) to--;
@@ -327,9 +366,9 @@ export function restyled(text, was, targets, bit, on) {
 }
 
 // ---------------- the marks someone types ----------------
-// The sign just written before p closes a mark: what goes and what the words get, { open: [from, to], close: [from, to],
-// bits, text: what the words are now (code is as it was typed) }, or null. Only marks that stand there as letters count,
-// and only the pair that ends here: any other stays what it is.
+// The sign just written before p closes a mark: { from, cuts: the marks that go, each by itself, [from, to], bits: how the
+// letters between them look then, from `from` to p }, or null. Only marks that stand there as letters count, and only those
+// that end here: any other stays what it is. Behind an opening ` nothing is a mark until it is closed: that is code.
 export function closed(text, runs, p) {
   const c = text[p - 1], { start } = kindOf(text);
   if (start < 0 || p <= start || !SIGN.test(c) || text[p] === c) return null;
@@ -337,27 +376,42 @@ export function closed(text, runs, p) {
   if (bits[q - 1] & CODE) return null;
   const links = linkSpans(body), code = stretches(bits).filter((s) => s.bit === CODE).map((s) => ({ from: s.a, to: s.z }));
   const solid = [...links, ...code].sort((x, y) => x.from - y.from), read = parseMarks(body, solid);
-  let a, z, n = 0, on = 0;
+  let a, z, n = 0, cuts, spans;
+  if (c !== "`" && openTick(body, q, solid, read.code)) return null;
   if (c === "`") {
     const s = read.code.find((x) => x.z === q);
     if (!s || body[s.a - 1] === "`") return null;
-    a = s.a; z = q; n = 1; on = CODE;
+    a = s.a; z = q; cuts = [[a, a + 1], [z - 1, z]];
   } else {
     const ends = read.spans.filter((s) => s.z <= q && s.z > q - 3 && body.slice(s.z, q) === c.repeat(q - s.z)).sort((x, y) => x.z - y.z);
-    for (const s of ends) { n += s.n; on |= BITS[s.kind]; a = s.a; z = s.z; }
+    for (const s of ends) { n += s.n; a = s.a; z = s.z; }
     let long = 0;
     while (body[q - 1 - long] === c) long++;
     // (not the first of two that close, nor when more of them stand before the words)
     if (!n || z !== q || long !== n || body[a - 1] === c) return null;
+    spans = ends;
+    cuts = ends.flatMap((s) => [[s.a, s.a + s.n], [s.z - s.n, s.z]]).sort((x, y) => x[0] - y[0]);
   }
-  const from = a + n, to = z - n, mine = toRuns(bits.slice(from, to));
-  const words = c === "`" ? literal(body.slice(from, to), mine) : body.slice(from, to);
-  const now = text.slice(0, start + a) + words + text.slice(p), next = new Uint8Array(now.length);
-  next.set(toBits(start + a, runs), 0);
-  for (let i = 0; i < words.length; i++) next[start + a + i] = on | (c === "`" ? 0 : bits[from + i]);
-  next.set(toBits(text.length - p, runs, p), start + a + words.length);
-  if (!sameKind(now, text) || writeLine(now, toRuns(next)) === null) return null;
-  return { open: [start + a, start + from], close: [start + to, p], bits: on, text: words };
+  // (code looks one way from end to end)
+  const next = [], all = spans ? 0 : bits.slice(a + 1, z - 1).reduce((x, y) => x & y, 15) | CODE;
+  let words = "";
+  for (let i = a, k = 0; i < q; i++) {
+    if (i >= cuts[k]?.[0]) { i = cuts[k++][1] - 1; continue; }
+    words += body[i];
+    next.push(spans ? spans.reduce((b, s) => (i > s.a && i < s.z ? b | BITS[s.kind] : b), bits[i]) : all);
+  }
+  const now = text.slice(0, start + a) + words + text.slice(p), look = new Uint8Array(now.length);
+  look.set(toBits(start + a, runs), 0); look.set(next, start + a); look.set(toBits(text.length - p, runs, p), start + a + words.length);
+  if (!sameKind(now, text) || writeLine(now, toRuns(look)) === null) return null;
+  return { from: start + a, cuts: cuts.map(([f, t]) => [f + start, t + start]), bits: Uint8Array.from(next) };
+}
+// Whether a ` before q has begun a piece of code that is not closed yet. (Not one alone among spaces, or in a word: don`t)
+function openTick(body, q, solid, code) {
+  for (let i = body.indexOf("`"); i >= 0 && i < q; i = body.indexOf("`", i + 1)) {
+    if (/\s|`/.test(body[i + 1] ?? " ") || WORDY.test(body[i - 1] || "") || solid.some((s) => i >= s.from && i < s.to)) continue;
+    if (!code.some((s) => i >= s.a && i < s.z && s.z <= q)) return true;
+  }
+  return false;
 }
 
 // The last few thousand answers, for lines that are read or written again unchanged
