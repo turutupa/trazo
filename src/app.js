@@ -7,7 +7,7 @@ import { tables, tableHost, inTable } from "./tables.js";
 import { blockExtensions, linkSpans, feelCard, QUOTE, isPhoto, host as blocksHost } from "./blocks.js";
 import { hideSigns, markPieces, showSigns, unmarked } from "./marks.js";
 import { CALLOUT, ENTRY, LIST, NOTE, TASK, headOf, noteOf } from "./inline.js";
-import { changed, convert, drawStyles, forget, hasCode, isClean, lookAt, mdLine, mdOf, mdSlice, openMd, piece, putStyle, readsBack, setMd, styling, toMode, undoSteps } from "./styles.js";
+import { changed, convert, drawStyles, forget, hasCode, isClean, lookAt, mdLine, mdOf, mdSlice, openMd, piece, putStyle, readsBack, setMd, styling, toMode, undoSteps, wasTyped } from "./styles.js";
 import { formatHost, formatKeys, vimFormatKeys } from "./format.js";
 import { blankLines, gapHost, openedLines } from "./gap.js";
 import { blockHost, blockKeys, blockSelection, vimBlockKeys } from "./block.js";
@@ -28,8 +28,8 @@ import { DYES, LOOM_TILE, loomPicture, dressDay, clothPushed } from "./loom.js";
 import { dressSign, renderByDate, signOn } from "./bydate.js";
 import { setSound, play, lift, phrase, kitOf, TERMINAL_KITS } from "./sound.js";
 import { kept } from "./kept.js";
-import { saver, numbers, splitDay, joinDay, dayForm, asideDays } from "./saver.js";
-import { merge } from "./merge.js";
+import { saver, numbers, splitDay, joinDay, dayForm, dayMerge, asideDays } from "./saver.js";
+import { merge as mergeLines } from "./merge.js";
 import { keepHost } from "./popover.js";
 import { dates, firstWords } from "./dates.js";
 import { motion, MOTION_KEY } from "./motion.js";
@@ -1071,37 +1071,77 @@ let diaryId = "";       // which diary the server serves: a write names it, and 
 // One write of a day's text. A refusal (500, 413) is tried again as a failed connection is.
 // (the browser lets no more than 64 KiB outlive the page, counted in bytes: a longer day asked for so would not be
 // sent at all, so it goes as an ordinary write, and the copy put aside stands for it)
-async function putDay(date, text, { seq, leaving }) {
-  const r = await fetch(`/api/day/${date}`, { method: "PUT", body: text, headers: { "x-cw-seq": String(seq), ...(diaryId ? { "x-cw-diary": diaryId } : {}) },
+async function putDay(date, text, { seq, base, after, leaving }) {
+  const r = await fetch(`/api/day/${date}`, { method: "PUT", body: text, headers: { "x-cw-seq": String(seq), "x-cw-base": base || "-", ...(after.length ? { "x-cw-after": after.join() } : {}), ...(diaryId ? { "x-cw-diary": diaryId } : {}) },
     keepalive: leaving && new Blob([text]).size < 60000 });
   const j = await r.json().catch(() => null);
-  if (r.ok && j?.ok === true) return { ok: true };
+  if (r.ok && j?.ok === true) return { ok: true, version: j.version };
   if (r.status === 409 && j && "overtaken" in j) return { overtaken: j.overtaken };
+  if (r.status === 409 && typeof j?.text === "string") return { conflict: { text: j.text, version: j.version } };
   // (only the server's own refusal, 4xx with its reason, says that nothing was written: an answer that is not its own
   // says nothing of the file)
   return { refused: true, unwritten: r.status >= 400 && r.status < 500 && typeof j?.error === "string" };
 }
 // (a day with no words has no file: its text is none, whatever blank lines the page shows)
+const merge = dayMerge(mergeLines);
 const daySaver = (day) => saver({
   ...saving, name: "day/" + day.date, text: () => { const t = dayText(day); return t.trim() ? t : ""; }, put: (text, w) => putDay(day.date, text, w), merge, form: dayForm, diary: () => diaryId,
   on: (what, { leaving }) => { if (what === "failed") status("not saved, will retry"); else if (!leaving) status(what === "saving" ? "saving…" : undefined); },
+  get: () => fetch(`/api/day/${day.date}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((r) => (diaryId && r.diary !== diaryId ? Promise.reject() : r)),
+  show: (to) => showDay(day, to),
 });
+// What another window wrote in a day comes into its cards. An entry stays the card it is, with its cursor and its undo; one
+// begun there gets a card, and one taken away there loses its own.
+const elsewhere = { annotations: [Transaction.addToHistory.of(false), Transaction.remote.of(true)] };
+function showDay(day, to) {
+  const parts = splitDay(to), es = day.entries, bare = (t) => t.replace(/^\s*\n/, "").trimEnd(), there = es.find((e) => e.view.hasFocus);
+  if (!es[0].time && parts[0].time) parts.unshift({ time: null, text: "" });
+  if (es[0].time !== parts[0].time) {        // (words were put before the first entry, which had a time: all the cards anew)
+    for (const e of es.splice(0)) { e.view.destroy(); e.el.remove(); }
+    parts.forEach((p) => addEntry(day, p.text, p.time, null));
+    if (there) putCursor(es[0].view, "end");
+  } else {
+    let j = 0;
+    const next = parts.map((p) => { const k = es.findIndex((e, n) => n >= j && e.time === p.time); if (k >= 0) j = k + 1; return es[k]; });
+    const gone = es.filter((e) => !next.includes(e)), before = there && gone.includes(there) && es.slice(0, es.indexOf(there)).reverse().find((e) => !gone.includes(e));
+    parts.forEach((p, i) => {
+      const e = next[i];
+      if (!e) { next[i] = addEntry(day, p.text, p.time, null); next[i - 1].el.after(next[i].el); return; }
+      const was = mdOf(e.view.state);        // (the empty lines he is on at an entry's end are no change)
+      if (parts.length === 1 ? was !== p.text : bare(was) !== bare(p.text)) setMd(e.view, parts.length === 1 ? p.text : p.text.trimEnd() + was.slice(was.trimEnd().length), elsewhere);
+    });
+    es.splice(0, es.length, ...next);
+    if (before) putCursor(before.view, "end");
+    for (const e of gone) { e.view.destroy(); e.el.remove(); }
+  }
+  day.el.classList.toggle("several", es.length > 1);
+  showNewEntryLink(day); showWritten(day); buildRail();
+}
+// Back in this window: today, the day he is in and those in sight are read again, if another window wrote in them.
+function freshDays() {
+  for (const c of cards.values()) {
+    const b = c.el.getBoundingClientRect();
+    if (c.date === today || (b.bottom > 0 && b.top < innerHeight) || c.el.contains(document.activeElement)) c.saver.refresh();
+  }
+}
+addEventListener("focus", freshDays);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) freshDays(); });
 // A day that has a copy put aside and is not on the page (it lies before the days read at opening, where it may have a
 // file or not): what its copy holds is written from here, with no card; the day shows its words when it is read in.
 const adrift = new Map();
 async function recover(date) {
   const at = new Date(date + "T12:00:00"), near = (n) => { const d = new Date(at); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-  let file = "";
+  let file = "", version = "";
   try {
     const r = await (await fetch(`/api/days?after=${near(-1)}&before=${near(1)}&limit=1`)).json();
     if ((r.diary || "") !== diaryId) return;
-    file = r.days[0]?.date === date ? r.days[0].text : "";
+    if (r.days[0]?.date === date) ({ text: file, version } = r.days[0]);
   } catch { return; }       // (the copy stays for the next opening)
   if (cards.has(date) || adrift.has(date)) return;
   let doc = "";
   const s = saver({ ...saving, name: "day/" + date, text: () => doc, put: (text, w) => putDay(date, text, w), merge, form: dayForm, diary: () => diaryId, show: (to) => { doc = to; } });
   adrift.set(date, s);
-  doc = dayForm(s.open(dayForm(file)));
+  doc = dayForm(s.open(dayForm(file), version));
   s.begin();
 }
 // (`:w`, and what must go at once: true when the day as it is shown is on disk)
@@ -2007,7 +2047,8 @@ document.addEventListener("mousedown", (e) => {
 });
 
 // A day: its cards in a stack under one date. Most days are one card; the writer adds more when they want.
-function makeCard(date, text, labels) {
+// (version: that of the file the text was read from, "" when it has none)
+function makeCard(date, text, labels, version = "") {
   const el = document.createElement("section");
   el.className = "entries";
   el.dataset.date = date;
@@ -2017,7 +2058,7 @@ function makeCard(date, text, labels) {
   day.saver = daySaver(day);
   splitDay(text).forEach((p, i) => addEntry(day, p.text, p.time, i === 0 ? labels : null));
   // What a window that closed could not write is put back (the saver's copy put aside): the day is made again with it
-  const was = dayText(day), doc = day.saver.open(was.trim() ? was : "");
+  const was = dayText(day), doc = day.saver.open(was.trim() ? was : "", version);
   if (doc !== was && (doc.trim() || was.trim())) {
     for (const e of day.entries.splice(0)) { e.view.destroy(); e.el.remove(); }
     splitDay(doc).forEach((p, i) => addEntry(day, p.text, p.time, i === 0 ? labels : null));
@@ -2183,6 +2224,7 @@ function addEntry(day, text, time, labels) {
           }
           if (u.selectionSet && !u.docChanged && !u.transactions.some((t) => t.isUserEvent("select.pointer"))) followMove(u.view, u.state.selection.main.head > u.startState.selection.main.head);
           if (!changed(u)) return;
+          if (!wasTyped(u)) return;       // (another window's words: showDay, and the saver knows)
           if (atCaret(u)) followLine(u.view);
           keySound();
           showNewEntryLink(day); wrote(day);
@@ -2228,7 +2270,7 @@ function renderBatch(days, spanLabels, todayLabels, prepend) {
   if (!prepend && !list.find((d) => d.date === today)) list.push({ date: today, text: "", labels: todayLabels });
   for (const d of list) {
     if (prev) { const g = gapEl(prev, d.date, spanLabels); if (g) frag.append(g); }
-    frag.append(makeCard(d.date, d.text, d.labels));
+    frag.append(makeCard(d.date, d.text, d.labels, d.version));
     prev = d.date;
   }
   if (prepend && prev && nextAfter) { const g = gapEl(prev, nextAfter, spanLabels); if (g) frag.append(g); }
@@ -2325,7 +2367,7 @@ function putDays(r, lo, hi, keep) {
   for (let n = loEl.nextSibling; n && n !== hiEl;) { const x = n.nextSibling; if (n.classList?.contains("gap")) { seams.unobserve(n); n.remove(); } n = x; }
   const frag = document.createDocumentFragment(), link = (a, b, join) => { const g = join ? gapEl(a, b, labelsSeen) : seamEl(a, b); if (g) frag.append(g); };
   let at = lo;
-  for (const d of days) { if (at) link(at, d.date, at !== lo || joinAbove); frag.append(makeCard(d.date, d.text, d.labels)); at = d.date; }
+  for (const d of days) { if (at) link(at, d.date, at !== lo || joinAbove); frag.append(makeCard(d.date, d.text, d.labels, d.version)); at = d.date; }
   if (at && hi) link(at, hi, days.length ? joinBelow : joinAbove && joinBelow);
   // Upland's birds count the days written in each week: a stretch below a seam starts with the count the server gave
   if (days.length && !lo) {
@@ -2493,14 +2535,14 @@ async function checkDay() {
   const old = cards.get(today);
   // the new day may have words already (written in another window, or put back): its card starts with them. (The day
   // after it is asked for as the edge, so the page's date, not the server's, says which day is today.)
-  let labels = [], text = "";
+  let labels = [], text = "", version = "";
   const next = new Date(Date.parse(now + "T12:00Z") + 864e5).toISOString().slice(0, 10);
   try {
     const a = await fetch(`/api/days?before=${next}&limit=1`);
     if (!a.ok) return;
     const r = await a.json(), last = r.days?.at(-1);
     labels = r.todayLabels || [];
-    if (last?.date === now) { text = last.text; labels = last.labels || labels; }
+    if (last?.date === now) { text = last.text; version = last.version; labels = last.labels || labels; }
   } catch { return; }       // (not known yet whether it has words: asked again on the next focus, or within a minute)
   if (localToday() !== now || cards.has(now)) return;
   const prev = today;
@@ -2510,7 +2552,7 @@ async function checkDay() {
     old.el.querySelector("h2 .now")?.remove(); old.link?.remove(); old.link = null; save(prev);
   }
   const g = gapEl(prev, today, {}); if (g) daysEl.append(g);
-  daysEl.append(makeCard(today, text, labels));
+  daysEl.append(makeCard(today, text, labels, version));
   // Someone writing past midnight keeps their place (the footer then says "editing Sun 20 Dec"), in whichever day it is
   // (a table's cell too) and in Notes, and Notes open over the days keeps it; otherwise the new day takes focus.
   const wasWriting = daysEl.contains(document.activeElement) || keptPage.focused || (keptPage.open && !keptPage.beside);

@@ -14,7 +14,8 @@
 //     for another: the numbers put them in order.
 //  5. Leaving the window (hidden, closed, out of focus) asks rule 3 too, at once; the write gets its number like any
 //     other, and may outlive the window. A write on its way that may not is sent again as one that may.
-//  6. Notes: a write names the version of the file it is based on. When the file is another, the server answers with
+//  6. A write names the version of the file it is based on, and the numbers of this window's writes since (a file one of
+//     them wrote is this window's too). When the file is another, the server answers with
 //     what is there. If that is the confirmed text or a text this window sent, it is taken as confirmed and nothing is
 //     joined; only a file that is neither is joined with the text shown (merge), from the one of those texts it was
 //     written from (meet).
@@ -45,8 +46,9 @@ export function numbers(store, now) {
   };
 }
 
-// a text's lines, each with how often it is there (blank lines say nothing of where a text came from)
-const count = (t) => { const m = new Map(); for (const l of t.split("\n")) if (l.trim()) m.set(l, (m.get(l) || 0) + 1); return m; };
+// a text's lines, each with how often it is there (blank lines, and spaces at a line's end, say nothing of where a text
+// came from)
+const count = (t) => { const m = new Map(); for (const l of t.split("\n").map((x) => x.trimEnd())) if (l) m.set(l, (m.get(l) || 0) + 1); return m; };
 // how far two texts are from each other: the lines one has and the other has not
 function far(a, b) {
   const m = count(a);
@@ -109,6 +111,37 @@ export function dayForm(text) {
   return t.trim() ? t : "";
 }
 
+// Two windows on one day (rule 6): the three texts joined entry by entry, so that no line comes to stand under another
+// entry's time. `lines`: the join of plain text (src/merge.js). An entry is known by its time (the second of the same
+// minute is another); one that a side took away goes, unless the other side wrote in it since.
+export const dayMerge = (lines) => (base, mine, theirs) => {
+  const parts = [base, mine, theirs].map(splitDay);
+  if (parts.every((p) => p.length === 1 && !p[0].time)) return lines(base, mine, theirs);
+  const [B, M, T] = parts.map((p) => { const m = new Map(); for (const { time, text } of p) { let k = time || ""; while (m.has(k)) k += "+"; m.set(k, text.trimEnd()); } return m; });      // (an entry's end is written without its spaces: no change)
+  const out = new Map(), at = (k) => k.slice(0, 5);
+  for (const k of new Set([...T.keys(), ...M.keys()])) {
+    const none = k ? undefined : "", b = B.get(k), m = M.get(k) ?? none, t = T.get(k) ?? none;       // (the words before the first time: none is an empty text)
+    // (nor are the spaces of a line that is the end of one of them and has words after it in another)
+    const ends = new Set([b, m, t].map((x) => (x ?? "").split("\n").at(-1))), same = (x = "") => x.split("\n").map((l) => (ends.has(l.trimEnd()) ? l.trimEnd() : l)).join("\n");
+    if (m != null && t != null) out.set(k, lines(same(b), same(m), same(t)));
+    else if ((m ?? t) !== b) out.set(k, m ?? t);
+  }
+  if (out.size > 1 && out.has("") && !out.get("").trim()) out.delete("");
+  // (in the order of the file; an entry only this window has stands after the one it follows here)
+  const seq = [...T.keys()].filter((k) => out.has(k)), own = [...M.keys()].filter((k) => out.has(k));
+  own.forEach((k, i) => {
+    if (seq.includes(k)) return;
+    let n = i ? seq.indexOf(own[i - 1]) + 1 : 0;
+    while (n < seq.length && !M.has(seq[n]) && at(seq[n]) <= at(k)) n++;
+    seq.splice(n, 0, k);
+  });
+  const text = joinDay(seq.length ? seq.map((k) => ({ time: at(k) || null, text: out.get(k) })) : [{ time: null, text: "" }]);
+  // (words that a side moved under another time would be there twice: then line by line, as a page without entries)
+  const [b, m, t] = [base, mine, theirs].map(count);
+  for (const [l, n] of count(text)) if (n > Math.max(m.get(l) || 0, t.get(l) || 0, (m.get(l) || 0) + (t.get(l) || 0) - (b.get(l) || 0))) return lines(base, mine, theirs);
+  return text;
+};
+
 // The days that have a copy put aside in this storage, for this diary: [{ date, words: whether a copy shows words }],
 // oldest first. At opening the page opens them also when they have no file (a day's file is removed with its last
 // word, and the copy may be all that is left of it).
@@ -124,10 +157,10 @@ export function asideDays(store, diary) {
   return [...days].sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, words]) => ({ date, words }));
 }
 
-// o: name (the file: "kept", "day/2026-12-29"), text() (the text shown), put(text, { seq, base, diary, leaving }) (one
+// o: name (the file: "kept", "day/2026-12-29"), text() (the text shown), put(text, { seq, base, after, diary, leaving }) (one
 // write; resolves to { ok, version } | { conflict: { text, version } } | { overtaken: n } | { refused: true, unwritten:
 // whether the answer says that nothing was written }, or rejects when no answer came), merge(base, mine, theirs),
-// show(text) (a joined text goes into the editor), get() (Notes: the file as it is now, { text, version }), numbers (see
+// show(text) (a joined text goes into the editor), get() (the file as it is now, { text, version }), numbers (see
 // above), diary() (which diary the page shows), store ({ getItem, setItem, removeItem }: the browser's storage), clock
 // ({ set(f, ms), clear(id) }), on(what, more) (for the page's words: "saving", "saved", "failed" { aside: whether a copy
 // could be put aside }), id (this window).
@@ -139,7 +172,13 @@ export function saver(o) {
   // write that was answered and not written is none): the file may be any of them
   const unsure = new Map();
   let era = 0;                                  // (which filling of `unsure` a write was counted in: it is emptied at each confirmation)
-  let timer = null, parked = false, took = [], clashes = 0;
+  let timer = null, parked = false, took = [], clashes = 0, after = [];      // after: the numbers of the writes sent since the file was last known
+  // the file is known: `text`, or the text shown when that is the same day in the page's own form (not written again for that)
+  const known = (text, version) => {
+    const shown = o.text();
+    confirmed = { text: form && form(text) === form(shown) ? shown : text, version }; unsure.clear(); era++; after = [];
+    newest = { text: confirmed.text, state: "ok" };
+  };
 
   const needed = () => o.text() !== newest.text || newest.state === "failed";
   const settled = () => newest.state === "ok" && o.text() === newest.text;
@@ -185,7 +224,9 @@ export function saver(o) {
     if (parked) park();
     o.on?.("saving", { leaving });
     w.lost = clock.set(() => { if (w.state === "going") answer(w, null, leaving); }, LOST_MS);
-    o.put(text, { seq: w.seq, base: confirmed.version, diary: o.diary(), leaving }).then((r) => answer(w, r, leaving), () => answer(w, null, leaving));
+    const sent = after.slice(-50);
+    after.push(w.seq);
+    o.put(text, { seq: w.seq, base: confirmed.version, after: sent, diary: o.diary(), leaving }).then((r) => answer(w, r, leaving), () => answer(w, null, leaving));
     return w;
   }
   // (r: null when no answer came. An answer that comes after its write was given up for lost still counts, while that
@@ -201,13 +242,12 @@ export function saver(o) {
     if (w !== newest || w.state === "ok") return w.end();      // rule 4
     let again = 0;
     if (r?.ok) {
-      w.state = "ok"; confirmed = { text: w.text, version: r.version || "" }; unsure.clear(); era++; clashes = 0;
+      w.state = "ok"; confirmed = { text: w.text, version: r.version || "" }; unsure.clear(); era++; clashes = 0; after = [];
     } else if (r?.conflict) {
       // rule 6 (the server remembered this write's number: none sent before it can change the file after this answer)
       const shown = o.text(), to = meet([confirmed.text, ...unsure.keys()], shown, r.conflict.text, merge, form);
-      confirmed = { text: r.conflict.text, version: r.conflict.version }; unsure.clear(); era++;
-      newest = { text: confirmed.text, state: "ok" };
-      if (to !== shown) o.show(to);
+      known(r.conflict.text, r.conflict.version);
+      if (to !== shown) { o.show(to); known(r.conflict.text, r.conflict.version); }
       again = ++clashes > 5 ? 1000 : 1;
     } else if (r && "overtaken" in r) {
       w.state = "failed"; o.numbers.above(r.overtaken); again = ++clashes > 5 ? 1000 : 1;
@@ -224,7 +264,7 @@ export function saver(o) {
   return {
     // The file as it was read, with what was put aside for it: the text to show. Then begin(), once text() answers.
     open(text, version = "") {
-      confirmed = { text, version }; unsure.clear(); newest = { text, state: "ok" };
+      confirmed = { text, version }; unsure.clear(); after = []; newest = { text, state: "ok" };
       const left = all().filter(ours);
       took = left.map((x) => x.id);
       let doc = text;
@@ -248,7 +288,7 @@ export function saver(o) {
         if (w === newest) return w.state === "ok";
       }
     },
-    // Notes, back in the window: what was written to the file meanwhile is read in, when nothing here waits
+    // back in the window: what was written to the file meanwhile is read in, when nothing here waits
     async refresh() {
       if (!o.get || !settled()) return;
       const was = confirmed, sent = newest;
@@ -257,8 +297,8 @@ export function saver(o) {
       // (written or confirmed here while the reading was on its way: what it brings may be older than the page)
       if (confirmed !== was || newest !== sent || !settled() || r.version === confirmed.version) return;
       const shown = o.text(), to = meet([confirmed.text], shown, r.text, merge, form);
-      confirmed = { text: r.text, version: r.version }; newest = { text: r.text, state: "ok" };
-      if (to !== shown) o.show(to);
+      known(r.text, r.version);
+      if (to !== shown) { o.show(to); known(r.text, r.version); }
       if (needed()) wait(1);
     },
     saved: settled,

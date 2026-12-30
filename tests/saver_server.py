@@ -5,12 +5,13 @@ server.py's module, in a temporary folder that is removed at the end.
   ["reset", {"day": text, "kept": text or null}, [rules taken out]]   both diaries start so; the order of writes forgotten
   ["restart"]                                  the server's memory (the order of writes) is lost
   ["opened", which, seq]                       a window opens with this number
-  ["day", which, date, text, seq, diary]       put_day      -> [status, answer]
+  ["day", which, date, text, seq, diary, base, after]       put_day      -> [status, answer]
   ["kept", which, {text, base, seq, diary}]    put_kept     -> [status, answer]
-  ["read", which, date]                        -> [the day's text, the lists' text, their version, whether kept.md is there]
-  ["outside", which, text]                     kept.md written by another hand
+  ["read", which, date]                        -> [the day's text, the lists' text, their version, whether kept.md is there, the day's version]
+  ["outside", which, text, date]               kept.md, or that day, written by another hand
   ["earlier", name]                            -> the texts of the earlier versions kept of diary a's file ("kept", a date)
-Rules that can be taken out, to see that the runs find the mistake: "order" (a late write is written), "diary" (another
+Rules that can be taken out, to see that the runs find the mistake: "day-base" (a day is written whatever version it was
+written from), "order" (a late write is written), "diary" (another
 diary's write is written), "opening" (a window that opens says no number), "net" (no earlier version is kept).
 TRAZO_ROOT: another checkout's server.py (an older one keeps no earlier versions: "earlier" answers none).
 In the runs every version is kept (the half minute between two is none): that rule is tested in tests/test_earlier.py."""
@@ -51,6 +52,7 @@ def reset(start, without):
     WITHOUT[:] = without
     for w, s in S.items():
         s._newest.clear()
+        getattr(s, "_wrote", {}).clear()
         s._floor[0] = 0
         s.overtaken, s.other_diary = REAL[w][:2]
         if NET:
@@ -83,6 +85,7 @@ def answer(m):
     if op == "restart":
         for s in S.values():
             s._newest.clear()
+            getattr(s, "_wrote", {}).clear()
             s._floor[0] = 0
         return True
     if op == "opened":
@@ -93,14 +96,16 @@ def answer(m):
         return [p.read_text(encoding="utf-8") for p in S["a"].earlier(m[1])] if NET else []
     s = S[m[1]]
     if op == "day":
-        return s.put_day(m[2], m[3], m[4], m[5])
+        return s.put_day(m[2], m[3], m[4], m[5], *([] if not hasattr(s, "day_there") else [None if "day-base" in WITHOUT else m[6], tuple(m[7])]))
     if op == "kept":
         return s.put_kept(m[2])
     if op == "read":
         text, version = s.read_kept()
-        return [s.read_day(m[2]), text, version, s.KEPT_FILE.exists()]
+        return [s.read_day(m[2]), text, version, s.KEPT_FILE.exists(), s.day_there(m[2])[1] if hasattr(s, "day_there") else ""]
     if op == "outside":
-        s.KEPT_FILE.write_bytes(m[2].encode("utf-8"))
+        p = s.day_path(m[3]) if len(m) > 3 else s.KEPT_FILE
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(m[2].encode("utf-8"))
         return True
     raise ValueError(op)
 

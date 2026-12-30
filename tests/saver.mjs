@@ -29,6 +29,10 @@ const DATE = "2026-12-29", UNSAVED = "diary.unsaved";
 // One rule taken out: [the saver's words, what they become], or a rule of the server (tests/saver_server.py)
 const RULES = {
   "order": { server: true, says: "the server writes a late write over a newer one" },
+  "day-base": { server: true, says: "the server writes a day whatever version it was written from" },
+  "after": { says: "a write does not say which writes of its own window went before it",
+    from: "const sent = after.slice(-50);", to: "const sent = [];" },
+  "day-merge": { page: true, says: "a day is joined line by line, not entry by entry" },
   "diary": { server: true, says: "the server writes another diary's write" },
   "opening": { server: true, says: "a window that opens says no number: a write still on its way from a closed window is written after" },
   "numbers": { says: "the numbers of the writes start again at each opening",
@@ -90,7 +94,7 @@ async function library(without, root = ROOT) {
   // reading looks at the diary
   const { splitDay, joinDay, dayForm } = await read(fs.readFileSync(path.join(ROOT, "src/saver.js"), "utf8"));
   const page = (file, words) => fs.readFileSync(path.join(root, "src", file), "utf8").includes(words);
-  return { ...lib, merge, splitDay, joinDay, dayForm, form: lib.dayForm, opensAside: !!lib.asideDays && page("app.js", "asideDays(localStorage"),
+  return { ...lib, merge, mergeDay: lib.dayMerge && without !== "day-merge" ? lib.dayMerge(merge) : merge, splitDay, joinDay, dayForm, form: lib.dayForm, opensAside: !!lib.asideDays && page("app.js", "asideDays(localStorage"),
     listsDiary: without !== "lists-diary" && page("kept.js", "r.diary !== host.diary()") };
 }
 
@@ -213,13 +217,13 @@ async function run(seed, lib, srv, without, o = {}) {
     if (q.gone) return null;
     q.arrived = true; flying.delete(q);
     if (q.diary === ids[0]) for (const l of linesOf(q.text)) known.add(l);
-    const [code, body] = kind === "day" ? srv.ask(["day", serving, DATE, q.text, q.seq, q.diary]) : srv.ask(["kept", serving, { text: q.text, base: q.base, seq: q.seq, diary: q.diary }]);
+    const [code, body] = kind === "day" ? srv.ask(["day", serving, DATE, q.text, q.seq, q.diary, q.base, q.after]) : srv.ask(["kept", serving, { text: q.text, base: q.base, seq: q.seq, diary: q.diary }]);
     say(`    #${q.seq % 1e6} arrives: ${code}${body.overtaken ? " overtaken" : body.text != null ? " another page is there" : ""}`);
     return code === 200 ? { ok: true, version: body.version } : code === 409 && "overtaken" in body ? { overtaken: body.overtaken }
       : code === 409 ? { conflict: { text: body.text, version: body.version } } : { refused: true, unwritten: code < 500 };
   }
-  const putFor = (win) => (text, { seq, base, diary, leaving }) => new Promise((yes, no) => {
-    const f = next || fate(), q = { win, text, seq, base, diary, leaving, f };
+  const putFor = (win) => (text, { seq, base, after = [], diary, leaving }) => new Promise((yes, no) => {
+    const f = next || fate(), q = { win, text, seq, base, after, diary, leaving, f };
     next = null;
     say(`  write #${seq % 1e6}${leaving ? " (leaving)" : ""} ${brief(text)}: ${f.how}${f.d1 ? " in " + f.d1 : ""}${f.d2 ? ", answer in " + f.d2 : ""}`);
     const tell = (g, v) => at(f.d2 || 1, () => { waiting.delete(q); if (win.alive) g(v); });
@@ -234,6 +238,8 @@ async function run(seed, lib, srv, without, o = {}) {
   // the server started again: what was on its way to it is gone, and it remembers no numbers
   function restart(to) {
     for (const q of [...flying]) q.fail();
+    // (the server forgets which write was whose: one that is not answered yet is another window's to it from then on)
+    if (win && kind === "day" && [...waiting].some((q) => q.win === win)) win.cut = true;
     srv.ask(["restart"]); serving = to; since.restart = true;
   }
 
@@ -269,7 +275,9 @@ async function run(seed, lib, srv, without, o = {}) {
   }
   // (the time of an entry that is a card of its own is no text of the page: it cannot be deleted as a line)
   const fixed = (l) => HEAD.test(l) || (!single && TIME.test(l));
+  let undone = false;
   function del() {
+    undone = true;
     const m = split(model), can = m.lines.map((l, i) => i).filter((i) => m.lines[i].trim() && !fixed(m.lines[i]));
     if (!can.length) return type();
     const i = of(can), line = m.lines[i];
@@ -278,6 +286,7 @@ async function run(seed, lib, srv, without, o = {}) {
     shown(join(m)); say(`deletes ${brief(line)}`); win.s.touch();
   }
   function undoes() {
+    undone = true;
     const u = undo.pop(), m = split(model);
     if (!u) return type();
     if (u.add) {
@@ -315,6 +324,7 @@ async function run(seed, lib, srv, without, o = {}) {
   // another hand writes kept.md: a point under a name that is there, or a list of its own (--hard: also a point equal
   // to one that is there)
   function other() {
+    if (kind === "day") return otherDay();
     const m = split(srv.ask(["read", "a", DATE])[1]), heads = m.lines.filter((l) => HEAD.test(l)), there = m.lines.filter((l) => l.trim() && !HEAD.test(l));
     const line = hard && there.length && chance(0.3) ? of(there) : `- from outside ${++n}`;
     if (!heads.length || chance(0.2)) { const head = `# Outside ${++n}`; if (m.lines.length) m.lines.push(""); m.lines.push(head, line); bump(want, key(head, line), 1); }
@@ -323,6 +333,18 @@ async function run(seed, lib, srv, without, o = {}) {
     for (const l of linesOf(join(m))) known.add(l);
     srv.ask(["outside", "a", join(m)]); outside++; say(`another hand writes ${brief(line)} into kept.md`);
   }
+
+  // …and the day, as another window does: a line anywhere in it, or an entry of its own
+  function otherDay() {
+    const es = lib.splitDay(srv.ask(["read", "a", DATE])[0]), line = `line from outside ${++n}`, time = `${String(8 + (n % 12)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+    if (chance(0.3) && !es.some((e) => e.time === time)) { es.push({ time, text: line }); entered.push([time, line]); bump(want, key("", "@ " + time), 1); }
+    else { const e = of(es), ls = e.text.split("\n"); ls.splice(pick(ls.length + 1), 0, line); e.text = ls.join("\n"); if (e.time) entered.push([e.time, line]); }
+    bump(want, key("", line), 1);
+    const text = lib.joinDay(es);
+    for (const l of linesOf(text)) known.add(l);
+    srv.ask(["outside", "a", text, DATE]); outside++; say(`another window writes ${brief(line)}: the day is ${brief(text)}`);
+  }
+  const entered = [];        // [the time of the entry another window wrote in, its line]
 
   // A window opens. The page then shows the file with what was put aside for it: at once, or (the lists read only when
   // they are needed: first) later; or nothing, for a day of the past that has no file and no copy.
@@ -343,19 +365,19 @@ async function run(seed, lib, srv, without, o = {}) {
     const text = kind === "day" ? r[0] : r[1], mine = ids[which === "a" ? 0 : 1];
     if (which === "a") for (const l of linesOf(text)) known.add(l);
     w.s = lib.saver({
-      id: "w" + ++wins, name, text: page, put: putFor(w), merge: lib.merge, form: lib.form, numbers: w.numbers, diary: () => mine, store,
+      id: "w" + ++wins, name, text: page, put: putFor(w), merge: kind === "day" ? lib.mergeDay : lib.merge, form: kind === "day" ? lib.form : undefined, numbers: w.numbers, diary: () => mine, store,
       clock: { set: (f, ms) => at(ms, f, w), clear: (e) => { if (e) e.dead = true; } },
-      show: (to) => { say(`  joined: ${brief(to)}`); if (!outside) fail(`the text shown was changed with nobody else writing: ${brief(to)}`); shown(to); w.s.touch(); },
+      show: (to) => { say(`  joined: ${brief(to)}`); if (!outside) fail(`the text shown was changed with nobody else writing: ${brief(to)}`); if (kind === "day") { const es = lib.splitDay(to); single = es.length === 1 && !es[0].time; } shown(to); w.s.touch(); },
       // (a reading of the lists: read when it arrives, and its answer may be slow)
-      get: kind === "kept" ? () => new Promise((yes, no) => at(1 + pick(5), () => {
+      get: () => new Promise((yes, no) => at(1 + pick(5), () => {
         if (serving !== "a") return at(1, () => { if (w.alive) no(new Error("another diary")); });
         const k = srv.ask(["read", "a", DATE]);
-        at(calm || chance(0.6) ? 1 + pick(5) : pick(4000), () => { if (w.alive) yes({ text: k[1], version: k[2] }); });
-      })) : undefined,
+        at(calm || chance(0.6) ? 1 + pick(5) : pick(4000), () => { if (w.alive) yes(kind === "day" ? { text: k[0], version: k[4] } : { text: k[1], version: k[2] }); });
+      })),
     });
     // (a day as the page reads it: its entries, written back; then again with what the copy put aside brought)
     const was = kind === "day" ? lib.joinDay(lib.splitDay(text)) : text;
-    let doc = w.s.open(kind === "day" && !was.trim() ? "" : was, kind === "kept" ? r[2] : "");
+    let doc = w.s.open(kind === "day" && !was.trim() ? "" : was, kind === "kept" ? r[2] : r[4]);
     if (kind === "day") {
       if (doc !== was) doc = lib.joinDay(lib.splitDay(doc));
       const es = lib.splitDay(doc);
@@ -385,7 +407,7 @@ async function run(seed, lib, srv, without, o = {}) {
   async function reopen() {
     const had = !!win.s, last = had ? page() : null, stored = !store.full, crash = had && crashes && chance(0.4);
     next = fate();
-    const clear = had && !crash && quick(next) && serving === "a" && ![...waiting].some((q) => q.win === win && q.leaving && q.text === last && !quick(q.f));
+    const clear = had && !crash && !win.cut && quick(next) && serving === "a" && ![...waiting].some((q) => q.win === win && q.leaving && q.text === last && !quick(q.f));
     since.restart = false;
     say(crash ? "the window dies" : `closes${stored ? "" : " (the storage is refused)"}${had ? "" : " (the file is not on the page)"}`);
     if (crash) {
@@ -398,10 +420,11 @@ async function run(seed, lib, srv, without, o = {}) {
     for (const q of [...flying]) if (q.win === win && !q.leaving && chance(0.5)) { q.gone = true; flying.delete(q); }     // (the browser lets go of what may not outlive the page)
     await flush();
     await advance(100 + (chance(0.4) ? pick(20000) : pick(600)));
-    if (kind === "kept" && chance(0.12)) other();
+    const mine = file();
+    if (chance(0.12)) other();
     if (serving !== "a") restart("a");
     const before = file(), sure = had && !crash && (stored || F(before) === F(last));
-    if (kind === "day" && clear && !since.restart && F(before) !== F(last)) fail(`C: closed with nothing in the way, the file is ${brief(before)}, the page last showed ${brief(last)}`);
+    if (kind === "day" && clear && !since.restart && !outside && F(mine) !== F(last)) fail(`C: closed with nothing in the way, the file is ${brief(mine)}, the page last showed ${brief(last)}`);
     // what the page shows at the next reading of the file is judged: at once, or when the lists are first needed
     // (a window that never read the lists leaves the judging of the closing before it to the next)
     const judge = !had ? win.judge : (doc) => {
@@ -432,7 +455,7 @@ async function run(seed, lib, srv, without, o = {}) {
     else if (x < 0.56) write();
     else if (x < 0.62) { say("hides the window"); win.s.leave(); await flush(); await advance(pick(3000)); say("comes back"); win.s.refresh(); }
     else if (x < 0.70) await reopen();
-    else if (x < 0.74 && kind === "kept") other();
+    else if (x < 0.74) other();
     else if (x < 0.78) { storm = pick(3); say(["the network is well", "the network is unsure", "the network is bad"][storm]); }
     else if (x < 0.82) { store.full = !store.full; if (store.full) win.full = true; say(store.full ? "the storage is refused" : "the storage is back"); }
     else if (x < 0.835) { say("the server starts again"); restart(serving); }
@@ -451,7 +474,7 @@ async function run(seed, lib, srv, without, o = {}) {
     for (const q of flying) if (q.ev) q.ev.t = T + 1 + pick(60);
     await flush();
     await advance(40000);
-    if (kind === "kept" && !failure && win.s) { win.s.refresh(); await flush(); await advance(15000); }
+    if (!failure && win.s) { win.s.refresh(); await flush(); await advance(15000); }
   }
   if (!failure) check();
   // A: the file is what the page shows. B: the saver says so. C (above), and no copy is left put aside. D: every point
@@ -460,12 +483,17 @@ async function run(seed, lib, srv, without, o = {}) {
   // in a copy put aside or in an earlier version.
   function check() {
     const f = file(), p = points(f);
-    if (F(f) !== F(page())) return fail(`A: the file is ${brief(f)}, the page shows ${brief(model)}`);
+    // (a day that is not on the page is not compared with it)
+    if ((win.s || kind === "kept") && F(f) !== F(page())) return fail(`A: the file is ${brief(f)}, the page shows ${brief(model)}`);
     if (win.s && !win.s.saved()) return fail("B: all is quiet and the saver does not say saved");
     if (store.m.has(UNSAVED)) return fail(`a copy is still put aside: ${store.m.get(UNSAVED).slice(0, 200)}`);
     const P = tally(p), W = tally(want);
     for (const [k, c] of W) if (loose() ? (P.get(k) || 0) < c : (P.get(k) || 0) !== c) return fail(`D: ${told(k)} is there ${P.get(k) || 0} times, not ${c}`);
-    for (const [k, c] of P) if (!loose() && c > (W.get(k) || 0)) return fail(`D: ${told(k)} is back`);
+    // (a time taken away here stays when another window wrote under it: `entered`)
+    const under = (k) => outside && kind === "day" && entered.some(([time]) => k.endsWith("@ " + time));
+    for (const [k, c] of P) if (!loose() && !under(k) && c > (W.get(k) || 0)) return fail(`D: ${told(k)} is back`);
+    // (what another window wrote in an entry is still under that entry's time, unless the writer took lines away)
+    if (kind === "day" && outside && !equal && !undone) for (const [time, line] of entered) if (!lib.splitDay(f).some((e) => e.time === time && e.text.split("\n").includes(line))) return fail(`D: ${brief(line)} is not under ${time} any more: ${brief(f)}`);
     const b = srv.ask(["read", "b", DATE]);
     if (b[0] !== start.day || b[1] !== (start.kept || "") || b[3] !== (start.kept != null)) return fail("another diary was written");
     if (o.noNet) return;

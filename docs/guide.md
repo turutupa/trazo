@@ -168,7 +168,7 @@ first time you write something there: each `# ` heading starts a note, `## ` is 
 you write there by hand above the first heading is shown as "Not in a note"; give it a name and it is one. (In earlier
 versions every heading was one. The first time such a file is read, its `##` and `###` headings become `#`, after a
 copy of it is put with the earlier versions of your days; what stands between two lines of ```` ``` ```` is left alone. A small
-hidden file beside it, `.lists-named`, says that this was done: when you move the diary, move it along.) It saves as a day does, and two windows open at once each keep what
+hidden file beside it, `.lists-named`, says that this was done: when you move the diary, move it along.) It saves as a day does: with two windows open at once, each keeps what
 the other wrote. It is never part of the diary's days: it is not counted, not tagged, not searched, and the AI never
 reads it.
 
