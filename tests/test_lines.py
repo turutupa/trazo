@@ -157,6 +157,55 @@ PRIVATE = {
         "Ctrl+H": (f"a\n{P}|\nb", "<C-h>", f"a\n{P}|\nb"),
     },
 }
+# Bold and the like on such lines and beside links, by the markdown that is saved
+T = "[tide](https://a.example/P)"
+STYLED = {
+    "vim md": {
+        "capitals": (f"|a **b {T} c** d", "gU$", "A **B [TIDE](https://a.example/P) C** D"),
+        "~": (f"**|{T}** b", "~", "**[TIDE](https://a.example/P)** b"),
+        "r": (f"so **|{T}** b", "rx", "so **x** b"),
+        "r over styled words": ("# |a **b**", "Vrx", "# xx**x**"),
+        "cw": (f"so **|{T}** b", "cwx<Esc>", "so **x** b"),
+        "g.": (f"so **|{T}** b", "g.new<CR>", "so **[new](https://a.example/P)** b"),
+        "2p of a bold address": ("|**https://a.example/b** c", "yl$2p", "**https://a.example/b** c**[a.example](https://a.example/b)https://a.example/b**"),
+        "a block": ("|**ab** c\n*de* f", "<C-v>jly$p", "**ab** c**ab**\n*de* f*de*"),
+        ":s from the first word": ("# |**red** blue", ":s/^(\\w+) (\\w+)/$2 $1/<CR>", "# blue **red**"),
+        ":s of a bold link's words": (f"|so **{T}**", ":s/tide/sea/<CR>", "so **[sea](https://a.example/P)**"),
+        "J": ("# **|a**\n> *b*", "J", "# **a** *b*"),
+        "V and Ctrl+B on a private line": ("> [!private] |a b\nc", "V<C-b>", "> [!private] **a b**\nc"),
+        ":sort": ("**|b**\n> [!private] *a*\na", ":sort<CR>", "> [!private] *a*\na\n**b**"),
+        "dd and P": ("a\n> [!private] **|b**\nc", "ddkP", "> [!private] **b**\na\nc"),
+        "dw before a private line, and p": ("a **|one**\n> [!private]", "dwp", "a **one**\n> [!private]"),
+    },
+    "plain md": {
+        "marks written after a heading's": ("# |", "**a** b", "# **a** b"),
+        "after a note's": ("~ |", "*a*", "~ *a*"),
+        "a quote's": ("> |", "**a**", "> **a**"),
+        "a feeling's": ("> [!feel] |", "**a**", "> [!feel] **a**"),
+        "a private line's": ("> [!private] |", "**a**", "> [!private] **a**"),
+        "a bullet": ("- |", "**a**", "- **a**"),
+        "a box": ("- [ ] |", "**a**", "- [ ] **a**"),
+        "Backspace at the first letter": ("ab\n# **|one** x", "<BS>", "ab\n**one** x"),
+        "in a feeling": ("> [!feel] **|one**\n> *two*", "<BS>", "**one**\n*two*"),
+        "Enter in a heading's bold word": ("# **on|e** x", "<CR>", "# **on**\n**e** x"),
+        "in a list": ("- **on|e** x", "<CR>", "- **on**\n- **e** x"),
+        "in a quote": ("> **on|e** x", "<CR>", "> **on**\n> **e** x"),
+        "bold words that come to a line's start stay words": ("> **|# T** x", "<BS>", "**# T** x"),
+        "and come after others": ("a|\n> **- x**", "<Del>", "a**- x**"),
+        "out of bold again, and one step back": ("# a|", "<CR><C-b><BS><C-z>", "# a"),
+        "a letter before a link in bold": (f"so **see| {T} now**", "x", f"so **seex {T} now**"),
+        "bold over a link and words": ("|see [a](https://a.example/a_b_c) now", "<S-End><C-b>", "**see [a](https://a.example/a_b_c) now**"),
+        "a letter after a bold address": ("**https://a.example/b** |c", "<Left>x", "**[a.example](https://a.example/b)x** c"),
+        "a plain one": ("**https://a.example/b** |c", "<Left><C-b>x", "**[a.example](https://a.example/b)**x c"),
+        "a bold one after a plain address": ("https://a.example/b| c", "<C-b>x", "[a.example](https://a.example/b)**x** c"),
+        "the box": (f"a **|{T}** b", "<C-Dot>*new*<CR>", "a **[*new*](https://a.example/P)** b"),
+        "the box, and no address": (f"a **|{T}** b", "<C-Dot>*new*<Tab><BS><CR>", "a **\\*new\\*** b"),
+        "an address pasted over bold words": ("https://a.example/a_b*c|\n**tide** x", "<S-Left><C-x><Down><Home><C-S-Right><C-v>", "\n**[tide](https://a.example/a_b*c)** x"),
+        "a backslash before an address": ("a\\https://a.example/b| c", "x", "a\\[a.example](https://a.example/b)x c"),
+        "a star before a link": (f"\\*|{T} b*", "x", f"\\*x{T} b*"),
+    },
+    "emacs md": {"Ctrl+T": ("**a|**[b](https://a.example/)", "<C-t>", "[b](https://a.example/)**a**")},
+}
 NEAR = {"vim near": {"the mark shows": ("# |one", "", "# |one")}, "plain near": {"a link's text shows": (f"see |{LINK}", "<Right><Right>", f"see [t|{LINK[2:]}")}}
 
 
@@ -165,7 +214,7 @@ class Lines(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         address, asked = serve(cls), {}
-        for part in (MARKS, PAUSE, LINKS, BESIDE, PRIVATE, NEAR):
+        for part in (MARKS, PAUSE, LINKS, BESIDE, PRIVATE, STYLED, NEAR):
             for mode, cases in part.items():
                 asked.setdefault(mode, {}).update({c[:2]: None for c in cases.values()})
         got = press(address, {mode: [[*c, "seen"] for c in cases] for mode, cases in asked.items()}, 200)
@@ -194,6 +243,13 @@ class Lines(unittest.TestCase):
 
     def test_a_private_day_stays_private(self):
         self.check(PRIVATE)
+
+    def test_styles_beside_marks_and_links(self):
+        for mode, cases in STYLED.items():
+            for name, (text, keys, want) in cases.items():
+                with self.subTest(mode=mode, case=name):
+                    _, cursors, md, _ = self.got[mode][text, keys]
+                    self.assertEqual((md, cursors), (want, 1))
 
     def test_near_the_cursor(self):
         self.check(NEAR, hidden=False)

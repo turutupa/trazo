@@ -8,6 +8,8 @@ import { EmacsHandler } from "@replit/codemirror-emacs";
 import { atCaret, emptyPair, joinMarks, look, openLength, restyle, splitMarks, wordsAt } from "./marks.js";
 import { vimAsked } from "./block.js";
 import { linkSpans, tagSpans } from "./blocks.js";
+import { BITS } from "./inline.js";
+import { cutLook, isClean, lookAt, planStyle, putStyle, stylesHost, takeBack } from "./styles.js";
 
 // keysMode(); textStart(state, line): where a line's own words start, after a bullet, a # or a "> " (-1: a line with
 // no words to mark, such as a table's or a photo's)
@@ -51,6 +53,7 @@ const step = { annotations: isolateHistory.of("full"), userEvent: "input.format"
 const SAME = "input.type.compose";                  // (the one name with which a change always joins the last step)
 const UNSEEN = { annotations: Transaction.addToHistory.of(false), userEvent: "delete" };
 function format(view, kind) {
+  if (isClean(view.state)) return putStyle(view, BITS[kind]);
   const { state } = view, sel = state.selection.main;
   if (!sel.empty) {
     const plan = planRanges(state, [sel], kind);
@@ -84,6 +87,7 @@ const pairs = ViewPlugin.fromClass(class {
     if (this.at !== null) inPair.add(u.state);
   }
   look(u) {
+    if (isClean(u.state)) { this.at = null; return; }
     const { main } = u.state.selection, by = (name) => u.transactions.some((tr) => tr.isUserEvent(name));
     const was = u.startState.selection.main.head, line = u.startState.doc.lineAt(was);
     const ours = this.at !== null || by("input.format") || (by("delete") && inserting(u.view) && wordsAt(line.text, [], was - line.from).length > 0);
@@ -122,7 +126,7 @@ let split = null;        // {} while such an Enter is on its way, then { changes
 // (vim's . and macros write again, whole lines at once, what was written: not what p or :s put in)
 const playing = () => host.keysMode() === "vim" && Vim.getVimGlobalState_().macroModeState.isPlaying && !!vimAsked()?.state.vim?.insertMode;
 const splitLine = EditorState.transactionFilter.of((tr) => {
-  if (!tr.docChanged || !(split || playing())) return tr;
+  if (!tr.docChanged || !(split || playing()) || isClean(tr.startState)) return tr;
   const { startState: state } = tr, found = [];
   tr.changes.iterChanges((from, to, a, z, ins) => found.push({ from, to, ins: ins.toString() }));
   const [{ from, to, ins }] = found, line = state.doc.lineAt(from), start = host.textStart(state, line), base = line.from + start;
@@ -161,7 +165,7 @@ let joining = null;      // { changes } while it is at it
 const markerOf = (t) => /^\s*/.exec(t)[0] + (t.includes(">") ? ">" : /^\s*#/.test(t) ? "#" : /^\s*~/.test(t) ? "~" : t.trim() && "-");
 function joinLines(view, e) {
   const { state } = view, sel = state.selection.main, line = state.doc.lineAt(sel.head), start = host.textStart(state, line), base = line.from + start;
-  if (joining || !inserting(view) || state.selection.ranges.length > 1 || !sel.empty || getCM(view)?.state.overwrite || start < 0 || sel.head < base) return false;
+  if (joining || isClean(view.state) || !inserting(view) || state.selection.ranges.length > 1 || !sel.empty || getCM(view)?.state.overwrite || start < 0 || sel.head < base) return false;
   const { text, links } = lineOf(line, start), open = openLength(text, links);
   if (!open || sel.head > base + open) return false;
   const marker = line.text.slice(0, start), above = line.number > 1 ? state.doc.line(line.number - 1) : null, from = above ? host.textStart(state, above) : -1;
@@ -192,13 +196,10 @@ function joinLines(view, e) {
 function forDot(view, run, pair) {
   const cm = getCM(view), global = Vim.getVimGlobalState_().macroModeState, vim = cm?.state.vim;
   if (host.keysMode() !== "vim" || !(vim?.insertMode || pair) || global.isPlaying) return run();
-  const last = global.lastInsertModeChanges, was = last.maybeReset && !pair ? [] : [...last.changes], { doc, selection } = view.state;
-  const typed = !cm.state.overwrite && (pair || selection.main.empty) ? written(was) : null, p = pair ? pair.p : selection.main.head;
-  let a = 0, z = -1;
-  if (typed) {
-    a = p - typed.left.length; z = p + typed.right.length;
-    if (a < 0 || doc.sliceString(a, p) !== typed.left || doc.sliceString(p, z) !== typed.right) z = -1;
-  }
+  const last = global.lastInsertModeChanges, was = last.maybeReset && !pair ? [] : [...last.changes];
+  const p = pair ? pair.p : view.state.selection.main.head, at = !cm.state.overwrite && (pair || view.state.selection.main.empty) && stands(view.state, was, p);
+  let [a, z] = at || [0, -1];
+  const { closes } = last.changes;
   const did = run(), { changes, wrote } = did;
   if (!changes) return;
   if (did.from < a) z = -1;            // (Enter in words that were there before: . splits those it comes to)
@@ -206,13 +207,41 @@ function forDot(view, run, pair) {
   const now = view.state, c = pair ? changes.mapPos(p) : now.selection.main.head, from = z < 0 ? 0 : changes.mapPos(a, -1), to = z < 0 ? -1 : changes.mapPos(z, 1);
   did.noted = true;
   if (c >= from && c <= to) {
-    const left = now.sliceDoc(from, c), right = now.sliceDoc(c, to), nl = right ? left.lastIndexOf("\n") + 1 : left.length;
-    last.changes = nl ? [left.slice(0, nl)] : [];
-    if (right) last.changes.push(Object.assign([left.slice(nl) + right, right.length], { toString() { return this[0]; } }));
-  } else { last.changes = wrote ? [...was, wrote] : was; did.noted = false; }
+    last.changes = asWritten(now.sliceDoc(from, c), now.sliceDoc(c, to));
+  } else { last.changes = Object.assign(wrote ? [...was, wrote] : was, closes || did.closes ? { closes: true } : {}); did.noted = false; }
   last.maybeReset = !!pair?.moved;
   last.expectCursorActivityForChange = false; last.ignoreCount = 0;
 }
+function asWritten(left, right) {
+  const nl = right ? left.lastIndexOf("\n") + 1 : left.length, changes = nl ? [left.slice(0, nl)] : [];
+  if (right) changes.push(Object.assign([left.slice(nl) + right, right.length], { toString() { return this[0]; } }));
+  return changes;
+}
+// Where in the text a record's words stand, around p: [from, to], or null when they do not
+function stands(state, changes, p) {
+  const typed = written(changes), a = typed && p - typed.left.length, z = typed && p + typed.right.length;
+  return typed && a >= 0 && state.sliceDoc(a, p) === typed.left && state.sliceDoc(p, z) === typed.right ? [a, z] : null;
+}
+// As insert mode is left, the record also keeps how its words look, for . and macros to write them so (registers.js)
+export function keepLooks(cm) {
+  const { state } = cm.cm6, last = Vim.getVimGlobalState_().macroModeState.lastInsertModeChanges, { changes } = last;
+  if (!isClean(state) || last.maybeReset || !changes?.length || changes.looks) return;
+  const p = state.selection.main.head, at = stands(state, changes, p), look = at && at[1] > at[0] && lookAt(state, [at]);
+  if (!look || !look.runs.length) return;
+  const left = look.text.slice(0, p - at[0]), nl = p < at[1] ? left.lastIndexOf("\n") + 1 : 0;
+  last.changes = Object.assign(asWritten(left, look.text.slice(left.length)), { looks: nl ? [cutLook(look, 0, nl), cutLook(look, nl, look.text.length)] : [look] });
+}
+stylesHost({
+  converting(view, run, changes) {
+    // (a mark that closed one of words that were there before is a sign in the record: . writes it so, and it closes one there)
+    if (changes) { forDot(view, () => { run(); return { changes, closes: !changes.empty }; }); return; }
+    const did = joining = { changes: null };
+    try { forDot(view, () => { run(); return did; }); } finally { joining = null; }
+  },
+  quiet: (view) => !!(Vim.getVimGlobalState_().macroModeState.isPlaying || getCM(view)?.state.overwrite),
+  closing: (view) => playing() && !!Vim.getVimGlobalState_().macroModeState.lastInsertModeChanges.changes?.closes && getCM(view) === vimAsked(),
+  writing: (view) => inserting(view),
+});
 // What a record writes: the text before and after the cursor, or null when it holds more than text.
 function written(changes) {
   let left = "", right = "";
@@ -230,6 +259,11 @@ Vim.defineOperator("cwMark", (cm, args, ranges) => {
   const view = cm.cm6, { doc } = view.state, vim = cm.state.vim;
   const index = (p) => { if (p.line >= doc.lines) return doc.length; const l = doc.line(p.line + 1); return Math.min(l.from + Math.max(p.ch, 0), l.to); };
   const rs = ranges.map((r) => [index(r.anchor), index(r.head)].sort((x, y) => x - y)).map(([from, to]) => ({ from, to })).sort((x, y) => x.from - y.from);
+  if (isClean(view.state)) {           // (only their look changes: every place stays where it is)
+    const plan = planStyle(view.state, rs, BITS[args.kind]);
+    if (plan) view.dispatch({ ...step, effects: plan.effects });
+    return cm.posFromIndex(plan ? Math.min(...[...plan.spots.values()].map((s) => s[0])) : rs[0].from);
+  }
   const plan = planRanges(view.state, rs, args.kind);
   if (!plan) return cm.posFromIndex(rs[0].from);
   const { changes } = plan, { anchor, head } = vim.sel;
@@ -267,6 +301,11 @@ export const formatKeys = [pairs, leavePair, splitLine, writeInPair, Prec.highes
   keydown(e, view) {
     if (!e.repeat) held = false;
     if (!e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (isClean(view.state)) {
+        if (e.key !== "Backspace" || e.shiftKey || !inserting(view) || !takeBack(view)) return false;
+        e.preventDefault(); e.stopImmediatePropagation();       // (vim would note a Backspace for its . too)
+        return true;
+      }
       if (e.key === "Enter") return enter(view, e);
       if (e.key === "Backspace" && view.plugin(pairs)?.at != null) {
         dropPair(view);

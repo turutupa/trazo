@@ -17,6 +17,7 @@ import { openAtCaret } from "./blocks.js";
 // (In the code, and in the file's first comments, a note is a "list": they were called Lists until 2026-12-29.)
 import { parse, compose, renew, merge, apart, pair, looseText, isName, fenced, tidied, together, EMPTY } from "./lists.js";        // (two windows: each save names the page it was based on)
 import { saver, UNSAVED } from "./saver.js";
+import { changed, convert, mdLine, mdOf, mdSlice, openMd, setMd, toMode as otherForm } from "./styles.js";
 
 const LINK = /\[([^\]]+)\]\((\d{4}-\d\d-\d\d)\.md\)/;
 const OLD = "diary.keptUnsaved";         // where a version before the saver put its words aside (see adopt)
@@ -126,8 +127,8 @@ export function kept(host) {
     EditorView.contentAttributes.of(() => ({ "aria-label": cur ? titleOf(cur) : "Notes" })),
     EditorView.updateListener.of((u) => {
       if (u.focusChanged && u.view.hasFocus) host.showMode(u.view);
-      if (!u.docChanged || !cur) return;
-      cur.text = u.state.doc.toString();
+      if (!changed(u) || !cur) return;
+      cur.text = mdOf(u.view.state);       // (as it is now: marks that turned into a style did so within this update)
       hints();
       if (!u.transactions.some((tr) => tr.annotation(Transaction.remote))) {
         touched = true;
@@ -137,6 +138,7 @@ export function kept(host) {
       sv.touch();
     }),
   ];
+  const made = (md) => { const { doc, styles } = openMd(md); return EditorState.create({ doc, extensions: [styles, extensions] }); };
   // Reads the page once, at the first opening (or the first line kept). Also brings in what a window that closed had not
   // saved (flush), joined with what is on disk now.
   function need() {
@@ -149,7 +151,7 @@ export function kept(host) {
       adopt(r.text);
       book = parse(sv.open(r.text, r.version));
       extensions[0] = host.extensions();               // (as they are now: the key mode may have changed since the page opened)
-      view = new EditorView({ parent: box.querySelector(".kp-ed"), state: EditorState.create({ extensions }) });
+      view = new EditorView({ parent: box.querySelector(".kp-ed"), state: made("") });
       rekey([]);
       sel = rows()[0] || null;
       sv.begin();
@@ -206,13 +208,9 @@ export function kept(host) {
   function write(b, to, spec = remote) {
     const from = b.text;
     if (from === to) return;
-    let a = 0, z = 0;
-    while (a < from.length && a < to.length && from[a] === to[a]) a++;
-    while (z < from.length - a && z < to.length - a && from[from.length - 1 - z] === to[to.length - 1 - z]) z++;
-    const change = { changes: { from: a, to: from.length - z, insert: to.slice(a, to.length - z) }, ...spec };
-    if (b === cur) return view.dispatch(change);
+    if (b === cur) return void setMd(view, to, spec);
     b.text = to;
-    if (b.state) b.state = b.state.doc.length === from.length ? b.state.update(change).state : null;
+    if (b.state && mdOf(b.state) === from) setMd({ get state() { return b.state; }, dispatch: (change) => { b.state = b.state.update(change).state; } }, to, spec); else b.state = null;
     if (b !== book.lists.at(-1) && spec !== remote) apart(b);
     sv.touch();
   }
@@ -296,7 +294,7 @@ export function kept(host) {
   function load(b) {
     if (cur === b) return;
     unload(); cur = b;
-    view.setState(b.state?.doc.toString() === b.text ? b.state : EditorState.create({ doc: b.text, extensions }));
+    view.setState(b.state && mdOf(b.state) === b.text ? b.state : made(b.text));
     watch();
   }
   // (writing: a new list opens with its first point begun)
@@ -584,7 +582,7 @@ export function kept(host) {
         if (v && !v.insertMode) Vim.handleKey(cm, k === "Escape" ? "<Esc>" : k === "Enter" ? "<CR>" : k, "user");
         else if (k === "Escape") { if (v) Vim.handleKey(cm, "<Esc>", "user"); }
         else if (k === "Backspace") deleteCharBackward(view);
-        else view.dispatch(view.state.replaceSelection(k === "Enter" ? "\n" : k), { userEvent: "input.type" });
+        else { view.dispatch(view.state.replaceSelection(k === "Enter" ? "\n" : k), { userEvent: "input.type" }); convert(view); }
       }
     }
   }
@@ -670,8 +668,8 @@ export function kept(host) {
     if (!d) return;
     const { view: v, date: iso } = d, s = v.state.selection.main, doc = v.state.doc, cm = getCM(v);
     const some = !s.empty && (cm?.state.vim?.visualMode || s.to - s.from > 1);
-    let n = doc.lineAt(s.head).number, raw = some ? doc.sliceString(s.from, s.to) : doc.line(n).text;
-    while (!some && above && !plain(raw) && n > 1) raw = doc.line(--n).text;
+    let n = doc.lineAt(s.head).number, raw = some ? mdSlice(v.state, s.from, s.to) : mdLine(v.state, n);
+    while (!some && above && !plain(raw) && n > 1) raw = mdLine(v.state, --n);
     const text = raw.split("\n").map(plain).filter(Boolean).join(" ").trim();
     const q = v.coordsAtPos(some ? s.from : doc.line(n).from) || v.dom.getBoundingClientRect(), z = v.coordsAtPos(some ? s.to : s.head) || q;
     if (!(await need())) return;
@@ -886,6 +884,8 @@ export function kept(host) {
     view.dispatch({ effects, selection: view.state.selection });
     watch(); hints();
   }
+  // (Settings → Show marks: the list on the screen goes into its other form, the others when they are opened)
+  function toMode() { if (view) { for (const b of rows()) if (b !== cur) b.state = null; otherForm(view); } }
   function watch() {
     const cm = getCM(view);
     if (cm && !cm.__kpWatched) { cm.__kpWatched = true; cm.on("vim-mode-change", (e) => { if (view.hasFocus) host.showMode(view); if (e.mode === "visual") queueMicrotask(() => view.dispatch({})); }); }
@@ -894,7 +894,7 @@ export function kept(host) {
   box.text = () => (book ? now() : null);         // (the whole page as it would be saved: the tests read it)
   rekey([]); box.dataset.at = "all"; name.textContent = "Notes";
   return { tipped,
-    hop, scroll, page, owns, toName, keepFromSlash, keepLine, rekey, focus, save,
+    hop, scroll, page, owns, toName, keepFromSlash, keepLine, rekey, toMode, focus, save,
     show: (on = true) => show(on), keep: () => keep(),
     get view() { return view; }, get open() { return open; }, get beside() { return beside; }, get focused() { return inside(); },
   };

@@ -19,6 +19,8 @@ import { PRIVATE } from "./private.js";
 import { QUOTE, feelCard, host, isPhoto, linkSpans } from "./blocks.js";
 import { inTable } from "./tables.js";
 import { vimAsked } from "./block.js";
+import { noteRead } from "./registers.js";
+import { cutLook, effectsIn, joinLooks, lookAt, putLook, relook } from "./styles.js";
 
 // ---------------- what is hidden in a line ----------------
 const LEADS = [PRIVATE, /^#{1,3}\s/, /^~(?!~)\s/, /^>\s*\[!(?:feel|q)\]\s?/i, /^>(?!\s*\[!)\s?/];
@@ -29,7 +31,7 @@ export function hiddenIn(text) {
   if (h) return h;
   if (/^\s*\|/.test(text) || isPhoto(text)) h = NONE;
   else if (PAUSE.test(text)) h = { lead: 0, pause: true, links: [] };
-  else h = { lead: LEADS.reduce((n, re) => n || (re.exec(text) || [""])[0].length, 0), pause: false, links: text.length > 4000 ? [] : linkSpans(text) };
+  else h = { lead: LEADS.reduce((n, re) => n || (re.exec(text) || [""])[0].length, 0), pause: false, links: text.length > 4000 ? [] : linkSpans(text, true) };
   if (known.size > 2000) known.clear();
   known.set(text, h);
   return h;
@@ -176,6 +178,7 @@ function around(doc, from, to, lines) {
 const guarding = EditorState.transactionFilter.of((tr) => {
   if (!tr.docChanged || !cleanMarks() || tr.annotation(unlock) || !byKeys(tr)) return tr;
   const state = tr.startState, { doc } = state, changes = [];
+  const kept = [];
   let was = 0, now = 0, asWords = false;
   tr.changes.iterChanges((a, b, c, d) => { was += locks(doc, a, b); now += locks(tr.newDoc, c, d); });
   if (now >= was) return tr;
@@ -192,15 +195,25 @@ const guarding = EditorState.transactionFilter.of((tr) => {
     if (insert.trim()) {                 // (and what it comes to stand beside is looked at again)
       const cut = left.findIndex(([a]) => a === at), c = mend(state, doc, at, cut < 0 ? at : left.splice(cut, 1)[0][1], insert);
       asWords ||= !!c?.named;
-      if (c) changes.push({ from: c.from, to: c.to, insert: c.insert });
+      if (c) { changes.push({ from: c.from, to: c.to, insert: c.insert }); if (c.kept) kept.push(c.kept); }
     }
     for (const [a, b] of left) changes.push({ from: a, to: b });
   });
-  const next = state.changes(changes), back = tr.changes.invertedDesc, at = (p) => next.mapPos(back.mapPos(p, 1), 1);
+  const next = state.changes(changes);
   if (next.empty) { stays(); return []; }
-  return { changes: next, selection: tr.selection && EditorSelection.create(tr.newSelection.ranges.map((r) => EditorSelection.range(at(r.anchor), at(r.head))), tr.newSelection.mainIndex),
-    effects: tr.effects, scrollIntoView: tr.scrollIntoView, userEvent: tr.annotation(Transaction.userEvent), annotations: tr.annotation(mine) || asWords ? wholeLink : [] };
+  return instead(tr, next, tr.annotation(mine) || asWords, kept);
 });
+// The change `next` in place of a transaction's own, with all else that it said. Bold and the like go with the words (styles.js),
+// also with an address that is spelled out now (`kept`: { from, to: that and what stood after it, link: its length, text }).
+function instead(tr, next, whole, kept) {
+  const back = tr.changes.invertedDesc, at = (p) => next.mapPos(back.mapPos(p, 1), 1), step = tr.annotation(isolateHistory);
+  const looks = kept.map(({ from, to, link, text }) => {
+    const look = lookAt(tr.startState, [[from, to]]), bits = cutLook(look, 0, link).runs.reduce((b, r) => b | r.bits, 0);
+    return putLook(joinLooks({ text, runs: bits ? [{ from: 0, to: text.length, bits }] : [], lines: [] }, cutLook(look, link, to - from)), next.mapPos(from, -1));
+  });
+  return { changes: next, selection: tr.selection && EditorSelection.create(tr.newSelection.ranges.map((r) => EditorSelection.range(at(r.anchor), at(r.head))), tr.newSelection.mainIndex),
+    effects: [...effectsIn(tr, next), ...looks], scrollIntoView: tr.scrollIntoView, userEvent: tr.annotation(Transaction.userEvent), annotations: [whole ? wholeLink : [], step ? isolateHistory.of(step) : []].flat() };
+}
 const stays = () => queueMicrotask(() => host.toast?.("This day stays private. /private makes it readable"));
 
 // No change leaves half a mark behind, or one in the middle of a line where it would be seen.
@@ -218,9 +231,7 @@ const mending = EditorState.transactionFilter.of((tr) => {
   if (!mended) return tr;
   // (two pieces may both have grown over the same link)
   for (let i = 1; i < changes.length; i++) if (changes[i].from < changes[i - 1].to) { changes[i - 1].to = Math.max(changes[i - 1].to, changes[i].to); changes[i - 1].insert += changes[i].insert; changes.splice(i--, 1); }
-  const next = state.changes(changes), back = tr.changes.invertedDesc, at = (p) => next.mapPos(back.mapPos(p, 1), 1);
-  return { changes: next, selection: tr.selection && EditorSelection.create(tr.newSelection.ranges.map((r) => EditorSelection.range(at(r.anchor), at(r.head))), tr.newSelection.mainIndex),
-    effects: tr.effects, scrollIntoView: tr.scrollIntoView, userEvent: tr.annotation(Transaction.userEvent), annotations: asWords ? mine.of(true) : [] };
+  return instead(tr, state.changes(changes), asWords, changes.flatMap((c) => c.kept || []));
 });
 function mend(state, doc, from, to, insert) {
   const c = whole(state, doc, from, to, insert);
@@ -242,6 +253,7 @@ function named(state, doc, c) {
     from = a.from + l.from;
     insert = spelled(l) + start.slice(l.to) + insert;
     put = { from: a.from + l.to, by: spelled(l).length - (l.to - l.from) };
+    c = { ...c, kept: { from, to: c.from, link: l.to - l.from, text: spelled(l) } };
     typed = { all: insert, own: c.insert };
   }
   if (c.insert && end) {                  // (and one that was put in before words)
@@ -249,7 +261,7 @@ function named(state, doc, c) {
     if (k && !k.named && runsOn(k, tail + end)) insert = insert.slice(0, insert.length - tail.length + k.from) + spelled(k) + tail.slice(k.to);
   }
   if (put) grown = put;
-  return insert === c.insert ? c : { from, to: c.to, insert, named: true };
+  return insert === c.insert ? c : { from, to: c.to, insert, named: true, kept: c.kept };
 }
 function inLine(text) {
   if (!text.includes("\n")) return text;
@@ -393,7 +405,8 @@ function transpose(view) {
   if (head === line.to && head > least) head = back(head);       // (at the end: the two before it)
   if (head <= least || head === line.to) return true;
   const from = back(head), to = on(head), l = link(head, "from"), first = l && !l.named && /\S/.test(line.text[from - line.from]) ? spelled(l) : state.sliceDoc(head, to);
-  view.dispatch({ changes: { from, to, insert: first + state.sliceDoc(from, head) }, selection: { anchor: from + first.length + head - from }, scrollIntoView: true, userEvent: "input" });
+  const look = joinLooks(relook(lookAt(state, [[head, to]]), first), lookAt(state, [[from, head]]));
+  view.dispatch({ changes: { from, to, insert: look.text }, effects: putLook(look, from), selection: { anchor: from + first.length + head - from }, scrollIntoView: true, userEvent: "input" });
   return true;
 }
 const emacs = (run) => (view) => host.keysMode() === "emacs" && run(view);
@@ -480,7 +493,7 @@ wrap("getRange", function (old, s, e) {
   // (what stays on the page is not in the register either)
   const under = !e.ch && lineOf(this, e.line), upTo = under ? Math.max(from, to - 1) : to;
   const left = pressed && /^(delete|change)$/.test(this.state.vim.lastEditInputState?.operator) && !onPurpose(state, from, to) && locks(state.doc, from, upTo) && around(state.doc, from, upTo);
-  return left ? left.map(([a, z]) => state.sliceDoc(a, z)).join("\n") + (under ? "\n" : "") : old.call(this, s, e);
+  return left ? noteRead(state, left) + (under ? "\n" : "") : old.call(this, s, e);
 });
 wrap("replaceRange", function (old, text, s, e, source) {
   const run = (...args) => {
@@ -746,28 +759,31 @@ Vim.defineMotion("cwWordEnd", function (cm, head, args, vim, input) {
   const to = cleanMarks() ? edge(cm, new P(head.line, head.ch + 1), 1) : 0;
   return this.moveByWords(cm, to > head.ch + 1 && !vim.inputState?.operator && !input?.operator ? new P(head.line, to - 1) : head, args, vim, input);
 });
-// r puts one letter for a link, not one for each sign of its address.
+// r puts one letter for a link, not one for each sign of its address. (Each piece by itself: its letters look as they did)
+function pieces(state, from, to, c) {
+  const out = [];
+  for (const line of linesOf(state.doc, from, to)) {
+    const a = Math.max(from, line.from + hidden(line).lead), z = Math.min(to, line.to);
+    if (a < z) for (const m of masked(state, line).slice(a - line.from, z - line.from).matchAll(new RegExp(`(${LETTER}+)|[^${LETTER}]+`, "g")))
+      out.push({ from: a + m.index, to: a + m.index + m[0].length, insert: m[1] ? c : c.repeat([...m[0]].length) });
+  }
+  return out;
+}
 Vim.defineAction("cwReplace", function (cm, args, vim) {
   const c = args.selectedCharacter, view = cm.cm6, { from, to } = view.state.selection.main;
   if (!cleanMarks() || !c || c === "\n" || vim.visualBlock) return this.replace(cm, args, vim);
+  const put = (changes) => view.dispatch({ changes, userEvent: cm.curOp?.lastChange ? "input.type.compose" : "input.type.compose.start", annotations: wholeLink });
   if (!vim.visualMode) {
     const at = cm.getCursor(), step = (p, repeat) => characters(cm, p, { forward: true, repeat }), end = step(at, args.repeat);
     if (end.ch <= at.ch) return;
     if (!cm.getLine(at.line).slice(at.ch, end.ch).includes(LETTER)) return this.replace(cm, args, vim);
     let n = 0;
     for (let p = at; p.ch < end.ch; n++) p = step(p, 1);
-    cm.replaceRange(c.repeat(n), at, end);
+    put(pieces(view.state, cm.indexFromPos(at), cm.indexFromPos(end), c));
     return cm.setCursor(at.line, at.ch + n - 1);
   }
-  const { doc } = view.state, start = cm.posFromIndex(from);
-  let text = "";
-  for (let p = from; p <= to;) {
-    const line = doc.lineAt(p), a = Math.max(p - line.from, hidden(line).lead), z = Math.min(to, line.to) - line.from;
-    text += line.text.slice(p - line.from, a) + masked(view.state, line).slice(a, z).replace(new RegExp(`${LETTER}+|[\uD800-\uDBFF][\uDC00-\uDFFF]|.`, "g"), c);
-    if (to > line.to) text += "\n";
-    p = line.to + 1;
-  }
-  cm.replaceSelections([text]);
+  const start = cm.posFromIndex(from);
+  put(pieces(view.state, from, to, c));
   cm.setCursor(start);
   Vim.exitVisualMode(cm, false);
 });

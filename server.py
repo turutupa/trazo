@@ -753,12 +753,13 @@ def first_words(text: str) -> str:
         s = re.sub(r"^(#+\s+|>\s*|~(?!~)\s*|- \[.\]\s*|[-*+]\s+|\d{1,3}[.)]\s+)", "", s)
         if not s or s.startswith("[!"):
             continue
+        s = re.sub(r"\\([*_~`])", lambda m: chr(0xE000 + "*_~`".index(m[1])), s)      # \* is a letter: put aside meanwhile
         s = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", s)                  # a photo inside the line
         s = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)              # a link: its words
         s = re.sub(r"\*\*|__|~~|`", "", s)
         s = re.sub(r"(^|[^\w*])[*_](?=\S)|(?<=\S)[*_](?![\w*])", r"\1", s).strip()
         if s:
-            return s[:200]
+            return re.sub("[\ue000-\ue003]", lambda m: "*_~`"[ord(m[0]) - 0xE000], s)[:200]
     return ""
 
 

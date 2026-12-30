@@ -1,17 +1,20 @@
 import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder, drawSelection, layer, RectangleMarker } from "@codemirror/view";
-import { EditorState, EditorSelection, Compartment, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
-import { history, defaultKeymap, historyKeymap, deleteCharBackward } from "@codemirror/commands";
+import { EditorState, EditorSelection, Compartment, Prec, StateField, StateEffect, RangeSetBuilder, Transaction } from "@codemirror/state";
+import { defaultKeymap, historyKeymap, deleteCharBackward, redo, undo } from "@codemirror/commands";
 import { vim, Vim, getCM, CodeMirror } from "@replit/codemirror-vim";
 import { emacs } from "@replit/codemirror-emacs";
 import { tables, tableHost, inTable } from "./tables.js";
 import { blockExtensions, linkSpans, feelCard, QUOTE, isPhoto, host as blocksHost } from "./blocks.js";
-import { markPieces, unmarked } from "./marks.js";
+import { hideSigns, markPieces, showSigns, unmarked } from "./marks.js";
+import { CALLOUT, ENTRY, LIST, NOTE, TASK, headOf, noteOf } from "./inline.js";
+import { changed, convert, drawStyles, forget, hasCode, isClean, lookAt, mdLine, mdOf, mdSlice, openMd, piece, putStyle, readsBack, setMd, styling, toMode, undoSteps } from "./styles.js";
 import { formatHost, formatKeys, vimFormatKeys } from "./format.js";
 import { blankLines, gapHost, openedLines } from "./gap.js";
 import { blockHost, blockKeys, blockSelection, vimBlockKeys } from "./block.js";
 import { MARKS_KEY, applyMarks, cleanMarks, onCleanMarks } from "./clean.js";
 import { hiddenIn, pauseAt, times, vimLineKeys } from "./lines.js";
 import { isPrivate } from "./private.js";
+import { emacsLook, vimLook, vimLooks } from "./registers.js";
 import { createSlash } from "./slash.js";
 import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, inkHeight, weightsOf, findFont, openFontPicker } from "./fonts.js";
 import { smoothCaret } from "./caret.js";
@@ -157,7 +160,7 @@ const vimKeys = new Compartment();
 const keysMode = () => { const k = localStorage.getItem("diary.keys"); return k === "vim" || k === "emacs" ? k : "plain"; };
 const usesVim = () => keysMode() === "vim";
 // (Emacs' Ctrl+H deletes backwards: the Emacs keys leave it out, and CodeMirror has it on a Mac only)
-const keyExt = () => ({ vim: [vim(), blockSelection], emacs: [emacs(), keymap.of([{ key: "Ctrl-h", run: deleteCharBackward }])] })[keysMode()] || [];
+const keyExt = () => ({ vim: [vim(), blockSelection, vimLook], emacs: [emacs(), emacsLook, keymap.of([{ key: "Ctrl-h", run: deleteCharBackward }])] })[keysMode()] || [];
 // The standard shortcuts run before the Emacs keys, so in Emacs mode the ones that clash step aside:
 // Ctrl+A (select all, not line start), Ctrl+Y (redo, not yank) and Ctrl+/ (comment, not undo).
 const baseKeys = new Compartment();
@@ -182,6 +185,15 @@ function applyKeys() {
   if (f) showMode(f.view); else setMode(on ? "normal" : "plain");
   adaptiveRefresh();
 }
+// (for the tests: a card's markdown, putting another in, also with no steps to undo, and what a key does)
+window.trazoMd = { of: (view) => mdOf(view.state), set: setMd, same: (view) => readsBack(view.state), style: putStyle, convert, undo, redo, runs: (view) => lookAt(view.state, [[0, view.state.doc.length]]).runs, elsewhere: Transaction.addToHistory.of(false),
+  fresh: (view, md) => { setMd(view, md); view.dispatch({ effects: forget() }); view.dispatch({ effects: forget(true) }); } };
+// Settings → Show marks: every open text goes into its other form where it stands and is drawn anew, and a cursor inside a
+// mark that is no longer seen goes on to the words.
+onCleanMarks(() => {
+  for (const v of allViews()) { toMode(v); v.dispatch({ selection: v.state.selection }); }
+  keptPage.toMode(); keptPage.rekey([]); adaptiveRefresh();
+});
 function watchVim(view) {
   const cm = getCM(view);
   if (cm && !cm.__qdWatched) { cm.__qdWatched = true;
@@ -222,8 +234,6 @@ async function syncPrefs() {
   for (const [k, v] of Object.entries(disk)) if (local[k] !== v) { localStorage.setItem(k, v); changed = true; }
   if (changed) { text = loadText(); applyText(); applyLook(); applyKeys(); applyMarks(); }
 }
-// Settings → Show marks: every open card is drawn anew, and a cursor inside a mark that is no longer seen goes on to the words.
-onCleanMarks(() => { for (const v of allViews()) v.dispatch({ selection: v.state.selection }); keptPage.rekey([]); });
 function saveText() { setPref("diary.text", JSON.stringify(text)); }
 let fontTurn = 0;        // goes up with every choice of a font, so one still being looked up can tell that a newer one came
 function setText(patch) {
@@ -316,10 +326,9 @@ class Pause extends WidgetType {
 // A day can hold several entries, only when the writer asks for one ("New entry" under today's last card, "/new" or
 // ":entry"). Each entry is its own card under the date. On disk the day stays one file: a line that is only
 // "@ 21:40" starts the next entry, so search, the AI and older files work as before.
-const ENTRY = /^@ ?(\d{1,2}:\d{2})\s*$/;
 const clock = () => { const n = new Date(); return `${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`; };
 // A day's file → its entries, and back: splitDay and joinDay (src/saver.js, "a day's form").
-const dayText = (day) => joinDay(day.entries.map((e) => ({ time: e.time, text: e.view.state.doc.toString() })));
+const dayText = (day) => joinDay(day.entries.map((e) => ({ time: e.time, text: mdOf(e.view.state) })));
 function* allViews() { for (const d of cards.values()) for (const e of d.entries) yield e.view; }
 const focusedEntry = () => { for (const d of cards.values()) for (const e of d.entries) if (e.view.hasFocus) return e; return null; };
 function putCursor(view, where, insert = false) {
@@ -374,14 +383,10 @@ class Check extends WidgetType {
   }
   ignoreEvent() { return true; }
 }
-const TASK = /^(\s*)- \[( |x|X)\]\s?/;
 const hide = Decoration.replace({});
 const lineDeco = (cls) => Decoration.line({ class: cls });
-const NOTE = /^~(?!~)\s*/;             // a note under the date (not ~~struck~~ words)
-const CALLOUT = /^(?:\s*(?=>\s*\[!private))?>\s*\[!(feel|memory|q|private)\]\s?/i;       // (a private line as src/private.js knows it)
 
 // ---------------- lists: "- ", "* ", "1. ", "a. " at a line start; two spaces more per level ----------------
-const LIST = /^(\s*)([-*+]|\d{1,3}[.)]|[a-z][.)])(\s+)/;
 // plain running text: not a heading, callout, ~ note, task, pause or list line
 const plainLine = (t) => !!t.trim() && !/^(#{1,3}\s|~(?!~)|>|-{3,}\s*$|\s*\|)/.test(t) && !TASK.test(t) && !LIST.test(t);
 const indentLevel = (ws) => Math.floor(ws.replace(/\t/g, "    ").length / 2);
@@ -500,7 +505,7 @@ const listCursor = EditorState.transactionFilter.of((tr) => {
 // the text (-1: not there): bold being written stays bold after a space.
 // A mark takes no room (style.css, .cm-mdmark): shown, it hangs in the space beside the words; unseen, it stands at the
 // same place all but without width. So the line breaks at the same places and nothing moves when the cursor comes or goes.
-const markOf = {}, mdMarks = {};
+const markOf = {}, mdMarks = {}, inlineDeco = (cls) => markOf[cls] ||= Decoration.mark({ class: cls, inclusive: true });
 function mdMark(cls, vars) {
   const style = Object.entries(vars).map(([k, v]) => `--${k}:${v}`).join(";"), key = `${cls} ${style}`;
   return mdMarks[key] || (mdMarks[key] = Decoration.mark({ class: `cm-mdmark ${cls}`, attributes: { style } }));
@@ -531,10 +536,6 @@ function inlineMarks(b, text, base, heads, margin) {
     i = j;
   }
 }
-// A heading's and a note's mark. With marks never shown one space ends it: a further one is of the words, where it can be
-// seen, and a ~ is a letter until its space.
-const headOf = (t) => (cleanMarks() ? /^#{1,3}\s/ : /^#{1,3}\s+/).exec(t);
-const noteOf = (t) => (cleanMarks() ? /^~(?!~)\s/ : NOTE).exec(t);
 // Where a line's own words start, after its bullet, #, ~ or "> "; -1 for a line with no words of its own to mark: a
 // table's, a photo's, a pause, a memory's link, an entry's time.
 function textStart(state, line) {
@@ -614,7 +615,8 @@ function buildPreview(view) {
         const cls = blankClass(line.number);
         if (cls) b.add(line.from, line.from, lineDeco(cls));
       }
-      if (after >= 0 && line.to - after < 20000) inlineMarks(b, view.state.sliceDoc(after, line.to), after, (cursors.get(line.number) || []).map((h) => h - after), after === line.from);
+      if (after >= 0 && isClean(view.state)) drawStyles(b, view.state, after, line.to, inlineDeco);
+      else if (after >= 0 && line.to - after < 20000) inlineMarks(b, view.state.sliceDoc(after, line.to), after, (cursors.get(line.number) || []).map((h) => h - after), after === line.from);
       pos = line.to + 1;
     }
   }
@@ -622,7 +624,7 @@ function buildPreview(view) {
 }
 const preview = ViewPlugin.fromClass(class {
   constructor(v) { this.clean = cleanMarks(); this.decorations = buildPreview(v); }
-  update(u) { if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || this.clean !== cleanMarks()) { this.clean = cleanMarks(); this.decorations = buildPreview(u.view); } }
+  update(u) { if (u.docChanged || changed(u) || u.viewportChanged || u.selectionSet || u.focusChanged || this.clean !== cleanMarks()) { this.clean = cleanMarks(); this.decorations = buildPreview(u.view); } }
 }, { decorations: (v) => v.decorations });
 
 // ---------------- the slash menu: "/" at the start of a line offers the diary's pieces (src/slash.js) ----------------
@@ -807,7 +809,7 @@ function currentParagraph(state, n = state.doc.lineAt(state.selection.main.head)
   let a = n, z = n;
   while (a > 1 && doc.line(a - 1).text.trim()) a--;
   while (z < doc.lines && doc.line(z + 1).text.trim()) z++;
-  return { from: doc.line(a).from, to: doc.line(z).to, text: doc.sliceString(doc.line(a).from, doc.line(z).to) };
+  return { from: doc.line(a).from, to: doc.line(z).to, text: mdSlice(state, doc.line(a).from, doc.line(z).to) };
 }
 
 // The keys belong to the bubble only while it is open; folded, Ctrl+Y and Ctrl+E do what they do in the text.
@@ -819,7 +821,8 @@ function keepQuestion(view) {
     // (on an empty card it becomes the first line)
     const p = currentParagraph(view.state);
     const insert = `${!p.text.trim() ? "" : p.text.endsWith("\n") ? "\n" : "\n\n"}> [!q] ${w.data.question}\n`;
-    view.dispatch({ changes: { from: p.to, insert }, selection: { anchor: p.to + insert.length }, effects: setWhisper.of(null),
+    const put = piece(view.state, insert, !p.text.trim());
+    view.dispatch({ changes: { from: p.to, insert: put.text }, selection: { anchor: p.to + put.text.length }, effects: [...put.effect(p.to), setWhisper.of(null)],
       scrollIntoView: true, userEvent: "input" });
   } else view.dispatch({ effects: setWhisper.of(null) });
   return true;
@@ -999,11 +1002,11 @@ function answeredQuestion(view, r) {
   if (r.followed) return null;
   const doc = view.state.doc;
   for (let n = doc.lines; n >= 1; n--) {
-    const m = /^>\s*\[!q\]\s?(.*)$/i.exec(doc.line(n).text);
+    const m = /^>\s*\[!q\]\s?(.*)$/i.exec(mdLine(view.state, n));
     if (!m) continue;
     if (!r.asked.includes(m[1].trim())) return null;
     const lines = [];
-    for (let k = n + 1; k <= doc.lines && !/^#{1,3}\s/.test(doc.line(k).text); k++) lines.push(shownText(doc.line(k).text));
+    for (let k = n + 1; k <= doc.lines && !/^#{1,3}\s/.test(doc.line(k).text); k++) lines.push(shownText(mdLine(view.state, k)));
     const answer = lines.join("\n").trim();
     return (answer.match(/[\p{L}\p{N}']+/gu) || []).length >= 8 ? { question: m[1].trim(), answer } : null;
   }
@@ -1833,6 +1836,7 @@ Vim.mapCommand("<C-f>", "motion", "pageMove", { forward: true, full: true });
 Vim.mapCommand("<C-b>", "motion", "pageMove", { forward: false, full: true });
 vimLineKeys();           // (before the block's, which are for a block only)
 vimBlockKeys();
+vimLooks();              // (around the others: it sees each command whole)
 vimFormatKeys();         // in visual mode Ctrl-b and Ctrl-i are bold and italic
 
 // A kept question, a feeling or memory band, a table, a photo or a pause can't be typed after on its own line: when
@@ -2093,12 +2097,13 @@ function addEntry(day, text, time, labels) {
     if (ev.target.closest(".cm-editor")) return;
     ev.preventDefault(); putCursor(card.view, "end");
   });
-  const card = { day, el, time };
+  const card = { day, el, time }, { doc, styles } = openMd(text);
   const view = new EditorView({
     parent: el,
     state: EditorState.create({
-      doc: text,
+      doc,
       extensions: [
+        styles, styling,
         blockKeys,
         slashKeys,
         formatKeys,
@@ -2131,7 +2136,7 @@ function addEntry(day, text, time, labels) {
         // to show what is selected, and the cursor gets the diary's colour in both themes.
         drawSelection({ cursorBlinkRate: 1100 }),
         fullSelection,      // the selection itself, drawn line-tall (CodeMirror's own selection layer is hidden in CSS)
-        history(),
+        undoSteps(),
         baseKeys.of(baseKeymap()),
         EditorView.lineWrapping,
         // moving the cursor keeps its line clear of the top fade and of the footer
@@ -2175,7 +2180,7 @@ function addEntry(day, text, time, labels) {
             }, 0);
           }
           if (u.selectionSet && !u.docChanged && !u.transactions.some((t) => t.isUserEvent("select.pointer"))) followMove(u.view, u.state.selection.main.head > u.startState.selection.main.head);
-          if (!u.docChanged) return;
+          if (!changed(u)) return;
           if (atCaret(u)) followLine(u.view);
           keySound();
           showNewEntryLink(day); wrote(day);
@@ -2398,7 +2403,7 @@ async function openDayAt(date, lineText) {
   for (const e of c.entries) {
     const doc = e.view.state.doc;
     for (let n = 1; n <= doc.lines; n++) {
-      if (doc.line(n).text !== lineText) continue;
+      if (mdLine(e.view.state, n) !== lineText) continue;
       if (date !== dateShown) turnSound();
       move.jumped(c.el, null);
       stopGlide(false);
@@ -2412,6 +2417,7 @@ async function openDayAt(date, lineText) {
 }
 // What the blocks (photos, quotes, links, tags; src/blocks.js) need from the page.
 Object.assign(blocksHost, {
+  hasCode,
   dateOf: (view) => cardOf(view)?.date || null,
   today: () => today || localToday(),
   remeasure: () => { for (const v of allViews()) v.requestMeasure(); rebuildRailSoon(); },
@@ -2451,7 +2457,8 @@ function shownText(line) {
   if (m) { t = t.slice(m[0].length); if (m[1].toLowerCase() === "memory") t = t.replace(/\d{4}-\d{2}-\d{2}/, ""); }
   if (/^-{3,}\s*$/.test(t) || ENTRY.test(t)) return "";
   t = t.replace(TASK, "").replace(LIST, "").replace(/^#{1,3}\s+/, "").replace(NOTE, "");
-  return unmarked(t, linkSpans(t)).replace(/\*\*|__|~~|`/g, "").replace(/(^|[^\w*])[*_](?=\S)|(?<=\S)[*_](?![\w*])/g, "$1");
+  t = hideSigns(t);
+  return showSigns(unmarked(t, linkSpans(t)).replace(/\*\*|__|~~|`/g, "").replace(/(^|[^\w*])[*_](?=\S)|(?<=\S)[*_](?![\w*])/g, "$1"));
 }
 // the AI's state has its own ember in the footer; the status names it only when there is no ember to show
 const wordsToday = () => `${wordsSaid(wordsOf(cards.get(today)))} today`;
@@ -2775,6 +2782,7 @@ function showLook() {
 }
 // chosen in another window of the diary: it changes here too
 addEventListener("storage", (e) => { if (["diary.style", "diary.theme", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.bydate", MOTION_KEY].includes(e.key)) showLook(); });
+addEventListener("storage", (e) => { if (e.key === MARKS_KEY) applyMarks(); });
 const LINES = "<i style=width:70%></i><i style=width:90%></i><i style=width:55%></i>";
 const PREVIEW = { auto: `<span class=lp>${LINES}</span><span class=dp>${LINES}</span>`, light: `<span class=lp>${LINES}</span>`, dark: `<span class=dp>${LINES}</span>` };
 // The styles' small pictures: a page of cards, and the set in the colours of its glow (.set-pv, static/terminal.css)
@@ -3963,7 +3971,7 @@ const keptPage = kept({
       { key: "Ctrl-n", run: emacsLine(true) },
       { key: "Ctrl-p", run: emacsLine(false) },
     ])),
-    vimKeys.of(keyExt()), drawSelection({ cursorBlinkRate: 1100 }), fullSelection, history(), baseKeys.of(baseKeymap()), EditorView.lineWrapping,
+    vimKeys.of(keyExt()), drawSelection({ cursorBlinkRate: 1100 }), fullSelection, styling, undoSteps(), baseKeys.of(baseKeymap()), EditorView.lineWrapping,
     EditorView.theme({      // (as a day's card)
       "&": { backgroundColor: "transparent", fontSize: "var(--size)" },
       ".cm-scroller": { fontFamily: "var(--text)", lineHeight: "var(--lh)", overflow: "visible" },

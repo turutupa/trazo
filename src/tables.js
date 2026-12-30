@@ -686,9 +686,9 @@ export function insertTable(view, from, to) {
   const rest = doc.sliceString(to, line.to);
   const next = line.number < doc.lines ? doc.line(line.number + 1).text : "";
   let text = lines.join("\n");
-  if (rest.trim()) text += `\n\n${rest.trimStart()}`;
+  if (rest.trim()) text += "\n\n";
   else if (next.trim()) text += "\n";
-  view.dispatch({ changes: { from, to: rest.trim() ? line.to : to, insert: text }, selection: { anchor: from },
+  view.dispatch({ changes: { from, to: rest.trim() ? line.to - rest.trimStart().length : to, insert: text }, selection: { anchor: from },
     annotations: tableEdit.of(true), userEvent: "input", scrollIntoView: true });
   const go = () => {
     const t = at(tablesOf(view.state), from);

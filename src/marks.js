@@ -10,15 +10,13 @@ const blank = (c) => c === undefined || /\s/.test(c);
 // `links` are the line's links (linkSpans); their addresses are never marks. While someone writes at `at`, a mark closes
 // there after a space too, or the bold would go off between any two words.
 export function parseMarks(text, links = [], at = -1) {
-  const code = [], spans = [], runs = [];
-  for (const m of text.matchAll(/`[^`\n]+`/g)) {
-    const a = m.index, z = a + m[0].length;
-    if (!links.some((l) => a < l.to && z > l.from)) code.push({ a, z });
-  }
+  const { code, escapes } = codeAndEscapes(text, links), spans = [], runs = [];
   const solid = [...code, ...links.map((l) => ({ a: l.from, z: l.to }))].sort((x, y) => x.a - y.a);
-  for (let i = 0, s = 0; i < text.length;) {
+  for (let i = 0, s = 0, e = 0; i < text.length;) {
     while (solid[s] && solid[s].z <= i) s++;
     if (solid[s] && solid[s].a <= i) { i = solid[s].z; continue; }
+    while (escapes[e] && escapes[e].a < i) e++;
+    if (escapes[e]?.a === i) { i += escapes[e].n + (escapes[e].letter ? 1 : 0); continue; }
     const c = text[i];
     if (c !== "*" && c !== "_" && c !== "~") { i++; continue; }
     let j = i + 1;
@@ -40,9 +38,37 @@ export function parseMarks(text, links = [], at = -1) {
     }
     if (r.opens && r.hi > r.lo) open.push(r);
   }
-  return { spans, code };
+  return { spans, code, escapes };
 }
-const size = (o, r) => Math.min(2, o.hi - o.lo, r.hi - r.lo);
+// Where the pieces of code are, and the backslashes that stand right before a sign a mark could be made of: { a, n: how
+// many they are, letter: the sign after them is a letter }. An odd number of them makes the sign a letter; two of them are
+// one that is shown. Everywhere else, and in code and links, a backslash is a letter like any other.
+function codeAndEscapes(text, links) {
+  const code = [], escapes = [], ticks = text.includes("`");
+  if (!ticks && !text.includes("\\")) return { code, escapes };
+  for (let i = 0, l = 0, from = 0; i < text.length; i++) {
+    while (links[l] && links[l].to <= i) l++;
+    const c = text[i], inLink = links[l] && links[l].from <= i;
+    if (c === "\\" && !inLink) {
+      let j = i + 1;
+      while (text[j] === "\\") j++;
+      if (escapable(text[j], text[j + 1])) {
+        const letter = (j - i) % 2 === 1;
+        escapes.push({ a: i, n: j - i, letter });
+        i = letter ? j : j - 1;
+      } else i = j - 1;
+    } else if (c === "`" && i >= from) {
+      const z = text.indexOf("`", i + 1) + 1;
+      if (!z) { from = text.length; continue; }
+      if (z === i + 2) continue;
+      if (links.some((k) => i < k.to && z > k.from)) from = z; else { code.push({ a: i, z }); i = z - 1; }
+    }
+  }
+  return { code, escapes };
+}
+// (one ~ alone is never a mark)
+export const escapable = (c, next) => c === "*" || c === "_" || c === "`" || (c === "~" && next === "~");
+const size =(o, r) => Math.min(2, o.hi - o.lo, r.hi - r.lo);
 function pairs(text, o, r) {
   if (o.c !== r.c) return false;
   const n = size(o, r);
@@ -78,6 +104,11 @@ export function markPieces(text, links, at) {
   }
   return out;
 }
+// A sign with a backslash before it is a letter, and shown without: put out of the way while marks are taken out of a text
+// in other ways than parseMarks', and then back. (server.py, first_words, does the same)
+const SIGNS = "*_~`";
+export const hideSigns = (text) => text.replace(/\\([*_~`])/g, (_, c) => String.fromCharCode(0xe000 + SIGNS.indexOf(c)));
+export const showSigns = (text) => text.replace(/[\ue000-\ue003]/g, (c) => SIGNS[c.charCodeAt(0) - 0xe000]);
 // The text without its marks.
 export function unmarked(text, links) {
   let out = "", at = 0;

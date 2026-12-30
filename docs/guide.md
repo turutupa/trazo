@@ -43,7 +43,30 @@ Each day is a markdown file, `DIARY_DIR/YYYY/YYYY-MM-DD.md`. The pieces:
 | `> The river is everywhere…` / `> — Hesse, Siddhartha` | a quote: someone else's words behind a fine rule, the source under it |
 | `https://…` or `[the tide tables](https://…)` | a link, shown as its site (`theguardian.com ↗`) or your own words |
 | `#walks` | a tag |
-| `**bold**`, `*italic*`, `~~struck~~`, `` `code` `` | **bold**, *italic*, ~~struck~~ and `code`; the marks show only around the words your cursor is in (`Ctrl+B`, `Ctrl+I`: see Keys) |
+| `**bold**`, `*italic*`, `~~struck~~`, `` `code` `` | **bold**, *italic*, ~~struck~~ and `code`; the marks go as soon as you type the one that closes them (see "Writing without marks" below) |
+
+**Writing without marks.** You type markdown, the page shows what it means, and the file keeps the markdown. `# ` is a
+heading as soon as you type the space, `~ ` the note under the date, `> ` a quote. `**hey**` turns bold as you write the last
+star, and the letter after it is plain again. If you meant the stars themselves, press Backspace right away, or `Ctrl+Z`:
+they come back as letters. (In vim the first `u` gives them back, the second takes the insert away.)
+
+The cursor stays in the words. Backspace before the first of them makes a heading, a quote or a feeling plain text, and
+another mark typed there changes it: `## ` in front of a large heading makes it a medium one. A pause is one thing to stand
+on, like a photo: Delete or Backspace takes it away (vim: `x` or `dd`), and what you type goes on a line under it.
+
+`Ctrl+B` and `Ctrl+I` are for the words you selected, the word the cursor is in, or what you write next. For that the
+cursor turns a little heavier (bold) or leans (italic), and Backspace before the first letter turns it back.
+
+A few signs stay in sight. In code, between two backticks or between two lines of ```` ``` ````, every sign is a letter, also
+while the code is still being written. When bold words come to the start of a line, where they would read as a time, a title
+or a bullet, their marks show, so that they stay words. A line of more than 20,000 letters shows all of its marks.
+
+A line you do not touch is saved exactly as it was written, `_so_` or `*so*`. A sign that is meant as a letter gets a `\`
+before it in the file where it would be read as a mark. What you copy is markdown, and markdown you paste is shown as what it
+means, except in code and in tables.
+
+To see the marks while you write, set Settings → Text → "Show marks" to "Near the cursor": those of the line, and those
+around the words, that your cursor is in then show, faint, and so does a `\` before a sign.
 
 **A new paragraph** is one Enter: the cursor goes to a line with the paragraph gap already over it, and its first letter
 moves nothing. Each further Enter goes down again, and Backspace takes them back one by one. (An empty line left between
@@ -59,14 +82,6 @@ side), Replace…, Copy image, Show in folder and Remove photo. A photo taken ou
 `DIARY_DIR/.trash/<day>/` at once (undo brings it straight back), and from there to the system's trash (the Recycle
 Bin on Windows, the desktop trash on Linux) the next time the diary starts; where there is no trash it stays in
 `DIARY_DIR/.trash`.
-
-**Marks.** The signs you type at the start of a line are never shown: `# ` turns into a heading as soon as you type the
-space, `~ ` into the note under the date, `> ` into a quote, and a "Feeling" keeps its label while you write in it. The
-file keeps them. The cursor stays in the words, and Backspace before the first of them makes the line plain text again
-(Ctrl+Z brings it back). Another mark typed there changes the line: `## ` in front of a large heading makes it a medium
-one. A pause is one thing to stand on, like a photo: Delete or Backspace takes it away (vim: `x` or `dd`), and what you
-type goes on a line under it. If you would rather see the signs on the line you are in, set Settings → Text → "Show
-marks" to "Near the cursor".
 
 **Private days.** A line `> [!private]` anywhere in the day, in any of its entries, keeps all of that day from the AI.
 Small differences in how it is written do not matter: `>[!private]` or `> [!Private]` count too, and the line shows its
@@ -84,8 +99,8 @@ cursor passes over a link in one step, and Backspace right after it takes it awa
 is one letter, so `x` deletes it and `cw` writes in its place. `Ctrl+.` on it (vim: `g.`), or Edit in the note that shows
 when the mouse rests on it, opens a small box with its words and its address: Enter keeps them, Esc leaves it as it was.
 What you type turns into a link when you go on, with a space or by moving away; an address you paste is one at once.
-Pasting an address over selected words makes `[words](https://…)`. A word written right after an address does not become part of it: the file then has the link
-as `[site](https://…)`.
+Pasting an address over selected words makes `[words](https://…)`. A word written right after an address does not become
+part of it: the file then has the link as `[site](https://…)`.
 
 **Tags.** `#` and a word (not a number, and not `# ` with a space) is a tag. Click it (or `Ctrl+Enter` / `gx` on it)
 and the page shows only the days that carry it, each reduced to the lines with the tag, newest first. ↑ ↓ (or j k)
@@ -234,7 +249,7 @@ across the card), and keeps up with a held key. Scrolling and changes of font st
 reduced motion set in the system.
 
 "Show marks" (Settings → Text) is Never, the default, or "Near the cursor": then the `#` of a heading, the `>` of a quote,
-a pause's dashes and a link's address show, faint, on the line you are in.
+a pause's dashes, a link's address and the stars around bold words show, faint, where your cursor is.
 
 Settings → The quiet AI shows the models as a row of candles: the taller the flame, the more
 thoughtful the questions (set by hand from model size and public tests). Picking a candle only shows it; nothing
@@ -359,7 +374,7 @@ editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
 | `Ctrl+Y` / `Ctrl+E` | keep / let go of the AI's question while its bubble is open (otherwise they do what they always do) |
 | `Ctrl+,` | open Settings (text, keys, model, idle time, look) |
 | `/` at a line start | the menu of pieces (headings, lists, feelings, memories, photos, tables…) |
-| `Ctrl+B`, `Ctrl+I`, `Ctrl+Shift+X` | bold, italic, struck: the selected words or the word under the cursor, and the same key takes it off again. On empty space it opens a pair to write in, and pressed at the end of the words it steps out of it. Vim: in insert and visual mode (`.` and `gv` work; in normal mode `Ctrl+B` and `Ctrl+I` stay vim's). Emacs: `M-o b`, `M-o i` and `Ctrl+Shift+X` |
+| `Ctrl+B`, `Ctrl+I`, `Ctrl+Shift+X` | bold, italic, struck: the selected words or the word under the cursor, and the same key takes it off again. On empty space, or at the end of the words, it changes how the next letters look, and moving away forgets it. Vim: in insert and visual mode (`.` and `gv` work; in normal mode `Ctrl+B` and `Ctrl+I` stay vim's). Emacs: `M-o b`, `M-o i` and `Ctrl+Shift+X` |
 | `Ctrl+Shift+L` | change the list under the cursor: bullets, numbers, letters or tasks |
 | `Ctrl+.` | the ⋯ menu of the block under the caret (a table or a photo), or the words and address of the link there; vim: `g.` too |
 | `Ctrl+Enter` | open the link or the tag under the caret; vim: `gx` |

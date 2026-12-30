@@ -6,6 +6,7 @@
 // at a time (GET /api/dates?month=), or from the page itself for a day it has loaded. Going to a day is the page's own
 // far jump (host.go), which lands on a day years back without loading the days between.
 import { Vim } from "@replit/codemirror-vim";
+import { hideSigns, showSigns } from "./marks.js";
 
 const DAY = 864e5, ms = (iso) => Date.parse(iso + "T12:00Z"), isoOf = (t) => new Date(t).toISOString().slice(0, 10), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -21,9 +22,9 @@ export function firstWords(text) {
     if (!s || /^@ ?\d{1,2}:\d{2}$/.test(s) || /^(\||!\[|---)/.test(s)) continue;
     s = s.replace(/^(#+\s+|>\s*|~(?!~)\s*|- \[.\]\s*|[-*+]\s+|\d{1,3}[.)]\s+)/, "");
     if (!s || s.startsWith("[!")) continue;
-    s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|~~|`/g, "")
+    s = hideSigns(s).replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|~~|`/g, "")
       .replace(/(^|[^\w*])[*_](?=\S)|(?<=\S)[*_](?![\w*])/g, "$1").trim();
-    if (s) return s.slice(0, 200);
+    if (s) return showSigns(s).slice(0, 200);
   }
   return "";
 }

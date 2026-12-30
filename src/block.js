@@ -9,6 +9,8 @@ import { EditorView, ViewPlugin, keymap } from "@codemirror/view";
 import { EditorSelection, EditorState, Prec, StateEffect, StateField, Transaction } from "@codemirror/state";
 import { deleteCharBackward, deleteCharForward, deleteGroupBackward, insertNewline, isolateHistory, undo } from "@codemirror/commands";
 import { CodeMirror, Vim, getCM } from "@replit/codemirror-vim";
+import { cutLook, effectsIn, isClean, joinLooks, likeGone, putLook, relook } from "./styles.js";
+import { lookIn, noteRead } from "./registers.js";
 
 const P = CodeMirror.Pos;             // vim's places: { line, ch }
 
@@ -37,10 +39,11 @@ const writing = StateField.define({
     return tr.selection ? { ...v, over: true } : v;
   },
 });
-// All that is written until Escape is one step for undo, together with what c took out.
+// All that is written until Escape is one step for undo, together with what c took out. (Marks that turn into a style are
+// one of their own, as everywhere: Backspace gives just those back.)
 const oneStep = EditorState.transactionFilter.of((tr) => {
   const v = tr.startState.field(writing, false);
-  if (!tr.docChanged || !(v?.typed || v?.filled) || v.over || !(tr.isUserEvent("input") || tr.isUserEvent("delete"))) return tr;
+  if (!tr.docChanged || !(v?.typed || v?.filled) || v.over || !(tr.isUserEvent("input") || tr.isUserEvent("delete")) || tr.isUserEvent("input.mark")) return tr;
   return { changes: tr.changes, selection: tr.selection, effects: tr.effects, scrollIntoView: tr.scrollIntoView, userEvent: "input.type.compose" };
 });
 // A block passes over the lines that are not words, and no cursor or selection ends inside an emoji.
@@ -72,7 +75,7 @@ const noHalves = EditorState.transactionFilter.of((tr) => {
   if (!broken) return tr;
   const next = tr.startState.changes(changes), back = tr.changes.invertedDesc, at = (p) => next.mapPos(back.mapPos(p, 1), 1);
   return { changes: next, selection: tr.selection && EditorSelection.create(tr.newSelection.ranges.map((r) => EditorSelection.range(at(r.anchor), at(r.head))), tr.newSelection.mainIndex),
-    effects: tr.effects, scrollIntoView: tr.scrollIntoView, userEvent: tr.annotation(Transaction.userEvent) };
+    effects: effectsIn(tr, next), scrollIntoView: tr.scrollIntoView, userEvent: tr.annotation(Transaction.userEvent) };
 });
 const oneCursor = EditorView.updateListener.of((u) => {
   if (!several(u.state)) return;
@@ -136,14 +139,14 @@ function rowsOf({ state }, { top, bottom, left, right }) {
   }
   return rows;
 }
-const textOf = (view, rows) => rows.map((r) => view.state.sliceDoc(r.from, r.to)).join("\n");
+const textOf = (view, rows) => noteRead(view.state, rows.map((r) => [r.from, r.to]));
 // (the package forgets that it was a block when it goes to a register with a name, and p would split the line)
 function keep(name, act, text) {
   const registers = Vim.getRegisterController();
   registers.pushText(name, act, text, false, true);
   if (name && name !== "_") registers.unnamedRegister.setText(registers.getRegister(name).toString(), false, true);
 }
-const step = (view, changes) => view.dispatch({ changes, userEvent: "input", annotations: isolateHistory.of("before") });
+const step = (view, changes, effects = []) => view.dispatch({ changes, effects, userEvent: "input", annotations: isolateHistory.of("before") });
 const spaces = (n) => " ".repeat(Math.max(n, 0));
 
 // Insert mode with a cursor at each spot. Vim is sent an i, and told to forget it: . repeats the block's own command.
@@ -154,6 +157,7 @@ function writeAt(cm, spots, info) {
   Object.assign(vim, { lastEditInputState, lastEditActionCommand });
   Vim.getVimGlobalState_().macroModeState.lastInsertModeChanges.visualBlock = 0;
   view.dispatch({ selection: EditorSelection.create(spots.map((p) => EditorSelection.cursor(p)), 0), effects: startWriting.of(info), scrollIntoView: true });
+  if (info.act === "change") likeGone(view);
 }
 Vim.defineOperator("cwBlock", (cm, args) => {
   const view = cm.cm6, box = boxOf(view, cm.state.vim.sel), { act } = args;
@@ -203,12 +207,12 @@ Vim.defineMotion("cwRight", (cm, head, args, vim) =>
 // go into every line of it, as in vim.
 Vim.defineAction("cwPut", (cm, args, vim) => {
   const view = cm.cm6, registers = Vim.getRegisterController(), reg = registers.getRegister(args.registerName);
-  const { blockwise, linewise } = reg, text = host.times(reg.toString(), blockwise ? 1 : args.repeat);
+  const { blockwise, linewise } = reg, look = isClean(view.state) && lookIn(reg), text = host.times(reg.toString(), blockwise ? 1 : args.repeat);
   let at = cm.getCursor(), begun = false;
-  const change = (changes) => {        // all of it is one step for undo
+  const change = (changes, effects) => {        // all of it is one step for undo
     changes = view.state.changes(changes);
     if (changes.empty) return;
-    if (begun) view.dispatch({ changes, userEvent: "input.type.compose" }); else step(view, changes);
+    if (begun) view.dispatch({ changes, effects, userEvent: "input.type.compose" }); else step(view, changes, effects);
     begun = true;
   };
   if (!text) return;
@@ -237,18 +241,31 @@ Vim.defineAction("cwPut", (cm, args, vim) => {
   } else if (!blockwise) change({ from: cm.indexFromPos(at), insert: text });
   else {
     const pieces = text.split("\n"), width = Math.max(...pieces.map((s) => s.length)), { doc } = view.state, changes = [];
-    let below = "";
+    let below = "", next = 0, past = 0;
+    // (how each line of the column looks, where it comes to lie in the new text; room: the blanks at a line's end are not put in)
+    // (`words` are s and its blanks args.repeat times over, or what host.times made of that)
+    const looks = [], dressed = (s, words, from, start, room) => {
+      if (!look || room <= 0) return;
+      const once = joinLooks(cutLook(look, from, from + s.length), { text: spaces(width - s.length), runs: [], lines: [] });
+      looks.push(putLook(cutLook(relook(Array(args.repeat).fill(once).reduce(joinLooks), words), 0, room), start));
+    };
     pieces.forEach((s, i) => {
+      const from = next;
+      next += s.length + 1;
       const words = host.times(s.padEnd(width), args.repeat), n = at.line + 1 + i;
-      if (n > doc.lines) { below += `\n${(spaces(at.ch) + words).trimEnd()}`; return; }
+      if (n > doc.lines) { dressed(s, words, from, doc.length + past + below.length + 1 + at.ch, words.trimEnd().length); below += `\n${(spaces(at.ch) + words).trimEnd()}`; return; }
       const line = doc.line(n);
       if (!host.ownWords(view.state, line)) return;
       const ch = Math.max(at.ch, host.textFrom(line)), l = host.linkIn(line, ch);
       if (ch < line.length) changes.push({ from: line.from + (l ? l.to : ch), insert: words });
       else if (words.trim()) changes.push({ from: line.to, insert: spaces(at.ch - line.length) + words.trimEnd() });
+      else return;
+      const { from: put, insert } = changes.at(-1), end = ch >= line.length;
+      dressed(s, words, from, put + past + (end ? Math.max(0, at.ch - line.length) : 0), end ? words.trimEnd().length : words.length);
+      past += insert.length;
     });
     if (below) changes.push({ from: doc.length, insert: below });
-    change(changes);
+    change(changes, looks);
   }
   cm.setCursor(at);
 });

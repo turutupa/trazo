@@ -14,7 +14,7 @@ import { beingWritten, hiddenIn, lineExtensions, linkAt as linkHere, wholeLink }
 import { closeLinkBox, editLink } from "./linkbox.js";
 
 // The app fills this in at start: dateOf(view), toast(msg), openDayAt(date, lineText), shownText(line),
-// longDate(d), today(), usesVim(), keysMode(), remeasure(), daysEl.
+// longDate(d), today(), usesVim(), keysMode(), remeasure(), daysEl, hasCode(state, from, to).
 export const host = {};
 
 const ICON = {
@@ -449,25 +449,23 @@ function quoteBackspace(view) {
 
 // ---------------- links ----------------
 const MDLINK = /(?<!!)\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
-const BARE = /\bhttps?:\/\/[^\s<>"'`]+/g;
-const GLUED = /https?:\/\/[^\s<>"'`]+/g;        // (with marks never shown: the space before a link taken away does not bring its address out)
+const BARE = /\bhttps?:\/\/[^\s<>"'`\\]+/g;         // (a \ is no part of it: it may stand before a sign, see marks.js)
+const GLUED = /https?:\/\/[^\s<>"'`\\]+/g;         // (with marks never shown: the space before a link taken away does not bring its address out)
 // Every link in a line of text: { from, to, url, label, named } (offsets in the line).
-export function linkSpans(text) {
+export function linkSpans(text, clean = cleanMarks()) {
   const out = [];
   MDLINK.lastIndex = 0;
   for (let m; (m = MDLINK.exec(text));) out.push({ from: m.index, to: m.index + m[0].length, url: m[2], label: m[1], named: true });
-  const clean = cleanMarks(), bare = clean ? GLUED : BARE;
+  // (a bare address ends where a named link begins)
+  for (const { from, to } of out) text = text.slice(0, from) + " ".repeat(to - from) + text.slice(to);
+  const bare = clean ? GLUED : BARE;
   bare.lastIndex = 0;
   for (let m; (m = bare.exec(text));) {
-    const over = clean && out.find((s) => s.named && m.index > s.from && m.index < s.to);
-    if (over) { bare.lastIndex = over.to; continue; }     // (that link's own address; another may stand right after it)
-    const next = clean && out.find((s) => s.named && s.from > m.index && s.from < m.index + m[0].length);      // (it ends where a named link begins)
-    if (next) bare.lastIndex = next.from;
-    let url = next ? text.slice(m.index, next.from) : m[0];
+    let url = m[0];
     // trailing punctuation (and a closing ** or ~~) belongs to the sentence; a closing bracket only when the address has no opening one
     while (/[.,;:!?'")\]*~]$/.test(url) && !(url.endsWith(")") && (url.match(/\(/g) || []).length >= (url.match(/\)/g) || []).length)) url = url.slice(0, -1);
     const from = m.index, to = from + url.length;
-    if (to - from > 8 && !out.some((s) => from < s.to && to > s.from)) out.push({ from, to, url, label: siteName(url), named: false });
+    if (to - from > 8) out.push({ from, to, url, label: siteName(url), named: false });
   }
   return out.sort((a, b) => a.from - b.from);
 }
@@ -682,7 +680,7 @@ const blockEvents = EditorView.domEventHandlers({
     if (files.some(isImage)) { e.preventDefault(); addPhotos(view, files); return true; }
     // a link pasted over selected words names it: [words](https://…)
     const text = (e.clipboardData?.getData("text/plain") || "").trim(), sel = view.state.selection.main;
-    if (/^https?:\/\/\S+$/.test(text) && !sel.empty && view.state.selection.ranges.length === 1) {
+    if (/^https?:\/\/\S+$/.test(text) && !sel.empty && view.state.selection.ranges.length === 1 && !host.hasCode(view.state, sel.from, sel.to)) {
       // (the mark at the line's start is none of its words, and stays)
       const line = view.state.doc.lineAt(sel.from), from = cleanMarks() ? Math.max(sel.from, Math.min(sel.to, line.from + hiddenIn(line.text).lead)) : sel.from;
       let words = view.state.sliceDoc(from, sel.to);
