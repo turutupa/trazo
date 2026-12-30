@@ -64,6 +64,13 @@ one. A pause is one thing to stand on, like a photo: Delete or Backspace takes i
 type goes on a line under it. If you would rather see the signs on the line you are in, set Settings → Text → "Show
 marks" to "Near the cursor".
 
+**Private days.** A line `> [!private]` anywhere in the day, in any of its entries, keeps all of that day from the AI.
+Small differences in how it is written do not matter: `>[!private]` or `> [!Private]` count too, and the line shows its
+lock whenever it counts. No key takes it away in passing: Backspace, Delete, joining lines, `dw`, `dG` or a `:` command
+leave it where it is, and a note says so. To open the day again, type `/private` and choose "Make readable again", or
+delete that line on purpose (select all of it and press Delete; vim: `dd`, or `V` and `d`). With "Near the cursor" the
+line is text like any other while you are in it, and can be edited away.
+
 **Quotes.** A line starting `> ` is a quote, behind a fine rule. Enter continues the quote; Enter on an empty line of it
 ends it.
 
@@ -72,8 +79,8 @@ ends it.
 cursor passes over a link in one step, and Backspace right after it takes it away whole (Ctrl+Z brings it back); to vim it
 is one letter, so `x` deletes it and `cw` writes in its place. `Ctrl+.` on it (vim: `g.`), or Edit in the note that shows
 when the mouse rests on it, opens a small box with its words and its address: Enter keeps them, Esc leaves it as it was.
-What you type turns into a link when you go on, with a space or by moving away. Pasting an address over selected words
-makes `[words](https://…)`. A word written right after an address does not become part of it: the file then has the link
+What you type turns into a link when you go on, with a space or by moving away; an address you paste is one at once.
+Pasting an address over selected words makes `[words](https://…)`. A word written right after an address does not become part of it: the file then has the link
 as `[site](https://…)`.
 
 **Tags.** `#` and a word (not a number, and not `# ` with a space) is a tag. Click it (or `Ctrl+Enter` / `gx` on it)
