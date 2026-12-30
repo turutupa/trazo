@@ -5,7 +5,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 const [exe, address] = process.argv.slice(2), wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const cases = JSON.parse(fs.readFileSync(0, "utf8")), profile = fs.mkdtempSync(path.join(os.tmpdir(), "candlewick-screens-"));
+const cases = JSON.parse(fs.readFileSync(0, "utf8")), profile = fs.mkdtempSync(path.join(os.tmpdir(), "trazo-screens-"));
 const browser = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--password-store=basic",
   ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore", detached: process.platform !== "win32" });
 async function stop(failed) {
@@ -16,7 +16,7 @@ async function stop(failed) {
 }
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop(signal));
 browser.on("error", stop);
-setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.CANDLEWICK_PAGE_SECONDS || 280));
+setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.TRAZO_PAGE_SECONDS || 280));
 
 const KINDS = ["soft", "retro", "shelter", "monitor"], GLOWS = ["amber", "copper", "cream", "green"];
 // in the page: what of a screen is there, where the letters stand, and where everything that moves is

@@ -177,7 +177,7 @@ class ByTheDateInThePage(unittest.TestCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        env = {**os.environ, "DIARY_DIR": str(diary), "CANDLEWICK_HOME": f"{cls.tmp.name}/home", "PORT": str(port), "HOST": "127.0.0.1",
+        env = {**os.environ, "DIARY_DIR": str(diary), "TRAZO_HOME": f"{cls.tmp.name}/home", "PORT": str(port), "HOST": "127.0.0.1",
                "LLM_URL": "http://127.0.0.1:9/v1/chat/completions"}
         server = subprocess.Popen([sys.executable, "-B", "server.py"], cwd=app, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.addClassCleanup(lambda: (server.kill(), server.wait()))

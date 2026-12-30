@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "url";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-export const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "candlewick-saver-"));
+export const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "trazo-saver-"));
 const children = [];
 export function cleanup() {
   for (const c of children) { try { if (process.platform === "win32") c.kill(); else process.kill(-c.pid, "SIGKILL"); } catch { /* gone */ } }
@@ -47,7 +47,7 @@ export const freePort = () => new Promise((r) => { const s = net.createServer();
 
 export async function startServer(app, diary, home = path.join(TMP, "home-" + Math.random().toString(36).slice(2))) {
   const port = await freePort();
-  const env = { ...process.env, DIARY_DIR: diary, CANDLEWICK_HOME: home, PORT: String(port), HOST: "127.0.0.1", LLM_URL: "http://127.0.0.1:9/v1/chat/completions" };
+  const env = { ...process.env, DIARY_DIR: diary, TRAZO_HOME: home, PORT: String(port), HOST: "127.0.0.1", LLM_URL: "http://127.0.0.1:9/v1/chat/completions" };
   const proc = spawn(process.env.PYTHON || "python3", ["-B", "server.py"], { cwd: app, env, stdio: "ignore", detached: process.platform !== "win32" });
   children.push(proc);
   for (let i = 0; i < 150; i++) {
@@ -58,7 +58,7 @@ export async function startServer(app, diary, home = path.join(TMP, "home-" + Ma
 }
 
 export function findBrowser() {
-  if (process.env.CANDLEWICK_BROWSER) return process.env.CANDLEWICK_BROWSER;
+  if (process.env.TRAZO_BROWSER) return process.env.TRAZO_BROWSER;
   for (const dir of (process.env.PATH || "").split(path.delimiter))
     for (const name of ["google-chrome", "chromium", "chromium-browser", "chrome"]) if (fs.existsSync(path.join(dir, name))) return path.join(dir, name);
   const pw = path.join(os.homedir(), ".cache/ms-playwright");

@@ -37,7 +37,7 @@ import path from "path";
 const [exe, address, style = "terminal", tone = "light", width = "980", seconds = "10", dpr = "2", rounds = "10", view = "", screen = ""] = process.argv.slice(2);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), TICK = 100;   // (Linux counts process time in 1/100 s)
 const GAP = 120, WINDOW = 120, SETTLE = 1000;   // ms: from one key to the next; how long after a key its cost is counted at most; after the text is set
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "candlewick-cost-"));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "trazo-cost-"));
 const browser = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--password-store=basic",
   ...(process.platform === "linux" ? ["--no-sandbox"] : []), ...(process.env.BROWSER_ARGS || "").split(" ").filter(Boolean), "about:blank"], { stdio: "ignore", detached: process.platform !== "win32" });
 async function stop(failed) {
@@ -159,9 +159,9 @@ try {
   // ---- keys
   if (+rounds > 0) {
   const paced = async (k, on, round, what) => { const t = performance.now(); await press(k, on, round, what); const left = GAP - (performance.now() - t); if (left > 0) await wait(left); };
-  // (CANDLEWICK_COST_SAME=1: motion stays off in both blocks, so that what the measure tells apart by chance alone is seen)
+  // (TRAZO_COST_SAME=1: motion stays off in both blocks, so that what the measure tells apart by chance alone is seen)
   async function block(on, round) {
-    await motion(on && !process.env.CANDLEWICK_COST_SAME);
+    await motion(on && !process.env.TRAZO_COST_SAME);
     await press("Esc"); await set(MOVE_AT); await wait(SETTLE);
     for (let i = 0; i < 6; i++) for (const k of MOVES) await paced(k, on, round, "move " + k);
     await set(TYPE_AT); await wait(SETTLE);
@@ -237,7 +237,7 @@ try {
       own: r3(n.own - o.own), forced: r3(n.forced - o.forced), rounds: per.length ? [r3(Math.min(...per)), r3(median(per)), r3(Math.max(...per))] : null },
       ...(phase && { block: blocks(phase) }) };
   };
-  if (process.env.CANDLEWICK_COST_KEYS) fs.writeFileSync(process.env.CANDLEWICK_COST_KEYS, JSON.stringify(keys));     // (every key, for a closer look)
+  if (process.env.TRAZO_COST_KEYS) fs.writeFileSync(process.env.TRAZO_COST_KEYS, JSON.stringify(keys));     // (every key, for a closer look)
   result.keys = { move: sum(GROUPS.move, "move"), type: sum(GROUPS.type, "type") };
   for (const k of MOVES) result.keys[k] = sum((x) => x === "move " + k);
   result.keys.space = sum((x) => x === "type  ");

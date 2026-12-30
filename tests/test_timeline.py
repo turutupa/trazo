@@ -1,7 +1,7 @@
 """The timeline in the page itself: a headless browser (tests/timeline.mjs) opens it by its keys and by the pointer, types
 dates, jumps to a day years back and reads on from there, in a throwaway copy of the app with made-up diaries of 9, 200
-and 1200 days. Skipped where node, its packages or a browser are missing (as test_writing.py); CANDLEWICK_BROWSER names one
-that is not found by itself, CANDLEWICK_TEST_PORT the first of three ports for the servers (free ones otherwise)."""
+and 1200 days. Skipped where node, its packages or a browser are missing (as test_writing.py); TRAZO_BROWSER names one
+that is not found by itself, TRAZO_TEST_PORT the first of three ports for the servers (free ones otherwise)."""
 import json
 import os
 import shutil
@@ -85,7 +85,7 @@ class Timeline(unittest.TestCase):
         cls.days = {9: [(y - timedelta(days=k)).isoformat() for k in (13, 11, 10, 8, 6, 5, 3, 2, 1)],
                     200: diary_days(200, seed=200), 1200: diary_days(1200, seed=1200),
                     4: [f"{y.year - 1}-11-14", f"{y.year - 1}-11-30", f"{y.year - 1}-12-14", f"{y.year - 1}-12-29"]}
-        cls.address, first = {}, int(os.environ.get("CANDLEWICK_TEST_PORT", 0))
+        cls.address, first = {}, int(os.environ.get("TRAZO_TEST_PORT", 0))
         for k, (n, days) in enumerate(cls.days.items()):
             diary = tmp / f"d{n}" / "diary"
             for d in days:
@@ -96,7 +96,7 @@ class Timeline(unittest.TestCase):
             (diary / "dates.txt").write_text(LABELS + "".join(f"{(date.fromisoformat(a) + timedelta(days=1)).isoformat()} A day off\n"
                                                               for a, b in zip(days, days[1:]) if date.fromisoformat(b) - date.fromisoformat(a) > timedelta(days=3)), encoding="utf-8")
             port = first + k if first else cls.free()
-            env = {**os.environ, "DIARY_DIR": str(diary), "CANDLEWICK_HOME": str(tmp / f"d{n}" / "home"), "PORT": str(port), "HOST": "127.0.0.1",
+            env = {**os.environ, "DIARY_DIR": str(diary), "TRAZO_HOME": str(tmp / f"d{n}" / "home"), "PORT": str(port), "HOST": "127.0.0.1",
                    "LLM_URL": "http://127.0.0.1:9/v1/chat/completions"}
             server = subprocess.Popen([sys.executable, "-B", "server.py"], cwd=app, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             cls.addClassCleanup(lambda s=server: (s.kill(), s.wait()))

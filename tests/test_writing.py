@@ -1,5 +1,5 @@
 """Vim's block mode and the bold/italic keys in the page itself: a headless browser presses the keys (tests/page.mjs), in a
-throwaway copy of the app with an empty diary. Skipped where node, its packages or a browser are missing; CANDLEWICK_BROWSER
+throwaway copy of the app with an empty diary. Skipped where node, its packages or a browser are missing; TRAZO_BROWSER
 names one that is not found by itself."""
 import json
 import os
@@ -18,7 +18,7 @@ ESBUILD = ROOT / "node_modules/esbuild/lib/main.js"
 
 
 def browser():
-    named = os.environ.get("CANDLEWICK_BROWSER")
+    named = os.environ.get("TRAZO_BROWSER")
     if named:
         return named
     for name in ("google-chrome", "chromium", "chromium-browser", "chrome", "msedge"):
@@ -133,7 +133,7 @@ class Writing(unittest.TestCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        env = {**os.environ, "DIARY_DIR": f"{cls.tmp.name}/diary", "CANDLEWICK_HOME": f"{cls.tmp.name}/home", "PORT": str(port), "HOST": "127.0.0.1",
+        env = {**os.environ, "DIARY_DIR": f"{cls.tmp.name}/diary", "TRAZO_HOME": f"{cls.tmp.name}/home", "PORT": str(port), "HOST": "127.0.0.1",
                "LLM_URL": "http://127.0.0.1:9/v1/chat/completions"}
         server = subprocess.Popen([sys.executable, "-B", "server.py"], cwd=app, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.addClassCleanup(lambda: (server.kill(), server.wait()))

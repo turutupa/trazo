@@ -6,7 +6,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 const [exe, address, diary, today] = process.argv.slice(2), wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "candlewick-lists-"));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "trazo-lists-"));
 const browser = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run",
   "--password-store=basic", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore", detached: process.platform !== "win32" });
 const out = {}, file = path.join(diary, "kept.md"), START = fs.readFileSync(file, "utf8");
@@ -18,7 +18,7 @@ async function stop(failed) {
 }
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop(signal));
 browser.on("error", stop);
-setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.CANDLEWICK_PAGE_SECONDS || 420));
+setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.TRAZO_PAGE_SECONDS || 420));
 let port;
 for (let i = 0; i < 150 && !port; i++) { await wait(100); try { port = fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch { /* not up yet */ } }
 const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === "page");

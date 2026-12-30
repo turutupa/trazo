@@ -44,7 +44,7 @@ class Base(unittest.TestCase):
         self.diary = Path(self.tmp.name) / "diary"
         self.diary.mkdir()
         os.environ["DIARY_DIR"] = str(self.diary)
-        os.environ["CANDLEWICK_HOME"] = str(Path(self.tmp.name) / "home")
+        os.environ["TRAZO_HOME"] = str(Path(self.tmp.name) / "home")
         os.environ["LLM_URL"] = "http://127.0.0.1:9/v1/chat/completions"     # never called: call_llm is mocked
         import server
         self.s = importlib.reload(server)
@@ -132,7 +132,7 @@ class Routes(Base):
 
     def on(self, diary, home):
         """The server as it starts with this diary and this home."""
-        os.environ["DIARY_DIR"], os.environ["CANDLEWICK_HOME"] = str(diary), str(home)
+        os.environ["DIARY_DIR"], os.environ["TRAZO_HOME"] = str(diary), str(home)
         self.s = importlib.reload(self.s)
         return self.s
 
@@ -421,7 +421,7 @@ class Page(unittest.TestCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        env = {**os.environ, "DIARY_DIR": str(cls.diary), "CANDLEWICK_HOME": f"{cls.tmp.name}/home", "PORT": str(port), "HOST": "127.0.0.1",
+        env = {**os.environ, "DIARY_DIR": str(cls.diary), "TRAZO_HOME": f"{cls.tmp.name}/home", "PORT": str(port), "HOST": "127.0.0.1",
                "LLM_URL": "http://127.0.0.1:9/v1/chat/completions"}
         server = subprocess.Popen([sys.executable, "-B", "server.py"], cwd=app, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.addClassCleanup(lambda: (server.kill(), server.wait()))

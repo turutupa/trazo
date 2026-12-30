@@ -66,7 +66,7 @@ html[data-style="almanac"] {
   &[data-tone="light"] .st.big { opacity: .5; }
 
   /* ---------------- the frame ----------------
-     It is the same paper as the sky, so it has the same tooth; and so has the cover the candle is lit on. */
+     It is the same paper as the sky, so it has the same tooth; and so has the cover the name is written on. */
   #opening { background-image: var(--tooth); }
   #bezel::after { content: ""; position: absolute; inset: 0; background: var(--tooth);
     clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 38px 38px, 38px calc(100% - 38px), calc(100% - 38px) calc(100% - 38px), calc(100% - 38px) 38px, 38px 38px); }

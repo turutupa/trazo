@@ -12,7 +12,7 @@ server.py's module, in a temporary folder that is removed at the end.
   ["earlier", name]                            -> the texts of the earlier versions kept of diary a's file ("kept", a date)
 Rules that can be taken out, to see that the runs find the mistake: "order" (a late write is written), "diary" (another
 diary's write is written), "opening" (a window that opens says no number), "net" (no earlier version is kept).
-CANDLEWICK_ROOT: another checkout's server.py (an older one keeps no earlier versions: "earlier" answers none).
+TRAZO_ROOT: another checkout's server.py (an older one keeps no earlier versions: "earlier" answers none).
 In the runs every version is kept (the half minute between two is none): that rule is tested in tests/test_earlier.py."""
 import importlib.util
 import json
@@ -22,10 +22,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(os.environ.get("CANDLEWICK_ROOT") or Path(__file__).resolve().parent.parent)
+ROOT = Path(os.environ.get("TRAZO_ROOT") or Path(__file__).resolve().parent.parent)
 sys.path.insert(0, str(ROOT))
-tmp = Path(tempfile.mkdtemp(prefix="candlewick-saver-", dir="/dev/shm" if os.path.isdir("/dev/shm") else None))
-os.environ["CANDLEWICK_HOME"] = str(tmp / "home")
+tmp = Path(tempfile.mkdtemp(prefix="trazo-saver-", dir="/dev/shm" if os.path.isdir("/dev/shm") else None))
+os.environ["TRAZO_HOME"] = str(tmp / "home")
 os.environ["LLM_URL"] = "http://127.0.0.1:9/v1/chat/completions"       # never called
 
 

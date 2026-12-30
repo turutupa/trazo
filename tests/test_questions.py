@@ -27,7 +27,7 @@ class Base(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.diary = Path(self.tmp.name)
         os.environ["DIARY_DIR"] = str(self.diary)
-        os.environ["CANDLEWICK_HOME"] = str(self.diary / "home")       # (earlier versions are kept there)
+        os.environ["TRAZO_HOME"] = str(self.diary / "home")       # (earlier versions are kept there)
         os.environ["LLM_URL"] = "http://127.0.0.1:9/v1/chat/completions"  # never called: call_llm is mocked
         import server
         self.s = importlib.reload(server)
@@ -289,7 +289,7 @@ class Prefs(Base):
 
 
 class Home(unittest.TestCase):
-    """The data folder moves once from its old name (~/.quiet-diary) to ~/.candlewick, models and all."""
+    """The data folder moves once from its old name (~/.quiet-diary) to ~/.trazo, models and all."""
     def setUp(self):
         import ai_engine
         self.ai = ai_engine
@@ -297,7 +297,7 @@ class Home(unittest.TestCase):
         self.home = Path(self.tmp.name)
         self.env = mock.patch.dict(os.environ, {}, clear=False)
         self.env.start()
-        os.environ.pop("CANDLEWICK_HOME", None); os.environ.pop("QD_HOME", None)
+        os.environ.pop("TRAZO_HOME", None); os.environ.pop("QD_HOME", None)
 
     def tearDown(self):
         self.env.stop(); self.tmp.cleanup()
@@ -307,18 +307,18 @@ class Home(unittest.TestCase):
         (self.home / ".quiet-diary" / "prefs.json").write_text("{}", encoding="utf-8")
         with mock.patch.object(Path, "home", return_value=self.home):
             got = self.ai._home()
-        self.assertEqual(got, self.home / ".candlewick")
+        self.assertEqual(got, self.home / ".trazo")
         self.assertTrue((got / "models").is_dir() and (got / "prefs.json").is_file())
         self.assertFalse((self.home / ".quiet-diary").exists())
 
     def test_existing_new_folder_wins(self):
-        (self.home / ".quiet-diary").mkdir(); (self.home / ".candlewick").mkdir()
+        (self.home / ".quiet-diary").mkdir(); (self.home / ".trazo").mkdir()
         with mock.patch.object(Path, "home", return_value=self.home):
-            self.assertEqual(self.ai._home(), self.home / ".candlewick")
+            self.assertEqual(self.ai._home(), self.home / ".trazo")
         self.assertTrue((self.home / ".quiet-diary").exists())   # left alone, never merged over
 
     def test_env_overrides(self):
-        os.environ["CANDLEWICK_HOME"] = str(self.home / "x")
+        os.environ["TRAZO_HOME"] = str(self.home / "x")
         self.assertEqual(self.ai._home(), self.home / "x")
 
 

@@ -137,11 +137,11 @@ export function createSlash(ctx) {
     put(view, from, to, `> [!memory] ${date}`);
     openPicker(view, view.state.doc.lineAt(from).number, date);
   }
-  // A photo comes from a file picker and goes in through window.candlewickAddPhoto (blocks.js), the same way as a
+  // A photo comes from a file picker and goes in through window.trazoAddPhoto (blocks.js), the same way as a
   // pasted one: on the cursor's line, now empty, with the caret in its caption.
   function addPhoto(view, from, to) {
     put(view, from, to, "");
-    const add = window.candlewickAddPhoto;
+    const add = window.trazoAddPhoto;
     if (typeof add !== "function") return;
     const input = document.createElement("input");
     input.type = "file"; input.accept = "image/*"; input.multiple = true;

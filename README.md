@@ -1,409 +1,137 @@
-# Candlewick
+<div align="center">
 
-Candlewick is a very small diary: one page that scrolls through your days, vim keys if you want them, a few markdown-style pieces, and a
-local AI that only ever asks a question, about one a day. It never writes for you.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/mark-dark.svg">
+  <img src="brand/mark.svg" width="120" alt="Trazo's mark: a T written in one stroke of the pen">
+</picture>
 
-## Run
+# Trazo
 
-```sh
-npm install && npm run build     # bundles the editor into static/app.js
-python3 server.py                # http://127.0.0.1:7450
+**A quiet diary for your computer. Plain files, no account, nothing leaves your machine.**
+
+*Trazo* is Spanish for the stroke a pen leaves on paper.
+
+[Get started](#get-started) · [Five looks](#five-looks) · [Keys](#keys) · [The full guide](docs/guide.md)
+
+<img src="docs/pictures/upland-light.png" width="820" alt="Trazo in the Upland look: today's entry over a row of hills at dusk, with a lit hut">
+
+</div>
+
+## Why it exists
+
+Most diary apps want something from you: a streak, a subscription, your data. Trazo is one page that scrolls through
+your days. You open it, today is there with the cursor in it, and you write.
+
+- **Your words are yours.** Every day is a markdown file in a folder you choose. Open them in any editor, back them up
+  any way you like, and keep them if you ever stop using Trazo.
+- **It stays on your machine.** No account, no cloud, no tracking. Even the fonts are part of the app.
+- **It saves by itself, carefully.** Before a save takes words out of a day, the earlier version is put aside.
+- **It never writes for you.** There is an optional AI. It runs on your own computer, and all it does is ask a
+  question now and then.
+
+## Five looks
+
+Each one comes in light and dark, and each is a place to write in, not only a set of colours.
+
+| | |
+|:---:|:---:|
+| <img src="docs/pictures/almanac-dark.png" alt="Almanac"><br>**Almanac**: an engraved plate with the evening sky, and the moon as it stood each day | <img src="docs/pictures/terminal-dark.png" alt="Terminal"><br>**Terminal**: a lit tube in amber, copper, cream or green, with real keyboard sounds if you want them |
+| <img src="docs/pictures/upland-dark.png" alt="Upland"><br>**Upland**: open sky over hills that follow the seasons, and a light in the hut after sunset | <img src="docs/pictures/loom-light.png" alt="Loom"><br>**Loom**: one long piece of cloth, with a dyed figure woven in for every date |
+| <img src="docs/pictures/modern-light.png" alt="Modern in light"><br>**Modern**: paper cards, and nothing else | <img src="docs/pictures/modern-dark.png" alt="Modern in dark"><br>**Modern**, in the evening |
+
+Sound and motion are off until you turn them on. Each look writes the opening stroke in its own material:
+
+<img src="docs/pictures/openings.png" alt="The opening screens of Modern, Terminal, Almanac, Upland and Loom">
+
+## Writing in it
+
+Type `/` at the start of a line for everything a day can hold: headings, lists, tasks, tables, photos, quotes, a feeling,
+a link to another day. It is all markdown underneath, so this:
+
+```markdown
+~ on the train, going north
+
+The fields go by like someone turning pages too fast.
+
+> [!feel] calm, a little proud
+
+- [x] call Inés back
+- [ ] the shelf, still
 ```
 
-Settings (environment variables): `DIARY_DIR` (default `~/diary`), `PORT` (7450), `HOST` (127.0.0.1).
+is a complete day, readable in any editor.
 
-The AI runs on this machine. Open Settings (`Ctrl-,` or `:settings`) and pick a model: the list
-(`catalog.json`) is rated against your graphics card and memory, one is marked recommended, and the ones that
-don't fit are grouped under "Too big for this PC". Picking one downloads it (and llama.cpp's `llama-server` on
-Windows) into `~/.candlewick`; "Cancel download" stops it and goes back to the model you had. The diary then starts `llama-server` on 127.0.0.1:7460 while it is open, and stops it when you close the diary or
-after the idle time you choose. "Off" turns the AI off.
-
-To use a model server you already run instead, set `LLM_URL` (an OpenAI-compatible `/v1/chat/completions`) and
-`LLM_MODEL`; the diary then leaves model management alone.
-
-## Writing
-
-Each day is a markdown file, `DIARY_DIR/YYYY/YYYY-MM-DD.md`. The pieces:
-
-| Type | Shows |
-|---|---|
-| `# A title`, `## A title`, `### A label` | a heading inside the day: large, medium, or a small label in capitals |
-| `- `, `1. `, `a. `, `- [ ] ` | a bulleted, numbered, lettered or task list (two more spaces nest a point) |
-| `> [!feel] tense, proud` | a soft "Feeling" card; Enter goes on inside it (`> ` lines), Enter on an empty line leaves it |
-| `> [!memory] 2026-11-03` | a link to that day |
-| `---` | a pause, a breath of space |
-| `~ in Lisbon, on the train` | a short note under the date |
-| `> [!private]` | the AI never reads or quotes this day |
-| `> [!q] …` | a question you kept from the AI, shown in its own colour |
-| `@ 21:40` | another entry in the same day, started at that time (its own card) |
-| `\| Day \| Sleep \|` + `\| --- \| --- \|` | a table (see below) |
-| `![The weir, just before four.](2026-12-20/weir.jpg)` | a photo with its caption (`"small"` after the path: half width) |
-| `> The river is everywhere…` / `> — Hesse, Siddhartha` | a quote: someone else's words behind a fine rule, the source under it |
-| `https://…` or `[the tide tables](https://…)` | a link, shown as its site (`theguardian.com ↗`) or your own words |
-| `#walks` | a tag |
-| `**bold**`, `*italic*`, `~~struck~~`, `` `code` `` | **bold**, *italic*, ~~struck~~ and `code`; the marks show only around the words your cursor is in (`Ctrl+B`, `Ctrl+I`: see Keys) |
-
-**Photos.** Paste a picture (Ctrl+V) or drag one onto a day: a line shows where it will land, and it goes in on its
-own line with the caret in its caption. The file is copied next to the day's file, in a folder named after the day
-(`DIARY_DIR/2026/2026-12-20/weir.jpg`, from the picture's own name, or `photo-1.jpg`), and the markdown points at it,
-so other markdown viewers show it too. Photos are jpg, png, gif, webp or avif, 25 MB at most. Click a photo or move
-the caret onto it to select it: Enter edits the caption, Delete or Backspace removes it (Ctrl+Z brings it back), and
-the ⋯ on its corner (or `Ctrl+.`) has Edit caption, Size (Small or Full width; two Small photos in a row sit side by
-side), Replace…, Copy image, Show in folder and Remove photo. A photo taken out of the day goes to
-`DIARY_DIR/.trash/<day>/` at once (undo brings it straight back), and from there to the system's trash (the Recycle
-Bin on Windows, the desktop trash on Linux) the next time the diary starts; where there is no trash it stays in
-`DIARY_DIR/.trash`.
-
-**Quotes.** A line starting `> ` is a quote. With the caret in it the rule gives way to the faint `>` marks, in the
-same place. Enter continues the quote; Enter on an empty `> ` line ends it.
-
-**Links.** An address shows as its site's name and a small arrow; nothing is fetched. A click opens it in your browser
-(the desktop app hands it to the system browser), as do `Ctrl+Enter` with the caret on it, or `gx` with vim keys. The
-address shows as written only while the caret is inside it (arrow into it). Pasting an address over selected words
-makes `[words](https://…)`.
-
-**Tags.** `#` and a word (not a number, and not `# ` with a space) is a tag. Click it (or `Ctrl+Enter` / `gx` on it)
-and the page shows only the days that carry it, each reduced to the lines with the tag, newest first. ↑ ↓ (or j k)
-move, Enter opens that day at the line, Esc ("All days") goes back to where you were.
-
-Type `/` at the start of a line for the menu of pieces, in four groups that keep their order: Diary (Feeling,
-Memory, Note under the date), Write (Heading, Bullet list, Numbered list, Task, Quote, Pause), Add (Photo, Table) and
-This day (New entry, Private day, Keep this). It opens on the piece you used last. A line under the list says what the
-highlighted piece does, with the keys of your key mode (↑ ↓, or `Ctrl+J/K` with vim, `Ctrl+N/P` with emacs; all of
-them always work), `Enter` to insert and `Esc` to close. Typing after the `/` filters, with short names (`/h1` `/h2`
-`/h3`, `/ul`, `/ol`, `/todo`, `/mood`, `/img`, `/new`) and room for a typo (`/bulet`); when nothing matches the menu
-says so and steps aside at the next space, leaving your words as they are. On the Heading row `←` `→` pick the size.
-Memory asks which day (a small calendar, yesterday to start; arrows move, `Enter` picks). On a private day the last
-row reads "Make readable again" and takes the mark away. On a short window the menu opens above the line, or its list
-scrolls, and is never cut off.
-
-Click a list's bullet or number (or press `Ctrl+Shift+L` on a list line, in any key mode) to turn the list into
-bullets, numbers, letters or tasks. The change applies to the points at that level; nested points keep theirs.
-Markers sit in a fixed gutter, so the text never moves, and "Undo" in the note that follows (or `Ctrl+Z`, vim `u`)
-puts the old list back.
-
-A day is one card unless you ask for more. To start another entry today, press "New entry" under today's last
-card, type `/new` at the start of a line, or with vim keys type `:entry`. It opens as a card of its own under the
-same date, showing only its time; the arrow keys run on from one card of a day into the next. A new card left
-without words goes away again, and Backspace in an empty one takes it away. On disk the day stays one file: each
-later entry starts with a line `@ 21:40`. Only today offers "New entry", since the time would be wrong on a past day
-(a line typed by hand works on any day). The AI's search of past days never reads the marker.
-
-**Tables.** A GitHub-style pipe table shows as a table with fine lines, a small header and numbers on the right. Typing one
-by hand shows its markdown in a sunk well while you write it, with the columns lined up as you type (Tab goes to the
-next cell, Enter starts a row, Enter on an empty row ends the table); once the cursor leaves, it is a table. Click a
-cell, or move onto the table with the arrows or vim's `j` `k`, to write in it: Tab / Shift+Tab next and previous
-cell (Tab in the last cell adds a row), the arrows move between cells at a cell's edges (vim normal mode: `h j k l`;
-Emacs: `C-n C-p C-f C-b`), Enter adds a row below (Shift+Enter is a line break in the cell), Esc leaves the table
-(vim: Esc to normal mode, then Esc again). With the mouse, a "+" along the bottom adds a row and one down the right
-edge adds a column. The ⋯ button by the header, `Ctrl+.` from a cell, or vim's `g.` open the table's menu: Copy as
-Markdown, Edit as Markdown (back with Esc or "Show as table"), add or remove a row or column, delete the table.
-Ctrl+Z undoes any of it. On disk the table stays plain markdown, re-padded on every change so it reads well in any
-editor, and a column of numbers gets `----:` (right-aligned) by itself.
-
-**Lists.** Beside the days there is one page for what stays: films to see, quotes, things for the cottage. Click
-"Lists" at the foot of the window (or press `Ctrl+K`) to open it, and again to close it; the small cross in its corner
-closes it too. It lies on the left: beside the day when the window has room, over it when not, and the day never moves.
-
-- **All your lists** come first, a row for each, with how many things it holds. Click one to open it; its name at the top
-  is the way back to all of them. With keys: `j` `k` (or the arrows), `Enter` to open, `Ctrl+H` to go back.
-  `Ctrl+L` goes back to the day, where you were, even in the middle of a word, and `Ctrl+H` to the list you left.
-- **To start one,** click "New list", the last row, or press `o`. Write its name, and `Enter` opens it with its first
-  point begun. `Esc` lets it go. Two lists cannot have the same name.
-- **To put them in your order,** drag a row, or press `J` / `K` (or `Alt+↓` / `Alt+↑`). **To rename or delete one,** use the
-  … on its row, or `r` (`F2`) and `dd` (`Delete`). Deleting asks nothing: "Undo" in the message at the foot, or `u`,
-  brings it back, and `u` takes back a move or a new name too.
-- **Inside a list** you write as in a day, with all of vim if you use it. From the first line, `k` (or `↑`) goes on up to the
-  list's name: `Enter` there goes back to all lists, `j` (or `↓`) returns to the text. `Esc` goes back to all
-  lists too, once there is nothing left for it to end (in vim: from normal mode), and from there to the day. `# ` in a list makes a small heading
-  (between two lines of ```` ``` ```` it stays as it is).
-- **To keep a line of a day,** type `/keep` at the start of the empty line under it, or, with vim keys, put the cursor
-  on it, or select some words, and press `Ctrl+Shift+K`. The ⋯ of a table or a photo has "Keep this" too: it keeps that
-  row, or the photo's caption. Pick the list, or "New list", and it goes at the end of it with a small date after it, while the day
-  itself is left exactly as it was. Click that date (vim: `gx` on the line) to go back to the day it came from.
-
-A list holds points, tasks or quotes; a click on a task's box, or `Ctrl+Enter` on its line, ticks it. In a very small
-window the word count at the foot makes room for "Lists". All of it is a single file, `DIARY_DIR/kept.md`, made the
-first time you write something there: each `# ` heading starts a list, `## ` is a small heading inside one. What
-you write there by hand above the first heading is shown as "Not in a list"; give it a name and it is one. (In earlier
-versions every heading was a list. The first time such a file is read, its `##` and `###` headings become `#`, after a
-copy of it is put with the earlier versions of your days; what stands between two lines of ```` ``` ```` is left alone. A small
-hidden file beside it, `.lists-named`, says that this was done: when you move the diary, move it along.) It saves as a day does, and two windows open at once each keep what
-the other wrote. It is never part of the diary's days: it is not counted, not tagged, not searched, and the AI never
-reads it.
-
-Known dates go in `DIARY_DIR/dates.txt`, one per line: `12-03 your birthday` (every year) or
-`2026-12-24 Christmas Eve in Madrid` (once). They show on the date line, or between cards on days with no entry.
-
-There is no scrollbar: the day you are reading stands at the middle right, with the entries before and after it, and
-the three roll on as you scroll into another day. Click a date to open that day, click the middle one to go back to
-today, and turn the wheel over them to move a day at a time. In narrow windows they shrink to the day's number and
-weekday, beside the card.
-
-For a day further back, rest the pointer on those dates (or press `Ctrl+G`, or `gt` in vim) and the whole diary opens
-up the right side in their place: one line a month, oldest at the top and today at the foot, with a mark for each day
-you wrote, drawn in the style's own way. Beside it a small page shows that month's days and the first words of the one
-you are on. Move up and down the line (or `j` / `k`, `J` / `K` a month, `g` / `G` the first day and today), or just
-type a date: `14`, `14 mar`, `14 mar 2025`, `14/3/25`, `2025-03`. Enter or a click goes there, Esc closes it. A diary
-younger than a month gets a line a day instead. The day opens where it is, years back if need be, without loading
-everything in between: the days on either side come in as you read on from there. Opened by the pointer, it never
-takes your keys: go on writing and it closes.
-
-Scrolling is ordinary scrolling; cards fade in and rise a few pixels as they come up into view (in browsers that
-have scroll-driven animations). Going to the next or previous card (vim's `{` / `}`), or to a day up to three days away,
-slides the page there; it never fades, and a held `{` or `}` slides on past the cards. A jump to a day further off (the
-dates, `]D`, memory links) is one breath of about 0.4 s, however far it goes: the page fades with a small drift, and the
-day comes in, its date first, then its words, then the days around it. A wheel, touch or click takes over at once, and any key but another `{` or
-`}` finishes the jump, so the page is never moving while you type. With reduced motion set in the system, jumps are
-instant with a short fade and cards don't fade in. (The other styles have their own way: see The look.) `j` and `k`
-(the arrows, `Ctrl+N` and `Ctrl+P`) run on over a card's edge into the next card; the page follows the cursor line by
-line and never slides, and going into another day sounds the switch, as `{` and `}` do, when the style's sound is on.
-
-Settings (the button at the bottom right, `Ctrl-,` or `:settings`) → Text controls the writing text, with a live
-sample of your own latest words: eight fonts (Literata, Newsreader, Source Serif, Atkinson Hyperlegible, and the
-monospaced Atkinson Hyperlegible Mono, Monaspace Xenon, Courier Prime and IBM Plex Mono), any whole weight from 200
-to 800 or 900 (variable fonts; arrow keys move it by 1; Courier Prime has only 400 and 700, IBM Plex Mono steps of 100
-up to 700), size, line height, letter spacing,
-paragraph gap, page width, ink strength (soft, regular, strong) and left or justified lines. Settings → Keys
-switches between standard typing (the default), vim and emacs, and with vim picks its cursor outside insert mode
-(soft, block or line) and what the card you edit looks like: "While you edit a card" keeps the same font (the
-default) or turns the card you are in monospaced (Atkinson Mono, Monaspace Xenon, Courier Prime or IBM Plex Mono)
-while every other card stays in your reading font. Only the card's text switches, not its date. The mono is sized
-from your own words so each line is as wide as in the reading font, with the same line height, so the lines break
-where they did and the card keeps its height; a paragraph that would still gain or lose a line gets a slightly
-different letter spacing. A card switches when you click in it, write in it (or press `i`), or once the caret rests on it for a moment (120 ms),
-so holding `j` or `k` doesn't flash each card; it switches back when you leave it, never between insert and
-normal mode, with a short fade (none with reduced motion), and the line you are on stays where it is on screen. It
-is a vim choice only: with standard or emacs keys it is hidden and off (kept for when vim comes back), and nothing
-switches when the reading font is already monospaced. The mono never goes below 14 px; at a small size in a narrow
-font Settings says that some lines will break differently.
-
-Any font installed on this PC can be the writing font too: "Your own…" under the eight in Settings → Text opens a list of
-them, each name in its own letters, or takes a name you type (`:font Georgia` does the same). The list keeps the
-monospaced fonts together under a heading, Monospaced, before the others, Regular; the arrow keys pass over the
-headings. The font's name is kept while you use another font, and separately from the mono's own font below. The Weight
-slider stops only at the weights the font has; with a single weight there is nothing to move. If the font is ever
-removed, Literata stands in and your choice is kept.
-
-The mono can also look the way you want. "Your own…" takes any font installed on this PC, from a list of its
-monospaced ones or by name (if the font is ever removed, IBM Plex Mono stands in and your choice is kept). Weight is
-Match (the weight of your reading font), Light, Regular, Medium or Bold, as far as the font has them. "Fine-tune" opens
-Size (14 to 28 px), Line spacing (1.2 to 2.2) and Letter spacing (-0.05 to +0.1 em); each starts on Match, as described
-above, and goes back to it with its own button, or all at once with "Match everything". With a size or spacing of its
-own the text can wrap differently in the mono; the line you are on still stays where it is on screen.
-
-"Writing line" (Settings → Text, under "While writing") is how far down the window the line being written stays: the middle by default. When
-you write at the end of a card, the page moves up or down to keep it there (down only as far as there are days above).
-When you change something further up in a card, the page moves only if the line would sink below that height. Clicking moves
-nothing, and in vim only insert mode does. "Off", at the right end, lets the line go down to the window's edge.
-
-"Cursor while writing" (Settings → Text, with any keys) is Smooth, the default, or Instant. Smooth: the cursor glides
-to its place as you type, delete, move or click, in every vim mode too, in about a tenth of a second (a little longer
-across the card), and keeps up with a held key. Scrolling and changes of font stay instant, and so does everything with
-reduced motion set in the system.
-
-Settings → The quiet AI shows the models as a row of candles: the taller the flame, the more
-thoughtful the questions (set by hand from model size and public tests). Picking a candle only shows it; nothing
-downloads until you press Download. Once a model has answered a few questions, its speed on this PC appears next to
-it.
-
-**The look.** Settings → Look has five styles, each in light, dark or automatic. Modern, the default, is paper cards.
-Terminal is the same diary on a lit tube: a curved bezel, fine scan lines, square corners, a block cursor that turns
-into an underline while you write, photos in one colour until you select them, and a status bar along the bottom. Each
-day is a thin frame with its date set into the top edge, today's a brighter one; a further entry of the day stands in
-the same frame under a line with its time. All three headings are in the text's own font, larger and brighter. Its Glow
-is Amber, Copper, Cream or Green, in light and in dark. It can also sound: a real keyboard as you write, each key down
-and up again (never for vim commands), a switch when you go to another day, and a quiet fan if you like. Spring is an
-IBM keyboard with buckling springs, Thock a deep, padded one, Hush a soft one for the evening. They are recordings,
-listed with their authors and licences in `static/sounds/CREDITS.md`, and nothing of them loads until you turn sound on.
-In Terminal every jump slides, near or far (up to 0.9 s), and nothing fades.
-
-Almanac is an engraved plate with the evening sky in it. Every date carries the moon as it stood that day, named when it
-is new, half or full. The edge of the window is the year, filled in up to the day you are reading; it can also be the
-month or the moon (Settings → Look → The edge). In a wide window the constellations of the season stand beside the
-words, and as you scroll back through the diary the sky goes back through the year, more slowly than the page. The words
-fade out before they reach the frame. In the dark it has three nights to choose from: Midnight, Verdigris and Ink. All of
-the sky is worked out from the dates, on this PC. Almanac has soft paper sounds of its own, off until you turn them on,
-and jumps slide as in Terminal. With reduced motion set in the system, the sky stands still.
-
-Upland is one landscape at the foot of the window and open sky over it, where the words are. The hills take the colours
-of the season of the day you are reading, and the words go down behind them. Each date stands in the colour of the light
-over the hills, larger than the words. Beside it fly the birds of that week, one for every day written: wild
-geese in the dark half of the year, swallows in the light half. A hut on the nearest hill has a light in its window from
-sunset to sunrise, and all night in the dark look; the time of sunset comes from your clock's time zone, on this PC.
-Settings → Look → The view is Pinewood, Moor or Coast, or one of two in the mountains. Valley is a great granite wall, two
-towers across from it and a fall between them; at night the light is a climbers' lantern on the wall. Tarn is one horn
-of rock over a small lake, with a tent on the shore where the hut would be. In a wide window the rock rises beside the
-words, and the line you write stays a little higher. In the dark there are four nights: Northern, Last light,
-Spruce and Umber. Nothing in the picture moves unless you turn Gentle motion on (below), jumps slide as in Terminal, and
-it has no sounds.
-
-Loom is one long piece of plain cloth. At each day a dyed thread comes in from the edge and weaves that date's figure:
-five rings, counted from the middle as 1, 2, 4, 8 and 16, and the ones that are dyed add up to the day. At the foot of the
-window the cloth is not finished yet and the warp is still bare. The words fade into the cloth before they reach either
-end. Its Dye is Madder, Indigo or Walnut, in light and in dark. The cloth is woven thread by thread by the diary itself,
-on this PC. Loom has no sound, and jumps slide as in Terminal.
-
-Gentle motion (Settings → Look, one switch for every style) is off unless you turn it on. Then the date answers when
-you come to another day, by `{` and `}`, `[d` and `]d`, the dates, a link, or `j` and `k` over a card's edge: in Terminal
-the bar of light passes over it letter by letter, in Modern a short line slides under it, in Loom the thread comes in
-again and weaves its figure, and in Almanac a star runs along its rule. It happens only at the date, never in the words,
-and only once the date is in sight (going up with `k`, when you have read up to it); never for the wheel or a held key,
-and when you pass several days quickly only the one you stop at has it. Writing, a click or the wheel ends it at once.
-
-Three styles are also a little alive at rest while it is on. In Terminal, letters you write glow and cool, the cursor
-leaves a short warm trace, a day you come to is brighter for a moment, and now and then a faint flaw crosses the glass.
-In Almanac the sky has depth: its stars stand at three distances, drift very slowly and breathe, the nearer ones pass
-faster as you scroll, the constellations sway a little, a star that comes near a word goes out, and in the dark a
-shooting star now and then crosses where there are no words. In Upland the land below the words lives: the trees and
-grass sway in a wind that crosses the picture, mist drifts between the ridges, smoke rises from the hut and its lamp
-breathes, the sea glints on the Coast, the fall comes down in the Valley, and now and then birds cross the sky (dark at
-night; the birds by the dates keep their colour). Modern and Loom rest.
-
-All of it goes quiet while you write and stops while the window is hidden. While another window is in use, Terminal
-stops and Almanac and Upland hold still. With reduced motion set in the system it stays off and says so. Off, nothing of
-it runs at all.
-
-What stands beside each date is yours to choose, in every style (Settings → Look → By the date): one thing or several
-together, each turned on or off by itself, and each style keeps its own. Where a date's line has no room for all of them,
-some step aside until the window is wider; Upland first writes the date shorter, Tue 29 Dec. The moon is the moon as it stood that day, drawn the style's way: a disc of light in Modern and Upland, a
-moon of a few lit pixels in the Terminal's frame, woven in Loom. Day is the day of the year, Day 60 of 366 on a
-leap day. Words is how many words you wrote that day, all its entries together, counted as the footer counts them: 142
-words. The Terminal can also show a day's Size, the way a directory listing shows a file's: 842, 1.2K, 14K. A day with
-nothing written shows neither, and neither ever ticks while you write: the number changes when you stop, on leaving
-insert mode or the card, or after a pause of a few seconds. Almanac can also show the sun at noon over its horizon, low in December and high in June. Almanac keeps its
-moon, Upland its birds and Loom its rings until you turn them off, and Modern and Terminal show nothing until you turn
-something on. With all of them off it is the plain date. Whatever you choose, the words of a day stay where they are, and all of it is worked
-out on this PC, from the date and from what you wrote.
-
-In Terminal you also choose, beside that switch, what kind of old screen it is; picking one turns gentle motion on. Soft
-is the quiet tube with a flaw now and then. Retro has fine rows and letters that glow a little. Shelter, which you get
-unless you choose, is a set that has been on since 1957: static behind the words, a swell of light that rolls down it
-twice a minute, a line that slips. Monitor is the screen beside a hospital bed: a sweep crosses it from left to right, and
-a heart beats in the bar below. All of it lies behind your words, which keep their font, size and place, and it holds
-still while you write or use another window.
-
-The small ember at the bottom right shows whether the AI is awake. Click it to put the model to sleep at once (its
-memory is freed, and it stays asleep until you wake it or open the diary again).
-
-Everything saves by itself: 0.7 s after you stop typing, and at once when the diary loses focus, hides or closes.
-Fonts are part of the diary, so it never loads anything from the web.
-
-## Desktop app (Windows)
-
-`desktop/` is a small [Tauri](https://tauri.app) app around the same page. It starts the diary server with its own
-copy of Python, shows the diary in one window titled "Candlewick", colours the title bar like the page (light or dark, or the style's own frame or sky),
-opens outside links in your browser, and stops the server and the AI model when the window closes. Only one copy
-runs at a time. Entries stay in `~/diary`; choices made in Settings are kept in `~/.candlewick/prefs.json`.
-
-Earlier versions: before a save takes words out of a day or out of Lists, or removes a day, what was there is kept as
-plain markdown in `~/.candlewick/earlier/<the diary's 12 signs>/<the day, or kept>/<date and time>.md`, never in the diary's
-folder (a save that could not be written is there too, as `... not written.md`). To bring something back, open the
-file and copy from it; they are thinned to everything of the last two days, then the newest of each day for 90 days.
-
-Build (Windows with Visual Studio Build Tools and rustup; x64 or Arm64): `desktop\build.ps1` makes
-`desktop\target\x86_64-pc-windows-msvc\release\candlewick.exe`. Install it next to two folders:
-
-    %LOCALAPPDATA%\Programs\Candlewick\
-      candlewick.exe
-      python\   the Windows embeddable Python 3.12 (python.org), with `..\app` added to its python312._pth
-      app\      server.py, ai_engine.py, catalog.json, static\
-
-The app writes `%LOCALAPPDATA%\candlewick\server.log` and `app.log` (start-up timings). Folders from before the
-app was named Candlewick (`~/.quiet-diary`, `%LOCALAPPDATA%\quiet-diary`) move to the new names on first start.
+- **Several entries a day**, each on its own card with its time.
+- **Lists** (`Ctrl+K`) for what stays: films to see, quotes, things for the house. Keep a line of any day in one.
+- **Any day, quickly.** `Ctrl+G` opens the whole diary as a line of months. Type `14 mar 2025` and you are there.
+- **Tags.** Click `#walks` to see only the days that mention it.
+- **Your type.** Eight fonts come with it, or use any font on your computer, down to weight, spacing and page width.
 
 ## Keys
 
-Standard typing by default; with Settings → Keys → Vim, full vim inside each day, or → Emacs for emacs movement and
-editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
+Trazo types like any other app until you ask for more. In Settings → Keys you can choose **vim**, with its modes, motions
+and a cursor of your choice, or **Emacs** movement and editing.
 
 | Key | Does |
 |---|---|
-| `Ctrl+?` (vim: `g?`) | open the question that waits, or ask for one now (also `/ask`) |
-| `Ctrl+Y` / `Ctrl+E` | keep / let go of the AI's question while its bubble is open (otherwise they do what they always do) |
-| `Ctrl+,` | open Settings (text, keys, model, idle time, look) |
-| `/` at a line start | the menu of pieces (headings, lists, feelings, memories, photos, tables…) |
-| `Ctrl+B`, `Ctrl+I`, `Ctrl+Shift+X` | bold, italic, struck: the selected words or the word under the cursor, and the same key takes it off again. On empty space it opens a pair to write in, and pressed at the end of the words it steps out of it. Vim: in insert and visual mode (`.` and `gv` work; in normal mode `Ctrl+B` and `Ctrl+I` stay vim's). Emacs: `M-o b`, `M-o i` and `Ctrl+Shift+X` |
-| `Ctrl+Shift+L` | change the list under the cursor: bullets, numbers, letters or tasks |
-| `Ctrl+.` | the ⋯ menu of the block under the caret (a table or a photo); vim: `g.` too |
-| `Ctrl+Enter` | open the link or the tag under the caret; vim: `gx` |
-| `Ctrl+K` | open or close your lists (with Emacs keys `Ctrl+K` stays kill-line: click "Lists" at the foot instead) |
-| `Ctrl+H` / `Ctrl+L` | go to the lists / back to the day; in a list, `Ctrl+H` goes back to all of them. With Emacs keys both stay Emacs's |
-| on all lists | `Enter` open, `o` new, `r` or `F2` rename, `dd` or `Delete` delete, `u` undo, `J` / `K` or `Alt+↓` / `Alt+↑` move |
-| `↑` on a list's first line | its name; `Enter` there goes back to all lists, `↓` to the text (vim: `k` and `j`) |
-| `Esc` in the lists | from a list back to all of them (in vim: from normal mode), and from there back to the day |
-| `/keep` at a line start | keep the line in one of your lists (on an empty line, the line above) |
-| `Ctrl+G` (vim: `gt` too) | the timeline: the whole diary up the right side, to go to any day (see above). Not with Emacs keys, where `Ctrl+G` stays "quit": rest the pointer on the dates instead |
+| `/` at a line start | the menu of everything you can add |
+| `Ctrl+K` | Lists |
+| `Ctrl+G` | go to any day |
+| `Ctrl+B`, `Ctrl+I` | bold, italic (in vim: while inserting or selecting) |
+| `Ctrl+,` | Settings |
+| `{` and `}` (vim) | the previous and the next card |
+| `gt` (vim) | go to any day |
 
-With vim on, also:
+The rest are in [the guide](docs/guide.md#keys).
 
-| Key | Does |
+## The quiet AI
+
+It is off until you pick a model in Settings. Trazo rates each one against your graphics card and memory, recommends one,
+and downloads it only when you say so. From then on it runs on your computer and asks about one question a day, which
+you can keep, answer or let go. Mark a day `> [!private]` and it never reads that day.
+
+## Get started
+
+You need Python 3 and Node.js.
+
+```sh
+npm install && npm run build     # puts the editor together
+python3 server.py                # then open http://127.0.0.1:7450
+```
+
+Your days go to `~/diary`, one file each, such as `2026/2026-12-29.md`. To keep them somewhere else:
+
+```sh
+DIARY_DIR=~/Documents/diary python3 server.py
+```
+
+### The Windows app
+
+`desktop/` holds a small [Tauri](https://tauri.app) app that puts the same diary in a window of its own. Building it takes
+Visual Studio Build Tools and rustup; the steps are in [the guide](docs/guide.md#desktop-app-windows).
+
+### Coming from Candlewick
+
+Trazo was called Candlewick before. Your diary stays where it is. Close Candlewick before you open Trazo: on its first
+start, Trazo moves the settings, models and earlier versions from `~/.candlewick` to `~/.trazo`.
+
+## How it is made
+
+```mermaid
+flowchart LR
+  P["The page<br>(CodeMirror, plain JavaScript)"] <--> S["server.py<br>(Python, standard library only)"]
+  S <--> D["Your diary<br>(markdown files)"]
+  S <-. "only if you turn it on" .-> A["llama.cpp<br>(a model on your computer)"]
+```
+
+| Where | What |
 |---|---|
-| `{` / `}` | start of the previous / next card, from anywhere in a card (a table too); `3}` goes three cards on. After an operator (`d}`) and in visual mode they stay paragraph motions inside the card |
-| `Ctrl+V` | select a block: the same columns on several lines. `d` `x` `c` `s` `y` `r` `~` `u` `U` `>` `<`, `I` and `A` to write on every line at once, `p` to put a copied block in; `$` takes every line to its end. Tables, photos and pauses inside it are left alone |
-| `[d` / `]d` | previous / next day |
-| `]D` | jump to today |
-| `gt` | the timeline, to go to any day |
-| `:settings`, `:ai` | open Settings |
-| `:ai off` | turn the AI off |
-| `:font`, `:font newsreader`, `:font mono` | next font, or the one whose name starts so |
-| `:font Georgia`, `:font own` | any font on this PC by its name; back to the last one picked so |
-| `:weight 450`, `:size 20` | set the text weight or size (no number: show it) |
-| `:w` | save now (it also saves by itself) |
-| `:entry` | start another entry today, in a card of its own |
-| `Ctrl+Shift+K` | keep the line, or the selected words, in one of your lists |
-| `{` / `}` in a list | the previous / next list; `gO` goes back to all of them |
-| `gx` in the lists | on a kept line, go back to the day it came from |
+| `src/` | the page: the editor, the looks, Lists, the dates |
+| `static/` | what the browser gets: styles, fonts, sounds |
+| `server.py`, `ai_engine.py` | saving and reading days; the local model |
+| `desktop/` | the Windows app |
+| `brand/` | the mark. `python3 brand/mark.py` draws every icon and the opening stroke again |
+| `tests/` | run one with `python3 tests/test_server.py`; the ones that open the real page need Chromium |
 
-## The AI
-
-One question a day may come on its own: once you have finished a thought (an empty line under it, a finished sentence, or
-vim's normal mode) and been still for about 15 seconds. It waits as a small `?` at the card's edge and opens when you
-click it or press `Ctrl+?` (vim: `g?`). If you keep it and answer it, one more may follow up on your answer, and then
-it is quiet for the day; a question you ignore counts too. `/ask` (or `Ctrl+?` when none is waiting) asks for one at
-any time, outside that limit.
-In your first week, and whenever the model is asleep, loading or failing, the questions are hand-written starters
-instead; they look the same and say so with a quiet "a starter question" on their key line. On an empty day a starter
-waits as a `?` about 1.5 s after the diary opens, and counts only if you open it.
-It searches your past entries (plain BM25 keyword search, no embeddings) for similar moments; a quote is shown only
-if it appears word for word in that day's file, and only when the question asks how a similar day passed. Days
-marked `> [!private]` are skipped. The bubble floats over the page and moves no text: typing
-or moving on folds it to a small `?` at the card's edge, and a click on that opens it again. On entries
-that sound like a crisis it asks nothing and, whatever the day's count, shows where to find help: the local crisis line and emergency number
-for Spain, the UK, Ireland and the US (picked from your time zone), and findahelpline.com everywhere else.
-
-Each question has one job, and never the same one twice running, even from one day to the next: make sense of it, or see
-it from a distance (or, when a similar past day exists, how that one passed). If you ask for more, it may help name the
-feeling (never once you wrote a `> [!feel]` line), then turn outward to the people and things around you. If you have written about the same thing on three of the last 21 days, it stops asking
-what it means and asks something concrete instead. Now and then, when you ask for another (about one
-time in seven, once a day at most), it asks about a part of life you haven't mentioned for a week. Those parts are people close to you, body, sleep and
-food, and things you enjoyed. You can replace them with `DIARY_DIR/topics.txt`, one per line:
-`your climbing: climb, climbing, wall`.
-
-### Why the AI asks what it asks
-
-- Writing helps most when it builds understanding, not when it only vents. Health gains followed a rise in cause
-  and insight words over the days people wrote
-  ([Pennebaker 1993](https://www.sciencedirect.com/science/article/pii/0005796793901054)), while dwelling on anger
-  increased it ([Bushman 2002](https://journals.sagepub.com/doi/10.1177/0146167202289002)).
-- The effects are small. Short, self-directed writing showed no lasting effect on depressive symptoms, but more
-  sessions and more specific topics did better
-  ([Reinhold et al. 2018](https://onlinelibrary.wiley.com/doi/full/10.1111/cpsp.12224)). This is a diary, not a
-  treatment.
-- Naming a feeling calms the brain's alarm response
-  ([Lieberman et al. 2007](https://pubmed.ncbi.nlm.nih.gov/17576282/)). Concrete "what/how" thinking beats abstract
-  "why" in depression ([Watkins & Moulds 2005](https://psycnet.apa.org/record/2005-11380-007)); "why" is safer from
-  an observer's distance ([Ayduk & Kross 2010](https://pmc.ncbi.nlm.nih.gov/articles/PMC2881638/)).
-- Remembering that a feeling passes lowers distress
-  ([Bruehlman-Senecal & Ayduk 2015](https://psycnet.apa.org/record/2015-02331-009)). But people stuck searching
-  for meaning did worse after expressive writing
-  ([Sbarra et al. 2013](https://journals.sagepub.com/doi/10.1177/2167702612469801)), hence the circling rule.
-- Gratitude-style exercises help a little, and less against real comparison groups
-  ([Cregg & Cheavens 2021](https://link.springer.com/article/10.1007/s10902-020-00236-6)), hence nudges are rare.
-- People who used an emotional chatbot more felt lonelier and more dependent
-  ([MIT Media Lab 2025](https://www.media.mit.edu/publications/how-ai-and-human-behaviors-shape-psychosocial-effects-of-chatbot-use-a-longitudinal-controlled-study/)),
-  and the [APA](https://www.apa.org/topics/artificial-intelligence-machine-learning/health-advisory-ai-chatbots-wellness-apps-mental-health.pdf)
-  warns about agreeable, validating AI. So the AI asks few questions, never praises or agrees, and points to the
-  people in your life rather than to itself.
-
-Tests for these rules: `python3 -m unittest discover tests`.
+The keyboard sounds are recordings by other people, credited in
+[`static/sounds/CREDITS.md`](static/sounds/CREDITS.md).

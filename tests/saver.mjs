@@ -96,9 +96,9 @@ async function library(without, root = ROOT) {
 
 // ---- the server's own functions, asked one line at a time (two pipes: the answer is waited for, nothing runs meanwhile)
 function server(root = ROOT) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "candlewick-saver-")), a = path.join(dir, "in"), b = path.join(dir, "out");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trazo-saver-")), a = path.join(dir, "in"), b = path.join(dir, "out");
   execFileSync("mkfifo", [a, b]);
-  const py = spawn("python3", ["-B", path.join(HERE, "saver_server.py"), a, b], { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, CANDLEWICK_ROOT: root } });
+  const py = spawn("python3", ["-B", path.join(HERE, "saver_server.py"), a, b], { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, TRAZO_ROOT: root } });
   const to = fs.openSync(a, "w"), from = fs.openSync(b, "r"), buf = Buffer.alloc(1 << 16);
   let rest = "";
   return {

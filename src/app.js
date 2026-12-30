@@ -3918,13 +3918,13 @@ async function start() {
   });
   new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) loadOlder(); }, { rootMargin: "400px 0px 0px 0px" }).observe($("#top"));
 }
-// The opening page stays until the days are drawn in their own font, and long enough for the candle to be
-// lit; then its light grows and the page fades in. Today's card already has the caret, so typing early is never lost.
-const OPENING_MIN = 900, CANDLE_LIT = 1700;       // ms on this page at least; ms from the first stroke at least
+// The opening page stays until the days are drawn in their own font, and long enough for the stroke to be
+// written; then its light grows and the page fades in. Today's card already has the caret, so typing early is never lost.
+const OPENING_MIN = 900, WRITTEN = 1700;       // ms on this page at least; ms from the first stroke at least
 async function opened() {
   const el = $("#opening"), wait = (ms) => new Promise((done) => setTimeout(done, ms));
   if (!el) return;
-  await Promise.all([Promise.race([document.fonts?.ready, wait(1500)]), wait(Math.max(OPENING_MIN, CANDLE_LIT + (parseFloat(el.style.getPropertyValue("--o-skip")) || 0)) - performance.now())]);
+  await Promise.all([Promise.race([document.fonts?.ready, wait(1500)]), wait(Math.max(OPENING_MIN, WRITTEN + (parseFloat(el.style.getPropertyValue("--o-skip")) || 0)) - performance.now())]);
   el.classList.add("awake");
   await wait(220);
   el.classList.add("gone");

@@ -8,7 +8,7 @@ import { buildApp, startServer, startBrowser, tab, makeDiary, readKept, readDay,
 import { parse, compose, renew, merge, tidied, together } from "../src/lists.js";
 
 const out = {}, only = process.env.TWO_ONLY?.split(",");
-setTimeout(() => { console.error("the page did not answer in time"); console.log(JSON.stringify(out)); cleanup(); process.exit(1); }, 1000 * (process.env.CANDLEWICK_PAGE_SECONDS || 400));
+setTimeout(() => { console.error("the page did not answer in time"); console.log(JSON.stringify(out)); cleanup(); process.exit(1); }, 1000 * (process.env.TRAZO_PAGE_SECONDS || 400));
 async function check(name, f) {
   if (only && !only.includes(name)) return;
   try { out[name] = await f(); } catch (e) { out[name] = [false, String(e?.stack || e)]; }

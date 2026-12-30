@@ -60,7 +60,7 @@ class Diary:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
         self.home = self.dir / "home"
-        env = {**os.environ, "DIARY_DIR": str(self.dir / "diary"), "CANDLEWICK_HOME": str(self.home), "PORT": str(self.port), "HOST": "127.0.0.1",
+        env = {**os.environ, "DIARY_DIR": str(self.dir / "diary"), "TRAZO_HOME": str(self.home), "PORT": str(self.port), "HOST": "127.0.0.1",
                "LLM_URL": "http://127.0.0.1:9/v1/chat/completions"}
         self.server = subprocess.Popen([sys.executable, "-B", "server.py"], cwd=app, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(100):

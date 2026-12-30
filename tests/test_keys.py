@@ -5,7 +5,7 @@ foot beside "Lists" in every style and size, a tag page's dates, Ctrl+D across d
 Emacs' Ctrl+H, and "- " typed into a point already begun. Then (review 2) a day's undo while its save is slow, a refused
 save as the window is left, a space after a mark written before, ]D in a table in Lists, a new day at midnight that has
 words already, a tag page's far day while it loads, k again and again while older days load, Emacs' Ctrl+H in a cell.
-Skipped where node, its packages or a browser are missing (as test_writing.py); CANDLEWICK_TEST_PORT names the server's
+Skipped where node, its packages or a browser are missing (as test_writing.py); TRAZO_TEST_PORT names the server's
 port (a free one otherwise).
 python3 -B -m unittest discover -s tests -p test_keys.py"""
 import json
@@ -102,8 +102,8 @@ class Keys(unittest.TestCase):
         (diary / TODAY[:4]).mkdir(parents=True, exist_ok=True)
         (diary / TODAY[:4] / f"{TODAY}.md").write_text("Today a #walk too.\n", encoding="utf-8")
         (diary / "kept.md").write_text(KEPT, encoding="utf-8")
-        port = int(os.environ.get("CANDLEWICK_TEST_PORT", 0)) or cls.free()
-        env = {**os.environ, "DIARY_DIR": str(diary), "CANDLEWICK_HOME": str(tmp / "home"), "PORT": str(port), "HOST": "127.0.0.1",
+        port = int(os.environ.get("TRAZO_TEST_PORT", 0)) or cls.free()
+        env = {**os.environ, "DIARY_DIR": str(diary), "TRAZO_HOME": str(tmp / "home"), "PORT": str(port), "HOST": "127.0.0.1",
                "LLM_URL": "http://127.0.0.1:9/v1/chat/completions"}
         server = subprocess.Popen([sys.executable, "-B", "server.py"], cwd=app, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.addClassCleanup(lambda: (server.kill(), server.wait()))

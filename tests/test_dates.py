@@ -37,7 +37,7 @@ class Base(unittest.TestCase):
         self.diary = Path(self.tmp.name) / "diary"
         self.diary.mkdir()
         os.environ["DIARY_DIR"] = str(self.diary)
-        os.environ["CANDLEWICK_HOME"] = str(Path(self.tmp.name) / "home")       # (earlier versions are kept there)
+        os.environ["TRAZO_HOME"] = str(Path(self.tmp.name) / "home")       # (earlier versions are kept there)
         os.environ["LLM_URL"] = "http://127.0.0.1:9/v1/chat/completions"   # never called here
         import server
         self.s = importlib.reload(server)

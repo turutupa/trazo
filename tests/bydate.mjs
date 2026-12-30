@@ -7,7 +7,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 const [exe, address] = process.argv.slice(2), wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "candlewick-bydate-"));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "trazo-bydate-"));
 const browser = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run",
   "--password-store=basic", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore", detached: process.platform !== "win32" });
 async function stop(failed) {
@@ -18,7 +18,7 @@ async function stop(failed) {
 }
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop(signal));
 browser.on("error", stop);
-setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.CANDLEWICK_PAGE_SECONDS || 280));
+setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.TRAZO_PAGE_SECONDS || 280));
 // (each by itself, nothing, two together and all of them)
 const SIGNS = { modern: ["moon", "count", "words"], terminal: ["moon", "count", "words", "size"], almanac: ["moon", "sun", "count", "words"], upland: ["birds", "moon", "count", "words"], loom: ["rings", "moon", "count", "words"] };
 const CHOICES = Object.fromEntries(Object.entries(SIGNS).map(([s, l]) => [s, [...l, "none", `${l[0]} words`, l.join(" ")]]));

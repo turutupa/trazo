@@ -1,7 +1,7 @@
 """The diary's own local AI: hardware check, model catalog, downloads and a managed llama-server.
 
-Everything lives under CANDLEWICK_HOME (default ~/.candlewick): models/, llama/ (the llama.cpp build),
-settings.json, prefs.json. A ~/.quiet-diary folder from before the app was named is moved there once.
+Everything lives under TRAZO_HOME (default ~/.trazo): models/, llama/ (the llama.cpp build),
+settings.json, prefs.json. The folder of an earlier name (~/.candlewick, ~/.quiet-diary) is moved there once.
 llama-server starts when the diary is open and an AI model is chosen, and stops when the diary has been
 closed for a couple of minutes (no pings) or after `idle_minutes` without a question, to free GPU memory.
 Standard library only.
@@ -21,15 +21,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 def _home() -> Path:
-    env = os.environ.get("CANDLEWICK_HOME") or os.environ.get("QD_HOME")
+    env = os.environ.get("TRAZO_HOME") or os.environ.get("CANDLEWICK_HOME") or os.environ.get("QD_HOME")
     if env:
         return Path(env).expanduser()
-    home, old = Path.home() / ".candlewick", Path.home() / ".quiet-diary"
-    if not home.exists() and old.is_dir():
-        try:
-            old.rename(home)       # same drive: instant, models included
-        except OSError:
-            return old             # in use or not movable: keep using it
+    home = Path.home() / ".trazo"
+    for old in (Path.home() / ".candlewick", Path.home() / ".quiet-diary"):       # the app's earlier names, newest first
+        if not home.exists() and old.is_dir():
+            try:
+                old.rename(home)       # same drive: instant, models included
+            except OSError:
+                return old             # in use or not movable: keep using it
     return home
 
 
@@ -40,7 +41,7 @@ SETTINGS_FILE = HOME / "settings.json"
 LLAMA_PORT = int(os.environ.get("QD_LLAMA_PORT", "7460"))
 CLOSED_AFTER_S = 150          # no ping from any open diary window for this long: the diary was closed
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
-UA = {"User-Agent": "candlewick"}
+UA = {"User-Agent": "trazo"}
 
 
 def catalog() -> dict:

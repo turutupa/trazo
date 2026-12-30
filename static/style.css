@@ -274,30 +274,30 @@ html[data-mode="normal"] .day.today .cm-placeholder::after { content: " Press i 
    they stand over the letters' tops, over a sign (a bracket, a comma) or, inside a word, over the place itself. Unseen
    marks are there too, all but without width. They are always in one fixed-width font, so their widths are known (--a, in the
    text's em), with a taller box for each size, as tall as the words: where a click lands is worked out from those boxes. */
-@font-face { font-family: 'Candlewick Marks'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2');
+@font-face { font-family: 'Trazo Marks'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2');
   font-weight: 200 800; ascent-override: 135%; descent-override: 90%; line-gap-override: 0%; }
-@font-face { font-family: 'Candlewick Marks M'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2');
+@font-face { font-family: 'Trazo Marks M'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2');
   font-weight: 200 800; ascent-override: 180%; descent-override: 120%; line-gap-override: 0%; }
-@font-face { font-family: 'Candlewick Marks S'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2');
+@font-face { font-family: 'Trazo Marks S'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2');
   font-weight: 200 800; ascent-override: 210%; descent-override: 240%; line-gap-override: 0%; }
-@font-face { font-family: 'Candlewick Marks High'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2');
+@font-face { font-family: 'Trazo Marks High'; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2');
   font-weight: 200 800; ascent-override: 67%; descent-override: 350%; line-gap-override: 0%; }
-.cm-editor .cm-mdmark { --room: .22; --fs: .6; --up: .24; --off: 0; --all: 1; --shift: 0; --face: "Candlewick Marks"; --w: 400; --c: var(--tick);
+.cm-editor .cm-mdmark { --room: .22; --fs: .6; --up: .24; --off: 0; --all: 1; --shift: 0; --face: "Trazo Marks"; --w: 400; --c: var(--tick);
   --a: min(.36, var(--room) / var(--all)); --adv: calc(var(--a) / var(--fs) * 1em); --thin: calc((var(--adv) - 1ch) / 2);
   font: var(--w) calc(var(--fs) * 1em)/0 var(--face), ui-monospace, monospace; letter-spacing: calc(var(--adv) - 1ch); vertical-align: calc(var(--up) / var(--fs) * 1em);
   color: var(--c); text-decoration: none; text-transform: none; position: relative; left: calc(var(--thin) + var(--shift) * var(--adv));
   margin-left: calc(-1 * (var(--n) + var(--off)) * var(--adv)); margin-right: calc(var(--off) * var(--adv)); }
 .cm-editor .cm-mdmark.cm-md-after { left: calc(var(--thin) + (var(--n) + var(--off) - var(--shift)) * var(--adv)); margin-left: calc(-1 * var(--n) * var(--adv)); margin-right: 0; }
-.cm-editor .cm-mdmark.cm-md-of1 { --fs: .45; --face: "Candlewick Marks M"; --w: 600; --c: var(--muted); }     /* the smaller, the stronger */
-.cm-editor .cm-mdmark:is(.cm-md-of2, .cm-md-of3, .cm-md-of4) { --fs: .3; --up: .42; --face: "Candlewick Marks S"; --w: 700; --c: var(--muted); }
+.cm-editor .cm-mdmark.cm-md-of1 { --fs: .45; --face: "Trazo Marks M"; --w: 600; --c: var(--muted); }     /* the smaller, the stronger */
+.cm-editor .cm-mdmark:is(.cm-md-of2, .cm-md-of3, .cm-md-of4) { --fs: .3; --up: .42; --face: "Trazo Marks S"; --w: 700; --c: var(--muted); }
 /* a space in a fixed-width font is as wide as a letter, and so is the margin at either end of a line */
 :is(html[data-mono] .cm-editor, .cm-editor.cw-mono) .cm-mdmark, .cm-editor .cm-mdmark.cm-md-free { --room: .6; }
-:is(html[data-mono] .cm-editor, .cm-editor.cw-mono) .cm-mdmark:is(.cm-md-of1, .cm-md-of2), .cm-editor .cm-mdmark.cm-md-free:is(.cm-md-of1, .cm-md-of2) { --fs: .6; --up: .24; --face: "Candlewick Marks"; --w: 400; --c: var(--tick); }
-:is(html[data-mono] .cm-editor, .cm-editor.cw-mono) .cm-mdmark.cm-md-of3, .cm-editor .cm-mdmark.cm-md-free.cm-md-of3 { --fs: .45; --up: .24; --face: "Candlewick Marks M"; --w: 400; }
-.cm-editor.cm-editor .cm-content .cm-mdmark:is(.cm-md-sign, .cm-md-none) { --fs: .3; --up: .8; --a: .11; --face: "Candlewick Marks High"; --w: 700; --c: var(--muted); }
+:is(html[data-mono] .cm-editor, .cm-editor.cw-mono) .cm-mdmark:is(.cm-md-of1, .cm-md-of2), .cm-editor .cm-mdmark.cm-md-free:is(.cm-md-of1, .cm-md-of2) { --fs: .6; --up: .24; --face: "Trazo Marks"; --w: 400; --c: var(--tick); }
+:is(html[data-mono] .cm-editor, .cm-editor.cw-mono) .cm-mdmark.cm-md-of3, .cm-editor .cm-mdmark.cm-md-free.cm-md-of3 { --fs: .45; --up: .24; --face: "Trazo Marks M"; --w: 400; }
+.cm-editor.cm-editor .cm-content .cm-mdmark:is(.cm-md-sign, .cm-md-none) { --fs: .3; --up: .8; --a: .11; --face: "Trazo Marks High"; --w: 700; --c: var(--muted); }
 .cm-editor.cm-editor .cm-content .cm-mdmark.cm-md-none { --a: .08; --shift: calc(var(--all) / 2); }
 .cm-editor .cm-mdmark.cm-md-line { --a: .324; }
-.cm-editor.cm-editor .cm-content .cm-mdmark.cm-md-off { --fs: .6; --a: .015; --face: "Candlewick Marks"; color: transparent; text-shadow: none; }
+.cm-editor.cm-editor .cm-content .cm-mdmark.cm-md-off { --fs: .6; --a: .015; --face: "Trazo Marks"; color: transparent; text-shadow: none; }
 
 .tag { font: 500 14px/1 var(--sans); color: var(--tag); margin-right: 12px; display: inline-flex; gap: 6px; align-items: center; }
 .tag svg { width: 14px; height: 14px; }

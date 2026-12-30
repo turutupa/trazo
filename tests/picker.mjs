@@ -17,7 +17,7 @@ const server = http.createServer((q, r) => {
   const f = files[q.url]; r.setHeader("content-type", f ? f[1] : "text/html"); r.end(f ? fs.readFileSync(path.join(root, f[0])) : page);
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "candlewick-picker-"));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "trazo-picker-"));
 const browser = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--password-store=basic", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"],
   { stdio: "ignore", detached: process.platform !== "win32" });
 async function stop(failed) {

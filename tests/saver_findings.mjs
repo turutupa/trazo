@@ -14,7 +14,7 @@ import { startProxy } from "./saver_proxy.mjs";
 const out = {}, only = process.env.SAVER_ONLY?.split(",");
 const SHOP = "# Shop\n- tea\n- milk\n", THREE = "One line of the morning.\nTwo swallows on the wire.\nThree letters came.";
 let app, B, T, made = 0;
-setTimeout(() => { console.error("the page did not answer in time"); console.log(JSON.stringify(out)); cleanup(); process.exit(1); }, 1000 * (process.env.CANDLEWICK_PAGE_SECONDS || 900));
+setTimeout(() => { console.error("the page did not answer in time"); console.log(JSON.stringify(out)); cleanup(); process.exit(1); }, 1000 * (process.env.TRAZO_PAGE_SECONDS || 900));
 
 // a diary of its own, its server, the proxy before it, and the page opened through it (Lists opened when asked; `before`
 // is given the diary and its server, before the page opens)

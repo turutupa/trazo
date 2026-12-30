@@ -7,7 +7,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 const [exe, address] = process.argv.slice(2), wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "candlewick-upland-"));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "trazo-upland-"));
 const browser = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run",
   "--password-store=basic", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore", detached: process.platform !== "win32" });
 async function stop(failed) {
@@ -18,7 +18,7 @@ async function stop(failed) {
 }
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop(signal));
 browser.on("error", stop);
-setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.CANDLEWICK_PAGE_SECONDS || 100));
+setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.TRAZO_PAGE_SECONDS || 100));
 const VIEWS = ["pines", "moor", "coast", "valley", "tarn"], SIZES = [[420, 800], [760, 900], [980, 712], [1300, 900]];
 const out = { ends: {}, birds: {}, settings: {} };
 let failed = null;

@@ -5,7 +5,7 @@ sent before it, another diary's write is refused, and a write without a number i
 
 The saver with the server's own functions, a made-up clock and a made-up network (tests/saver.mjs, no page): a few
 thousand randomized runs with fixed seeds must all hold, and with each rule of the saver or the server taken out in turn
-the same runs must fail. CANDLEWICK_SAVER_RUNS says how many (the long version is `node tests/saver.mjs --runs 20000`).
+the same runs must fail. TRAZO_SAVER_RUNS says how many (the long version is `node tests/saver.mjs --runs 20000`).
 That part is skipped where node is missing."""
 import importlib
 import json
@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 DAY = "2026-12-21"
-RUNS = os.environ.get("CANDLEWICK_SAVER_RUNS", "3000")
+RUNS = os.environ.get("TRAZO_SAVER_RUNS", "3000")
 
 
 class Base(unittest.TestCase):
@@ -33,7 +33,7 @@ class Base(unittest.TestCase):
         self.diary = Path(self.tmp.name) / "diary"
         self.diary.mkdir()
         os.environ["DIARY_DIR"] = str(self.diary)
-        os.environ["CANDLEWICK_HOME"] = str(Path(self.tmp.name) / "home")
+        os.environ["TRAZO_HOME"] = str(Path(self.tmp.name) / "home")
         os.environ["LLM_URL"] = "http://127.0.0.1:9/v1/chat/completions"
         import server
         self.s = importlib.reload(server)

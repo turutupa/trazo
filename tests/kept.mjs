@@ -6,7 +6,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 const [exe, address, diary, datesJson] = process.argv.slice(2), dates = JSON.parse(datesJson), wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "candlewick-kept-"));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "trazo-kept-"));
 const browser = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run",
   "--password-store=basic", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore", detached: process.platform !== "win32" });
 async function stop(failed) {
@@ -17,7 +17,7 @@ async function stop(failed) {
 }
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop(signal));
 browser.on("error", stop);
-setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.CANDLEWICK_PAGE_SECONDS || 280));
+setTimeout(() => stop("the page did not answer in time"), 1000 * (process.env.TRAZO_PAGE_SECONDS || 280));
 const out = {}, dayFile = path.join(diary, dates.today.slice(0, 4), `${dates.today}.md`);
 const onDisk = async () => (await (await fetch(`${address}/api/kept`)).json()).text;
 const fileState = () => { const s = fs.statSync(dayFile); return [fs.readFileSync(dayFile, "utf8"), s.mtimeMs]; };

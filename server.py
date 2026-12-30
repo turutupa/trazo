@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Candlewick: a tiny local server for the diary.
+"""Trazo: a tiny local server for the diary.
 
 One markdown file per day under DIARY_DIR/YYYY/YYYY-MM-DD.md. A line "@ 21:40" inside it starts another entry
 of the same day.
@@ -96,14 +96,14 @@ def other_diary(diary) -> bool:
 # replaced by a text that takes something away, or is removed, what was there is kept; and a write that is not put in the
 # file (overtaken, based on another page, another diary's) is kept when it holds something the file does not. Plain
 # markdown beside the settings, never in the diary's folder:
-#     <CANDLEWICK_HOME>/earlier/<the diary's 12 signs>/<2026-12-29 | kept>/<2026-12-29 09.41.07>.md
+#     <TRAZO_HOME>/earlier/<the diary's 12 signs>/<2026-12-29 | kept>/<2026-12-29 09.41.07>.md
 # (a write that was not put in the file: "... not written.md"). Typing adds many small changes, so a version is kept
 # only when words are taken away, and at most one each half minute for a file unless more than a line went or most of
 # the file goes. Never in the way of words that are added: a version that cannot be kept is logged and the write goes
 # on; but a write that removes the file or most of its words does not go ahead without it (NotKept: the page tries
 # again). Thinned as versions are added and at each start: everything of the last two days, then the newest of each day
 # for 90 days, and never the last one left.
-EARLIER = Path(os.environ.get("CANDLEWICK_HOME") or os.environ.get("QD_HOME") or ai_engine.HOME).expanduser() / "earlier"
+EARLIER = ai_engine._home() / "earlier"
 EARLIER_GAP_S = 30
 EARLIER_ALL_DAYS, EARLIER_DAYS = 2, 90
 DIARY_ID_RE = re.compile(r"^[0-9a-f]{12}$")
@@ -1388,7 +1388,7 @@ class BadBody(ValueError):
 
 
 class H(BaseHTTPRequestHandler):
-    server_version = "candlewick"
+    server_version = "trazo"
 
     def log_message(self, fmt, *a):
         sys.stderr.write("%s %s\n" % (self.command, self.path))
@@ -1678,7 +1678,7 @@ def main():
     if kept:
         print(f"photos taken out of the diary are kept in {STAGE} (no system trash here): {len(kept)}", flush=True)
     srv = ThreadingHTTPServer((HOST, PORT), H)
-    print(f"candlewick on http://{HOST}:{PORT}  diary={DIARY}  model={LLM_MODEL}", flush=True)
+    print(f"trazo on http://{HOST}:{PORT}  diary={DIARY}  model={LLM_MODEL}", flush=True)
     if ENGINE:   # look the graphics card up now (it can take seconds), so Settings has it by the time it is opened
         threading.Thread(target=ai_engine.hardware, daemon=True).start()
     srv.serve_forever()

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#F2EEE6">
 <meta name="color-scheme" content="light dark">
-<title>Candlewick</title>
+<title>Trazo</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <script>
   // the look from Settings, before anything is drawn (src/look.js sets it again once the saved one is known)
@@ -36,30 +36,34 @@
 <!-- opening: the same block is in static/index.html, so the window looks the same from its first moment until the
      diary is on the page. tests/test_opening.py keeps the two alike. -->
 <style>
-  #opening { --o-paper: #F2EEE6; --o-ink: #6F6A62; --o-wick: #8A7458; --o-glow: .55; --o-skip: 0ms; color-scheme: light;
+  #opening { --o-paper: #F2EEE6; --o-ink: #6F6A62; --o-mark: #23211E; --o-glow: .5; --o-skip: 0ms; color-scheme: light;
     position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 18px;
     background: var(--o-paper); color: var(--o-ink); font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
     cursor: default; user-select: none; overflow: hidden; transition: opacity .32s ease; }
-  html[data-theme="dark"] #opening { --o-paper: #1C1A17; --o-ink: #A39A8C; --o-wick: #A08A6C; --o-glow: .42; color-scheme: dark; }
+  html[data-theme="dark"] #opening { --o-paper: #1C1A17; --o-ink: #A39A8C; --o-mark: #E7E1D5; --o-glow: .36; color-scheme: dark; }
   @media (prefers-color-scheme: dark) {
-    html[data-theme="auto"] #opening { --o-paper: #1C1A17; --o-ink: #A39A8C; --o-wick: #A08A6C; --o-glow: .42; color-scheme: dark; }
+    html[data-theme="auto"] #opening { --o-paper: #1C1A17; --o-ink: #A39A8C; --o-mark: #E7E1D5; --o-glow: .36; color-scheme: dark; }
   }
-  /* A pen stroke becomes the wick, then it lights. --o-skip is how far the app's own page already was. */
-  #opening svg { width: min(200px, 46vw); height: auto; display: block; overflow: visible; }
-  #opening .line { stroke-dasharray: 1; animation: o-line .7s cubic-bezier(.45, .05, .35, 1) var(--o-skip) both; }
-  #opening .flame { transform-origin: 100px 114px; animation: o-light .6s cubic-bezier(.22, .61, .36, 1) calc(var(--o-skip) + .65s) both; }
-  #opening .sway { transform-origin: 100px 114px; animation: o-sway 2.6s ease-in-out var(--o-skip) infinite; }
-  #opening .halo { transform-origin: 100px 92px; animation: o-halo .9s ease-out calc(var(--o-skip) + .7s) both; }
-  #opening .glow { transform-origin: 100px 92px; opacity: var(--o-glow); transition: transform .5s ease-out; }
+  /* A T is written in one stroke of the pen, then the style sets its own full stop after it. The stroke comes from
+     brand/mark.py. --o-skip is how far the app's own page already was. */
+  #opening svg { width: min(216px, 48vw); height: auto; display: block; overflow: visible; }
+  #opening .ink { fill: var(--o-mark); }
+  #opening mask path { fill: none; stroke: #FFF; stroke-width: 15; stroke-dasharray: 1; }
+  #o-m1 { animation: o-line .52s cubic-bezier(.5, .1, .75, .8) var(--o-skip) both; }
+  #o-m2 { animation: o-line .62s cubic-bezier(.2, .45, .3, 1) calc(var(--o-skip) + .5s) both; }
+  #opening .stop { display: none; transform-box: fill-box; transform-origin: center; animation: o-stop .42s cubic-bezier(.3, 1.5, .5, 1) calc(var(--o-skip) + 1.12s) both; }
+  #opening .halo { transform-origin: 88px 80px; animation: o-halo .8s ease-out calc(var(--o-skip) + 1.15s) both; }
+  #opening .glow { transform-origin: 88px 80px; opacity: var(--o-glow); transition: transform .5s ease-out; }
   #opening.awake .glow { transform: scale(2.2); }
+  html[data-style="modern"] #opening .stop.dot { display: block; fill: #D3925F; }
+  #opening .ridge { display: none; fill: var(--o-paper); stroke: var(--o-mark); stroke-opacity: .55; stroke-width: 1.2; stroke-linecap: round; stroke-dasharray: 1; }
   #opening.gone { opacity: 0; pointer-events: none; }
   #opening p { margin: 0; text-align: center; max-width: 30em; }
   @keyframes o-line { from { stroke-dashoffset: 1; opacity: 0; } 4% { opacity: 1; } to { stroke-dashoffset: 0; } }
-  @keyframes o-light { from { transform: scale(0); opacity: 0; } 25% { opacity: 1; } 65% { transform: scale(1.06, 1.1); } }
-  @keyframes o-sway { 30% { transform: scale(.97, 1.04) skewX(1.2deg); } 65% { transform: scale(1.02, .97) skewX(-1.4deg); } }
+  @keyframes o-stop { from { transform: scale(0); opacity: 0; } 30% { opacity: 1; } }
   @keyframes o-halo { from { transform: scale(.2); opacity: 0; } }
   /* The Terminal style (Settings → Look): the set, its glass and its scan lines, on screen from the first moment. The
-     candle is lit in the dark glass, in the colour of the glow; then a line of light opens the picture. */
+     beam writes the stroke in the dark glass, bright and then cooling; a cursor waits after it; then a line of light opens the picture. */
   #tube, #bezel, #opening .beam { display: none; }
   :is(html, .set-pv)[data-style="terminal"] { --bz1: #EADFCE; --bz2: #D6C5AC; --bz3: #AE957A; --bzink: #43351F; --bzlamp: #B25F2C; --bzshade: #4A2D10; --bzline: #2E1E10;
     --scan: rgba(70, 48, 22, .05); --vig: rgba(92, 66, 32, .20); --o-ph: #F1BC82; }
@@ -76,15 +80,18 @@
   html[data-style="terminal"] #bezel { z-index: 62; }
   #bezel svg { display: block; width: 100%; height: 100%; }
   html[data-style="terminal"] #opening { --o-paper: #2A211A; --o-ink: color-mix(in srgb, var(--o-ph) 75%, var(--o-paper));
-    --o-wick: color-mix(in srgb, var(--o-ph) 50%, var(--o-paper)); --o-glow: .42; background: none; color-scheme: dark; }
+    --o-mark: var(--o-ph); --o-glow: .34; background: none; color-scheme: dark; }
   html[data-style="terminal"][data-tone="dark"] #opening { --o-paper: #060403; }
   html[data-style="terminal"] #opening::before, html[data-style="terminal"] #opening::after { content: ""; position: absolute; z-index: -1;
     left: 0; right: 0; background: var(--o-paper); }
   html[data-style="terminal"] #opening::before { top: 0; height: 46.1%; transform-origin: top; }
   html[data-style="terminal"] #opening::after { bottom: 0; height: 54%; transform-origin: bottom; }
   html[data-style="terminal"] #o-grad stop { stop-color: var(--o-ph); }
-  html[data-style="terminal"] #opening .sway path { fill: var(--o-ph); }
-  html[data-style="terminal"] #opening .sway path + path { fill: color-mix(in srgb, var(--o-ph), #FFF 55%); }
+  html[data-style="terminal"] #opening .ink { animation: o-cool 1.7s ease-out var(--o-skip) both; }
+  html[data-style="terminal"] #opening .stop.block { display: block; fill: var(--o-ph); animation: o-blink 1.06s steps(1) calc(var(--o-skip) + 1.12s) infinite, o-wait .01s calc(var(--o-skip) + 1.12s) backwards; }
+  @keyframes o-cool { from, 45% { filter: brightness(1.25) drop-shadow(0 0 5px var(--o-ph)); } to { filter: brightness(1) drop-shadow(0 0 1.5px var(--o-ph)); } }
+  @keyframes o-wait { from { opacity: 0; } }
+  @keyframes o-blink { from { opacity: 1; } 50% { opacity: 0; } }
   @media (prefers-reduced-motion: no-preference) {
     html[data-style="terminal"] #opening.gone { opacity: 1; transition: none; }
     html[data-style="terminal"] #opening.gone > :is(svg, p) { opacity: 0; transition: opacity .12s; }
@@ -94,8 +101,8 @@
   }
   @keyframes o-open { 40% { transform: none; animation-timing-function: ease-in; } to { transform: scaleY(0); } }
   @keyframes o-beam { from { transform: scaleX(0); opacity: .8; } 40% { transform: none; opacity: .8; } to { opacity: 0; } }
-  /* The Almanac style: its frame, on screen from the first moment (src/almanac.js cuts the year into it). The candle is
-     lit on the closed cover; then the page comes up behind it from below, like a dawn. */
+  /* The Almanac style: its frame, on screen from the first moment (src/almanac.js cuts the year into it). The stroke is
+     engraved on the closed cover, with a star after it; then the page comes up behind it from below, like a dawn. */
   @property --o-r { syntax: "<length>"; inherits: false; initial-value: 0px; }
   :is(html, .alm-pv)[data-style="almanac"] { --bz1: #EBDFCE; --bzink: #5E4F3E; --eng: #7A6048; --fine: #B59C7D; }
   :is(html, .alm-pv)[data-style="almanac"][data-tone="dark"] { --bz1: #0A0F1A; --bzink: #A99A88; --eng: #A08262; --fine: #5D4C3D; }
@@ -104,7 +111,7 @@
   html[data-style="almanac"] #bezel { display: block; position: fixed; inset: 0; z-index: 62; pointer-events: none; will-change: transform; }
   /* (a window can be a fraction of a pixel larger than its drawing: this border reaches past its edge) */
   html[data-style="almanac"] #bezel::before { content: ""; position: absolute; inset: -4px; border: 12px solid var(--bz1); }
-  html[data-style="almanac"] #opening { --o-paper: #E2D3C0; --o-ink: var(--bzink); --o-wick: var(--eng); --o-glow: .5; color-scheme: light; }
+  html[data-style="almanac"] #opening { --o-paper: #E2D3C0; --o-ink: var(--bzink); --o-mark: var(--eng); --o-glow: .4; color-scheme: light; }
   html[data-style="almanac"][data-tone="dark"] #opening { --o-paper: #090D16; --o-glow: .42; color-scheme: dark; }
   html[data-style="almanac"][data-tone="dark"][data-night="verdigris"] #opening { --o-paper: #091011; }
   html[data-style="almanac"][data-tone="dark"][data-night="ink"] #opening { --o-paper: #0B0908; }
@@ -113,14 +120,21 @@
       --o-cut: radial-gradient(circle at 50% 110%, transparent var(--o-r), #000 calc(var(--o-r) + 260px)); -webkit-mask: var(--o-cut); mask: var(--o-cut); }
     html[data-style="almanac"] #opening.gone > :is(svg, p) { opacity: 0; transition: opacity .25s; }
   }
+  html[data-style="almanac"] #opening .ink { fill: url(#o-cut); }
+  html[data-style="almanac"] #opening .stop.star { display: block; fill: var(--eng); }
   @keyframes o-dawn { from { --o-r: -260px; } to { --o-r: 142vmax; } }
-  /* The Upland style: the candle is lit on a closed cover in the colours of the sky. static/upland.css opens it. */
-  html[data-style="upland"] #opening { --o-paper: #EFE1D3; --o-ink: #5B4C41; --o-wick: #8A6A4E; --o-glow: .5; color-scheme: light; }
-  html[data-style="upland"][data-tone="dark"] #opening { --o-paper: #080C0D; --o-ink: #A99A88; --o-wick: #A08262; --o-glow: .42; color-scheme: dark; }
+  /* The Upland style: the stroke is written on a closed cover in the colours of the sky, and the sun (at night the moon)
+     comes up behind a ridge. static/upland.css opens it. */
+  html[data-style="upland"] #opening { --o-paper: #EFE1D3; --o-ink: #5B4C41; --o-mark: #5B4C41; --o-glow: .5; color-scheme: light; }
+  html[data-style="upland"][data-tone="dark"] #opening { --o-paper: #080C0D; --o-ink: #A99A88; --o-mark: #C9B9A3; --o-glow: .3; color-scheme: dark; }
   html[data-style="upland"][data-tone="dark"][data-dusk="lastlight"] #opening { --o-paper: #0D0B0F; }
   html[data-style="upland"][data-tone="dark"][data-dusk="spruce"] #opening { --o-paper: #080C0B; }
   html[data-style="upland"][data-tone="dark"][data-dusk="umber"] #opening { --o-paper: #0D0A07; }
-  /* The Loom style: the candle is lit before the bare warp (its threads come up once src/loom.js has them); then the cloth
+  html[data-style="upland"] #opening .ridge { display: block; animation: o-line .9s cubic-bezier(.45, .05, .35, 1) calc(var(--o-skip) + .55s) both; }
+  html[data-style="upland"] #opening .stop.sun { display: block; fill: #D9925C; animation: o-rise .75s cubic-bezier(.2, .7, .3, 1) calc(var(--o-skip) + .95s) both; }
+  html[data-style="upland"][data-tone="dark"] #opening .stop.sun { fill: #E6D9C2; }
+  @keyframes o-rise { from { transform: translateY(10px); opacity: 0; } }
+  /* The Loom style: the stroke is a dyed thread laid on the bare warp (which comes up once src/loom.js has it), and one ring; then the cloth
      is woven down over it. */
   html[data-style="loom"] { --bz1: #E3D3BA; --bzink: #55432F; --o-warp: #ECE1D0; --o-thread: #AD6444; }
   html[data-style="loom"][data-dye="indigo"] { --bz1: #DDD5C6; --o-warp: #EBE1D3; --o-thread: #647287; }
@@ -128,8 +142,10 @@
   html[data-style="loom"][data-tone="dark"] { --bz1: #191410; --bzink: #B5A48E; --o-warp: #2A211B; --o-thread: #B16944; }
   html[data-style="loom"][data-tone="dark"][data-dye="indigo"] { --o-warp: #29221D; --o-thread: #7A8CA3; }
   html[data-style="loom"][data-tone="dark"][data-dye="walnut"] { --o-thread: #A48664; }
-  html[data-style="loom"] #opening { --o-paper: var(--bz1); --o-ink: var(--bzink); --o-wick: #8F7450; --o-glow: .5; color-scheme: light; }
-  html[data-style="loom"][data-tone="dark"] #opening { --o-wick: #8F7450; --o-glow: .42; color-scheme: dark; }
+  html[data-style="loom"] #opening { --o-paper: var(--bz1); --o-ink: var(--bzink); --o-mark: var(--o-thread); --o-glow: .3; color-scheme: light; }
+  html[data-style="loom"][data-tone="dark"] #opening { --o-glow: .26; color-scheme: dark; }
+  html[data-style="loom"] #opening .ink { fill: url(#o-twist); }
+  html[data-style="loom"] #opening .stop.ring { display: block; fill: none; stroke: var(--o-thread); stroke-width: 2.6; }
   html[data-style="loom"] #opening::before, html[data-style="loom"] #opening::after { content: ""; position: absolute; z-index: -1; inset: 0 5px; background: var(--o-warp); }
   html[data-style="loom"] #opening::after { opacity: 0; transition: opacity .5s ease; background: var(--light), var(--lm-warp) 0 0 / var(--lm-warp-w) var(--lm-warp-h); }
   html[data-style="loom"] #opening.strung::after { opacity: 1; }
@@ -145,15 +161,21 @@
   @media (prefers-reduced-motion: reduce) { #opening * { animation: none !important; transition: none !important; } #opening, #opening::after { transition: none !important; } }
 </style>
 <div id="opening" role="status">
-  <svg viewBox="0 0 200 240" aria-hidden="true">
+  <svg viewBox="4 4 100 100" aria-hidden="true">
     <defs><radialGradient id="o-grad"><stop offset="0" stop-color="#F0B987" stop-opacity=".8"/>
-      <stop offset=".45" stop-color="#E0A06C" stop-opacity=".25"/><stop offset="1" stop-color="#D3925F" stop-opacity="0"/></radialGradient></defs>
-    <g class="halo"><circle class="glow" cx="100" cy="92" r="96" fill="url(#o-grad)"/></g>
-    <path class="line" pathLength="1" d="M-6 208C34 214 62 196 82 206S118 214 112 184C107 160 96 146 100 107" stroke="var(--o-wick)" stroke-width="4" fill="none" stroke-linecap="round"/>
-    <g class="flame"><g class="sway">
-      <path d="M100 54C111 73 119 83 119 96A19 19 0 0 1 81 96C81 83 89 73 100 54Z" fill="#D3925F"/>
-      <path d="M100 79C106 89 110 94 110 101A10 10 0 0 1 90 101C90 94 94 89 100 79Z" fill="#F6D2A8"/>
-    </g></g>
+      <stop offset=".45" stop-color="#E0A06C" stop-opacity=".25"/><stop offset="1" stop-color="#D3925F" stop-opacity="0"/></radialGradient>
+      <mask id="o-k1" maskUnits="userSpaceOnUse" x="0" y="0" width="110" height="110"><path id="o-m1" pathLength="1" d="M16 40.5Q21.5 35.5 24.6 34.4Q27.7 33.2 31.1 32.9Q34.5 32.6 38.1 32.9Q41.6 33.2 45.2 33.6Q48.9 34 52.4 34.3Q56 34.5 59.3 34.3Q62.5 34.2 65.6 33.7Q68.7 33.2 71.5 32.3Q74.2 31.5 76.4 30.3Q78.6 29.2 80 27.7Q81.3 26.2 81.7 24.3Q82 22.5 81.2 21Q80.4 19.5 80.4 19.5L80.4 19.5"/></mask>
+      <mask id="o-k2" maskUnits="userSpaceOnUse" x="0" y="0" width="110" height="110"><path id="o-m2" pathLength="1" d="M81.3 26.2Q82 22.5 81.2 21Q80.4 19.5 78.6 19Q76.9 18.4 74.6 18.8Q72.2 19.2 69.7 20.6Q67.1 21.9 64.6 24.1Q62.1 26.3 60.1 29.4Q58 32.5 56.3 36Q54.7 39.5 53.2 43Q51.7 46.5 50.5 49.9Q49.2 53.4 48.3 56.8Q47.3 60.2 46.5 63.6Q45.8 66.9 45.4 70.2Q45 73.5 45.3 76.5Q45.5 79.6 46.7 81.6Q47.9 83.6 49.7 84.6Q51.6 85.6 54.1 85.5Q56.5 85.4 59.3 84Q62.1 82.7 65 80.1Q68 77.5 68 77.5L68 77.5"/></mask>
+      <pattern id="o-cut" width="1.3" height="1.3" patternUnits="userSpaceOnUse" patternTransform="rotate(-38)"><path d="M0 0H1.3V1.3H0Z" fill="var(--o-mark)"/><path d="M0 .3H1.3" stroke="var(--o-paper)" stroke-width=".2"/></pattern>
+      <pattern id="o-twist" width="2.6" height="2.6" patternUnits="userSpaceOnUse" patternTransform="rotate(24)"><path d="M0 0H2.6V2.6H0Z" fill="var(--o-mark)"/><path d="M0 .5H2.6" stroke="#000" stroke-opacity=".26" stroke-width=".7"/><path d="M0 1.6H2.6" stroke="#FFF" stroke-opacity=".16" stroke-width=".6"/></pattern></defs>
+    <g class="halo"><circle class="glow" cx="88" cy="80" r="40" fill="url(#o-grad)"/></g>
+    <circle class="stop sun" cx="88" cy="85" r="8"/>
+    <path class="ridge" pathLength="1" d="M-14 97C2 95 10 91 22 92S40 97 52 94 70 86 80 89 98 97 122 95"/>
+    <g class="ink"><g mask="url(#o-k1)"><path id="o-s1" d="M16.5 40.9Q19.2 38.3 20.7 37.5Q22.2 36.7 23.7 36.5Q25.3 36.2 26.8 36.2Q28.3 36.1 29.8 36.2Q31.3 36.2 32.9 36.4Q34.4 36.5 36.1 36.7Q37.7 36.9 39.4 37.2Q41.1 37.4 42.9 37.6Q44.7 37.9 46.6 38.1Q48.4 38.2 50.3 38.3Q52.2 38.4 54.1 38.4Q56 38.4 57.7 38.2Q59.4 38.1 61.2 37.8Q62.9 37.6 64.5 37.3Q66.2 36.9 67.8 36.5Q69.4 36.1 70.9 35.5Q72.4 35 73.7 34.3Q75.1 33.6 76.3 32.9Q77.5 32.1 78.5 31.2Q79.5 30.4 80.6 29.7Q81.6 29 82.7 28.3Q83.9 27.5 84.9 26.3Q85.9 25.2 86.4 23.5Q87 21.9 86.6 20L86.3 18L76.6 23.5Q77 23.1 77.5 23.4Q78 23.7 78.4 24.2Q78.8 24.8 78.8 25.6Q78.8 26.5 78.2 27.2Q77.7 27.9 76.7 28.3Q75.7 28.8 74.6 29.1Q73.4 29.4 72.1 29.6Q70.8 29.9 69.5 30.1Q68.1 30.3 66.6 30.4Q65.2 30.6 63.7 30.7Q62.2 30.7 60.6 30.8Q59.1 30.8 57.5 30.7Q56 30.6 54.4 30.5Q52.7 30.3 51 30.1Q49.3 29.8 47.6 29.6Q45.8 29.4 43.9 29.2Q42.1 28.9 40.2 28.8Q38.4 28.7 36.5 28.7Q34.6 28.7 32.7 29Q30.8 29.2 28.9 29.7Q27.1 30.2 25.4 31.1Q23.7 31.9 22.2 33.1Q20.8 34.4 19.4 35.7Q18.1 37 16.8 38.6L15.5 40.1Z"/></g><g mask="url(#o-k2)"><path id="o-s2" d="M85.9 25.2Q87 21.9 86.6 20Q86.3 18 85 16.6Q83.7 15.1 81.9 14.6Q80.2 14.1 78.6 14.3Q77 14.5 75.6 15Q74.1 15.5 72.8 16.2Q71.4 16.9 70.1 17.7Q68.8 18.6 67.5 19.6Q66.2 20.6 64.9 21.7Q63.5 22.8 62.1 23.9Q60.7 25.1 59.3 26.4Q57.9 27.8 56.7 29.5Q55.4 31.2 54.5 32.9Q53.5 34.7 52.7 36.4Q51.8 38.2 51 40Q50.2 41.7 49.4 43.5Q48.6 45.2 47.9 47Q47.2 48.8 46.5 50.5Q45.9 52.3 45.2 54Q44.6 55.8 44.1 57.5Q43.5 59.3 43.1 61Q42.6 62.7 42.2 64.5Q41.8 66.2 41.4 68Q41.1 69.7 40.8 71.4Q40.5 73.2 40.3 75.2Q40.1 77.2 40.3 79.1Q40.4 81.1 41.1 82.8Q41.9 84.5 43.2 85.8Q44.5 87.1 46.1 87.8Q47.7 88.5 49.4 88.5Q51 88.6 52.5 88.3Q54.1 87.9 55.5 87.3Q56.8 86.7 58.2 85.9Q59.6 85.1 60.9 84.1Q62.3 83.1 63.8 81.9Q65.2 80.7 66.7 79.2L68.2 77.6L67.8 77.4Q64.8 80.2 63.3 81.2Q61.8 82.3 60.3 82.9Q58.8 83.6 57.5 83.8Q56.1 84 55 83.8Q53.8 83.7 53 83.1Q52.2 82.6 51.8 82Q51.4 81.4 51.3 80.8Q51.2 80.2 51.2 79.7Q51.1 79.2 50.9 78.6Q50.6 78.1 50.3 77.2Q49.9 76.3 49.7 75.1Q49.5 73.8 49.5 72.3Q49.6 70.8 49.7 69.2Q49.9 67.6 50.1 66Q50.4 64.4 50.7 62.8Q51 61.1 51.4 59.5Q51.7 57.8 52.2 56.2Q52.6 54.5 53.2 52.8Q53.7 51.1 54.3 49.4Q54.9 47.7 55.5 46Q56.1 44.2 56.8 42.5Q57.6 40.8 58.3 39.1Q59.1 37.3 59.8 35.6Q60.6 33.8 61.3 32.2Q62 30.6 62.8 29.1Q63.6 27.6 64.6 26.3Q65.6 25.1 66.8 24.1Q68 23.2 69.3 22.6Q70.6 22.1 71.8 21.9Q73.1 21.6 74.2 21.7Q75.2 21.7 76 22.1Q76.8 22.4 77.1 22.9Q77.4 23.3 77.2 23.6Q77 23.9 76.8 23.7Q76.6 23.5 76.8 23.3Q77 23.1 77.5 23.4L78 23.7Z"/></g></g>
+    <circle class="stop dot" cx="88" cy="80" r="3.7"/>
+    <path class="stop block" d="M83 70H90.500V84H83Z"/>
+    <path class="stop star" d="M88 71Q88.900 79.100 97 80Q88.900 80.900 88 89Q87.100 80.900 79 80Q87.100 79.100 88 71Z"/>
+    <circle class="stop ring" cx="88" cy="80" r="4.6"/>
   </svg>
   <p id="opening-msg">Opening your diary…</p>
   <i class="beam"></i>
@@ -186,7 +208,7 @@
       <g fill="none"><g clip-path="url(#bz-hole)"><path d="${hole}" stroke="var(--bzshade)" stroke-opacity=".6" stroke-width="16" filter="url(#bz-soft)"/></g>
       <path fill-rule="evenodd" fill="url(#bz-face)" d="M0 0H${w}V${h}H0Z${hole}"/><path d="${hole}" stroke="url(#bz-rim)" stroke-width="7"/>
       <path d="${hole}" stroke="var(--bzline)" stroke-opacity=".75" stroke-width="1.6"/></g>
-      <text x="${l + 14}" y="${h - 13}" style="font:600 14px Inter,'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;letter-spacing:.5px" fill="var(--bzink)">Candlewick</text>
+      <text x="${l + 14}" y="${h - 13}" style="font:600 14px Inter,'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;letter-spacing:.5px" fill="var(--bzink)">Trazo</text>
       <circle cx="${r - 18}" cy="${h - 18}" r="11" fill="url(#bz-lamp)"/><circle cx="${r - 18}" cy="${h - 18}" r="3.6" fill="var(--bzlamp)"/></svg>`;
   };
   addEventListener("resize", window.__cwBezel);
@@ -194,13 +216,13 @@
 </script>
 <script>
   // In the app this block is shown twice, by the app's page and then by the diary's. The second carries on where the
-  // first was, so the candle is lit once. __cwStart: when the app made its window, .4 s before its page is on screen.
+  // first was, so the stroke is written once. __cwStart: when the app made its window, .4 s before its page is on screen.
   if (window.__cwStart && location.hostname !== "tauri.localhost") {
     document.getElementById("opening").style.setProperty("--o-skip", -Math.max(0, Date.now() - window.__cwStart - 400) + "ms");
   }
 </script>
 <!-- /opening -->
-<h1 class="sr-only">Candlewick, your diary</h1>
+<h1 class="sr-only">Trazo, your diary</h1>
 <main id="days" aria-label="Your days">
   <div id="top" aria-hidden="true"></div>
 </main>

@@ -1,8 +1,8 @@
 {
-  "name": "candlewick",
+  "name": "trazo",
   "version": "0.1.0",
   "private": true,
-  "description": "Candlewick: a quiet diary with optional vim keys and a local AI that only asks questions.",
+  "description": "Trazo: a quiet diary with optional vim keys and a local AI that only asks questions.",
   "scripts": {
     "build": "esbuild src/app.js --bundle --format=esm --minify --ignore-annotations --target=es2022 --outfile=static/app.js"
   },

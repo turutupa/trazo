@@ -304,7 +304,7 @@ async function addPhotos(view, files, at) {
   return true;
 }
 // The slash menu's Photo row picks a file and hands it here: it goes in like a pasted picture, at the cursor.
-window.candlewickAddPhoto = (view, file) => addPhotos(view, [file]);
+window.trazoAddPhoto = (view, file) => addPhotos(view, [file]);
 
 // While a picture is dragged over a day, the card gets a faint accent outline and a line shows the gap it will drop
 // into. Nothing moves until it is dropped.

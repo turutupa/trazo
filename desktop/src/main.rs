@@ -1,4 +1,4 @@
-//! Candlewick, the desktop app: one window around the diary page, with the diary's server inside.
+//! Trazo, the desktop app: one window around the diary page, with the diary's server inside.
 //!
 //! Layout next to the exe:  python\  (the official embeddable Python)   app\  (server.py, ai_engine.py, static\ …)
 //! The app starts the server unless one already answers on 127.0.0.1:7450, shows a paper-coloured loading page,
@@ -16,12 +16,12 @@ use std::time::{Duration, Instant, SystemTime};
 use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 const PORT: u16 = 7450;
-const TITLE: &str = "Candlewick"; // GlazeWM's scratchpad rule matches this title
+const TITLE: &str = "Trazo"; // GlazeWM's scratchpad rule matches this title
 
 static SERVER: Mutex<Option<Child>> = Mutex::new(None);
 static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 
-/// One line in %LOCALAPPDATA%\candlewick\app.log, with milliseconds since the app started.
+/// One line in %LOCALAPPDATA%\trazo\app.log, with milliseconds since the app started.
 fn note(what: &str) {
     use std::io::Write;
     let ms = T0.get_or_init(Instant::now).elapsed().as_millis();
@@ -63,25 +63,37 @@ fn exe_dir() -> PathBuf {
 
 fn data_dir() -> PathBuf {
     let base = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
-    base.join("candlewick")
+    base.join("trazo")
 }
 
 fn qd_home() -> PathBuf {
-    std::env::var_os("CANDLEWICK_HOME").or_else(|| std::env::var_os("QD_HOME")).map(PathBuf::from)
-        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".candlewick"))
+    if let Some(set) = ["TRAZO_HOME", "CANDLEWICK_HOME", "QD_HOME"].into_iter().find_map(std::env::var_os) {
+        return PathBuf::from(set);
+    }
+    let home = dirs::home_dir().unwrap_or_default();
+    // a folder that could not be moved yet (see move_old_folders) is used where it is, as ai_engine.py does
+    [".trazo", ".candlewick", ".quiet-diary"].into_iter().map(|n| home.join(n)).find(|p| p.is_dir())
+        .unwrap_or_else(|| home.join(".trazo"))
 }
 
-/// Folders from before the app was named Candlewick move once to their new names (same drive: instant).
+/// Folders of the app's earlier names (Candlewick, and Quiet Diary before it) move once to the new one (same drive: instant).
+/// Not while a diary server runs: that may be the earlier app, still writing to them.
 fn move_old_folders() {
+    if listening() {
+        return;
+    }
     let local = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
-    let pairs = [
-        (dirs::home_dir().unwrap_or_default().join(".quiet-diary"), qd_home()),
-        (local.join("quiet-diary"), data_dir()),
-        (local.join("local.quietdiary"), local.join("local.candlewick")), // the webview's own storage
+    let home = dirs::home_dir().unwrap_or_default();
+    let moves = [
+        (&home, [".candlewick", ".quiet-diary"], ".trazo"),
+        (&local, ["candlewick", "quiet-diary"], "trazo"),
+        (&local, ["local.candlewick", "local.quietdiary"], "local.trazo"), // the webview's own storage
     ];
-    for (old, new) in pairs {
-        if old.is_dir() && !new.exists() {
-            let _ = std::fs::rename(&old, &new);
+    for (dir, olds, new) in moves {
+        for old in olds {
+            if dir.join(old).is_dir() && !dir.join(new).exists() {
+                let _ = std::fs::rename(dir.join(old), dir.join(new));
+            }
         }
     }
 }
@@ -102,7 +114,7 @@ fn start_server() -> Result<(), String> {
     std::fs::create_dir_all(data_dir()).ok();
     let log_path = data_dir().join("server.log");
     let log = OpenOptions::new().create(true).append(true).open(&log_path)
-        .or_else(|_| File::create(std::env::temp_dir().join("candlewick-server.log")))
+        .or_else(|_| File::create(std::env::temp_dir().join("trazo-server.log")))
         .map_err(|e| e.to_string())?;
     let mut cmd = Command::new(&python);
     cmd.arg(&server).current_dir(dir.join("app")).env("PORT", PORT.to_string())
@@ -248,7 +260,7 @@ fn main() {
             std::thread::spawn(move || {
                 let _ = tx.send(start_server());
             });
-            // when the opening page began, so the diary's page goes on with the same candle instead of lighting it again
+            // when the opening page began, so the diary's page goes on with the same stroke instead of writing it again
             let began = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
             let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title(TITLE)

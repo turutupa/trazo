@@ -21,5 +21,5 @@ export function terminalPicture(box, date, days) {
   const hole = `M${l + c} ${t}Q${m} ${t - 5} ${r - c} ${t}Q${r} ${t} ${r} ${t + c}Q${r + 4} ${y} ${r} ${b - c}Q${r} ${b} ${r - c} ${b}Q${m} ${b + 5} ${l + c} ${b}Q${l} ${b} ${l} ${b - c}Q${l - 4} ${y} ${l} ${t + c}Q${l} ${t} ${l + c} ${t}Z`;
   box.innerHTML = `<div class="page"><b><span>${date}</span><i>Today</i></b>${TEXT.replace("window.", "window.<u></u>")}</div>${when(days)}<div class="glass"></div>
     <svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><defs><linearGradient id="set-face" x2="0" y2="1"><stop stop-color="var(--bz1)"/><stop offset=".85" stop-color="var(--bz2)"/><stop offset="1" stop-color="var(--bz3)"/></linearGradient></defs>
-      <path fill="url(#set-face)" fill-rule="evenodd" d="M0 0H${w}V${h}H0Z${hole}"/><path d="${hole}" fill="none" stroke="var(--bzline)" stroke-width="1.5"/><text x="${l + 8}" y="${h - 9}">Candlewick</text><circle cx="${r - 10}" cy="${h - 13}" r="2.500" fill="var(--bzlamp)"/></svg>`;
+      <path fill="url(#set-face)" fill-rule="evenodd" d="M0 0H${w}V${h}H0Z${hole}"/><path d="${hole}" fill="none" stroke="var(--bzline)" stroke-width="1.5"/><text x="${l + 8}" y="${h - 9}">Trazo</text><circle cx="${r - 10}" cy="${h - 13}" r="2.500" fill="var(--bzlamp)"/></svg>`;
 }

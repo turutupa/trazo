@@ -10,7 +10,7 @@ import time
 import unittest
 from pathlib import Path
 
-ROOT = Path(os.environ.get("CANDLEWICK_ROOT") or Path(__file__).resolve().parent.parent)
+ROOT = Path(os.environ.get("TRAZO_ROOT") or Path(__file__).resolve().parent.parent)
 sys.path.insert(0, str(ROOT))
 DAY = "2026-12-21"
 OTHER = "0123456789ab"
@@ -24,7 +24,7 @@ class Base(unittest.TestCase):
         self.diary.mkdir()
         self.home = Path(self.tmp.name) / "home"
         os.environ["DIARY_DIR"] = str(self.diary)
-        os.environ["CANDLEWICK_HOME"] = str(self.home)
+        os.environ["TRAZO_HOME"] = str(self.home)
         os.environ["LLM_URL"] = "http://127.0.0.1:9/v1/chat/completions"
         import server
         self.s = importlib.reload(server)

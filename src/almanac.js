@@ -157,7 +157,7 @@ function drawPlate() {
     plateKey = key; markKey = "";
     box.innerHTML = plate(w, h, edge, iso());
     [run, light] = box.querySelectorAll(".run"); dot = box.querySelector(".now-at"); labels = [...box.querySelectorAll(".lab")]; length = run.getTotalLength();
-    // the plain frame was there from the first moment: what is cut into it comes up softly while the candle is lit
+    // the plain frame was there from the first moment: what is cut into it comes up softly while the stroke is written
     if (first && !reduced.matches) box.querySelector(".cut").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: "ease-out" });
   }
   mark();
