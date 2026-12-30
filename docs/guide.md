@@ -215,7 +215,8 @@ into an underline while you write, photos in one colour until you select them, a
 day is a thin frame with its date set into the top edge, today's a brighter one; a further entry of the day stands in
 the same frame under a line with its time. All three headings are in the text's own font, larger and brighter. Its Glow
 is Amber, Copper, Cream or Green, in light and in dark. It can also sound: a real keyboard as you write, each key down
-and up again (never for vim commands), a switch when you go to another day, and a quiet fan if you like. Spring is an
+and up again, the same keys at half that when you only move about or give vim a command, a switch when you go to another
+day, and a quiet fan if you like. A key you hold is heard once. Spring is an
 IBM keyboard with buckling springs, Thock a deep, padded one, Hush a soft one for the evening. They are recordings,
 listed with their authors and licences in `static/sounds/CREDITS.md`, and nothing of them loads until you turn sound on.
 In Terminal every jump slides, near or far (up to 0.9 s), and nothing fades.
