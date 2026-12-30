@@ -469,6 +469,7 @@ class Page(unittest.TestCase):
     def test_keep_leaves_the_indentation_of_the_day(self): self.check("keep-indent")
     def test_closed_while_writing_it_opens_in_normal_mode(self): self.check("insert-closed")
     def test_keep_into_the_second_of_two_lists_with_one_name(self): self.check("same-name")
+    def test_no_cursor_stays_in_a_mark_that_is_no_longer_seen(self): self.check("marks-setting")
     def test_emacs_word_names_no_ctrl_k(self): self.check("emacs-word")
     def test_a_new_list_being_named_is_under_no_name(self): self.check("new-head")
     def test_writing_in_the_lists_quiets_the_scene(self): self.check("quiet-scene")
