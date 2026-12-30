@@ -4,18 +4,19 @@ import { getCM } from "@replit/codemirror-vim";
 import { edges, framed } from "./look.js";
 import { closeMenu } from "./popover.js";
 import { linkAt, wholeLink } from "./lines.js";
-import { siteName } from "./blocks.js";
+import { linkSpans, siteName } from "./blocks.js";
 
 let open = null;                 // closes the one that is open
 export const closeLinkBox = () => open?.(false);
 
 // The link as it is written: an address alone when its words are only its site's name.
-export function linkText(words, address) {
+// (`alone` is false where the words after it would be read as part of the address)
+export function linkText(words, address, alone = true) {
   const said = words.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim();
   let url = address.trim().replace(/\s/g, "%20");
   if (!url) return said;
-  if (!/^https?:\/\//i.test(url)) url = `https://${url.replace(/^[a-z]*:?\/\//i, "")}`;
-  return !said || said === siteName(url) ? url : `[${said}](${url.replace(/\)/g, "%29")})`;
+  url = /^https?:\/\//i.test(url) ? url.replace(/^https?/i, (s) => s.toLowerCase()) : `https://${url.replace(/^[a-z]*:?\/\//i, "")}`;
+  return alone && (!said || said === siteName(url)) ? url : `[${said || siteName(url)}](${url.replace(/\)/g, "%29")})`;
 }
 
 export function editLink(view, link, by) {
@@ -43,11 +44,18 @@ export function editLink(view, link, by) {
   };
   const keep = () => {
     // (the day may have changed under the box, from another window: only the same link is written over)
-    const { state } = view, here = link.from <= state.doc.length && linkAt(state, link.from), text = linkText(words.value, address.value);
+    const { state } = view, here = link.from <= state.doc.length && linkAt(state, link.from);
+    const said = words.value !== link.label, went = address.value !== link.url;
     close();
-    if (!here || state.sliceDoc(here.from, here.to) !== was || text === was) return;
+    if (!here || state.sliceDoc(here.from, here.to) !== was || !(said || went)) return;
+    // (an address without words of its own keeps showing its site, the new one's)
+    const line = state.doc.lineAt(here.from), a = here.from - line.from, asked = [said || link.named ? words.value : "", address.value];
+    let text = linkText(...asked);
+    const next = linkSpans(line.text.slice(0, a) + text + line.text.slice(here.to - line.from));
+    if ((link.named && !said && text) || (/^https?:/i.test(text) && !next.some((s) => s.from === a && s.to === a + text.length))) text = linkText(...asked, false);
+    if (text === was) return;
     const vim = getCM(view)?.state.vim, at = vim && !vim.insertMode ? here.from : here.from + text.length;
-    view.dispatch({ changes: { from: here.from, to: here.to, insert: text }, selection: { anchor: at }, userEvent: "input", annotations: wholeLink, scrollIntoView: true });
+    view.dispatch({ changes: { from: here.from, to: here.to, insert: text }, selection: { anchor: at }, userEvent: "input", annotations: linkSpans(text).length ? wholeLink : [], scrollIntoView: true });
   };
   function place() {
     const a = anchor();

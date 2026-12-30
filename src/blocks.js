@@ -526,7 +526,8 @@ class LinkWidget extends WidgetType {
 const linkRaw = Decoration.mark({ class: "cw-link-raw" }), linkBracket = Decoration.mark({ class: "cw-link-b" });
 function linkAt(state, pos) {
   const line = state.doc.lineAt(pos);
-  return linkSpans(line.text).map((s) => ({ ...s, from: s.from + line.from, to: s.to + line.from })).find((s) => pos >= s.from && pos <= s.to) || null;
+  const spans = linkSpans(line.text).map((s) => ({ ...s, from: s.from + line.from, to: s.to + line.from }));
+  return spans.find((s) => pos >= s.from && pos < s.to) || spans.find((s) => pos === s.to) || null;       // (between two: the one that begins there)
 }
 // The arrow keys step into a link's address (it opens up while the cursor is inside), not over it.
 function intoLink(dir) {
@@ -680,7 +681,9 @@ const blockEvents = EditorView.domEventHandlers({
     // a link pasted over selected words names it: [words](https://…)
     const text = (e.clipboardData?.getData("text/plain") || "").trim(), sel = view.state.selection.main;
     if (/^https?:\/\/\S+$/.test(text) && !sel.empty && view.state.selection.ranges.length === 1) {
-      const words = view.state.sliceDoc(sel.from, sel.to);
+      let words = view.state.sliceDoc(sel.from, sel.to);
+      // (a link among them is its words, as it is read)
+      if (cleanMarks() && /\S\s|\]\(/.test(words)) for (const l of linkSpans(words).reverse()) words = words.slice(0, l.from) + l.label + words.slice(l.to);
       if (!words.includes("\n") && !/^https?:\/\//.test(words.trim())) {
         e.preventDefault();
         const md = `[${words.replace(/[[\]]/g, "")}](${text})`;
