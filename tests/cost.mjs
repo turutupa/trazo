@@ -29,6 +29,9 @@
 // and the rounds' differences [lowest, median, highest]. Shares are in % of one core.
 // On a machine with cores of two kinds, pin it to one kind (Linux: taskset -c <cpus> node tests/cost.mjs …): the
 // browser's threads then always run on the same kind of core, and the spread is smaller.
+// TRAZO_COST_TEXT names a file of markdown to be measured with in place of the made-up text below (it needs "about six",
+// where the cursor moves, and "leaves.", where words are typed); TRAZO_COST_MARKS is Settings → Show marks, never or near;
+// TRAZO_COST_NOTE=1: it is written in the first of the notes (the diary needs one) in place of the day.
 // Nothing but node and the browser is needed. The settings it opens with are written to that diary's server.
 import { spawn } from "child_process";
 import fs from "fs";
@@ -61,11 +64,11 @@ function treeTime() {
 }
 
 // made-up text: the cursor moves in the long fifth paragraph (it wraps at every width), and words are typed at the end of the third
-const TEXT = ["The house is quiet. The oven is doing most of the work.", "I put a candle in the window, as we used to, and it changed the whole room.",
+const TEXT = process.env.TRAZO_COST_TEXT ? fs.readFileSync(process.env.TRAZO_COST_TEXT, "utf8").trimEnd() : ["The house is quiet. The oven is doing most of the work.", "I put a candle in the window, as we used to, and it changed the whole room.",
   "Snow, but only the kind that apologises and leaves.", "Finished the last thing on the list at four and closed the laptop like a book.",
   "It is about six kilometres if you go straight and about nine if you follow the river, and I followed the river. The path was empty except for one man with a very small dog.",
   "Tea, the blue cup, the good chair."].join("\n\n");
-const MOVE_AT = TEXT.indexOf("about six") + 3, TYPE_AT = TEXT.indexOf("leaves.") + 7, MOVES = ["l", "w", "h", "j", "k"], WORDS = "quiet morning by the window ";
+const MOVE_AT = ["about six", 3], TYPE_AT = ["leaves.", 7], MOVES = ["l", "w", "h", "j", "k"], WORDS = "quiet morning by the window ";
 const GROUPS = { move: (k) => /^move /.test(k), type: (k) => /^type [a-z]$/.test(k) };
 
 const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -111,11 +114,12 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: +width, height: 900, deviceScaleFactor: +dpr, mobile: false });
 
   // (without a kind of screen asked for, the Terminal is measured with the soft one: the afterglow alone)
-  const prefs = { "diary.style": style, "diary.theme": tone, "diary.keys": "vim", "diary.motion": "off", "diary.terminal": JSON.stringify({ screen: "soft" }), ...(view && { "diary.upland": JSON.stringify({ view, night: "northern" }) }) };
+  const prefs = { "diary.style": style, "diary.theme": tone, "diary.keys": "vim", "diary.motion": "off", "diary.marks": process.env.TRAZO_COST_MARKS || "never", "diary.terminal": JSON.stringify({ screen: "soft" }), ...(view && { "diary.upland": JSON.stringify({ view, night: "northern" }) }) };
   await fetch(`${address}/api/prefs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(prefs) });
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `for (const [k, v] of Object.entries(${JSON.stringify(prefs)})) localStorage.setItem(k, v); window.__cwStart = Date.now() - 6000;` });   // (and no opening scene)
   await send("Page.navigate", { url: `${address}/?cost` });
   for (let i = 0; i < 100; i++) { await wait(100); if (await run(() => !document.querySelector("#opening") && !!document.querySelector(".day.today .cm-content")).catch(() => false)) break; }
+  if (process.env.TRAZO_COST_NOTE) for (const what of [".kp-word", ".kp-row:not(.kp-new)"]) { await run((s) => document.querySelector(s).click(), what); await wait(1000); }
   await press("Esc"); await wait(3000);      // (the page settles: fonts, pictures)
   // motion on or off with the switch in Settings, as he would; it answers at once
   // With a kind of screen asked for, motion stays on and "off" is the soft screen: the kind is written where the page
@@ -137,11 +141,11 @@ try {
     if (!!now !== on) throw new Error(`motion did not turn ${on ? "on" : "off"}`);
   };
   // today's card: the made-up text, the cursor at `at`, the editor focused (in normal mode: the caller has pressed Esc)
-  const set = (at) => run((text, at) => {
-    const c = document.querySelector(".day.today .cm-content"), v = c.cmTile?.view || c.cmView?.view || c.cmTile?.root?.view; v.focus();
-    if (v.state.doc.toString() !== text) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: text } });
-    v.dispatch({ selection: { anchor: at } });
-  }, TEXT, at);
+  const set = (at) => run((text, [word, n], where) => {
+    const c = document.querySelector(where), v = c.cmTile?.view || c.cmView?.view || c.cmTile?.root?.view; v.focus();
+    if (window.trazoMd) trazoMd.set(v, text); else if (v.state.doc.toString() !== text) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: text } });
+    v.dispatch({ selection: { anchor: v.state.doc.toString().indexOf(word) + n } });
+  }, TEXT, at, process.env.TRAZO_COST_NOTE ? ".kp-sheet .cm-content" : ".day.today .cm-content");
 
   // ---- at rest
   result.rest = {};

@@ -12,41 +12,39 @@ read = lambda path: (ROOT / path).read_text(encoding="utf-8")
 
 class Steady(unittest.TestCase):
     def test_a_blank_line_is_as_tall_with_the_cursor_on_it(self):
-        src = read("src/app.js")
-        rule = src[src.index("function blankLines("):src.index("function buildPreview(")]
-        self.assertIn("blankLines(doc)", rule)                   # it is given the words and nothing else
+        gap = read("src/gap.js")
+        rule = gap[gap.index("export function gapUnder("):]
+        self.assertIn("blankLines(doc, opened)", rule)           # it is given the words and the lines opened to write on, and nothing else
         for word in ("editing", "focus", "picked", "inPick", "selection", "view"):
             self.assertNotIn(word, re.sub(r"//.*", "", rule))
-        self.assertIn("if (cls) b.add(line.from, line.from, lineDeco(cls));", src)
+        self.assertIn("if (cls) b.add(line.from, line.from, lineDeco(cls));", read("src/app.js"))
 
-    def test_every_enter_shows_and_two_make_the_first_letter_still(self):
-        """The rule itself, run on runs of blank lines. A single blank line at the very end is a full line; else the first
-        of a run is the gap and the others are full lines. So no Enter is dead, and with two or more of them the first
-        letter (and Backspace) moves nothing. One Enter and a letter may: that new line takes its paragraph gap."""
-        src = read("src/app.js")
-        rule = src[src.index("function blankLines("):src.index("function buildPreview(")]
+    def test_an_opened_line_is_drawn_as_it_will_be_with_words(self):
+        """The rule itself, run on runs of blank lines (what Enter does with it: test_gap.py). Blank lines between texts:
+        the first is the gap, the others are full lines. A line opened to write on, and the last of an entry, stand where
+        they do with a letter on them, and so does everything under them."""
+        gap = read("src/gap.js")
+        rule = gap[gap.index("export function gapUnder("):].replace("export ", "")
         script = """
-          const plainLine = (t) => !!t.trim() && !/^[#>]/.test(t), QUOTE = /^> /, feelCard = () => null;
-          const docOf = (ls) => ({ lines: ls.length, line: (n) => ({ text: ls[n - 1] }) });
+          const QUOTE = /^> /, feelCard = () => null, empty = (l) => !l.text.trim(), host = { plainLine: (t) => !!t.trim() && !/^[#>]/.test(t) };
+          const docOf = (ls) => { let at = 0; const rows = ls.map((text) => { const from = at; at += text.length + 1; return { text, from }; }); return { lines: ls.length, line: (n) => rows[n - 1] }; };
           const L = 31, bad = [];
-          const kinds = (ls) => { const f = blankLines(docOf(ls)); return ls.map((t, i) => t ? "" : f(i + 1) ? "gap" : "line"); };
+          // opened: the numbers of such lines
+          const kinds = (ls, opened) => { const doc = docOf(ls), f = blankLines(doc, opened.map((n) => doc.line(n).from)); return ls.map((t, i) => (t ? "" : f(i + 1).split(" ")[0] || "line")); };
           for (const G of [0, 14, 72]) {
             const blank = G || L;                             // a gap of nothing: a blank line is a full line
-            const tops = (ls) => { const k = kinds(ls); let y = 0; return ls.map((t, i) => {
-              const para = t && i && (plainLine(ls[i - 1]) || QUOTE.test(ls[i - 1])), at = y + (para ? G : 0);
-              y = at + (k[i] === "gap" ? blank : L); return at; }).concat(y); };
-            for (const above of ["Words.", "## Heading", "> quote"]) {
-              for (let n = 1; n <= 6; n++) {
-                const ls = [above, ...Array(n).fill("")], want = n === 1 ? "line" : "gap" + ",line".repeat(n - 1);
-                if (kinds(ls).slice(1).join() !== want) bad.push(["end", above, n, kinds(ls)]);
-                const between = [...ls, "More."];
-                if (kinds(between).slice(1, -1).join() !== "gap" + ",line".repeat(n - 1)) bad.push(["between", above, n, kinds(between)]);
-                const step = tops(ls)[n] - tops(ls.slice(0, -1))[n - 1];
-                if (step !== (n === 2 ? blank : L)) bad.push(["Enter", G, above, n, step]);
-                if (n < 2) continue;
-                const was = tops(ls), now = tops([...ls.slice(0, -1), "x"]);
-                if (was[n] !== now[n] || was.at(-1) !== now.at(-1)) bad.push(["letter", G, above, n]);
+            const tops = (ls, opened = []) => { const doc = docOf(ls), at = opened.map((n) => doc.line(n).from), k = kinds(ls, opened); let y = 0; return ls.map((t, i) => {
+              const para = t ? i && !/^#/.test(t) && gapUnder(doc, i, at) : k[i] === "cm-para", here = y + (para ? G : 0);
+              y = here + (k[i] === "cm-blank" ? blank : L); return here; }).concat(y); };
+            for (const above of ["Words.", "## Heading", "> quote"]) for (let n = 1; n <= 6; n++) for (const below of [[], ["More.", "And more."], ["", "More."], ["# More"]]) {
+              const ls = [above, ...Array(n).fill(""), ...below];
+              const old = kinds([above, ...Array(n).fill(""), "More."], []).slice(1, -1).join();
+              if (old !== "cm-blank" + ",line".repeat(n - 1)) bad.push(["between", above, n, old]);
+              for (let k = 2; k <= n + 1; k++) {
+                const with_ = [...ls]; with_[k - 1] = "x";
+                if (tops(ls, [k]).join() !== tops(with_).join()) bad.push(["letter", G, above, n, below, k]);
               }
+              if (!below.length) { const with_ = [...ls]; with_[n] = "x"; if (tops(ls).join() !== tops(with_).join()) bad.push(["the last line", G, above, n]); }
             }
           }
           console.log(JSON.stringify(bad));
@@ -56,7 +54,7 @@ class Steady(unittest.TestCase):
             out = subprocess.run(["node", f.name], capture_output=True, text=True, timeout=20)
         self.assertEqual(out.stdout.strip(), "[]", out.stderr)
         self.assertIn(":root[data-no-gap] { --blank: var(--L); }", read("static/style.css"))
-        self.assertIn('toggleAttribute("data-no-gap", !text.para)', src)
+        self.assertIn('toggleAttribute("data-no-gap", !text.para)', read("src/app.js"))
 
     def test_both_styles_share_one_rule_for_the_gap(self):
         page, tube = read("static/style.css"), read("static/terminal.css")

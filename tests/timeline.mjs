@@ -42,7 +42,7 @@ try {
   let id = 0;
   const send = (method, params = {}) => new Promise((r, no) => { asked.set(++id, (m) => (m.error ? no(new Error(m.error.message)) : r(m.result))); ws.send(JSON.stringify({ id, method, params })); });
   const run = async (expr) => { const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(`${expr}: ${r.exceptionDetails.exception?.description}`); return r.result.value; };
-  const VK = { Esc: ["Escape", 27], CR: ["Enter", 13, "\r"], BS: ["Backspace", 8], Down: ["ArrowDown", 40], Up: ["ArrowUp", 38], Right: ["ArrowRight", 39], Tab: ["Tab", 9], Space: [" ", 32, " "] };
+  const VK = { Esc: ["Escape", 27], CR: ["Enter", 13, "\r"], BS: ["Backspace", 8], Down: ["ArrowDown", 40], Up: ["ArrowUp", 38], Right: ["ArrowRight", 39], Left: ["ArrowLeft", 37], Tab: ["Tab", 9], Space: [" ", 32, " "] };
   const press = async (keys) => {
     for (const k of keys.match(/<[\w-]+>|<C-.>|[^]/gu)) {
       const [, ctrl, shift, name] = /^<(C-)?(S-)?(\w+|.)>$/.exec(k) || [, , , k], [key, code, text] = VK[name] || [name, /[a-z0-9]/i.test(name) ? name.toUpperCase().charCodeAt(0) : 0, ctrl ? undefined : name];

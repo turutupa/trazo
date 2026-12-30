@@ -67,6 +67,10 @@ html[data-style="loom"] .day h2 .bd-ct { font: 400 16px/1 var(--serif); }
 @container (max-width: 43em) { html[data-style="almanac"][data-bydate~="words"][data-bydate~="count"] .day h2 .ph { display: none; } }
 @container (max-width: 27em) { html[data-style="almanac"][data-bydate~="moon"] .day h2 .bd, html[data-style="loom"][data-bydate~="rings"] .day h2 .bd { display: none; } }
 
+/* (with the largest text in a narrow window today's date and the word after it fill the line: what stands at its end would go
+   under the date and touch it, so it is not there) */
+@container (max-width: 10em) { html[data-style="almanac"] .day.today h2 .be { display: none; } }
+
 /* Upland: the moon by the date, where the birds fly; its name and the rest at the end of the line, in all the room the date
    leaves */
 html[data-style="upland"] .day h2 .be { order: 2; flex: 1 1 0px; min-width: 0; margin-left: calc(var(--back) * -1); justify-content: flex-end; container-type: inline-size; }

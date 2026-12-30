@@ -148,10 +148,12 @@ export async function tab(target) {
   const T = {
     send, run, press, until, errors, toasts, ws,
     set onToast(f) { onToast = f; },
-    // the page opened (again) at `address`, in a key mode; resolves when it can be written in
-    async open(address, keys) {
+    // the page opened (again) at `address`, in a key mode ("vim near": with the marks shown near the cursor); resolves when
+    // it can be written in
+    async open(address, mode) {
+      const [keys, marks = "never"] = mode.split(" ");
       if (modeScript) await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: modeScript });
-      const set = { "diary.keys": keys, "diary.style": "modern", "diary.theme": "light", "diary.motion": "off" };
+      const set = { "diary.keys": keys, "diary.marks": marks, "diary.style": "modern", "diary.theme": "light", "diary.motion": "off" };
       modeScript = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `if (location.protocol === "http:") for (const [k, v] of Object.entries(${JSON.stringify(set)})) localStorage.setItem(k, v);` })).identifier;
       await fetch(`${address}/api/prefs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(set) });
       await send("Page.navigate", { url: `${address}/` });
