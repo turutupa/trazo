@@ -40,6 +40,7 @@ BLOCK = {
     "d": (LINES, "<C-v>jjld", "|e aa\no bb\nx cc"),
     "c": (LINES, "<C-v>jjlcQ<Esc>", "|Qe aa\nQo bb\nQx cc"),
     "I, then one cursor": (LINES, "<C-v>jjIab<Esc>iz<Esc>", "|zabone aa\nabtwo bb\nabsix cc"),
+    "I beside a bullet": ("- |one\na\nb", "<C-v>jIxyz<BS><Esc>", "- |xyone\naxy\nb"),
     "A fills a short line": ("|one aa\ntw\nsix cc", "<C-v>jjlllA!<Esc>", "|one !aa\ntw  !\nsix !cc"),
     "Backspace joins no lines": (LINES, "<C-v>jjIa<BS><BS><Esc>", "|one aa\ntwo bb\nsix cc"),
     "p puts a column": (LINES, "<C-v>jjly$p", "one aa|on\ntwo bbtw\nsix ccsi"),

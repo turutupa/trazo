@@ -546,7 +546,7 @@ function textStart(state, line) {
   return (m || QUOTE.exec(t) || TASK.exec(t) || LIST.exec(t) || headOf(t) || noteOf(t) || [""])[0].length;
 }
 formatHost({ keysMode, textStart });
-blockHost({ ownWords: (state, line) => textStart(state, line) >= 0, textFrom: (line) => (cleanMarks() ? hiddenIn(line.text).lead : 0),
+blockHost({ ownWords: (state, line) => textStart(state, line) >= 0, textFrom: (line) => (cleanMarks() ? hiddenIn(line.text).lead : 0), afterBullet: (line) => listItem(line.text)?.len || 0,
   linkIn: (line, p) => cleanMarks() && hiddenIn(line.text).links.find((l) => p > l.from && p < l.to), times: (text, n) => (cleanMarks() ? times(text, n) : text.repeat(n)) });
 
 gapHost({ plainLine });      // (how empty lines are drawn: src/gap.js)

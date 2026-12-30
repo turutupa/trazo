@@ -17,9 +17,10 @@ const P = CodeMirror.Pos;             // vim's places: { line, ch }
 // ownWords(state, line): false for a line drawn as something else (a table's, a photo's, a pause). A block passes over
 // those: cutting a column out of a photo's link would only break it.
 // textFrom(line): where the words of a line start that has a mark which is never shown (src/lines.js).
+// afterBullet(line): where they start in a list: no cursor stands inside a bullet or a box.
 // linkIn(line, p): the link a place in a line is within, where links are drawn as their words: a block takes it whole.
 // times(text, n): the text n times over, for 2p.
-const host = { ownWords: () => true, textFrom: () => 0, linkIn: () => null, times: (text, n) => text.repeat(n) };
+const host = { ownWords: () => true, textFrom: () => 0, afterBullet: () => 0, linkIn: () => null, times: (text, n) => text.repeat(n) };
 export function blockHost(h) { Object.assign(host, h); }
 
 const LOW = /[\uDC00-\uDFFF]/;       // the second half of an emoji: a block takes the whole of it or nothing
@@ -156,7 +157,7 @@ function writeAt(cm, spots, info) {
   Vim.handleKey(cm, "i", "mapping");
   Object.assign(vim, { lastEditInputState, lastEditActionCommand });
   Vim.getVimGlobalState_().macroModeState.lastInsertModeChanges.visualBlock = 0;
-  view.dispatch({ selection: EditorSelection.create(spots.map((p) => EditorSelection.cursor(p)), 0), effects: startWriting.of(info), scrollIntoView: true });
+  view.dispatch({ selection: EditorSelection.create(spots.map((p) => { const line = view.state.doc.lineAt(p); return EditorSelection.cursor(Math.max(p, line.from + host.afterBullet(line))); }), 0), effects: startWriting.of(info), scrollIntoView: true });
   if (info.act === "change") likeGone(view);
 }
 Vim.defineOperator("cwBlock", (cm, args) => {
