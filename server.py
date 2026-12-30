@@ -792,8 +792,14 @@ def labels_for(d: str, table) -> list[str]:
     return [label for key, label in table if key == d or key == d[5:]]
 
 
+# The line that keeps a day from the AI: the page's own rule, PRIVATE in src/private.js, with the same spaces and line
+# ends as the page knows (Python's \s and splitlines are not quite those).
+PRIVATE = re.compile(r"[\t\v\f \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*>"
+                     r"[\t\v\f \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*\[!private\]", re.I | re.A)
+
+
 def is_private(text: str) -> bool:
-    return any(l.strip().lower().startswith("> [!private]") for l in text.splitlines())
+    return any(PRIVATE.match(l) for l in re.split(r"\r\n?|\n", text))
 
 
 # ---------- search over past entries (BM25 on paragraphs) ----------
@@ -821,7 +827,7 @@ def strip_marks(text: str) -> str:
     lines = []
     for l in text.splitlines():
         s = l.strip()
-        if s.lower().startswith("> [!q]") or s.lower().startswith("> [!private]") or s.startswith("~") or is_entry_line(s):
+        if s.lower().startswith("> [!q]") or PRIVATE.match(l) or s.startswith("~") or is_entry_line(s):
             continue
         lines.append(re.sub(r"^(#+\s+|>\s*\[!\w+\]\s*|>\s*)", "", s))
     return "\n".join(lines)
