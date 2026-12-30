@@ -84,6 +84,71 @@ LINKS = {
         "Ctrl+. edits its address": (f"see |{LINK} now", "<C-Dot><Tab>new.example<CR>", "see [the tides](https://new.example)| now"),
     },
 }
+# two links side by side, words against a link, odd letters and addresses
+BESIDE = {
+    "vim": {
+        "cw takes the link and not the word after it": ("|[a](https://a.example)tomorrow", "cwX<Esc>", "|Xtomorrow"),
+        "dW takes one of two": ("|[a](https://a.example)[b](https://b.example)c", "dW", "|[b](https://b.example)c"),
+        "diw too": ("|[a](https://a.example)[b](https://b.example)c", "wdiw", "[a](https://a.example)|c"),
+        "b and ge stop at each": ("[a](https://a.example)[b](https://b.example)c |d", "gegex", "[a](https://a.example)|c d"),
+        "case, where a letter becomes two": ("|[ß](https://a.example/Path) ß", "g~~", "|[SS](https://a.example/Path) SS"),
+        "capitals in an address": ("|foo https://EXAMPLE.COM/path foo", ":%s/foo/bar/g<CR>/example<CR>x", "bar | bar"),
+        ":s after x is a step of its own": ("|abc\nabc", "x:%s/c/X/<CR>u", "b|c\nabc"),
+        ":g after x too, and one step": ("|abc\nabc", "x:g/c/s/c/X/<CR>u", "b|c\nabc"),
+        ":v reads a link's words": ("|a\n[tide](https://a.example)", ":v/tide/d<CR>", "|[tide](https://a.example)"),
+        ":g after one with nothing to change": ("|ab\ncd", ":g/ab/s/x/y/<CR>:%s/.*/z&/<CR>ggdGiab<CR>cd<Esc>:g/ab/d<CR>", "c|d"),
+        "2p of an address": ("|https://a.example/b c", "yl$2p", "https://a.example/b c[a.example](https://a.example/b)|https://a.example/b"),
+        ". after words against an address": ("https://a.example/b| c", "ix<Esc>wa <Esc>.", "[a.example](https://a.example/b)x c | "),
+        "V upwards, and p at the end of the day": ("one\nt|wo", "yyVkp", "|two"),
+        "g. on the second": ("|[a](https://a.example)[b](https://b.example)", "lg.new<CR>", "[a](https://a.example)|[new](https://b.example)"),
+    },
+    "plain": {
+        "Ctrl+. on the second": ("|[a](https://a.example)[b](https://b.example)", "<Right><C-Dot>new<CR>", "[a](https://a.example)[new](https://b.example)|"),
+        "Ctrl+. and nothing changed": ("|[a.example](https://a.example/)tail", "<C-Dot><CR>", "|[a.example](https://a.example/)tail"),
+        "words changed to the site's name": ("|[a](https://a.example/)tail", "<C-Dot>a.example<CR>", "[a.example](https://a.example/)|tail"),
+        "a pause cut and put after words is a line": ("---|\nab", "<S-Home><C-x><Down><End><C-v>", "\nab\n---|"),
+        "a pasted address is whole": ("https://a.example/|", "<S-Left><C-x><C-v>tomorrow x", "[a.example](https://a.example/)tomorrow x|"),
+        "pasted over words with a link among them": ("a [b](https://a.example)c https://b.example/|", "<S-Left><C-x><S-Home><C-v>", "[a bc ](https://b.example/)|"),
+        "also after Left and Right": ("https://a.example/|", "<S-Left><C-x><C-v><Left><Right>x", "[a.example](https://a.example/)x|"),
+    },
+}
+BESIDE["emacs"] = {"Ctrl+T changes places with a link": ("a|[b](https://a.example)c", "<C-t>", "[b](https://a.example)a|c"), "and leaves a mark alone": ("a\n# |bc", "<C-t>", "a\n# |bc")}
+# A day stays private under every key but those that delete its line on purpose (more in tests/test_private.py)
+P = "> [!private]"
+PRIVATE = {
+    "vim": {
+        "dw on the word before": (f"a |one\n{P}\nb", "dw", f"a| \n{P}\nb"),
+        "and what it took": (f"a |one\n{P}\nb", "dwp", f"a on|e\n{P}\nb"),
+        "d}": (f"o|ne\n{P}\nb\n\nc", "d}", f"|o\n{P}\n\nc"),
+        "dG": (f"one\nt|wo\n{P}\nb", "dG", f"one\n{P}|"),
+        "J": (f"on|e\n{P} two\nb", "J", f"on|e\n{P} two\nb"),
+        "cc": (f"one\n{P} |two", "ccx<Esc>", f"one\n{P} |x"),
+        "V and p": (f"|one\n{P}\nb", "yyjVp", f"one\n{P}|one\nb"),
+        ":g finds no empty line there": (f"|a\n\n{P}\nb", ":g/^ *$/d<CR>", f"|a\n{P}\nb"),
+        ":v": (f"|a\n{P}\ntide", ":v/tide/d<CR>", f"{P}|\ntide"),
+        ":d": (f"|a\n{P}\nb", ":%d<CR>", f"{P}|"),
+        ":s": (f"|a\n{P} b", ":%s/.*/x/<CR>", f"x\n{P} |x"),
+        "dd": (f"a\n{P}|\nb", "dd", "a\n|b"),
+        "2dd and .": (f"|a\n{P}\nb\n{P}\nc\nd", "2ddj.", "b\n|d"),
+        "V and d": (f"a\n{P}|\nb", "Vd", "a\n|b"),
+        "dd, undone": (f"a\n{P}|\nb", "ddu", f"a\n{P}|\nb"),
+        "V and Delete": (f"a\n{P}|\nb", "V<Del>", "a|\nb"),
+        "v and D, on a part of it": (f"a\n{P} on|e\nb", "vD", f"a\n{P} |\nb"),
+    },
+    "plain": {
+        "Backspace": (f"|{P}\nb", "<C-Home><BS><C-BS>", f"{P}|\nb"),
+        "Delete": (f"a|\n{P}\nb", "<Del><C-Del>", f"a|\n{P}\nb"),
+        "typed over": (f"a|\n{P}\nb", "<C-a>x", f"x\n{P}|"),
+        "selected and deleted": (f"a|\n{P}\nb", "<S-Down><S-End><Del>", "a|\nb"),
+        "all of the day": (f"a|\n{P}\nb", "<C-a><Del>", "|"),
+        "made readable, and its words stay": (f"{P} a\n|", "/private<CR>", "a\n|"),
+    },
+    "emacs": {
+        "Ctrl+K": (f"a|\n{P}\nb", "<C-k>", f"a|\n{P}\nb"),
+        "Ctrl+D": (f"a|\n{P}\nb", "<C-d>", f"a|\n{P}\nb"),
+        "Ctrl+H": (f"a\n{P}|\nb", "<C-h>", f"a\n{P}|\nb"),
+    },
+}
 NEAR = {"vim near": {"the mark shows": ("# |one", "", "# |one")}, "plain near": {"a link's text shows": (f"see |{LINK}", "<Right><Right>", f"see [t|{LINK[2:]}")}}
 
 
@@ -92,7 +157,7 @@ class Lines(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         address, asked = serve(cls), {}
-        for part in (MARKS, PAUSE, LINKS, NEAR):
+        for part in (MARKS, PAUSE, LINKS, BESIDE, PRIVATE, NEAR):
             for mode, cases in part.items():
                 asked.setdefault(mode, {}).update({c[:2]: None for c in cases.values()})
         got = press(address, {mode: [[*c, "seen"] for c in cases] for mode, cases in asked.items()}, 200)
@@ -115,6 +180,12 @@ class Lines(unittest.TestCase):
 
     def test_links(self):
         self.check(LINKS)
+
+    def test_links_beside_others(self):
+        self.check(BESIDE)
+
+    def test_a_private_day_stays_private(self):
+        self.check(PRIVATE)
 
     def test_near_the_cursor(self):
         self.check(NEAR, hidden=False)
