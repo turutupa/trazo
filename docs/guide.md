@@ -56,12 +56,23 @@ side), Replace…, Copy image, Show in folder and Remove photo. A photo taken ou
 Bin on Windows, the desktop trash on Linux) the next time the diary starts; where there is no trash it stays in
 `DIARY_DIR/.trash`.
 
-**Quotes.** A line starting `> ` is a quote. With the caret in it the rule gives way to the faint `>` marks, in the
-same place. Enter continues the quote; Enter on an empty `> ` line ends it.
+**Marks.** The signs you type at the start of a line are never shown: `# ` turns into a heading as soon as you type the
+space, `~ ` into the note under the date, `> ` into a quote, and a "Feeling" keeps its label while you write in it. The
+file keeps them. The cursor stays in the words, and Backspace before the first of them makes the line plain text again
+(Ctrl+Z brings it back). Another mark typed there changes the line: `## ` in front of a large heading makes it a medium
+one. A pause is one thing to stand on, like a photo: Delete or Backspace takes it away (vim: `x` or `dd`), and what you
+type goes on a line under it. If you would rather see the signs on the line you are in, set Settings → Text → "Show
+marks" to "Near the cursor".
+
+**Quotes.** A line starting `> ` is a quote, behind a fine rule. Enter continues the quote; Enter on an empty line of it
+ends it.
 
 **Links.** An address shows as its site's name and a small arrow; nothing is fetched. A click opens it in your browser
 (the desktop app hands it to the system browser), as do `Ctrl+Enter` with the caret on it, or `gx` with vim keys. The
-address shows as written only while the caret is inside it (arrow into it). Pasting an address over selected words
+cursor passes over a link in one step, and Backspace right after it takes it away whole (Ctrl+Z brings it back); to vim it
+is one letter, so `x` deletes it and `cw` writes in its place. `Ctrl+.` on it (vim: `g.`), or Edit in the note that shows
+when the mouse rests on it, opens a small box with its words and its address: Enter keeps them, Esc leaves it as it was.
+What you type turns into a link when you go on, with a space or by moving away. Pasting an address over selected words
 makes `[words](https://…)`.
 
 **Tags.** `#` and a word (not a number, and not `# ` with a space) is a tag. Click it (or `Ctrl+Enter` / `gx` on it)
@@ -210,6 +221,9 @@ to its place as you type, delete, move or click, in every vim mode too, in about
 across the card), and keeps up with a held key. Scrolling and changes of font stay instant, and so does everything with
 reduced motion set in the system.
 
+"Show marks" (Settings → Text) is Never, the default, or "Near the cursor": then the `#` of a heading, the `>` of a quote,
+a pause's dashes and a link's address show, faint, on the line you are in.
+
 Settings → The quiet AI shows the models as a row of candles: the taller the flame, the more
 thoughtful the questions (set by hand from model size and public tests). Picking a candle only shows it; nothing
 downloads until you press Download. Once a model has answered a few questions, its speed on this PC appears next to
@@ -335,7 +349,7 @@ editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
 | `/` at a line start | the menu of pieces (headings, lists, feelings, memories, photos, tables…) |
 | `Ctrl+B`, `Ctrl+I`, `Ctrl+Shift+X` | bold, italic, struck: the selected words or the word under the cursor, and the same key takes it off again. On empty space it opens a pair to write in, and pressed at the end of the words it steps out of it. Vim: in insert and visual mode (`.` and `gv` work; in normal mode `Ctrl+B` and `Ctrl+I` stay vim's). Emacs: `M-o b`, `M-o i` and `Ctrl+Shift+X` |
 | `Ctrl+Shift+L` | change the list under the cursor: bullets, numbers, letters or tasks |
-| `Ctrl+.` | the ⋯ menu of the block under the caret (a table or a photo); vim: `g.` too |
+| `Ctrl+.` | the ⋯ menu of the block under the caret (a table or a photo), or the words and address of the link there; vim: `g.` too |
 | `Ctrl+Enter` | open the link or the tag under the caret; vim: `gx` |
 | `Ctrl+K` | open or close your notes (with Emacs keys `Ctrl+K` stays kill-line: click "Notes" at the foot instead) |
 | `Ctrl+H` / `Ctrl+L` | go to the notes / back to the day; in a note, `Ctrl+H` goes back to all of them. With Emacs keys both stay Emacs's |
