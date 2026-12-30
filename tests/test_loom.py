@@ -131,7 +131,8 @@ class Loom(unittest.TestCase):
     def test_the_thread_of_the_opening_stays_at_the_edge_of_the_cloth(self):
         """One number moves both, or the browser may draw them a frame apart."""
         web = read("static/index.html")
-        block = web[web.index("/* The Loom style:"):web.index("</style>")]
+        start = web.index("/* The Loom style:")
+        block = web[start:web.index("</style>", start)]
         self.assertIn("clip-path: inset(var(--o-y) 0 0)", block)
         self.assertIn("top: var(--o-y)", block)
         self.assertEqual(re.findall(r"@keyframes (\S+)", block), ["o-weave"])
