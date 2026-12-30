@@ -111,10 +111,10 @@ html[data-style="upland"] #bar .kp-word:hover { text-decoration: underline; text
 html[data-style="upland"] #bar .kp-word[aria-expanded=true] { color: var(--sunA); }
 /* vim's ":" line lies over the bar in all styles but Modern: the word would look out from behind it */
 html:not([data-style="modern"]) #bar.vim-line .kp-word { visibility: hidden; }
-/* a small window has no room for everything: first the word count gives way to a passing message; smaller still, the count
-   gives way to "Notes" for good, and a passing message has the bar to itself */
+/* a small window has no room for everything: first the word count gives way to a message; smaller still, the count
+   and the name of the day being edited give way to "Notes" and "Days" for good, and a passing message has the bar to itself */
 @media (max-width: 900px) {
-  #bar:has(#toast.now) #status.count { display: none; }
+  #bar:has(#toast:not(:empty)) #status.count { display: none; }
   #bar #toast { padding-right: 4px; }
 }
 @media (max-width: 560px) {
@@ -123,7 +123,7 @@ html:not([data-style="modern"]) #bar.vim-line .kp-word { visibility: hidden; }
   #bar .kp-word { margin-left: 17px; }
   #bar #mode:empty + .kp-word { margin: 0 91px 0 -91px; }
   #bar #toast { padding: 0; }
-  #bar #status.count { display: none; }
+  #bar #status.count, #bar #toast:not(.now) { display: none; }
   #bar .right { margin-left: auto; }
   #bar #toast { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #bar:has(#toast.now) :is(#mode, #status, .kp-word) { display: none; }
@@ -258,3 +258,8 @@ html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .kp-
 html:is([data-style="almanac"], [data-style="upland"], [data-style="loom"]) .kp-from { font: italic 400 15px/1 var(--serif); }
 
 @media (prefers-reduced-motion: reduce) { .kp-sheet.kp-sheet { animation: none !important; } #bar .kp-word { transition: none; } .kp-pop.on, .kp-all.kp-all, .kp-one.kp-one { animation: none; } }
+
+/* "Days" stands after "Notes"; with no mode to show the two stand where the mode would, together */
+#bar .dt-word { margin-left: 8px; } html.cw-tagmode #bar .dt-word { visibility: hidden; }        /* (over a tag's results there are no days beside it) */
+#bar #mode:empty + .kp-word { margin-right: 0; } #bar #mode:empty + .kp-word + .dt-word { margin-right: 100px; }
+@media (max-width: 560px) { #bar .dt-word { margin-left: 6px; } #bar #mode:empty + .kp-word { margin-right: 0; } #bar #mode:empty + .kp-word + .dt-word { margin-right: 91px; } }

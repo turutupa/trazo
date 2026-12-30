@@ -17,6 +17,7 @@ from test_writing import browser  # noqa: E402
 KINDS = ["retro", "shelter", "monitor"]
 TONES = ["dark", "light"]
 WIDTHS = [420, 760, 1300]
+HEARTS = (420, 860, 1300)          # (too small for it, beside the words, in the middle)
 NOTHING = [0, False, "", 0]          # layers, data-screen, --row, animations
 
 
@@ -38,7 +39,7 @@ class KindsOfScreen(unittest.TestCase):
         # four diaries side by side, since each case takes its time (a pause in writing is four seconds)
         jobs = [[["kind", {"screen": k, "tone": t}] for k in KINDS] for t in TONES]
         jobs.append([["contrast", {"tone": t}] for t in TONES] + [["reduced"], ["first"]] + [["signs", {"screen": k}] for k in KINDS])
-        jobs.append([["picker", {"width": w}] for w in WIDTHS] + [["heart", {"width": w}] for w in WIDTHS] + [["flash", {"screen": k, "tone": t}] for k in KINDS for t in TONES])
+        jobs.append([["picker", {"width": w}] for w in WIDTHS] + [["heart", {"width": w}] for w in HEARTS] + [["flash", {"screen": k, "tone": t}] for k in KINDS for t in TONES])
         diaries = []
         for i in range(len(jobs)):
             diaries.append(Screens(cls.tmp.name, f"d{i}"))
@@ -50,7 +51,7 @@ class KindsOfScreen(unittest.TestCase):
         cls.reduced, cls.first = reading[2:4]
         cls.signs = dict(zip(KINDS, reading[4:]))
         cls.picker = dict(zip(WIDTHS, rest))
-        cls.heart = dict(zip(WIDTHS, rest[3:]))
+        cls.heart = dict(zip(HEARTS, rest[3:]))
         cls.flash = dict(zip([f"{k} {t}" for k in KINDS for t in TONES], rest[6:]))
 
     def each(self):

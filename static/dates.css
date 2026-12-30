@@ -1,96 +1,71 @@
 /* The timeline: the whole diary up the right side, only while it is reached for (src/dates.js). At rest it is not there
    at all (it is made the first time it opens, and hidden after); while it is open <html> carries data-dt and the dates
    beside the page step aside for it. --dt-at is where those dates start (px, from the page), --dt-x0 how far from there
-   each style's spine stands, --dt-w how wide its months are drawn. Text pairs are 4.5:1 or more, nothing under 14 px.
+   the list or the thread stands, --dt-w how wide it is, --dt-lw how wide the words beside it are. Everything is set in the
+   letters he chose for writing (--text), as the dates on the page are. Text pairs are 4.5:1 or more, nothing under 14 px.
    Its root is body > .dt: a tag page's results have a .dt of their own (their dates), which must stay seen. */
 body > .dt { position: fixed; inset: 0; z-index: 6; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .17s var(--ease), visibility 0s .17s;
-  font: 400 14px/1 var(--sans); color: var(--muted); -webkit-user-select: none; user-select: none;
-  --dt-m: color-mix(in srgb, var(--tick) 72%, var(--muted)); --dt-hot: var(--accent); --dt-x0: 0px; }
+  font: 400 14px/1 var(--text); color: var(--muted); -webkit-user-select: none; user-select: none; --dt-x0: 0px; --dt-gap: 14px; }
 body > .dt.up { visibility: visible; opacity: 1; transition: opacity .17s var(--ease); }
 .rail { transition: opacity .15s var(--ease); } [data-dt] .rail { opacity: 0; pointer-events: none; }
 .dt-s { position: absolute; left: calc(var(--dt-at) + var(--dt-x0)); width: var(--dt-w); outline: none; cursor: pointer; pointer-events: none; clip-path: inset(38% -20px); transition: clip-path .28s var(--ease); touch-action: none; }
-.dt.up .dt-s { pointer-events: auto; clip-path: inset(-12px -20px); }
-.dt-s::before { content: ""; position: absolute; inset: -10px -16px -10px -7px; }
-.dt-rows svg, .dt-at svg { position: absolute; left: 0; top: 0; overflow: visible; display: block; }
+.dt.up .dt-s { pointer-events: auto; clip-path: inset(-12px -64px -12px -20px); }
+.dt-s::before { content: ""; position: absolute; inset: -10px -16px -10px -7px; } .dt:not(.days) .dt-s::before { right: -52px; left: -9px; }
 .dt-rows > div { position: absolute; left: 0; white-space: nowrap; pointer-events: none; }
-.dt-m { fill: none; stroke: var(--dt-m); } .dt-b { fill: none; stroke: var(--line-strong); stroke-width: .7; } .dt-at .dt-m { stroke: var(--dt-hot); }
-.dt-y { height: 23px; line-height: 23px; color: var(--muted); font-variant-numeric: tabular-nums; } .dt-n { height: 19px; line-height: 19px; } .dt-n.on { color: var(--dt-hot); } .dt-t { height: 24px; line-height: 27px; }
 .dt-at { position: absolute; left: 0; top: 0; pointer-events: none; }
-.dt-at::before { content: ""; position: absolute; right: calc(100% + 3px); width: 11px; top: calc(50% - .5px); height: 1px; background: var(--dt-hot); }
-.dt-x { position: absolute; left: -1px; top: -2px; bottom: -2px; width: 2px; background: var(--dt-hot); }
-.dt-here { position: absolute; left: -9px; top: -2.5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+
 /* the leaf: the month's days, and the chosen day's first words */
-.dt-leaf { position: absolute; top: 0; left: calc(var(--dt-at) + var(--dt-x0) - 14px - 236px); width: 236px; color: var(--ink); pointer-events: none; transition: transform .16s var(--ease); }
+.dt-leaf { position: absolute; top: 0; left: calc(var(--dt-at) + var(--dt-x0) - var(--dt-gap) - var(--dt-lw)); width: var(--dt-lw); color: var(--ink); pointer-events: none; transition: transform .16s var(--ease); }
 .dt.up .dt-leaf { pointer-events: auto; } .dt.still .dt-leaf { transition: none; }
-.dt-in { position: relative; padding: 14px 16px 13px; background: var(--card); border: 1px solid var(--line); transform: translateX(7px); transition: transform .24s var(--ease); }
+.dt-in { position: relative; box-sizing: border-box; padding: 14px 16px 13px; background: var(--card); border: 1px solid var(--line); transform: translateX(7px); transition: transform .24s var(--ease); }
 .dt.up .dt-in { transform: none; }
-.dt-h { display: flex; justify-content: space-between; align-items: baseline; height: 26px; font: 500 17px/20px var(--serif); }
-.dt-h span { font: 400 14px/20px var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+.dt-h { display: flex; gap: 8px; align-items: baseline; height: 36px; font-size: 20px; line-height: 24px; }
+.dt-h span { font-size: 14px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dt-h.typing b::after { content: ""; display: inline-block; width: 2px; height: 17px; margin-left: 2px; vertical-align: -3px; background: var(--accent); }
 .dt-h b { font-weight: 500; }
 .dt-g { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 25px; }
-.dt-d { all: unset; box-sizing: border-box; position: relative; text-align: center; font: 400 14px/25px var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); cursor: pointer; }
+.dt-d { all: unset; box-sizing: border-box; position: relative; text-align: center; font: 400 14px/25px var(--text); font-variant-numeric: tabular-nums; color: var(--muted); cursor: pointer; }
 .dt-d.out, .dt-d.no { cursor: default; }
-.dt-d.no::before { content: ""; position: absolute; left: 50%; top: 50%; width: 2px; height: 2px; margin: -1px; border-radius: 50%; background: var(--line-strong); }
-.dt-d.here { color: var(--accent); font-weight: 600; } .dt-d.on { background: var(--accent); color: var(--on-accent); border-radius: 7px; }
-.dt-c { display: flex; gap: 9px; height: 66px; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); cursor: pointer; }
+.dt-d.on { color: var(--accent); font-weight: 600; } .dt-d.on::after { content: ""; position: absolute; left: 50%; width: 16px; margin-left: -8px; bottom: 1px; height: 1.5px; background: var(--accent); }
+.dt-c { display: flex; gap: 9px; height: 66px; margin-top: 14px; cursor: pointer; }
 .dt-c i { flex: none; } .dt-c i:empty { display: none; } .dt-c p { margin: 0; min-width: 0; }
-.dt-c b { display: block; font: 500 14px/19px var(--sans); white-space: nowrap; }
-.dt-c p span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font: 400 14px/19px var(--serif); color: var(--muted); }
+.dt-c b { display: block; font-weight: 500; line-height: 19px; white-space: nowrap; }
+.tight .dt-c b { white-space: normal; } .tight .dt-c { height: auto; min-height: 60px; }
+.dt-c p span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 20px; font-weight: var(--w); color: var(--muted); }
+
 /* a young diary: every day has its own line, and the leaf is only the day's first words */
-.days .dt-h, .days .dt-g { display: none; } .days .dt-c { margin: 0; padding: 0; border: 0; height: 58px; }
+.days .dt-h, .days .dt-g { display: none; } .days .dt-c { margin: 0; height: 60px; }
 .dt-day { left: 2px !important; } .dt-day b { display: inline-block; width: 22px; font-weight: 500; font-size: 15px; font-variant-numeric: tabular-nums; }
-.dt-day.on, .dt-day.on b { color: var(--dt-hot); }
+.dt-day.on, .dt-day.on b { color: var(--accent); }
 .dt-day.no::before { content: ""; position: absolute; left: 7px; top: 50%; width: 8px; height: 1px; background: var(--line-strong); }
+.dt-here { display: none; } .dt.days .dt-here { display: block; position: absolute; left: -9px; top: -2.5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.days .dt-at::before { content: ""; position: absolute; right: calc(100% + 3px); width: 11px; top: calc(50% - .5px); height: 1px; background: var(--accent); }
+
+/* an older one: a thread with the years on it (the months, in its first year or so), and a bead where the chosen day is.
+   Its month stands in the margin with nothing around it; with no margin for it, it lies on the page in the style's leaf */
+.dt-rows > .dt-y { left: 14px; height: 20px; margin-top: -10px; line-height: 20px; font-variant-numeric: tabular-nums; transition: color .16s; } .dt-y.on { color: var(--ink); }
+.dt-thread { position: absolute; left: 0; top: 0; width: 1px; background: var(--line-strong); }
+.dt-x { position: absolute; left: -3px; top: -3.5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+body > .dt.beside { --dt-gap: 22px; } body > .dt.beside .dt-in { padding: 0; background: none; border: 0; box-shadow: none; outline: 0; } .beside .dt-c i { display: none; }
 @media (prefers-reduced-motion: reduce) { body > .dt, body > .dt.up, body > .dt *, .rail { transition: none !important; } }
 
-/* modern: hairlines and type */
+/* the leaf in each style */
+html[data-style="modern"] .dt-thread { background: color-mix(in srgb, var(--muted) 45%, var(--line-strong)); }
 html[data-style="modern"] .dt-in { border-radius: 14px; box-shadow: 0 14px 34px -16px var(--shadow); background: var(--card-today); }
-html[data-style="modern"] .dt-m { stroke-width: 1.5; } html[data-style="modern"] .dt-at .dt-m { stroke-width: 2.5; }
-html[data-style="modern"] .dt-x { width: 6px; height: 6px; top: 50%; bottom: auto; margin: -3px 0 0 -2px; border-radius: 50%; box-shadow: 0 0 0 2px var(--paper); }
-
-/* terminal: a second window of the tube, its title set into its frame as a day's is; the month under the mark burns brighter */
-html[data-style="terminal"] .dt-here { left: -7px; }
+/* terminal: a second window of the tube */
 html[data-style="terminal"] .dt-in { background: var(--desk); border: 1.5px solid var(--line-strong); padding-top: 22px; }
-html[data-style="terminal"] .dt:not(.days) .dt-in { box-shadow: 0 -11px 0 var(--desk); }
-html[data-style="terminal"] .dt-h { position: absolute; left: 10px; right: 10px; top: -11px; height: 20px; font-weight: 600; }
-html[data-style="terminal"] .dt-h :is(b, span:not(:empty)) { background: var(--desk); padding: 0 7px; font-weight: 600; } html[data-style="terminal"] .dt-h span { font-weight: 500; }
-html[data-style="terminal"] .dt-m { stroke-width: 1; shape-rendering: crispEdges; }
-html[data-style="terminal"] .dt-d.on { border-radius: 0; } html[data-style="terminal"] .dt-here { border-radius: 0; }
-html[data-style="terminal"] .dt-c { border-top-width: 1.5px; } html[data-style="terminal"] .dt-c i svg { display: block; } html[data-style="terminal"] .dt-c i { color: var(--accent); fill: var(--accent); }
-
-/* almanac: a graduated scale, and the full moons going round over it */
-html[data-style="almanac"] .dt { --dt-x0: 1px; --dt-m: var(--eng); }
-html[data-style="almanac"] .dt-m { stroke-width: .9; } html[data-style="almanac"] .dt-b { stroke: var(--fine); }
-.dt-o { fill: var(--run); } html[data-style="almanac"][data-tone="dark"] .dt-o { fill: var(--lit); }
+html[data-style="terminal"] :is(.dt-x, .dt-here) { border-radius: 0; } html[data-style="terminal"] .dt.days .dt-here { left: -7px; }
+html[data-style="terminal"] .dt-c i svg { display: block; } html[data-style="terminal"] .dt-c i { color: var(--accent); fill: var(--accent); }
+html[data-style="almanac"] .dt { --dt-x0: 1px; }
 html[data-style="almanac"] .dt-in { background: var(--desk); border: 1px solid var(--eng); outline: 1px solid var(--fine); outline-offset: -5px; }
-html[data-style="almanac"] .dt-d.on { border-radius: 50%; width: 25px; justify-self: center; }
-html[data-style="almanac"] .dt-t, html[data-style="almanac"] .dt-c b { font-style: italic; }
 html[data-style="almanac"] .dt-c .moon { display: block; width: 22px; height: 22px; overflow: visible; margin-top: 1px; }
-html[data-style="almanac"] .dt-day { left: 0 !important; } html[data-style="almanac"] .dt-day b { width: 20px; }
 html[data-style="almanac"][data-dt] .day h2 .ph { opacity: 0; }
-
-/* upland: a wood for every month, in the season's colour; the leaf is a clearing in the mist */
+/* upland: a clearing in the mist */
 html[data-style="upland"] .dt { --dt-x0: 1px; }
-html[data-style="upland"] .dt-m { stroke: none; }
-.dt-m.spring { fill: #7E8453; } .dt-m.summer { fill: #59683F; } .dt-m.autumn { fill: #A8622F; } .dt-m.winter { fill: #75666D; }
-[data-tone="dark"] .dt-m.spring { fill: #939A6C; } [data-tone="dark"] .dt-m.summer { fill: #77875A; } [data-tone="dark"] .dt-m.autumn { fill: #BE7442; } [data-tone="dark"] .dt-m.winter { fill: #8E8A8D; }
-html[data-style="upland"] .dt-b { stroke: none; fill: var(--line-strong); opacity: .55; } html[data-style="upland"] .dt-at .dt-m { fill: var(--dt-hot); }
 html[data-style="upland"] .dt-in { background: var(--s2); border-color: transparent; box-shadow: 0 0 16px 14px var(--s2); border-radius: 12px; }
-html[data-style="upland"] .dt-t { font-style: italic; }
-html[data-style="upland"] .dt-d.on { border-radius: 50%; width: 25px; justify-self: center; }
-
-/* loom: the band the days have woven; the dyed thread comes in from the edge at the month */
-html[data-style="loom"] .dt { --dt-x0: 7px; --dt-m: var(--wool); }
+html[data-style="loom"] .dt { --dt-x0: 7px; }
 html[data-style="loom"] .dt-in { background: var(--light), var(--lm-cloth) 0 0 / var(--lm-cloth-w) var(--lm-cloth-h); border: 0; box-shadow: 0 0 0 1px rgb(var(--under) / .2), 0 8px 20px -8px rgb(var(--under) / .5); }
-html[data-style="loom"][data-tone="dark"] .dt-in { box-shadow: 0 0 0 1px var(--line-strong), 0 10px 24px -8px #000; }
-html[data-style="loom"] .dt-rows .dt-m { opacity: .72; }
-html[data-style="loom"] .dt-t, html[data-style="loom"] .dt-c b { font-style: italic; }
-html[data-style="loom"] .dt-at::after { content: ""; position: absolute; left: 100%; width: 25px; top: calc(50% - .5px); height: 1px; background: var(--wool); }
-html[data-style="loom"] .dt-d.on { border-radius: 1px; } html[data-style="loom"] .dt-here { border-radius: 0; transform-origin: center; }
-html[data-style="loom"] .dt-c img { display: block; margin-top: 2px; }
-html[data-style="loom"] .dt-x { width: 6px; height: 6px; top: 50%; bottom: auto; margin: -3px 0 0 -2px; transform-origin: center; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
-
-/* the three framed by a drawn edge set the timeline's words in the book face */
-:is(html[data-style="almanac"], html[data-style="upland"], html[data-style="loom"]) :is(.dt-y, .dt-n, .dt-t, .dt-day, .dt-h span) { font-family: var(--serif); font-size: 15px; }
-:is(html[data-style="almanac"], html[data-style="upland"], html[data-style="loom"]) .dt-leaf :is(.dt-d, .dt-c b) { font-family: var(--serif); font-size: 15px; }
+html[data-style="loom"][data-tone="dark"] .dt:not(.beside) .dt-in { box-shadow: 0 0 0 1px var(--line-strong), 0 10px 24px -8px #000; }
+html[data-style="loom"] .days .dt-at::after { content: ""; position: absolute; left: 100%; width: 25px; top: calc(50% - .5px); height: 1px; background: var(--wool); }
+html[data-style="loom"] .dt.days .dt-here { border-radius: 0; } html[data-style="loom"] .dt-c img { display: block; margin-top: 2px; }
+html[data-style="loom"] .dt-x { border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); width: 9px; height: 9px; left: -4px; top: -4.5px; }
