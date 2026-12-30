@@ -64,7 +64,7 @@ Sound and moving scenery are off until you turn them on.
 <tr>
 <td width="33%" valign="top"><img src="docs/pictures/menu.webp" alt="The menu that opens when you type a slash"><br><b>Type <code>/</code> for anything</b><br>Headings, lists, tasks, tables, photos, quotes, a feeling, a memory of another day.</td>
 <td width="33%" valign="top"><img src="docs/pictures/notes.webp" alt="Notes, open beside the day"><br><b><code>Ctrl+K</code> for Notes</b><br>For what outlives a day: films to see, lines worth keeping, things for the house.</td>
-<td width="33%" valign="top"><img src="docs/pictures/timeline.webp" alt="The whole diary as a line of months, with a calendar"><br><b><code>Ctrl+G</code> for any day</b><br>The whole diary as a line of months. Type <code>14 mar 2025</code> and you are there.</td>
+<td width="33%" valign="top"><img src="docs/pictures/timeline.webp" alt="The whole diary as a line of months, with a calendar"><br><b>Any day, quickly</b><br>Click “Days”, or press <code>Ctrl+G</code>, and the whole diary opens beside the page. Type <code>14 mar 2025</code> and you are there.</td>
 </tr>
 </table>
 
