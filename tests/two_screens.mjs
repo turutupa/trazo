@@ -265,10 +265,10 @@ try {
   // a small heading's mark can be deleted
   await check("heading-gone", async () => {
     const got = [], page = "# A\n## small\n- a\n### less\n";
-    let c = await fresh("vim", "# A\n- a\n");
-    await until(() => fs.existsSync(path.join(c.diary, ".lists-named"))); writeOutside(path.join(c.diary, "kept.md"), page); await again(c, "vim");
+    let c = await fresh("vim near", "# A\n- a\n");
+    await until(() => fs.existsSync(path.join(c.diary, ".lists-named"))); writeOutside(path.join(c.diary, "kept.md"), page); await again(c, "vim near");
     await press("<CR>gg0x"); got.push(await run(() => list())); await press("u"); got.push(await run(() => list())); await press("gg0lx"); got.push(await run(() => list())); await press("G0x"); got.push(await run(() => list())); await press("0x"); got.push(await run(() => list())); await done(c);
-    c = await fresh("plain", "# A\n- a\n"); await until(() => fs.existsSync(path.join(c.diary, ".lists-named"))); writeOutside(path.join(c.diary, "kept.md"), page); await again(c, "plain");
+    c = await fresh("plain near", "# A\n- a\n"); await until(() => fs.existsSync(path.join(c.diary, ".lists-named"))); writeOutside(path.join(c.diary, "kept.md"), page); await again(c, "plain near");
     await press("<CR>"); await run(() => keptV().dispatch({ selection: { anchor: 1 } })); await press("<BS>"); got.push(await run(() => list())); await done(c);
     const gone = "small\n- a\n### less";
     return [same(got, [gone, "## small\n- a\n### less", gone, "small\n- a\n## less", "small\n- a\nless", gone]), got];

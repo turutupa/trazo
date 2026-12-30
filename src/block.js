@@ -14,7 +14,10 @@ const P = CodeMirror.Pos;             // vim's places: { line, ch }
 
 // ownWords(state, line): false for a line drawn as something else (a table's, a photo's, a pause). A block passes over
 // those: cutting a column out of a photo's link would only break it.
-const host = { ownWords: () => true };
+// textFrom(line): where the words of a line start that has a mark which is never shown (src/lines.js).
+// linkIn(line, p): the link a place in a line is within, where links are drawn as their words: a block takes it whole.
+// times(text, n): the text n times over, for 2p.
+const host = { ownWords: () => true, textFrom: () => 0, linkIn: () => null, times: (text, n) => text.repeat(n) };
 export function blockHost(h) { Object.assign(host, h); }
 
 const LOW = /[\uDC00-\uDFFF]/;       // the second half of an emoji: a block takes the whole of it or nothing
@@ -126,8 +129,10 @@ function rowsOf({ state }, { top, bottom, left, right }) {
   for (let n = top + 1; n <= bottom + 1; n++) {
     const line = doc.line(n);
     if (!host.ownWords(state, line)) continue;
-    const from = whole(doc, line.from + Math.min(left, line.length), -1);
-    rows.push({ line, from, to: Math.max(from, whole(doc, line.from + Math.min(right + 1, line.length), 1)), gap: left - line.length });
+    let a = Math.min(Math.max(left, host.textFrom(line)), line.length), z = Math.min(right + 1, line.length);
+    a = host.linkIn(line, a)?.from ?? a; z = host.linkIn(line, z)?.to ?? z;
+    const from = whole(doc, line.from + a, -1);
+    rows.push({ line, from, to: Math.max(from, whole(doc, line.from + z, 1)), gap: left - line.length });
   }
   return rows;
 }
@@ -198,7 +203,7 @@ Vim.defineMotion("cwRight", (cm, head, args, vim) =>
 // go into every line of it, as in vim.
 Vim.defineAction("cwPut", (cm, args, vim) => {
   const view = cm.cm6, registers = Vim.getRegisterController(), reg = registers.getRegister(args.registerName);
-  const { blockwise, linewise } = reg, text = reg.toString().repeat(blockwise ? 1 : args.repeat);
+  const { blockwise, linewise } = reg, text = host.times(reg.toString(), blockwise ? 1 : args.repeat);
   let at = cm.getCursor(), begun = false;
   const change = (changes) => {        // all of it is one step for undo
     changes = view.state.changes(changes);
@@ -234,11 +239,12 @@ Vim.defineAction("cwPut", (cm, args, vim) => {
     const pieces = text.split("\n"), width = Math.max(...pieces.map((s) => s.length)), { doc } = view.state, changes = [];
     let below = "";
     pieces.forEach((s, i) => {
-      const words = s.padEnd(width).repeat(args.repeat), n = at.line + 1 + i;
+      const words = host.times(s.padEnd(width), args.repeat), n = at.line + 1 + i;
       if (n > doc.lines) { below += `\n${(spaces(at.ch) + words).trimEnd()}`; return; }
       const line = doc.line(n);
       if (!host.ownWords(view.state, line)) return;
-      if (at.ch < line.length) changes.push({ from: line.from + at.ch, insert: words });
+      const ch = Math.max(at.ch, host.textFrom(line)), l = host.linkIn(line, ch);
+      if (ch < line.length) changes.push({ from: line.from + (l ? l.to : ch), insert: words });
       else if (words.trim()) changes.push({ from: line.to, insert: spaces(at.ch - line.length) + words.trimEnd() });
     });
     if (below) changes.push({ from: doc.length, insert: below });

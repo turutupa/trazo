@@ -880,9 +880,10 @@ export function kept(host) {
     // (the word at the foot names its key only where it has one: Emacs keeps Ctrl+K for itself, to kill a line)
     if (emacs()) word.removeAttribute("aria-keyshortcuts"); else word.setAttribute("aria-keyshortcuts", "Control+K");
     if (!view) return;
-    if (effects.length) for (const b of rows()) if (b.state) b.state = b.state.update({ effects }).state;
+    // (the selection with them: the setting for marks may have changed, and no cursor stays inside one that is not seen)
+    for (const b of rows()) if (b.state) b.state = b.state.update({ effects, selection: b.state.selection }).state;
     if (effects.length) extensions[0] = host.extensions();
-    view.dispatch({ effects });
+    view.dispatch({ effects, selection: view.state.selection });
     watch(); hints();
   }
   function watch() {

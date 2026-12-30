@@ -1,6 +1,7 @@
 // node page.mjs <browser> <address> < {mode: [[text with |, keys], …]}: presses real keys in the real page, headless, and
 // prints what each case became: [text with |, how many cursors]. Keys are written as vim does: <C-b>, <Esc>; <Held-C-b>
-// is a key held down. Nothing but node and the browser is needed (test_writing.py starts this).
+// is a key held down. A mode may name the marks too, "vim near" (Settings → Show marks). A case that ends in "seen" gives
+// what can be read on each line as well. Nothing but node and the browser is needed (test_writing.py starts this).
 import { spawn } from "child_process";
 import fs from "fs";
 import os from "os";
@@ -27,25 +28,27 @@ try {
   const tab = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === "page");
   const ws = new WebSocket(tab.webSocketDebuggerUrl), asked = new Map(), errors = [];
   await new Promise((r, no) => { ws.onopen = r; ws.onerror = no; });
-  ws.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) asked.get(m.id)(m); else if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); };
+  ws.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) asked.get(m.id)(m); else if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+    else if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") errors.push(m.params.args.map((a) => a.description || a.value).join(" ")); };      // (an editor's own failures are only written there)
   let id = 0;
   const send = (method, params = {}) => new Promise((r, no) => { asked.set(++id, (m) => (m.error ? no(new Error(m.error.message)) : r(m.result))); ws.send(JSON.stringify({ id, method, params })); });
   const run = async (f, ...args) => { const r = await send("Runtime.evaluate", { expression: `(${f})(...${JSON.stringify(args)})`, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
-  const VK = { Esc: ["Escape", 27], CR: ["Enter", 13, "\r"], BS: ["Backspace", 8], Down: ["ArrowDown", 40] };
+  const VK = { Esc: ["Escape", 27], CR: ["Enter", 13, "\r"], BS: ["Backspace", 8], Down: ["ArrowDown", 40], Up: ["ArrowUp", 38], Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Home: ["Home", 36], End: ["End", 35], Del: ["Delete", 46], Dot: [".", 190], Tab: ["Tab", 9] };
   const press = async (keys) => {
-    for (const k of keys.match(/<[\w-]+>|[^]/gu)) {
+    for (const k of keys.match(/<[\w-]+>|[^]/gu) || []) {
       const [, held, ctrl, shift, name] = /^<(Held-)?(C-)?(S-)?(\w+)>$/.exec(k) || [, , , , k], [key, code, text] = VK[name] || [name, /[a-z0-9]/i.test(name) ? name.toUpperCase().charCodeAt(0) : 0, ctrl ? undefined : name];
-      const e = { key, windowsVirtualKeyCode: code, modifiers: (ctrl ? 2 : 0) + (shift ? 8 : 0), text };
+      const e = { key, code: /^[a-z]$/i.test(name) ? "Key" + name.toUpperCase() : key, windowsVirtualKeyCode: code, modifiers: (ctrl ? 2 : 0) + (shift ? 8 : 0), text };
       for (let i = 0; i < (held ? 2 : 1); i++) await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", autoRepeat: i > 0, ...e });
       await send("Input.dispatchKeyEvent", { type: "keyUp", ...e, text: undefined });
     }
   };
   await send("Runtime.enable"); await send("Page.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true });
   for (const [mode, list] of Object.entries(cases)) {
-    await fetch(`${address}/api/prefs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ "diary.keys": mode }) });
-    await send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("diary.keys", ${JSON.stringify(mode)}); window.__cwStart = Date.now() - 6000;` });     // (and no opening scene)
-    await send("Page.navigate", { url: `${address}/?${mode}` });
-    for (let i = 0; i < 100; i++) { await wait(100); if (await run((m) => location.search === `?${m}` && !document.querySelector("#opening") && !!document.querySelector(".day.today .cm-content"), mode).catch(() => false)) break; }
+    const [keysMode, marks = "never"] = mode.split(" "), prefs = { "diary.keys": keysMode, "diary.marks": marks };
+    await fetch(`${address}/api/prefs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(prefs) });
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.entries(${JSON.stringify(prefs)}).forEach((p) => localStorage.setItem(...p)); window.__cwStart = Date.now() - 6000;` });     // (and no opening scene)
+    await send("Page.navigate", { url: `${address}/?${mode.replace(" ", "-")}` });
+    for (let i = 0; i < 100; i++) { await wait(100); if (await run((m) => location.search === `?${m}` && !document.querySelector("#opening") && !!document.querySelector(".day.today .cm-content"), mode.replace(" ", "-")).catch(() => false)) break; }
     await wait(300);
     out[mode] = [];
     for (const [from, keys, height] of list) {
@@ -72,7 +75,14 @@ try {
       // (or for a box ticked away from the cursor: how far the page moved)
       // (or for its cursor as the card is left: there before, and gone at once, not a frame later)
       if (height === "left") { out[mode].at(-1).push(await run(() => { const v = card(), shown = () => getComputedStyle(v.dom.querySelector(".cm-fat-cursor")).display !== "none", was = shown(); v.contentDOM.blur(); return [was, shown()]; })); continue; }
-      if (height === "tick") {
+      if (height === "seen") {
+        await wait(60);
+        out[mode].at(-1).push(await run(() => [...document.querySelectorAll(".day.today .cm-line")].map((l) => {
+          const c = l.cloneNode(true), all = l.querySelectorAll("*");
+          [...c.querySelectorAll("*")].forEach((el, i) => { const s = getComputedStyle(all[i]); if (s.opacity === "0" || s.color === "rgba(0, 0, 0, 0)") el.textContent = ""; });
+          return c.textContent;
+        })));
+      } else if (height === "tick") {
         await wait(700);
         out[mode].at(-1).push(await run(() => { scrollBy({ top: document.querySelector(".day.today .cm-content").getBoundingClientRect().top - 200, behavior: "instant" }); window.was = scrollY; const box = document.querySelector(".day.today .task-box"); box.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })); return card().state.doc.line(1).text; }));
         await wait(700); out[mode].at(-1).push(await run(() => scrollY - window.was));

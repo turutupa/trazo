@@ -117,40 +117,51 @@ LINE = {"vim": [(DAY + "|", "ix", True), ("|one two", "<Esc>", "left")], "plain"
     (DAY + "|", "x", "high"), (DAY + "|\n" + DAY, "x", "high")]}
 
 
+def serve(cls):
+    """A throwaway copy of the app with an empty diary, for one class of tests; its address."""
+    cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    cls.addClassCleanup(cls.tmp.cleanup)
+    app = Path(cls.tmp.name) / "app"
+    shutil.copytree(ROOT / "static", app / "static", ignore=shutil.ignore_patterns("app.js"))
+    for name in ("server.py", "ai_engine.py", "catalog.json"):
+        shutil.copy(ROOT / name, app)
+    build = {"entryPoints": [str(ROOT / "src/app.js")], "outfile": str(app / "static/app.js"), "bundle": True, "format": "esm", "target": "es2022", "ignoreAnnotations": True}
+    subprocess.run(["node", "--input-type=module", "-"], input=f'import esbuild from "{ESBUILD.as_uri()}"; await esbuild.build({json.dumps(build)});',
+                   text=True, check=True, timeout=60)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    env = {**os.environ, "DIARY_DIR": f"{cls.tmp.name}/diary", "TRAZO_HOME": f"{cls.tmp.name}/home", "PORT": str(port), "HOST": "127.0.0.1",
+           "LLM_URL": "http://127.0.0.1:9/v1/chat/completions"}
+    server = subprocess.Popen([sys.executable, "-B", "server.py"], cwd=app, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    cls.addClassCleanup(lambda: (server.kill(), server.wait()))
+    for _ in range(100):
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2).close()
+            break
+        except OSError:
+            time.sleep(.1)
+    return f"http://127.0.0.1:{port}"
+
+
+def press(address, cases, seconds=100):
+    """What the cases became, by tests/page.mjs (which gives up before the time is over, and takes its browser along)."""
+    done = subprocess.run(["node", str(ROOT / "tests/page.mjs"), browser(), address], input=json.dumps(cases), capture_output=True,
+                          text=True, encoding="utf-8", timeout=seconds + 20, env={**os.environ, "TRAZO_PAGE_SECONDS": str(seconds)})
+    if done.returncode:
+        raise AssertionError(done.stderr)
+    return json.loads(done.stdout)
+
+
 @unittest.skipUnless(shutil.which("node") and ESBUILD.exists() and browser(), "needs node, npm's packages and a browser")
 class Writing(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        cls.addClassCleanup(cls.tmp.cleanup)
-        app = Path(cls.tmp.name) / "app"
-        shutil.copytree(ROOT / "static", app / "static", ignore=shutil.ignore_patterns("app.js"))
-        for name in ("server.py", "ai_engine.py", "catalog.json"):
-            shutil.copy(ROOT / name, app)
-        build = {"entryPoints": [str(ROOT / "src/app.js")], "outfile": str(app / "static/app.js"), "bundle": True, "format": "esm", "target": "es2022"}
-        subprocess.run(["node", "--input-type=module", "-"], input=f'import esbuild from "{ESBUILD.as_uri()}"; await esbuild.build({json.dumps(build)});',
-                       text=True, check=True, timeout=60)
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-        env = {**os.environ, "DIARY_DIR": f"{cls.tmp.name}/diary", "TRAZO_HOME": f"{cls.tmp.name}/home", "PORT": str(port), "HOST": "127.0.0.1",
-               "LLM_URL": "http://127.0.0.1:9/v1/chat/completions"}
-        server = subprocess.Popen([sys.executable, "-B", "server.py"], cwd=app, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        cls.addClassCleanup(lambda: (server.kill(), server.wait()))
-        for _ in range(100):
-            try:
-                urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2).close()
-                break
-            except OSError:
-                time.sleep(.1)
+        address = serve(cls)
         cases = {"vim": [c[:2] for c in (*BLOCK.values(), *FORMAT.values(), *WHOLE.values())], "plain": [c[:2] for c in PLAIN.values()]}
         for mode, more in LINE.items():
             cases[mode] += more
-        done = subprocess.run(["node", str(ROOT / "tests/page.mjs"), browser(), f"http://127.0.0.1:{port}"], input=json.dumps(cases),
-                              capture_output=True, text=True, encoding="utf-8", timeout=120)        # (page.mjs gives up before that, and takes its browser along)
-        if done.returncode:
-            raise AssertionError(done.stderr)
-        cls.got = json.loads(done.stdout)
+        cls.got = press(address, cases)
         cls.line = {}
         for mode, more in LINE.items():
             cls.line[mode] = [case[2:] for case in cls.got[mode][-len(more):]]

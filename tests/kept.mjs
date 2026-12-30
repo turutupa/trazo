@@ -180,6 +180,20 @@ try {
     return [t.includes("Hello now") && disk.includes("Hello now"), t.split("\n").slice(0, 3)];
   });
 
+  // Show marks goes from Near to Never while the cursor is between a heading's signs: it goes on to the words
+  await check("marks-setting", async () => {
+    const show = (name) => A.run((n) => { document.querySelector("#open-settings").click(); [...document.querySelectorAll("#marks button, #marks [role=radio]")].find((b) => b.textContent.trim().startsWith(n)).click(); document.querySelector("#settings-close").click(); }, name);
+    if (!(await A.run(() => isOpen()))) { await A.inDay(); await A.press("<C-k>"); await A.until(() => isOpen()); }
+    await show("Near"); await wait(500);
+    await A.run(() => { const v = lastList(), n = v.state.doc.length; v.focus(); v.dispatch({ changes: { from: n, insert: "\n## text" } }); v.dispatch({ selection: { anchor: n + 2 } }); });
+    const near = await A.run(() => keptV().state.selection.main.head - keptV().state.doc.lineAt(keptV().state.selection.main.head).from);
+    await show("Never"); await wait(500);
+    await A.run(() => keptV().focus()); await A.press("X");
+    const line = await A.run(() => curLine());
+    await A.run(() => { const v = keptV(), l = v.state.doc.lineAt(v.state.selection.main.head); v.dispatch({ changes: { from: l.from - 1, to: l.to } }); });
+    return [near === 1 && line === "## Xtext", near, line];
+  });
+
   // ---- emacs keeps its Ctrl+K (kill line), Ctrl+L and Ctrl+H
   await A.load("emacs");
   await check("hl-emacs", async () => {

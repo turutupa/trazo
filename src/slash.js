@@ -6,6 +6,8 @@ import { ViewPlugin, EditorView } from "@codemirror/view";
 import { undo, isolateHistory } from "@codemirror/commands";
 import { insertTable } from "./tables.js";
 import { edges } from "./look.js";
+import { readable } from "./lines.js";
+import { PRIVATE, isPrivate } from "./private.js";
 
 const SLASH_AT = /^(\s*)\/([\w ]*)$/;
 const LAST_USED = "diary.slashLast";       // the piece picked last: the menu opens with it highlighted
@@ -117,9 +119,8 @@ export function createSlash(ctx) {
   const READABLE = { key: "readable", group: "This day", label: "Make readable again", hint: "[!private]", run: makeReadable, cmd: "private",
     try: "a readable day", icon: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.6-1.8"/>',
     words: "private unlock lock secret readable public", say: "Takes the private mark away. The local AI may read this day again." };
-  const PRIVATE_LINE = /^\s*>\s*\[!private\]\s*$/i;
-  const isPrivate = (view) => ctx.dayViews(view).some((v) => /^\s*> ?\[!private\]/im.test(v.state.doc.toString()));
-  const piecesFor = (view) => ITEMS.filter((o) => (!o.todayOnly || ctx.isToday(view)) && !(ctx.inKept?.(view) && NOT_IN_KEPT.has(o.key))).map((o) => (o.key === "private" && isPrivate(view) ? READABLE : o));
+  const privateDay = (view) => ctx.dayViews(view).some((v) => isPrivate(v.state.doc.toString()));
+  const piecesFor = (view) => ITEMS.filter((o) => (!o.todayOnly || ctx.isToday(view)) && !(ctx.inKept?.(view) && NOT_IN_KEPT.has(o.key))).map((o) => (o.key === "private" && privateDay(view) ? READABLE : o));
   const val = (x) => (typeof x === "function" ? x() : x);
   const seen = () => { try { return JSON.parse(localStorage.getItem(SEEN) || "[]"); } catch { return []; } };
   function remember(key) {
@@ -156,11 +157,13 @@ export function createSlash(ctx) {
     for (const v of ctx.dayViews(view)) {
       const doc = v.state.doc, changes = v === view ? [{ from, to }] : [];
       for (let n = 1; n <= doc.lines; n++) {
-        const l = doc.line(n);
-        if (!PRIVATE_LINE.test(l.text)) continue;
-        changes.push(n < doc.lines ? { from: l.from, to: l.to + 1 } : { from: Math.max(0, l.from - 1), to: l.to });
+        const l = doc.line(n), mark = PRIVATE.exec(l.text)?.[0].length;
+        if (!mark) continue;
+        // (words on the same line stay)
+        if (l.text.slice(mark).trim()) changes.push({ from: l.from, to: l.from + mark });
+        else changes.push(n < doc.lines ? { from: l.from, to: l.to + 1 } : { from: Math.max(0, l.from - 1), to: l.to });
       }
-      if (changes.length) v.dispatch({ changes, userEvent: "delete" });
+      if (changes.length) v.dispatch({ changes, userEvent: "delete", annotations: readable });
     }
     ctx.toast("This day is readable again");
   }

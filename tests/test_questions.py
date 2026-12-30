@@ -254,6 +254,10 @@ class Prefs(Base):
         self.s.save_prefs({"diary.keys": "vim"})
         self.assertEqual(self.s.load_prefs(), {"diary.keys": "vim"})
 
+    def test_marks_choice_is_kept(self):
+        self.s.save_prefs({"diary.marks": "near"})
+        self.assertEqual(self.s.load_prefs(), {"diary.marks": "near"})
+
     def test_adaptive_font_choice_is_kept(self):
         self.s.save_prefs({"diary.adaptive": '{"on":true,"mono":"plex-mono"}'})
         self.assertEqual(self.s.load_prefs(), {"diary.adaptive": '{"on":true,"mono":"plex-mono"}'})

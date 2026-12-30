@@ -9,6 +9,9 @@ import { markPieces, unmarked } from "./marks.js";
 import { formatHost, formatKeys, vimFormatKeys } from "./format.js";
 import { blankLines, gapHost, openedLines } from "./gap.js";
 import { blockHost, blockKeys, blockSelection, vimBlockKeys } from "./block.js";
+import { MARKS_KEY, applyMarks, cleanMarks, onCleanMarks } from "./clean.js";
+import { hiddenIn, pauseAt, times, vimLineKeys } from "./lines.js";
+import { isPrivate } from "./private.js";
 import { createSlash } from "./slash.js";
 import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, inkHeight, weightsOf, findFont, openFontPicker } from "./fonts.js";
 import { smoothCaret } from "./caret.js";
@@ -147,7 +150,7 @@ function applyText() {
 }
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
-const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.bydate", MOTION_KEY];
+const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.bydate", MARKS_KEY, MOTION_KEY];
 // Vim or Emacs keys are a choice, off unless picked in Settings → Keys. A compartment swaps them in and out of every
 // open day. The question keys (Ctrl-y, Ctrl-e) only act while a question shows, so Emacs keeps yank and end-of-line.
 const vimKeys = new Compartment();
@@ -217,8 +220,10 @@ async function syncPrefs() {
   }
   let changed = false;
   for (const [k, v] of Object.entries(disk)) if (local[k] !== v) { localStorage.setItem(k, v); changed = true; }
-  if (changed) { text = loadText(); applyText(); applyLook(); applyKeys(); }
+  if (changed) { text = loadText(); applyText(); applyLook(); applyKeys(); applyMarks(); }
 }
+// Settings → Show marks: every open card is drawn anew, and a cursor inside a mark that is no longer seen goes on to the words.
+onCleanMarks(() => { for (const v of allViews()) v.dispatch({ selection: v.state.selection }); keptPage.rekey([]); });
 function saveText() { setPref("diary.text", JSON.stringify(text)); }
 let fontTurn = 0;        // goes up with every choice of a font, so one still being looked up can tell that a newer one came
 function setText(patch) {
@@ -301,10 +306,11 @@ class Tag extends WidgetType {
     el.innerHTML = this.kind === "feel" ? `${ICON.feel}Feeling` : `${ICON.lock}Private, the AI never reads this day`;
     return el;
   }
-  ignoreEvent() { return this.kind !== "memory"; }
+  ignoreEvent() { return this.kind !== "memory" && !cleanMarks(); }      // (with marks never shown a click on it goes to its words)
 }
 class Pause extends WidgetType {
   eq() { return true; }
+  ignoreEvent() { return !cleanMarks(); }
   toDOM() { const s = document.createElement("span"); s.className = "pause-dots"; s.textContent = "· · ·"; s.setAttribute("aria-label", "pause"); return s; }
 }
 // A day can hold several entries, only when the writer asks for one ("New entry" under today's last card, "/new" or
@@ -372,7 +378,7 @@ const TASK = /^(\s*)- \[( |x|X)\]\s?/;
 const hide = Decoration.replace({});
 const lineDeco = (cls) => Decoration.line({ class: cls });
 const NOTE = /^~(?!~)\s*/;             // a note under the date (not ~~struck~~ words)
-const CALLOUT = /^>\s*\[!(feel|memory|q|private)\]\s?/i;
+const CALLOUT = /^(?:\s*(?=>\s*\[!private))?>\s*\[!(feel|memory|q|private)\]\s?/i;       // (a private line as src/private.js knows it)
 
 // ---------------- lists: "- ", "* ", "1. ", "a. " at a line start; two spaces more per level ----------------
 const LIST = /^(\s*)([-*+]|\d{1,3}[.)]|[a-z][.)])(\s+)/;
@@ -525,6 +531,10 @@ function inlineMarks(b, text, base, heads, margin) {
     i = j;
   }
 }
+// A heading's and a note's mark. With marks never shown one space ends it: a further one is of the words, where it can be
+// seen, and a ~ is a letter until its space.
+const headOf = (t) => (cleanMarks() ? /^#{1,3}\s/ : /^#{1,3}\s+/).exec(t);
+const noteOf = (t) => (cleanMarks() ? /^~(?!~)\s/ : NOTE).exec(t);
 // Where a line's own words start, after its bullet, #, ~ or "> "; -1 for a line with no words of its own to mark: a
 // table's, a photo's, a pause, a memory's link, an entry's time.
 function textStart(state, line) {
@@ -532,10 +542,11 @@ function textStart(state, line) {
   if (inTable(state, line.from) || isPhoto(t) || ENTRY.test(t) || /^-{3,}\s*$/.test(t)) return -1;
   const m = CALLOUT.exec(t);
   if (m?.[1].toLowerCase() === "memory") return -1;
-  return (m || QUOTE.exec(t) || TASK.exec(t) || LIST.exec(t) || /^#{1,3}\s+/.exec(t) || NOTE.exec(t) || [""])[0].length;
+  return (m || QUOTE.exec(t) || TASK.exec(t) || LIST.exec(t) || headOf(t) || noteOf(t) || [""])[0].length;
 }
 formatHost({ keysMode, textStart });
-blockHost({ ownWords: (state, line) => textStart(state, line) >= 0 });
+blockHost({ ownWords: (state, line) => textStart(state, line) >= 0, textFrom: (line) => (cleanMarks() ? hiddenIn(line.text).lead : 0),
+  linkIn: (line, p) => cleanMarks() && hiddenIn(line.text).links.find((l) => p > l.from && p < l.to), times: (text, n) => (cleanMarks() ? times(text, n) : text.repeat(n)) });
 
 gapHost({ plainLine });      // (how empty lines are drawn: src/gap.js)
 function buildPreview(view) {
@@ -548,14 +559,15 @@ function buildPreview(view) {
   const picked = view.hasFocus ? view.state.selection.ranges.filter((r) => !r.empty) : [];
   const inPick = (l) => picked.some((r) => r.from <= l.to && r.to >= l.from);
   const opened = view.state.field(openedLines, false) || [], blankClass = blankLines(view.state.doc, opened);
+  const clean = cleanMarks(), stood = clean && view.hasFocus && pauseAt(view.state);
   for (const { from, to } of view.visibleRanges) {
     for (let pos = from; pos <= to;) {
       const line = view.state.doc.lineAt(pos);
       const t = line.text;
       if (inTable(view.state, line.from)) { pos = line.to + 1; continue; }   // tables draw themselves (tables.js)
-      const editing = cursors.has(line.number) || (picked.length > 0 && inPick(line));
+      const editing = (!clean || /^>\s*\[!memory/i.test(t)) && (cursors.has(line.number) || (picked.length > 0 && inPick(line)));
       let m, after = line.from;     // where the line's own text starts (inline bold/italic… are styled from there)
-      if ((m = /^#{1,3}\s+/.exec(t))) {
+      if ((m = headOf(t))) {
         b.add(line.from, line.from, lineDeco(`cm-h cm-h${m[0].trim().length}${editing ? " cm-h-raw" : ""}`));   // # large, ## medium, ### small capitals
         b.add(line.from, line.from + m[0].length, !terminal() ? lineMark(m[0].length, editing) : editing ? headMark : hide);
         after = line.from + m[0].length;
@@ -574,7 +586,7 @@ function buildPreview(view) {
         b.add(line.from, line.from, lineDeco(feelCard(view.state.doc, line.number).z === line.number ? "cm-c-more cm-c-end" : "cm-c-more"));
         b.add(line.from, line.from + m[0].length, hide);
         after = line.from + m[0].length;
-      } else if ((m = NOTE.exec(t)) && t.length > m[0].length) {
+      } else if ((m = noteOf(t)) && (clean || t.length > m[0].length)) {
         b.add(line.from, line.from, lineDeco("cm-meta"));
         b.add(line.from, line.from + m[0].length, lineMark(m[0].length, editing));
         after = line.from + m[0].length;
@@ -584,7 +596,7 @@ function buildPreview(view) {
         b.add(line.from, line.from + m[0].length, Decoration.replace({ widget: new Check(done, line.from + m[1].length) }));
         after = line.from + m[0].length;
       } else if (/^-{3,}\s*$/.test(t)) {
-        b.add(line.from, line.from, lineDeco("cm-pause"));
+        b.add(line.from, line.from, lineDeco(stood?.from === line.from ? "cm-pause cm-pause-on" : "cm-pause"));
         if (!editing) b.add(line.from, line.to, Decoration.replace({ widget: new Pause() }));
         after = -1;
       } else if ((m = LIST.exec(t))) {
@@ -609,8 +621,8 @@ function buildPreview(view) {
   return b.finish();
 }
 const preview = ViewPlugin.fromClass(class {
-  constructor(v) { this.decorations = buildPreview(v); }
-  update(u) { if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged) this.decorations = buildPreview(u.view); }
+  constructor(v) { this.clean = cleanMarks(); this.decorations = buildPreview(v); }
+  update(u) { if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || this.clean !== cleanMarks()) { this.clean = cleanMarks(); this.decorations = buildPreview(u.view); } }
 }, { decorations: (v) => v.decorations });
 
 // ---------------- the slash menu: "/" at the start of a line offers the diary's pieces (src/slash.js) ----------------
@@ -874,7 +886,7 @@ function starter(kind) {
 // When a starter may come: the AI is on (Off means no questions at all), and either the writer is in their first
 // week or the model can't answer right now (asleep, still loading, or an error).
 // (never on a private day)
-const starterAllowed = (text) => !/^\s*> ?\[!private\]/im.test(text);
+const starterAllowed = (text) => !isPrivate(text);
 const starterFor = (text) => starter(text.split(/\s+/).filter(Boolean).length < 25 ? "empty" : "more");
 const starterFits = (data) => settings.ai && data && data.kind === "none" && !data.off && !data.style
   && (newWriter() || data.asleep || data.error);
@@ -1819,6 +1831,7 @@ Vim.mapCommand("<C-d>", "motion", "pageMove", { forward: true });
 Vim.mapCommand("<C-u>", "motion", "pageMove", { forward: false });
 Vim.mapCommand("<C-f>", "motion", "pageMove", { forward: true, full: true });
 Vim.mapCommand("<C-b>", "motion", "pageMove", { forward: false, full: true });
+vimLineKeys();           // (before the block's, which are for a block only)
 vimBlockKeys();
 vimFormatKeys();         // in visual mode Ctrl-b and Ctrl-i are bold and italic
 
@@ -2958,10 +2971,12 @@ function turnSound(held) {
 // The sample shows your own latest words (or a stand-in on an empty day), in the text settings as they change.
 function renderSample() {
   const s = $("#sample"); s.textContent = "";
+  // (with marks never shown, a link is its words here too)
+  const said = (t) => (cleanMarks() ? linkSpans(t).reduceRight((r, l) => r.slice(0, l.from) + l.label + r.slice(l.to), t) : t);
   const c = cards.get(today);
   const paras = (c ? dayText(c) : "").split(/\n\s*\n/)
     // only running prose: no callouts, headings, lists or tasks, and no bold or code marks
-    .map((p) => p.split("\n").filter((l) => plainLine(l) && !ENTRY.test(l)).map(shownText).join(" ").trim())
+    .map((p) => p.split("\n").filter((l) => plainLine(l) && !ENTRY.test(l)).map((l) => shownText(said(l))).join(" ").trim())
     .filter((p) => p.length > 30);
   const words = paras.length ? paras.slice(-2) : [
     "The rain stopped around six and the street went quiet. I sat by the window longer than I meant to.",
@@ -3052,6 +3067,8 @@ function renderText() {
 // "While writing", at the foot of Text: how the cursor moves, and how far down the window the line may get
 function renderWriting() {
   segRadios($("#caret"), [["smooth", "Smooth"], ["instant", "Instant"]], text.caret, "w", (v) => setText({ caret: v }));
+  segRadios($("#marks"), [["never", "Never"], ["near", "Near the cursor"]], cleanMarks() ? "never" : "near", "m", (v) => { setPref(MARKS_KEY, v); applyMarks(); renderSample(); });
+  $("#marks-note").textContent = cleanMarks() ? "You see the heading, the quote or the link, never the signs that make it." : "The signs that make a heading, a quote or a link show on the line you are in.";
   segRadios($("#follow"), FOLLOW_NAMES, text.follow, "f", (v) => setText({ follow: v }));
   $("#follow-note").textContent = `When you move without writing, ${FOLLOW_WHY[text.follow]}`;
   const line = $("#line"), out = $("#line-out");
