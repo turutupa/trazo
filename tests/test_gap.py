@@ -66,6 +66,12 @@ class Gap(unittest.TestCase):
                         steps += [{"wait": 510 if what == "undo" and k in (E, X, "o") else 0}, {"keys": k, "after": 10}, {"js": "see()", "name": f"{place}/{what}/{i}"}]
             # an old day's look: these are the words of a day read from its file, and what is saved of a line left empty
             steps += [{"js": "start('One.\\n\\nTwo.|')", "name": "old"}, {"keys": "A<CR><Esc>" if mode == "vim" else E}, {"js": "see().text", "name": "left"}]
+            # and in Notes, whose lines have no gap but whose blank lines are lower in some looks
+            steps += [{"js": "([...document.querySelectorAll('#bar .kp-word')].find((b) => b.textContent === 'Notes').click(), true)"}, {"wait": 900},
+                      {"keys": "o" if mode == "vim" else E, "after": 400}, {"keys": "Bits<CR>", "after": 700},
+                      {"js": "window.card = () => viewOf(document.querySelector('.kp-ed')); start('First.|\\nThird.')", "name": "notes0"}]
+            for i, k in enumerate((E, X, B, B), 1):
+                steps += [{"keys": k, "after": 10}, {"js": "see()", "name": f"notes{i}"}]
             out = Path(cls.tmp.name) / f"{name}.json"
             with open(out, "w", encoding="utf-8") as f:       # (a pipe would lose the end of so much)
                 done = subprocess.run(["node", str(ROOT / "tests/timeline.mjs"), browser()], stdout=f, stderr=subprocess.PIPE, text=True, encoding="utf-8", timeout=300,
@@ -129,6 +135,16 @@ class Gap(unittest.TestCase):
         for k, a, b, _ in self.each("move"):
             if k not in (E, "o"):
                 self.still(a, b)
+
+    def test_in_notes_too_the_first_letter_moves_nothing(self):
+        for run, saw in self.got.items():
+            with self.subTest(run):
+                self.now = f"{run}, Notes"
+                before, opened, letter, taken, back = (saw[f"notes{i}"] for i in range(5))
+                self.assertEqual([opened["text"], letter["text"], back["text"]], ["First.\n|\nThird.", "First.\nx|\nThird.", "First.|\nThird."])
+                self.still(opened, letter)
+                self.still(letter, taken)
+                self.still(before, back)
 
     def test_an_old_day_and_what_is_written_of_an_empty_line(self):
         for (style, para, mode), saw in self.got.items():
