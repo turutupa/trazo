@@ -68,6 +68,8 @@ Sound and moving scenery are off until you turn them on.
 </tr>
 </table>
 
+- **No marks in the way.** Type `**hey**` and it turns bold, `# ` and the line is a heading. The page shows the words, the file keeps
+  the markdown. If you like to see the marks, there is a setting for that.
 - **Several entries a day**, each on a card of its own.
 - **Tags.** Click `#walks` to read only the days that mention it.
 - **Your type.** Eight fonts come with it, or use any font on your computer. Weight, size, spacing and page width are yours too.
