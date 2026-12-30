@@ -1,7 +1,7 @@
 // node timeline.mjs <browser> < [{address, keys, width, height, steps: [...]}, …]: drives the real page headless, as
 // page.mjs does, through a list of steps, and prints what the steps with a name saw, {name: value, missed: [the waits
 // that ran out]} a run.
-// A step is one of {keys: "gt14 mar 2025<CR>"} (vim's way of writing keys: <C-g>, <Esc>, <CR>, <BS>, <Up>, <Down>),
+// A step is one of {keys: "gt14 mar 2025<CR>"} (vim's way of writing keys: <C-g>, <Esc>, <CR>, <BS>, <Up>, <Down>, <Right>, <Tab>),
 // {js: "an expression"} (its value is kept), {until: "an expression", ms} (waits for it to be true; keeps whether it
 // was), {wait: ms}, {hold: "a regular expression"} (the page's requests to addresses that match it wait), {release: true}
 // (they go; keeps how many there were), {mouse: "an expression giving [x, y]"} (the pointer comes to rest there), {click: the same}, {wheel: the same, dy} (the wheel turns there), {scroll: "top" | "bottom", until: "an expression"} (as a reader scrolling, a screenful at a time,
@@ -42,7 +42,7 @@ try {
   let id = 0;
   const send = (method, params = {}) => new Promise((r, no) => { asked.set(++id, (m) => (m.error ? no(new Error(m.error.message)) : r(m.result))); ws.send(JSON.stringify({ id, method, params })); });
   const run = async (expr) => { const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(`${expr}: ${r.exceptionDetails.exception?.description}`); return r.result.value; };
-  const VK = { Esc: ["Escape", 27], CR: ["Enter", 13, "\r"], BS: ["Backspace", 8], Down: ["ArrowDown", 40], Up: ["ArrowUp", 38], Space: [" ", 32, " "] };
+  const VK = { Esc: ["Escape", 27], CR: ["Enter", 13, "\r"], BS: ["Backspace", 8], Down: ["ArrowDown", 40], Up: ["ArrowUp", 38], Right: ["ArrowRight", 39], Tab: ["Tab", 9], Space: [" ", 32, " "] };
   const press = async (keys) => {
     for (const k of keys.match(/<[\w-]+>|<C-.>|[^]/gu)) {
       const [, ctrl, shift, name] = /^<(C-)?(S-)?(\w+|.)>$/.exec(k) || [, , , k], [key, code, text] = VK[name] || [name, /[a-z0-9]/i.test(name) ? name.toUpperCase().charCodeAt(0) : 0, ctrl ? undefined : name];

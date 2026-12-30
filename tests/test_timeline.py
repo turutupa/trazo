@@ -12,6 +12,7 @@ import tempfile
 import time
 import unittest
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -65,6 +66,10 @@ def walk(key, down, name):
             {"until": f"onDay() === {want}", "ms": 5000, "name": f"{name} landed"}, {"js": STATE, "name": f"{name} state"}]
 
 
+FACTS = "(() => { const box = document.querySelector('.dt'), r = (q) => document.querySelector(q).getBoundingClientRect(), leaf = r('.dt-in'), p = document.querySelector('.day.today').getBoundingClientRect(), fonts = [...new Set([...box.querySelectorAll('.dt-c b, .dt-c p span, .dt-rows > div, .dt-h b, .dt-h span, .dt-d')].map((e) => getComputedStyle(e).fontFamily))], b = document.querySelector('.dt-c b'); return { beside: box.classList.contains('beside'), over: leaf.left < p.right - 1, edge: Math.max(...[...document.querySelectorAll('.dt-rows > div')].map((e) => e.getBoundingClientRect().right)) <= innerWidth, fits: b.scrollWidth <= b.clientWidth + 1, fonts, text: getComputedStyle(document.querySelector('.cm-scroller')).fontFamily, small: Math.min(...[...box.querySelectorAll('.dt-c b, .dt-c p span, .dt-rows > div, .dt-d')].map((e) => parseFloat(getComputedStyle(e).fontSize))) }; })()"
+WORD = "((r) => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('.dt-word').getBoundingClientRect())"
+
+
 @unittest.skipUnless(shutil.which("node") and ESBUILD.exists() and browser(), "needs node, npm's packages and a browser")
 class Timeline(unittest.TestCase):
     @classmethod
@@ -112,11 +117,18 @@ class Timeline(unittest.TestCase):
                 raise AssertionError(f"the test server could not start on port {port}")
         cls.diary = {n: tmp / f"d{n}" / "diary" for n in cls.days}
         cls.runs = cls.plan()
-        done = subprocess.run(["node", str(ROOT / "tests/timeline.mjs"), browser()], input=json.dumps([r for _, r in cls.runs]),
-                              capture_output=True, text=True, encoding="utf-8", timeout=600)
-        if done.returncode:
-            raise AssertionError(done.stderr)
-        cls.got = dict(zip([name for name, _ in cls.runs], json.loads(done.stdout)))
+        # a browser for each diary, side by side: the runs on one diary follow each other, for they write in it
+        def one(address):
+            runs = [(name, r) for name, r in cls.runs if r["address"] == address]
+            done = subprocess.run(["node", str(ROOT / "tests/timeline.mjs"), browser()], input=json.dumps([r for _, r in runs]),
+                                  capture_output=True, text=True, encoding="utf-8", timeout=600)
+            if done.returncode:
+                raise AssertionError(done.stderr)
+            return dict(zip([name for name, _ in runs], json.loads(done.stdout)))
+        cls.got = {}
+        with ThreadPoolExecutor(len(cls.address)) as pool:
+            for got in pool.map(one, cls.address.values()):
+                cls.got.update(got)
 
     @staticmethod
     def free():
@@ -242,6 +254,40 @@ class Timeline(unittest.TestCase):
                                   {"js": "asked.slice(mark).filter((u) => u.startsWith('/api/days'))", "name": "fetched"}])
         run("not young", 200, "plain", [{"js": "put(list.at(-1), true)"}, {"keys": "<C-g>"}, {"until": DT},
                                         {"js": "[document.querySelector('.dt').classList.contains('days'), document.querySelectorAll('.dt-day').length]", "name": "spine"}])
+        # "Days" in the bar: a click opens it, a click shuts it, and the page has the keys again; with Emacs keys too
+        for keys in ("plain", "vim", "emacs"):
+            run(f"word {keys}", 200, keys, [
+                {"js": "put(list.at(-1), true)"}, {"click": WORD}, {"until": DT, "name": "opened"},
+                {"js": "document.querySelector('.dt-word').getAttribute('aria-expanded')", "name": "said open"},
+                {"click": WORD, "after": 400}, {"js": f"[{DT}, document.querySelector('.dt-word').getAttribute('aria-expanded'), !!document.activeElement.closest('.cm-editor'), onDay()]", "name": "shut"}])
+        # a second click while the first list of days is on its way takes the opening back, and what is typed after it is written
+        run("word twice", 200, "plain", [{"js": "put(list.at(-1), true)"}, {"js": f"textOf('{TODAY}')", "name": "before"}, {"hold": r"/api/dates$"},
+                                         {"click": WORD, "after": 150}, {"click": WORD, "after": 150}, {"keys": "abc", "after": 200},
+                                         {"release": True, "name": "held"}, {"wait": 600}, {"js": f"[{DT}, textOf('{TODAY}')]", "name": "after"}])
+        # a click goes to the day under it, whatever the keys chose meanwhile; and the pointer resting on "Days" or at the
+        # month's very edge does not shut it
+        cell = "(b => (r => [r.left + r.width / 2, r.top + r.height / 2])(b.getBoundingClientRect()))(window.cell ||= [...document.querySelectorAll('.dt-d:not(.no):not(.out)')][0])"
+        run("click under", 200, "plain", [{"js": "put(list.at(-1), true)"}, {"click": WORD}, {"until": DT}, {"wait": 300}, {"keys": "K", "after": 300}, {"mouse": cell, "after": 100},
+                                          {"js": "document.querySelector('.dt-s').getAttribute('aria-valuetext').split('. ')[0]", "name": "under"}, {"keys": "<Right>", "after": 100},
+                                          {"js": "document.querySelector('.dt-s').getAttribute('aria-valuetext').split('. ')[0]", "name": "moved on"},
+                                          {"mouse": "(r => [r.left + 2, r.top + 60])(document.querySelector('.dt-leaf').getBoundingClientRect())", "after": 600}, {"js": DT, "name": "at the edge"},
+                                          {"mouse": WORD, "after": 600}, {"js": DT, "name": "on Days"},
+                                          {"mouse": cell, "after": 60}, {"keys": "<Right>", "after": 60}, {"click": cell}, {"until": "onDay() !== list.at(-1)", "ms": 5000}, {"js": "onDay()", "name": "went"}])
+        # the words on the thread are their months, on their upper half too; Tab leaves it
+        run("thread words", 200, "plain", [{"js": "put(list.at(-1), true)"}, {"click": WORD}, {"until": DT}, {"wait": 300},
+                                           {"js": "window.words = [...document.querySelectorAll('.dt-y:not(.dt-now)')].map((e) => e.dataset.of)", "name": "months"},
+                                           {"mouse": "(r => [r.left + 8, r.top + 4])(document.querySelectorAll('.dt-y')[1].getBoundingClientRect())", "after": 400},
+                                           {"js": "[document.querySelector('.dt-y.on').dataset.of, list.find((d) => d >= words[1])]", "name": "chose"},
+                                           {"js": "String(1 + ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].indexOf(document.querySelector('.dt-h b').textContent))", "name": "month"},
+                                           {"keys": "<Tab>", "after": 200}, {"js": DT, "name": "after tab"}])
+        # where it stands and its letters: an old diary's month beside the page, over it where there is no margin, a young
+        # diary's words always over it; the longest date fits, all of it in the writer's own letters
+        for style in ("modern", "terminal", "almanac", "upland", "loom"):
+            for n, w in ((1200, 1300), (1200, 900), (200, 1300), (200, 420), (9, 1300)):
+                run(f"look {style} {n} {w}", n, "plain", [
+                    {"js": "put(list.at(-1), true)"}, {"click": WORD}, {"until": DT}, {"wait": 400}, {"js": FACTS, "name": "facts"},
+                    {"js": "document.querySelector('.dt-c b').textContent = 'Wednesday, 30 September'"}, {"js": FACTS, "name": "longest"}],
+                    width=w, prefs={"diary.style": style, "diary.text": json.dumps({"font": "xenon"})})
         # what is chosen by the date (Settings → Look) stands beside the chosen day too, and its first words under it.
         # (The last run on this diary: the choice stays in its settings.)
         line = "[!!document.querySelector('.dt-c i svg.bd-fm'), document.querySelector('.dt-c p span').textContent, document.querySelectorAll('.dt-c p span').length]"
@@ -264,6 +310,45 @@ class Timeline(unittest.TestCase):
                 self.assertEqual(every.index(b), every.index(a) + 1, (a, b))
         for a, b in seams:
             self.assertGreater(every.index(b), every.index(a) + 1, (a, b))
+
+    def test_days_in_the_bar_opens_and_shuts_it(self):
+        for keys in ("plain", "vim", "emacs"):
+            with self.subTest(keys):
+                got = self.got[f"word {keys}"]
+                self.assertTrue(got["opened"])
+                self.assertEqual(got["said open"], "true")
+                self.assertEqual(got["shut"], [False, "false", True, TODAY])
+
+    def test_a_second_click_while_the_dates_load(self):
+        got = self.got["word twice"]
+        self.assertEqual(got["held"], 1)
+        self.assertEqual(got["after"], [False, got["before"] + "abc"])
+
+    def test_a_click_goes_to_the_day_under_it(self):
+        got = self.got["click under"]
+        self.assertNotEqual(got["under"], got["moved on"])
+        self.assertTrue(got["at the edge"])
+        self.assertTrue(got["on Days"])
+        self.assertEqual(said(got["went"]), got["under"])
+
+    def test_the_words_on_the_thread_are_their_months(self):
+        got = self.got["thread words"]
+        self.assertEqual(got["chose"][0], got["months"][1])
+        self.assertIn(got["chose"][1][5:7].lstrip("0") + "|", got["month"] + "|")
+        self.assertFalse(got["after tab"])
+
+    def test_where_it_stands_and_its_letters(self):
+        for style in ("modern", "terminal", "almanac", "upland", "loom"):
+            for n, w in ((1200, 1300), (1200, 900), (200, 1300), (200, 420), (9, 1300)):
+                with self.subTest(style=style, days=n, width=w):
+                    f, long = self.got[f"look {style} {n} {w}"]["facts"], self.got[f"look {style} {n} {w}"]["longest"]
+                    self.assertEqual(f["fonts"], [f["text"]])
+                    self.assertIn("Monaspace Xenon", f["text"])
+                    self.assertGreaterEqual(f["small"], 14)
+                    self.assertTrue(f["edge"], "its words go past the window's edge")
+                    self.assertTrue(long["fits"], "the longest date is cut")
+                    self.assertEqual(f["beside"], n > 9 and w == 1300)
+                    self.assertEqual(f["over"], not f["beside"])
 
     def test_nothing_waited_for_ran_out(self):
         for name, got in self.got.items():

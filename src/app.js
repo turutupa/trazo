@@ -3379,7 +3379,7 @@ rail.addEventListener("wheel", (e) => {
 // being read, or on a stand-in while there are none (a page too short to scroll has no dates). Wide Modern dates read
 // "Sat 19 Dec": the timeline stands where a narrow one's number would.
 function datesLeft() {
-  let b = [...dateEls.values()].find((x) => x.classList.contains("on"));
+  let b = !rail.hidden && [...dateEls.values()].find((x) => x.classList.contains("on"));
   const probe = !b, was = rail.hidden;
   if (probe) {
     rail.hidden = false; b = document.createElement("button"); b.className = "date on";
@@ -3979,6 +3979,14 @@ const keptPage = kept({
   blocked: () => dlg.open || daysEl.hidden,
 });
 keptPage.tipped(aiWord, () => (ai && !settings.ai ? "Turn questions on in Settings" : "Open the AI settings"), () => "");
+// "Days" beside "Notes": the timeline by the pointer, seen in every style and in a diary of one day too
+const daysWord = Object.assign(document.createElement("button"), { type: "button", className: "kp-word dt-word", textContent: "Days" });
+daysWord.setAttribute("aria-expanded", "false");
+$("#bar .kp-word").after(daysWord);
+daysWord.onmousedown = (e) => e.preventDefault();
+daysWord.onclick = () => timeline.toggle();
+new MutationObserver(() => daysWord.setAttribute("aria-expanded", String(timeline.isOpen()))).observe(document.documentElement, { attributeFilter: ["data-dt"] });
+keptPage.tipped(daysWord, () => (timeline.isOpen() ? "Close" : "Go to any day"), () => (keysMode() === "emacs" ? "" : "Ctrl+G"));
 keptPage.tipped($("#open-settings"), () => "Open settings", () => "Ctrl+,");        // (as the word "Notes" beside it has)
 // "Keep this" in the ⋯ of a table or a photo of a day
 keepHost({ can: (view) => !!cardOf(view)?.date, keep: (view, words, by) => keptPage.keepLine(words, cardOf(view).date, (by || view.dom).getBoundingClientRect()) });

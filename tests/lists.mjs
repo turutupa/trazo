@@ -100,9 +100,9 @@ try {
           const range = (n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
           const x0 = word.getBoundingClientRect().left;
           mode.textContent = "VISUAL BLOCK"; toast.textContent = "editing Sat 26 Dec";
-          const a = range(mode), b = word.getBoundingClientRect(), c = toast.getBoundingClientRect(), t = range(toast), right = document.querySelector("#bar .right").getBoundingClientRect();
+          const a = range(mode), b = word.getBoundingClientRect(), c = toast.getBoundingClientRect(), t = range(toast), days = document.querySelector("#bar .dt-word").getBoundingClientRect(), right = document.querySelector("#bar .right").getBoundingClientRect();
           const o = { text: word.textContent, size: parseFloat(s.fontSize), same: s.color === getComputedStyle(document.querySelector("#status")).color, shown: s.visibility === "visible" && b.width > 20,
-            modeGap: b.left - a.right, toastGap: Math.max(c.left, t.left) - b.right, cut: toast.scrollWidth > toast.clientWidth, rightGap: right.left - Math.min(c.right, t.right), moved: b.left - x0, title: word.hasAttribute("title") };
+            modeGap: b.left - a.right, toastGap: Math.max(c.left, t.left) - days.right, daysGap: days.left - b.right, days: document.querySelector("#bar .dt-word").textContent, cut: toast.scrollWidth > toast.clientWidth, said: getComputedStyle(toast).display !== "none", daysRight: right.left - days.right, rightGap: right.left - Math.min(c.right, t.right), moved: b.left - x0, title: word.hasAttribute("title") };
           [mode.textContent, toast.textContent] = was;
           return { ...o, clip: { x: b.left, y: b.top + scrollY, width: b.width, height: b.height, scale: 2 } };
         });
@@ -118,7 +118,7 @@ try {
           return Math.max(r(L[0], mid), r(L.at(-1), mid));
         }, png);
         delete seen.clip;
-        const ok = seen.text === "Notes" && seen.shown && seen.size >= 14 && seen.same && seen.contrast >= 4.5 && seen.modeGap >= 6 && seen.toastGap >= 6 && !seen.cut && seen.rightGap >= 6 && Math.abs(seen.moved) < 0.5 && !seen.title;
+        const ok = seen.text === "Notes" && seen.shown && seen.size >= 14 && seen.same && seen.contrast >= 4.5 && seen.modeGap >= 6 && seen.days === "Days" && seen.daysGap >= 6 && seen.daysRight >= 6 && seen.said === w > 560 && (!seen.said || (seen.toastGap >= 6 && !seen.cut && seen.rightGap >= 6)) && Math.abs(seen.moved) < 0.5 && !seen.title;
         if (!ok) bad.push([style, tone, w, seen]);
       }
       await size(980);
@@ -139,7 +139,7 @@ try {
         const seen = await run(() => {
           const t = document.querySelector("#toast"), bar = document.querySelector("#bar").getBoundingClientRect(), was = t.textContent;
           t.textContent = 'No font "nosuchfont". Fonts: literata, newsreader, source-serif, atkinson, atkinson-mono, xenon, courier, plex-mono, or any on this PC'; t.classList.add("now");
-          const r = t.getBoundingClientRect(), word = document.querySelector("#bar .kp-word").getBoundingClientRect(), right = document.querySelector("#bar .right").getBoundingClientRect(), lh = parseFloat(getComputedStyle(t).lineHeight) || 20;
+          const r = t.getBoundingClientRect(), word = document.querySelector("#bar .dt-word").getBoundingClientRect(), right = document.querySelector("#bar .right").getBoundingClientRect(), lh = parseFloat(getComputedStyle(t).lineHeight) || 20;
           const o = { tall: r.height, lh, inBar: r.top >= bar.top - 0.5 && r.bottom <= bar.bottom + 0.5, fromWord: r.left - word.right, toRight: right.left - r.right };
           t.textContent = was; t.classList.remove("now");
           return o;
