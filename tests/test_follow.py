@@ -15,9 +15,12 @@ from test_motion import Diary, ROOT, needs_browser  # noqa: E402
 from test_writing import browser  # noqa: E402
 
 LONG = "\n".join(f"Line {i} of a long day." for i in range(70)) + "\n"
-# where the cursor's line is in the room the window leaves the page: [lines above it, lines below it, scrollY]
+# where the cursor's line is in the room the window leaves the page: [lines above it, lines below it, scrollY, and the first
+# two counted to the bar and not only to where the page has faded out, which is how the middle is meant]
 AT = """(() => { const v = viewOf(document.activeElement.closest(".day")), c = v.coordsAtPos(v.state.selection.main.head), l = v.defaultLineHeight, m = (c.top + c.bottom) / 2,
-  t = document.documentElement.dataset.style === "terminal" ? [54, 74] : [40, 44]; return [(m - l / 2 - t[0]) / l, (innerHeight - t[1] - m - l / 2) / l, scrollY]; })()"""
+  [a, b, c1, c2] = { terminal: [70, 110, 54, 74], upland: [56, 156, 56, 122], modern: [40, 96, 40, 44] }[document.documentElement.dataset.style], over = (t) => (m - l / 2 - t) / l, under = (t) => (innerHeight - t - m - l / 2) / l;
+  return [over(a), under(b), scrollY, over(c1), under(c2)]; })()"""
+END = "(() => { const v = viewOf(document.querySelector('section.entries[data-date=\"' + shownDays().at(-1) + '\"] .day')); v.focus(); v.dispatch({ selection: { anchor: v.state.doc.line(v.state.doc.lines - 9).from }, scrollIntoView: true }); return true; })()"
 MID = "(() => { const v = viewOf(document.querySelector('section.entries[data-date=\"' + shownDays().at(-2) + '\"] .day')); v.focus(); v.dispatch({ selection: { anchor: v.state.doc.line(35).from }, scrollIntoView: true }); return true; })()"
 # a key held down: 18 presses a frame or two apart, and the most the page went from one frame to the next, and the least room under the cursor in between
 HOLD = """(async (key, code, vk) => { const steps = [], low = []; let y = scrollY, on = true; const drawn = new MessageChannel(), see = () => drawn.port2.postMessage(0); drawn.port1.onmessage = () => { steps.push(Math.abs(scrollY - y)); y = scrollY; const v = viewOf(document.activeElement.closest('.day')), c = v.coordsAtPos(v.state.selection.main.head); low.push((innerHeight - 44 - c.bottom) / v.defaultLineHeight); if (on) requestAnimationFrame(see); }; requestAnimationFrame(see);
@@ -43,6 +46,10 @@ class Follow(unittest.TestCase):
                 run(part, f"{keys} {f}", keys, f, moves)
             run(part, f"{keys} terminal", keys, None, moves, style="terminal")
             run(part, f"{keys} low", keys, "earlier", moves, height=420)
+            # the end of today, where there is no page below: down to the last line, up a few and down again
+            for name, f, style in (("end", "earlier", "modern"), ("end upland", "earlier", "upland"), ("end centre", "centre", "modern")):
+                run(part, f"{keys} {name}", keys, f, [{"js": END}, {"wait": 500}, {"keys": down * 12, "after": 900}, {"js": AT, "name": "down"}, {"keys": up * 2, "after": 700}, {"js": AT, "name": "up"}, {"keys": down * 2, "after": 700}, {"js": AT, "name": "again"}], style=style)
+            run(part, f"{keys} rest", keys, "earlier", [{"js": "(put(shownDays().at(-1), true), scrollTo(0, 1e7), true)"}, {"wait": 500}, {"js": AT, "name": "was"}, {"keys": up, "after": 700}, {"js": AT, "name": "up"}])
         k = lambda key, code, vk: f"{HOLD}({key!r}, {code!r}, {vk})"
         run(0, "held", "vim", None, [{"js": MID}, {"wait": 500}, {"keys": "j" * 14, "after": 900}, {"js": k("j", "KeyJ", 74), "name": "step"}, {"js": AT, "name": "down"}])
         line = "[...document.querySelectorAll('.cm-line')].filter((n) => { const b = n.getBoundingClientRect(); return b.top > 60 && b.top < 95; })[0]"
@@ -83,7 +90,21 @@ class Follow(unittest.TestCase):
                     self.assertTrue(least <= r["up"][0] <= most, r["up"])
             r = self.got[f"{keys} centre"]
             for at in (r["down"], r["up"]):
-                self.assertLess(abs(at[0] - at[1]), 1, at)
+                self.assertLess(abs(at[3] - at[4]), 1, at)
+
+    def test_the_end_of_today_too(self):
+        """As many clear lines under the cursor as over it, though there is no page left below."""
+        for keys in ("vim", "plain"):
+            for name in ("end", "end upland"):
+                with self.subTest(keys=keys, look=name):
+                    r = self.got[f"{keys} {name}"]
+                    self.assertTrue(7.5 <= r["down"][1] <= 9, r["down"])
+                    self.assertEqual(r["up"][2], r["down"][2])          # (up again inside that room: the page rests)
+                    self.assertLess(abs(r["again"][2] - r["down"][2]), 2)
+            at = self.got[f"{keys} end centre"]["down"]
+            self.assertLess(abs(at[3] - at[4]), 1, at)
+            r = self.got[f"{keys} rest"]
+            self.assertEqual(r["was"][2], r["up"][2])                   # (going up from the last line pulls nothing)
 
     def test_a_low_window_keeps_room_to_move(self):
         for keys in ("vim", "plain"):

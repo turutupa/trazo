@@ -1705,35 +1705,39 @@ function lineOff(view, y) {
 // same glide only where there is further to go
 let keyAt = -1e9;                        // the last key pressed: only what a key moves is followed, never a click
 addEventListener("keydown", () => { keyAt = performance.now(); }, true);
-function moveOff(view, y) {
-  const { top, bar } = edges(), low = innerHeight - bar, room = cursorRoom(view), half = view.defaultLineHeight / 2, keep = followRoom(low - top, view.defaultLineHeight);
+// (counted from where the page has faded out, so as many lines can be read under the cursor as over it. The middle is the
+// writing line's)
+function moveOff(view, y, down) {
+  const { top: t, bar, margins: m } = edges(), mid = text.follow === "centre", top = mid ? t : m.top, low = innerHeight - (mid ? bar : m.bottom);
+  const room = cursorRoom(view), half = view.defaultLineHeight / 2, keep = followRoom(low - top, view.defaultLineHeight);
   let hi = Math.max(room.top, top + keep) + half, lo = Math.min(innerHeight - room.bottom, low - keep) - half;
   if (hi > lo) hi = lo = Math.max(room.top + half, Math.min((top + low) / 2, innerHeight - room.bottom - half));
-  // (the page is moved up only as far as there are days above, and down as far as there is page below)
-  return y < hi ? Math.max(y - hi, -scrollY) : y > lo ? Math.min(y - lo, Math.max(0, scrollRange() - scrollY)) : 0;
+  // (the page is moved up only as far as there are days above. On the way down it goes on past the end of today, as it does
+  // while writing there; a cursor going up from the last lines does not ask for that)
+  return y < hi ? Math.max(y - hi, -scrollY) : y > lo ? Math.min(y - lo, down ? Infinity : Math.max(0, scrollRange() - scrollY)) : 0;
 }
-function followMove(view) {
+function followMove(view, down) {
   const now = performance.now();
   if (text.follow === "edge" || now - keyAt > 150 || glide || now - jumpedAt < 250) return;      // (a jump has its own place for the page)
-  followLine(view, true);
+  followLine(view, true, down);
 }
-function followLine(view, moved = false) {
+function followLine(view, moved = false, down = false) {
   if (!moved && text.line === LINE_OFF) { if (following) following.stop(); return; }
-  if (following?.view === view) { following.again = true; following.moved = moved; return; }
+  if (following?.view === view) { following.again = true; following.moved = moved; following.down ||= down; return; }
   following?.stop();
   let raf = 0, t0 = 0, by = 0, short = 0, at = 0, seen = 0, off = () => {};
-  const f = following = { view, moved, again: true, stop() { cancelAnimationFrame(raf); off(); if (following === f) following = null; } };
+  const f = following = { view, moved, down, again: true, stop() { cancelAnimationFrame(raf); off(); if (following === f) following = null; } };
   const step = (now) => {
     const { head } = view.state.selection.main;
     if (glide || !(f.moved ? view.dom.isConnected && view.dom.contains(document.activeElement) : writing(view)) || (!f.again && head !== at)) return f.stop();     // (moved without writing: where it goes is its own)
     at = head;
-    let y = caretY(view, true); const offNow = f.moved ? moveOff : lineOff, goal = y == null ? 0 : f.moved ? y - moveOff(view, y) : lineGoal(view);
+    let y = caretY(view, true); const offNow = f.moved ? moveOff : lineOff, goal = y == null ? 0 : f.moved ? y - moveOff(view, y, f.down) : lineGoal(view);
     if (y == null) return f.stop();
     if (f.again) {                                   // a key since the last frame: on from here
-      let left = offNow(view, y); const due = t0 ? by * (1 - Math.min(1, (now - t0) / ms)) ** 3 : 0;
+      let left = offNow(view, y, f.down); const due = t0 ? by * (1 - Math.min(1, (now - t0) / ms)) ** 3 : 0;
       f.again = false;
       // (a line further: that at once, and what is left of a glide goes on)
-      if (f.moved && Math.abs(left - due) <= 2.5 * view.defaultLineHeight) { const was = y; holdPage(left - due); y = caretY(view, true) ?? was; left = offNow(view, y); if (Math.abs(due) < 1) return f.stop(); }
+      if (f.moved && Math.abs(left - due) <= 2.5 * view.defaultLineHeight) { const was = y; holdPage(left - due); y = caretY(view, true) ?? was; left = offNow(view, y, f.down); if (Math.abs(due) < 1) return f.stop(); }
       if (Math.abs(left) < 1) return f.stop();
       short = left - (y - goal);                     // (what the page above cannot give)
       letGo();
@@ -2048,7 +2052,7 @@ function crossTo(view, dir, insert = false) {
     if (t.day !== e.day) { turnSound(keyHeld); move.crossed(t, e, keyHeld); }    // into another day: its sound, as { and } have, and its gesture at the date
     putCursor(t.view, dir > 0 ? "start" : "end", insert);
     t.view.dispatch({ effects: EditorView.scrollIntoView(t.view.state.selection.main.head, { y: "nearest", yMargin: 90 }) });
-    followMove(t.view);
+    followMove(t.view, dir > 0);
     return true;
   };
   const next = e.day.entries[e.day.entries.indexOf(e) + dir];
@@ -2166,7 +2170,7 @@ function addEntry(day, text, time, labels) {
               if (document.hasFocus() && !dlg.open && !timeline.isOpen() && !view.hasFocus && view.dom.isConnected && !view.state.doc.toString().trim()) removeEntry(card);
             }, 0);
           }
-          if (u.selectionSet && !u.docChanged && !u.transactions.some((t) => t.isUserEvent("select.pointer"))) followMove(u.view);
+          if (u.selectionSet && !u.docChanged && !u.transactions.some((t) => t.isUserEvent("select.pointer"))) followMove(u.view, u.state.selection.main.head > u.startState.selection.main.head);
           if (!u.docChanged) return;
           if (atCaret(u)) followLine(u.view);
           keySound();

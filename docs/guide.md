@@ -202,7 +202,8 @@ nothing, and in vim only insert mode does. "Off", at the right end, lets the lin
 "Follow the cursor" (Settings → Text, under "Writing line") is for when you only move about, with the arrows or with
 vim or Emacs keys: how near the window's edge the cursor comes before the page moves along. "Early", the default, keeps about
 four lines in sight above and below it, "Earlier" about eight, "Centred" keeps the cursor's line in the middle, and "Edge"
-waits as long as it can. In a low window it is less, so there is always room to move. A click never moves the page.
+waits as long as it can. In a low window it is less, so there is always room to move. On the
+way down it goes on past the end of today, so the last line has clear room under it too. A click never moves the page.
 
 "Cursor while writing" (Settings → Text, with any keys) is Smooth, the default, or Instant. Smooth: the cursor glides
 to its place as you type, delete, move or click, in every vim mode too, in about a tenth of a second (a little longer
