@@ -1582,8 +1582,9 @@ const emacsLine = (forward) => { const run = screenMove(forward); return (view) 
 // Vim's j and k do the same, like gj / gk (a paragraph wraps over several screen lines, and plain j would skip all of
 // them at once). With an operator (dj, yk) they stay whole-line moves. In Shift+V, which takes whole paragraphs, each
 // goes on by one paragraph: not by its rows, and not to the blank line between two, which is drawn as their gap.
-function nextParagraph(state, n, dir) {
-  const { doc } = state, at = (k) => k >= 1 && k <= doc.lines, drawn = blankLines(doc, state.field(openedLines, false) || []);
+// (By the words alone: a line opened just now is passed over like any other blank one, so the same keys take the same lines.)
+function nextParagraph(doc, n, dir) {
+  const at = (k) => k >= 1 && k <= doc.lines, drawn = blankLines(doc, []);
   if (!at(n + dir)) return n;
   const hidden = !document.documentElement.hasAttribute("data-no-gap") && !doc.line(n + dir).text.trim() && drawn(n + dir).startsWith("cm-blank");
   return hidden && at(n + 2 * dir) ? n + 2 * dir : n + dir;
@@ -1602,7 +1603,7 @@ const screenLine = (cm, head, args, vim) => {
     if (vim.lastMotion !== screenLine || vim.qdGoalCh == null) vim.qdGoalCh = head.ch;
     vim.qdGoalX = null;
     let n = head.line + 1;
-    for (let i = 0; i < args.repeat; i++) n = nextParagraph(view.state, n, args.forward ? 1 : -1);
+    for (let i = 0; i < args.repeat; i++) n = nextParagraph(view.state.doc, n, args.forward ? 1 : -1);
     return new P(n - 1, vim.qdGoalCh);
   }
   let off = cm.indexFromPos(head);

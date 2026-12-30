@@ -34,6 +34,7 @@ PLACES = {
 E, X, B = "<CR>", "x", "<BS>"
 KEYS = {
     "plain": {"write": [E, X, B] * 4 + [B] * 4, "undo": [E, X, B, E, X, *["<C-z>"] * 4, *["<C-y>"] * 4], "move": [E, E, E, "<Up>", "<Up>", "<Up>", "<Down>", "<Down>"]},
+    "emacs": {},
     "vim": {"write": ["o", X, B, "<Esc>", "o", X, B, B], "over": ["O", X, B, "<Esc>"], "undo": ["o", "<Esc>", "o", X, "<Esc>", "u", "u", "<C-r>", "<C-r>"], "move": ["o", "<Esc>", "k", "j"]},
 }
 PHOTO = "![](2026-12-20/a.jpg)"
@@ -44,6 +45,7 @@ WORDS = {
         "back into an old blank line": ("A\n|\nB", [E, B], "A\n|\nB"),
         "redo, then back": ("A|", [E, E, "<C-z>", "<C-y>", B], "A\n|"),
         "two Enters and words": ("A|\nB", [E, E, X], "A\n\nx|\nB"),
+        "bold and out of it, then undo": ("A|\nB", [E, "<C-b>", B, "<C-z>"], "A|\nB"),
     },
     "vim": {
         ".": ("|A\nB", ["i", E, B, X, "<Esc>", "G", "0", "."], "xA\n|xB"),
@@ -51,10 +53,22 @@ WORDS = {
         "a count": ("|A", ["3", "o", E, B, X, "<Esc>"], "A\nx\nx\n|x"),
         "r Enter": ("A\n|BC", ["r", E], "A\n\n|BC"),         # (outside insert mode Enter is the page's own: r does not get it)
         "a block": ("A\n|B\nC", ["<C-v>", "j", "I", E], "A\n\n|B\n\nC"),
+        "V j from a line opened over a blank one": ("|A\n\nB\nC", ["o", "<Esc>", "V", "j", "d"], "A\n|B\nC"),
+        "V j over a line opened between words": ("|A\nB\nC", ["o", "<Esc>", "g", "g", "V", "j", "d"], "|C"),
     },
+    "emacs": {},
+}
+# what is there, and keys whose last one moves nothing
+STILL = {
+    "plain": {
+        "a letter after bold and out of it": ("A|\nB", [E, "<C-b>", B, X]),
+        "a letter where the line over it was taken out": ("A\nB|\nC", [E, "<S-Left>", "<S-Left>", B, X]),
+    },
+    "vim": {},
+    "emacs": {"a letter on the line Ctrl+O opened": ("A|\nB", ["<C-o>", "<C-n>", X])},
 }
 # (the look, the paragraph gap, the keys)
-RUNS = [("modern", .7, "plain"), ("modern", .7, "vim"), ("modern", .3, "plain"), ("modern", 0, "plain"), ("upland", .7, "plain"), ("terminal", 1.5, "plain"), ("loom", .3, "vim"), ("almanac", 2, "plain")]
+RUNS = [("modern", .7, "plain"), ("modern", .7, "vim"), ("modern", .3, "plain"), ("modern", 0, "plain"), ("upland", .7, "plain"), ("terminal", 1.5, "plain"), ("loom", .3, "vim"), ("almanac", 2, "plain"), ("modern", .7, "emacs")]
 # each line's top (its words', not its box's), the height of all of them, the middle of the cursor's row, a line's height
 SEE = """window.card = () => viewOf(document.querySelector(".day.today"));
 window.see = () => { const v = card(); v.measure(); const all = v.contentDOM.getBoundingClientRect(), { doc, selection: { main: { head } } } = v.state, at = v.coordsAtPos(head, 1);
@@ -86,6 +100,8 @@ class Gap(unittest.TestCase):
             for what, (text, keys, _) in WORDS[mode].items():
                 steps += [{"keys": "<Esc><Esc>", "after": 0}] if mode == "vim" else []
                 steps += [{"js": f"start({json.dumps(text)})", "name": f"{what}/0"}, {"wait": 520}, *({"keys": k, "after": 10} for k in keys), {"js": "see()", "name": f"{what}/1"}]
+            for what, (text, keys) in STILL[mode].items():
+                steps += [{"js": f"start({json.dumps(text)})"}, *({"keys": k, "after": 10} for k in keys[:-1]), {"js": "see()", "name": f"{what}/0"}, {"keys": keys[-1], "after": 10}, {"js": "see()", "name": f"{what}/1"}]
             steps += [{"keys": "<Esc><Esc>"}] if mode == "vim" else []
             if mode == "plain":      # what undo keeps of the opened lines, for a word typed under one
                 steps += [{"js": "start('A|\\nB')"}, {"keys": E}, {"js": "(card().dispatch({ selection: { anchor: card().state.doc.length } }), kept())", "name": "kept0"}, {"keys": "letters" * 6}, {"js": "kept()", "name": "kept1"}]
@@ -97,6 +113,9 @@ class Gap(unittest.TestCase):
                       {"js": "window.card = () => viewOf(document.querySelector('.kp-ed')); start('First.|\\nThird.')", "name": "notes0"}]
             for i, k in enumerate((E, X, B, B), 1):
                 steps += [{"keys": k, "after": 10}, {"js": "see()", "name": f"notes{i}"}]
+            if mode == "plain":      # leaving a note takes its last newline out, past what undo keeps of the opened lines
+                steps += [{"js": "start('A|')"}, {"wait": 520}, {"keys": E}, {"keys": E}, {"wait": 600}, {"keys": B, "after": 100}, {"keys": "<Esc>", "after": 900},
+                          {"js": "!document.querySelector('.kp-ed').offsetHeight", "name": "left the note"}]
             out = Path(cls.tmp.name) / f"{name}.json"
             with open(out, "w", encoding="utf-8") as f:       # (a pipe would lose the end of so much)
                 done = subprocess.run(["node", str(ROOT / "tests/timeline.mjs"), browser()], stdout=f, stderr=subprocess.PIPE, text=True, encoding="utf-8", timeout=300,
@@ -158,6 +177,19 @@ class Gap(unittest.TestCase):
                 self.assertGreater(after[2] - b, .6 * L, run)
                 self.assertGreater(after[4] - after[2] - (c - b), .6 * L, run)
                 self.assertGreater(saw["r Enter/1"]["at"][2] - saw["r Enter/0"]["at"][1], .6 * L, run)
+
+    def test_the_last_key_moves_nothing(self):
+        for run, saw in self.got.items():
+            for what in STILL[run[2]]:
+                with self.subTest(run, what=what):
+                    self.now = f"{run}, {what}"
+                    self.assertIn("x", saw[f"{what}/1"]["text"])
+                    self.still(saw[f"{what}/0"], saw[f"{what}/1"])
+
+    def test_a_note_can_be_left_after_lines_were_taken_out(self):
+        for run, saw in self.got.items():
+            if run[2] == "plain":
+                self.assertTrue(saw["left the note"], run)
 
     def test_undo_keeps_nothing_for_a_letter(self):
         for run, saw in self.got.items():

@@ -16,6 +16,8 @@ import { invertedEffects } from "@codemirror/commands";
 import { QUOTE, feelCard } from "./blocks.js";
 
 const empty = (line) => !line.text.trim();
+// (Ctrl+B before the words leaves its marks alone on the line for a moment: it is still the one that was opened)
+const bare = (line) => !/[^\s*_~`]/.test(line.text);
 
 // plainLine(text): running text, which has the gap under it
 const host = { plainLine: (t) => !!t.trim() };
@@ -23,23 +25,28 @@ export function gapHost(h) { Object.assign(host, h); }
 
 // ---------------- the opened lines ----------------
 // Where they start, in any order. (A list and not one place that follows the cursor: a line left behind keeps its height.)
-const setOpened = StateEffect.define({ map: (at, changes) => at.map((p) => changes.mapPos(p, 1)) });
+// Undo keeps them as they were before a change and maps them as if they were from after it, so one can lie past the end of a
+// shorter text (words arriving from another window): it is let go. This only draws: it must never stop a change.
+const setOpened = StateEffect.define({ map: (at, changes) => at.filter((p) => p <= changes.length).map((p) => changes.mapPos(p, 1)) });
 export const openedLines = StateField.define({
   create: () => [],
   update(was, tr) {
     if (!tr.docChanged) return was;
     const { doc, selection } = tr.state, old = tr.startState.doc, before = tr.effects.filter((e) => e.is(setOpened)).at(-1);
-    const now = new Set(), keep = (p) => { const l = doc.lineAt(Math.min(p, doc.length)); if (empty(l)) now.add(l.from); };
+    const now = new Set(), keep = (p) => { const l = doc.lineAt(Math.min(p, doc.length)); if (bare(l)) now.add(l.from); };
     if (before) before.value.forEach(keep);
     else {
       const cuts = [], joins = tr.isUserEvent("delete");
       tr.changes.iterChanges((from, to, a, z, ins) => cuts.push({ from, to, a, z, lines: ins.lines > 1 }));
       // One whose start is taken out is gone: Backspace leaves the line over it, as that was. And so is one taken out with
-      // its end (vim's dd): what comes to its place is another line. (A line written over or under it leaves it one.)
-      for (const p of was) if (!cuts.some((c) => (c.from < p && c.to >= p) || (!joins && c.from === p && c.to > old.lineAt(p).to))) for (const side of [-1, 1]) keep(tr.changes.mapPos(p, side));
+      // its end (vim's dd): what comes to its place is another line. (A line written over or under it leaves it one, and
+      // so does taking out whole lines of words over it.)
+      const over = (c, p) => c.from < p && c.to >= p && !(c.to === p && old.lineAt(c.from).from === c.from && !empty(old.lineAt(c.from)));
+      for (const p of was) if (!cuts.some((c) => over(c, p) || (!joins && c.from === p && c.to > old.lineAt(p).to))) for (const side of [-1, 1]) keep(tr.changes.mapPos(p, side));
       if (!tr.isUserEvent("undo") && !tr.isUserEvent("redo") && tr.annotation(Transaction.addToHistory) !== false) {
-        // left behind by a newline before the words of a line, or on the last one (a blank line stays what it was)
-        for (const c of cuts) if (c.lines && (!empty(old.lineAt(c.from)) || old.lineAt(c.from).number === old.lines)) keep(c.a);
+        // left behind by a newline before the words of a line, or on the last one (a blank line stays what it was), or
+        // opened under the cursor, which stays where it is (Ctrl+O)
+        for (const c of cuts) if (c.lines && (!empty(old.lineAt(c.from)) || old.lineAt(c.from).number === old.lines)) { keep(c.a); keep(c.z); }
         // the cursor's: begun just now, or emptied of its letters (not a blank line that was there and came up to it)
         for (const { head } of selection.ranges) {
           const l = doc.lineAt(head);
@@ -51,9 +58,10 @@ export const openedLines = StateField.define({
   },
   // undo and redo bring them back as they were (nothing is kept for a letter that changes none of them)
   provide: (f) => invertedEffects.of((tr) => {
-    const was = tr.startState.field(f, false) || [], now = tr.state.field(f, false) || [];
-    const same = tr.startState.doc.lines === tr.newDoc.lines && was.length === now.length && was.every((p) => now.includes(tr.changes.mapPos(p, 1)));
-    return !tr.docChanged || same || !(was.length || now.length) ? [] : [setOpened.of(was)];
+    if (!tr.docChanged) return [];
+    const was = tr.startState.field(f, false) || [], now = new Set(tr.state.field(f, false) || []);
+    const same = tr.startState.doc.lines === tr.newDoc.lines && was.length === now.size && was.every((p) => now.has(tr.newDoc.lineAt(tr.changes.mapPos(p, 1)).from));
+    return same || !(was.length || now.size) ? [] : [setOpened.of(was)];
   }),
 });
 
