@@ -1,12 +1,14 @@
 import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder, drawSelection, layer, RectangleMarker } from "@codemirror/view";
 import { EditorState, EditorSelection, Compartment, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
-import { history, defaultKeymap, historyKeymap, deleteCharBackward } from "@codemirror/commands";
+import { defaultKeymap, historyKeymap, deleteCharBackward } from "@codemirror/commands";
 import { vim, Vim, getCM, CodeMirror } from "@replit/codemirror-vim";
 import { emacs } from "@replit/codemirror-emacs";
 import { tables, tableHost, inTable } from "./tables.js";
 import { blockExtensions, linkSpans, feelCard, QUOTE, isPhoto, host as blocksHost } from "./blocks.js";
 import { markPieces, unmarked } from "./marks.js";
 import { CALLOUT, ENTRY, LIST, NOTE, TASK } from "./inline.js";
+import { MARKS_KEY, applyMarks, onCleanMarks } from "./clean.js";
+import { changed, drawStyles, isClean, mdOf, openMd, setMd, styling, toMode, undoSteps } from "./styles.js";
 import { formatHost, formatKeys, vimFormatKeys } from "./format.js";
 import { blockHost, blockKeys, blockSelection, vimBlockKeys } from "./block.js";
 import { createSlash } from "./slash.js";
@@ -147,7 +149,7 @@ function applyText() {
 }
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
-const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.bydate", MOTION_KEY];
+const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.bydate", MARKS_KEY, MOTION_KEY];
 // Vim or Emacs keys are a choice, off unless picked in Settings → Keys. A compartment swaps them in and out of every
 // open day. The question keys (Ctrl-y, Ctrl-e) only act while a question shows, so Emacs keeps yank and end-of-line.
 const vimKeys = new Compartment();
@@ -179,6 +181,9 @@ function applyKeys() {
   if (f) showMode(f.view); else setMode(on ? "normal" : "plain");
   adaptiveRefresh();
 }
+window.trazoMd = { of: (view) => mdOf(view.state), set: setMd };        // (a card's markdown, and putting another in: for the tests)
+// Settings → Show marks: every open text goes into its other form where it stands
+onCleanMarks(() => { for (const v of allViews()) toMode(v); keptPage.toMode(); adaptiveRefresh(); });
 function watchVim(view) {
   const cm = getCM(view);
   if (cm && !cm.__qdWatched) { cm.__qdWatched = true;
@@ -217,7 +222,7 @@ async function syncPrefs() {
   }
   let changed = false;
   for (const [k, v] of Object.entries(disk)) if (local[k] !== v) { localStorage.setItem(k, v); changed = true; }
-  if (changed) { text = loadText(); applyText(); applyLook(); applyKeys(); }
+  if (changed) { text = loadText(); applyText(); applyLook(); applyKeys(); applyMarks(); }
 }
 function saveText() { setPref("diary.text", JSON.stringify(text)); }
 let fontTurn = 0;        // goes up with every choice of a font, so one still being looked up can tell that a newer one came
@@ -312,7 +317,7 @@ class Pause extends WidgetType {
 // "@ 21:40" starts the next entry, so search, the AI and older files work as before.
 const clock = () => { const n = new Date(); return `${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`; };
 // A day's file → its entries, and back: splitDay and joinDay (src/saver.js, "a day's form").
-const dayText = (day) => joinDay(day.entries.map((e) => ({ time: e.time, text: e.view.state.doc.toString() })));
+const dayText = (day) => joinDay(day.entries.map((e) => ({ time: e.time, text: mdOf(e.view.state) })));
 function* allViews() { for (const d of cards.values()) for (const e of d.entries) yield e.view; }
 const focusedEntry = () => { for (const d of cards.values()) for (const e of d.entries) if (e.view.hasFocus) return e; return null; };
 function putCursor(view, where, insert = false) {
@@ -489,7 +494,7 @@ const listCursor = EditorState.transactionFilter.of((tr) => {
 // the text (-1: not there): bold being written stays bold after a space.
 // A mark takes no room (style.css, .cm-mdmark): shown, it hangs in the space beside the words; unseen, it stands at the
 // same place all but without width. So the line breaks at the same places and nothing moves when the cursor comes or goes.
-const markOf = {}, mdMarks = {};
+const markOf = {}, mdMarks = {}, inlineDeco = (cls) => markOf[cls] ||= Decoration.mark({ class: cls, inclusive: true });
 function mdMark(cls, vars) {
   const style = Object.entries(vars).map(([k, v]) => `--${k}:${v}`).join(";"), key = `${cls} ${style}`;
   return mdMarks[key] || (mdMarks[key] = Decoration.mark({ class: `cm-mdmark ${cls}`, attributes: { style } }));
@@ -609,7 +614,8 @@ function buildPreview(view) {
         const cls = blankClass(line.number);
         if (cls) b.add(line.from, line.from, lineDeco(cls));
       }
-      if (after >= 0 && line.to - after < 20000) inlineMarks(b, view.state.sliceDoc(after, line.to), after, (cursors.get(line.number) || []).map((h) => h - after), after === line.from);
+      if (after >= 0 && isClean(view.state)) drawStyles(b, view.state, after, line.to, inlineDeco);
+      else if (after >= 0 && line.to - after < 20000) inlineMarks(b, view.state.sliceDoc(after, line.to), after, (cursors.get(line.number) || []).map((h) => h - after), after === line.from);
       pos = line.to + 1;
     }
   }
@@ -617,7 +623,7 @@ function buildPreview(view) {
 }
 const preview = ViewPlugin.fromClass(class {
   constructor(v) { this.decorations = buildPreview(v); }
-  update(u) { if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged) this.decorations = buildPreview(u.view); }
+  update(u) { if (u.docChanged || changed(u) || u.viewportChanged || u.selectionSet || u.focusChanged) this.decorations = buildPreview(u.view); }
 }, { decorations: (v) => v.decorations });
 
 // ---------------- the slash menu: "/" at the start of a line offers the diary's pieces (src/slash.js) ----------------
@@ -2086,12 +2092,13 @@ function addEntry(day, text, time, labels) {
     if (ev.target.closest(".cm-editor")) return;
     ev.preventDefault(); putCursor(card.view, "end");
   });
-  const card = { day, el, time };
+  const card = { day, el, time }, { doc, styles } = openMd(text);
   const view = new EditorView({
     parent: el,
     state: EditorState.create({
-      doc: text,
+      doc,
       extensions: [
+        styles, styling,
         blockKeys,
         slashKeys,
         formatKeys,
@@ -2124,7 +2131,7 @@ function addEntry(day, text, time, labels) {
         // to show what is selected, and the cursor gets the diary's colour in both themes.
         drawSelection({ cursorBlinkRate: 1100 }),
         fullSelection,      // the selection itself, drawn line-tall (CodeMirror's own selection layer is hidden in CSS)
-        history(),
+        undoSteps(),
         baseKeys.of(baseKeymap()),
         EditorView.lineWrapping,
         // moving the cursor keeps its line clear of the top fade and of the footer
@@ -2167,7 +2174,7 @@ function addEntry(day, text, time, labels) {
             }, 0);
           }
           if (u.selectionSet && !u.docChanged && !u.transactions.some((t) => t.isUserEvent("select.pointer"))) followMove(u.view, u.state.selection.main.head > u.startState.selection.main.head);
-          if (!u.docChanged) return;
+          if (!changed(u)) return;
           if (atCaret(u)) followLine(u.view);
           keySound();
           showNewEntryLink(day); wrote(day);
@@ -3951,7 +3958,7 @@ const keptPage = kept({
       { key: "Ctrl-n", run: emacsLine(true) },
       { key: "Ctrl-p", run: emacsLine(false) },
     ])),
-    vimKeys.of(keyExt()), drawSelection({ cursorBlinkRate: 1100 }), fullSelection, history(), baseKeys.of(baseKeymap()), EditorView.lineWrapping,
+    vimKeys.of(keyExt()), drawSelection({ cursorBlinkRate: 1100 }), fullSelection, styling, undoSteps(), baseKeys.of(baseKeymap()), EditorView.lineWrapping,
     EditorView.theme({      // (as a day's card)
       "&": { backgroundColor: "transparent", fontSize: "var(--size)" },
       ".cm-scroller": { fontFamily: "var(--text)", lineHeight: "var(--lh)", overflow: "visible" },

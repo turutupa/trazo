@@ -8,6 +8,8 @@ import { EmacsHandler } from "@replit/codemirror-emacs";
 import { atCaret, emptyPair, joinMarks, look, openLength, restyle, splitMarks, wordsAt } from "./marks.js";
 import { vimAsked } from "./block.js";
 import { linkSpans, tagSpans } from "./blocks.js";
+import { BITS } from "./inline.js";
+import { isClean, planStyle, putStyle, takeBack } from "./styles.js";
 
 // keysMode(); textStart(state, line): where a line's own words start, after a bullet, a # or a "> " (-1: a line with
 // no words to mark, such as a table's or a photo's)
@@ -51,6 +53,7 @@ const step = { annotations: isolateHistory.of("full"), userEvent: "input.format"
 const SAME = "input.type.compose";                  // (the one name with which a change always joins the last step)
 const UNSEEN = { annotations: Transaction.addToHistory.of(false), userEvent: "delete" };
 function format(view, kind) {
+  if (isClean(view.state)) return putStyle(view, BITS[kind]);
   const { state } = view, sel = state.selection.main;
   if (!sel.empty) {
     const plan = planRanges(state, [sel], kind);
@@ -84,6 +87,7 @@ const pairs = ViewPlugin.fromClass(class {
     if (this.at !== null) inPair.add(u.state);
   }
   look(u) {
+    if (isClean(u.state)) { this.at = null; return; }
     const { main } = u.state.selection, by = (name) => u.transactions.some((tr) => tr.isUserEvent(name));
     const was = u.startState.selection.main.head, line = u.startState.doc.lineAt(was);
     const ours = this.at !== null || by("input.format") || (by("delete") && inserting(u.view) && wordsAt(line.text, [], was - line.from).length > 0);
@@ -122,7 +126,7 @@ let split = null;        // {} while such an Enter is on its way, then { changes
 // (vim's . and macros write again, whole lines at once, what was written: not what p or :s put in)
 const playing = () => host.keysMode() === "vim" && Vim.getVimGlobalState_().macroModeState.isPlaying && !!vimAsked()?.state.vim?.insertMode;
 const splitLine = EditorState.transactionFilter.of((tr) => {
-  if (!tr.docChanged || !(split || playing())) return tr;
+  if (!tr.docChanged || !(split || playing()) || isClean(tr.startState)) return tr;
   const { startState: state } = tr, found = [];
   tr.changes.iterChanges((from, to, a, z, ins) => found.push({ from, to, ins: ins.toString() }));
   const [{ from, to, ins }] = found, line = state.doc.lineAt(from), start = host.textStart(state, line), base = line.from + start;
@@ -161,7 +165,7 @@ let joining = null;      // { changes } while it is at it
 const markerOf = (t) => /^\s*/.exec(t)[0] + (t.includes(">") ? ">" : /^\s*#/.test(t) ? "#" : /^\s*~/.test(t) ? "~" : t.trim() && "-");
 function joinLines(view, e) {
   const { state } = view, sel = state.selection.main, line = state.doc.lineAt(sel.head), start = host.textStart(state, line), base = line.from + start;
-  if (joining || !inserting(view) || state.selection.ranges.length > 1 || !sel.empty || getCM(view)?.state.overwrite || start < 0 || sel.head < base) return false;
+  if (joining || isClean(view.state) || !inserting(view) || state.selection.ranges.length > 1 || !sel.empty || getCM(view)?.state.overwrite || start < 0 || sel.head < base) return false;
   const { text, links } = lineOf(line, start), open = openLength(text, links);
   if (!open || sel.head > base + open) return false;
   const marker = line.text.slice(0, start), above = line.number > 1 ? state.doc.line(line.number - 1) : null, from = above ? host.textStart(state, above) : -1;
@@ -230,6 +234,12 @@ Vim.defineOperator("cwMark", (cm, args, ranges) => {
   const view = cm.cm6, { doc } = view.state, vim = cm.state.vim;
   const index = (p) => { if (p.line >= doc.lines) return doc.length; const l = doc.line(p.line + 1); return Math.min(l.from + Math.max(p.ch, 0), l.to); };
   const rs = ranges.map((r) => [index(r.anchor), index(r.head)].sort((x, y) => x - y)).map(([from, to]) => ({ from, to })).sort((x, y) => x.from - y.from);
+  if (isClean(view.state)) {           // (only their look changes: every place stays where it is)
+    const plan = planStyle(view.state, rs, BITS[args.kind]);
+    if (!plan) return cm.posFromIndex(rs[0].from);
+    view.dispatch({ ...step, effects: plan.effects });
+    return cm.posFromIndex(Math.min(...[...plan.spots.values()].map((s) => s[0])));
+  }
   const plan = planRanges(view.state, rs, args.kind);
   if (!plan) return cm.posFromIndex(rs[0].from);
   const { changes } = plan, { anchor, head } = vim.sel;
@@ -267,6 +277,11 @@ export const formatKeys = [pairs, leavePair, splitLine, writeInPair, Prec.highes
   keydown(e, view) {
     if (!e.repeat) held = false;
     if (!e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (isClean(view.state)) {
+        if (e.key !== "Backspace" || e.shiftKey || !inserting(view) || !takeBack(view)) return false;
+        e.preventDefault(); e.stopImmediatePropagation();       // (vim would note a Backspace for its . too)
+        return true;
+      }
       if (e.key === "Enter") return enter(view, e);
       if (e.key === "Backspace" && view.plugin(pairs)?.at != null) {
         dropPair(view);

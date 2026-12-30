@@ -189,6 +189,8 @@ html[data-style="terminal"] {
   .cm-editor .cm-fat-cursor:not(.cw-gliding) { color: var(--on-accent) !important; }
   &[data-cursor="line"] .cm-editor .cm-fat-cursor { background: transparent !important; color: transparent !important; box-shadow: inset 0 -3px 0 var(--accent); }
   .cm-editor .cm-cursor { width: .6em; margin: 0; border-left: 0 !important; border-bottom: 3px solid var(--accent) !important; }
+  .cw-next-em .cm-cursor:not(.cm-fat-cursor) { rotate: -9deg; }
+  .cw-next-strong .cm-cursor:not(.cm-fat-cursor) { box-shadow: 0 1.5px 0 var(--accent); }
 
   /* vim's ":" and "/" lines lie over the status bar, as a terminal's last line: a frame's foot comes to rest right above it */
   .cm-editor.cm-editor .cm-panels.cm-panels-bottom { bottom: 46px; left: var(--bar-in); right: var(--bar-in); width: auto; }

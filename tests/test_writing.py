@@ -67,6 +67,7 @@ WHOLE = {
     "a blank line that can be seen": ("|one\n\n\nsix", "Vjd", "|six"),
     "the last blank line": ("|one\n", "Vjd", "|"),
 }
+# (Settings → Show marks: Near the cursor. Without marks: test_never_marks.py)
 FORMAT = {
     "bold, off and on": ("|one two", "viw<C-b>viw<C-b>viw<C-b>", "**|one** two"),
     "table lines are never marked": (f"|one\n{TABLE}\n\n{PHOTO}\n---\ntwo", "VG<C-b>", f"**|one**\n{TABLE}\n\n{PHOTO}\n---\n**two**"),
@@ -143,9 +144,9 @@ class Writing(unittest.TestCase):
                 break
             except OSError:
                 time.sleep(.1)
-        cases = {"vim": [c[:2] for c in (*BLOCK.values(), *FORMAT.values(), *WHOLE.values())], "plain": [c[:2] for c in PLAIN.values()]}
+        cases = {"vim": [c[:2] for c in (*BLOCK.values(), *WHOLE.values())], "plain": [], "vim near": [c[:2] for c in FORMAT.values()], "plain near": [c[:2] for c in PLAIN.values()]}
         for mode, more in LINE.items():
-            cases[mode] += more
+            cases[mode] = [*cases[mode], *more]
         done = subprocess.run(["node", str(ROOT / "tests/page.mjs"), browser(), f"http://127.0.0.1:{port}"], input=json.dumps(cases),
                               capture_output=True, text=True, encoding="utf-8", timeout=120)        # (page.mjs gives up before that, and takes its browser along)
         if done.returncode:
@@ -187,13 +188,13 @@ class Writing(unittest.TestCase):
         self.check(BLOCK, self.got["vim"][:len(BLOCK)])
 
     def test_the_format_keys_in_vim(self):
-        self.check(FORMAT, self.got["vim"][len(BLOCK):][:len(FORMAT)])
+        self.check(FORMAT, self.got["vim near"])
 
     def test_whole_paragraphs_in_vim(self):
-        self.check(WHOLE, self.got["vim"][len(BLOCK) + len(FORMAT):])
+        self.check(WHOLE, self.got["vim"][len(BLOCK):])
 
     def test_the_format_keys_without_vim(self):
-        self.check(PLAIN, self.got["plain"])
+        self.check(PLAIN, self.got["plain near"])
 
 
 if __name__ == "__main__":
