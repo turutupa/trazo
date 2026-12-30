@@ -212,8 +212,16 @@ function lineMd(v, line) {
   const runs = v.runs.size ? runsIn(v, line.from, line.to).map((r) => ({ from: r.from - line.from, to: r.to - line.from, bits: r.bits })) : [];
   if (v.lines.size) for (const { md } of linesIn(v, line.from, line.to)) { const r = readLine(md); if (r.text === line.text && sameRuns(r.runs, runs)) return md; }
   if (!runs.length && !/[*_~`]/.test(line.text)) return line.text;
-  return writeLine(line.text, runs) ?? writeLine(line.text, []) ?? line.text;
+  // (a key changes one line, and a note may have hundreds: the others were written just before)
+  const key = `${line.text}\0${runs.map((r) => `${r.from},${r.to},${r.bits}`).join(" ")}`;
+  let md = writes.get(key);
+  if (md === undefined) {
+    if (writes.size > 4000) writes.clear();
+    writes.set(key, md = writeLine(line.text, runs) ?? writeLine(line.text, []) ?? line.text);
+  }
+  return md;
 }
+const writes = new Map();
 // The markdown of a text: what is saved
 const kept = new WeakMap();
 export function mdOf(state) {
