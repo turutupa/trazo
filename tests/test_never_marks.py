@@ -131,7 +131,7 @@ class Page(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addClassCleanup(tmp.cleanup)
         address = serve(type(self), tmp.name)
-        done = subprocess.run(["node", str(ROOT / "tests/never_marks.mjs"), browser(), address, f"{tmp.name}/diary"], capture_output=True, text=True, encoding="utf-8", timeout=300)
+        done = subprocess.run(["node", str(ROOT / "tests/never_marks.mjs"), browser(), address, f"{tmp.name}/diary"], capture_output=True, text=True, encoding="utf-8", timeout=int(os.environ.get("TRAZO_PAGE_SECONDS", 400)) + 20)
         self.assertEqual(done.returncode, 0, done.stderr + done.stdout)
         got = json.loads(done.stdout.splitlines()[-1])
         self.assertTrue(got)

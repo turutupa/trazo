@@ -24,7 +24,7 @@ for (const [md, see, write = md] of [
   // another kind of line without its marks: left alone
   ["**@ 9:00**", "**@ 9:00**"], ["**# Title**", "**# Title**"], ["**> [!private]**", "**> [!private]**"], ["*- x*", "*- x*"], ["**1.** one", "**1.** one"],
   ["- **[ ] x**", "- **[ ] x**"], ["~~~x~~", "~~~x~~"], ["| **x** | y |", "| **x** | y |"], ["```**x**", "```**x**"], ["** **", "** **"], ["` `", "` `"],
-  ["> **[!private]** x", "> **[!private]** x"], ["**~** x", "**~** x"], ["@ **9:00**", "@ **9:00**"], ["-**-**-", "-**-**-"],
+  ["> **[!private]** x", "> **[!private]** x"], ["  **> [!private]**", "  **> [!private]**"], [">[!Private] *x*", ">[!Private] <i:x>"], ["  > [!private] **x**", "  > [!private] <b:x>"], ["**~** x", "**~** x"], ["@ **9:00**", "@ **9:00**"], ["-**-**-", "-**-**-"],
   // links are one thing
   ["**[a b](https://x.org/a_b)** c", "<b:[a b](https://x.org/a_b)> c"], ["[**a**](https://x.org)", "[**a**](https://x.org)"], ["https://x.org/_a_", "https://x.org/_a_"],
   ["**https://x.org/y** z", "<b:https://x.org/y> z"],
@@ -41,6 +41,8 @@ for (const [typed, see] of [
   ["**hey**|", "<b:hey>"], ["**hey*|", ""], ["*hey*|", "<i:hey>"], ["***hey**|", ""], ["***hey***|", "<bi:hey>"], ["~~x~~|", "<s:x>"], ["~x~|", ""], ["`x`|", "<c:x>"], ["__x__|", "<b:x>"], ["__x_|", ""],
   ["_x_|", "<i:x>"], ["snake_case_|", ""], ["2*3*|", ""], ["**hey **|", ""], ["****|", ""], ["``|", ""], ["**# T**|", ""], ["**@ 9:00**|", ""], ["| **x**|", ""], ["`a **b** c`|", "<c:a **b** c>"],
   ["**a** and *b*|", "**a** and <i:b>"], ["a **b**|c", "a <b:b>c"], ["- **b**|", "- <b:b>"], ["https://x.org/*a*|", ""], ["**[a](https://x.org)**|", "<b:[a](https://x.org)>"], ["say **a b** or *c d*|", "say **a b** or <i:c d>"],
+  // marks that close together and did not open together; nothing is a mark in code that is being written
+  ["*abc *def**|", "<i:abc def>"], ["**one *two***|", "<b:one ><bi:two>"], ["**one *two**|", ""], ["`__init__|", ""], ["`__init__`|", "<c:__init__>"], ["don`t **so**|", "don`t <b:so>"], ["a ` b **so**|", "a ` b <b:so>"],
 ]) {
   const p = typed.indexOf("|", typed.startsWith("| ") ? 2 : 0), text = typed.slice(0, p) + typed.slice(p + 1), r = apply({ text, runs: [] }, p);
   if ((r ? shown(r) : "") !== see) wrong("typed", typed, "gives", r ? shown(r) : "nothing", "not", see);
@@ -48,9 +50,10 @@ for (const [typed, see] of [
 function apply({ text, runs }, p) {
   const c = I.closed(text, runs, p);
   if (!c) return null;
-  const [a] = c.open, now = text.slice(0, a) + c.text + text.slice(p), bits = new Uint8Array(now.length), was = I.toBits(text.length, runs);
-  bits.set(was.slice(0, a), 0); bits.set(was.slice(p), a + c.text.length);
-  for (let i = 0; i < c.text.length; i++) bits[a + i] = c.bits | (c.bits & 8 ? 0 : was[c.open[1] + i]);
+  let now = text;
+  for (const [f, t] of c.cuts.toReversed()) { if (/[^*_~`]/.test(now.slice(f, t))) wrong("typed", "a letter is taken", text, now.slice(f, t)); now = now.slice(0, f) + now.slice(t); }
+  const bits = new Uint8Array(now.length), was = I.toBits(text.length, runs);
+  bits.set(was.slice(0, c.from), 0); bits.set(c.bits, c.from); bits.set(was.slice(p), c.from + c.bits.length);
   return { text: now, runs: I.toRuns(bits) };
 }
 
