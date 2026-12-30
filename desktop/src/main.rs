@@ -307,12 +307,15 @@ enum Step {
 const SLOW: Duration = Duration::from_millis(2500);
 /// After this the window is shown whatever is in it.
 const LATEST: Duration = Duration::from_secs(8);
+/// How long the stroke takes to be written, and its stop.
+const WRITTEN: Duration = Duration::from_millis(1600);
 
 /// Sees the opening through: the diary's page is opened as soon as the server answers, the window is shown once a page is
 /// painted in it, and the stroke begins as it comes up.
 fn opener(win: &WebviewWindow, steps: &Receiver<Step>) {
     let start = Instant::now();
     let (mut shown, mut shell, mut failed): (Option<Instant>, bool, Option<String>) = (None, false, None);
+    let mut left = false; // the app's own page, for the diary's
     loop {
         let wait = match shown {
             Some(_) => Duration::from_secs(3600),
@@ -322,16 +325,22 @@ fn opener(win: &WebviewWindow, steps: &Receiver<Step>) {
         let mut painted = false;
         match steps.recv_timeout(wait) {
             Ok(Step::Server(Ok(()))) => {
+                // (a stroke that is seen is written to its end first, and the diary's page starts with the mark there)
+                let written = shown.map_or(String::new(), |t| {
+                    std::thread::sleep(WRITTEN.saturating_sub(t.elapsed()));
+                    format!("?written={}", t.elapsed().as_millis())
+                });
                 note("opening the diary page");
-                let url: Url = format!("http://127.0.0.1:{}/", port()).parse().expect("diary url");
-                if let Err(e) = win.navigate(url) {
-                    failed = Some(format!("Could not open the diary: {e}"));
+                let url: Url = format!("http://127.0.0.1:{}/{written}", port()).parse().expect("diary url");
+                match win.navigate(url) {
+                    Ok(()) => (left, shell) = (true, false),
+                    Err(e) => failed = Some(format!("Could not open the diary: {e}")),
                 }
             }
             Ok(Step::Server(Err(msg))) => failed = Some(msg),
             Ok(Step::Painted { diary }) => {
                 note(if diary { "the diary is painted" } else { "the opening page is painted" });
-                shell |= !diary;
+                shell |= !diary && !left;
                 painted = diary;
             }
             Err(RecvTimeoutError::Timeout) => {}

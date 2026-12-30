@@ -222,6 +222,8 @@
   // by the app's own page (seen only when the server is slow) or before a reload.
   (() => {
     const el = document.getElementById("opening"), skip = (ms) => el.style.setProperty("--o-skip", -Math.max(0, ms) + "ms");
+    const written = /[?&]written=(\d+)/.exec(location.search);       // (the server was slow and the app's own page wrote it: the mark is there from the start)
+    if (written) { skip(+written[1]); return; }
     if (window.__cwStart) skip(Date.now() - window.__cwStart);
     if (!window.__cwHold) return;
     const shell = location.hostname === "tauri.localhost";

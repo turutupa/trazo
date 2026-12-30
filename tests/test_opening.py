@@ -79,6 +79,11 @@ class InTheApp(unittest.TestCase):
                 self.assertFalse(saw["then"]["held"])
         self.assertTrue(0 < float(self.saw["app"]["then"]["at"][:-2]) < 1, self.saw["app"]["then"])         # it is being written now
 
+    def test_a_mark_already_written_is_never_taken_away(self):
+        first = self.saw["written=1700"]["first"]
+        self.assertFalse(first["held"], "the mark waits for a word nobody will say")
+        self.assertLess(abs(float(first["at"].replace("px", ""))), .01, "the mark is not there from the start")
+
     def test_it_stays_long_enough_and_no_longer(self):
         for name, least in (("app", 2100), ("late", 1100), ("reload", 900)):
             with self.subTest(name):

@@ -35,12 +35,13 @@ try {
   await send("Runtime.enable"); await send("Page.enable");
   const STROKE = `(() => { const el = document.getElementById("opening"); return el && { held: el.classList.contains("held"), at: getComputedStyle(document.getElementById("o-m1")).strokeDashoffset, days: !!document.querySelector(".day.today .cm-content") }; })()`;
   // [how the window opens, before the page: script; after it is up: what the app says]
-  for (const [name, script, ms] of [["app", "window.__cwHold = true;", 0], ["late", "window.__cwHold = true;", 1000], ["reload", "window.__cwHold = true;", 600000], ["browser", "", null]]) {
+  for (const [name, script, ms] of [["app", "window.__cwHold = true;", 0], ["late", "window.__cwHold = true;", 1000], ["reload", "window.__cwHold = true;", 600000], ["browser", "", null], ["written=1700", "window.__cwHold = true;", null]]) {
     const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: script + WATCH });
     went.length = 0;
     await send("Page.navigate", { url: `${address}/?${name}` });
     const saw = out[name] = {};
-    if (ms !== null) {
+    if (ms === null) { for (let i = 0; i < 50 && !saw.first; i++) { saw.first = await run(`document.readyState !== "loading" && ${STROKE}`); await wait(20); } }
+    else {
       await wait(2500);
       saw.unseen = await run(STROKE); saw.said = [...new Set(went.filter((u) => u.startsWith("trazo:")))];
       saw.go = await run(`(() => { const t = performance.now(); window.__cwGo(${ms}); return t; })()`);
