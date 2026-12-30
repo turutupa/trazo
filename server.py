@@ -52,6 +52,13 @@ def read_day(d: str) -> str:
     return p.read_text(encoding="utf-8") if p.exists() else ""
 
 
+def day_there(d: str) -> tuple[str, str]:
+    """(the day's text, its version: a hash of the bytes on disk, "" while there is no file)"""
+    p = day_path(d)
+    data = p.read_bytes() if p.exists() else None
+    return (data or b"").decode("utf-8").replace("\r\n", "\n").replace("\r", "\n"), kept_version(data)
+
+
 _day_lock = threading.Lock()
 
 # ---------- the order of writes ----------
@@ -266,11 +273,22 @@ def _day_now(p: Path) -> str | None:
     return p.read_bytes().decode("utf-8", "replace") if p.exists() else None
 
 
-def write_day(d: str, text: str, seq: int | None = None) -> int | None:
+class Moved(Exception):
+    """The day is another than the one this write was written from: (its text now, its version)."""
+
+
+# For each day the last write put in its file: (its number, the file's version after it). A window sends a write before
+# the one before it is answered, and cannot know that one's version yet: it names the numbers of its own writes since the
+# last answer (`after`), and a file that one of those wrote is a file it wrote from.
+_wrote: dict[str, tuple[int | None, str]] = {}
+
+
+def write_day(d: str, text: str, seq: int | None = None, base: str | None = None, after: tuple = ()) -> int | None:
     """None when written; the newer number when this write was overtaken (nothing is written then). NotKept when the
-    day or most of it would go and what was there could not be kept (see "earlier versions")."""
+    day or most of it would go and what was there could not be kept (see "earlier versions"). `base`: the version it was
+    written from; Moved when the file is another by now (another window wrote it). None, as before there were any: it is
+    written as it comes."""
     # one write at a time: two windows saving the same day share its temporary file, and each write is whole
-    # (which of the two stays is the one sent last: a day has no versions as Kept has)
     with _day_lock:
         top = overtaken("day/" + d, seq)
         p = day_path(d)
@@ -278,34 +296,51 @@ def write_day(d: str, text: str, seq: int | None = None) -> int | None:
         if top is not None:
             earlier_refused(d, text, old or "")
             return top
+        if base is not None:
+            now, version = day_there(d)
+            last = _wrote.get(d)
+            if base != version and not (last and last[0] is not None and last[0] in after and last[1] == version):
+                earlier_refused(d, text, now)
+                raise Moved(now, version)
         if old is not None:
             earlier_before(d, old, text)
         if not text.strip():
             if p.exists():
                 p.unlink()
+            _wrote[d] = (seq, "")
             tidy_photos(d, "")
             return
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(".tmp")
         tmp.write_text(text, encoding="utf-8")
+        version = kept_version(tmp.read_bytes())
         tmp.replace(p)
+        _wrote[d] = (seq, version)
         tidy_photos(d, text)
 
 
-def put_day(d: str, text: str, seq: int | None = None, diary: str | None = None) -> tuple[int, dict]:
-    """A day's write as the page sends it: (status, answer). 412 for another diary's, 409 {overtaken} for one a newer
-    write of the same file arrived before."""
+def put_day(d: str, text: str, seq: int | None = None, diary: str | None = None, base: str | None = None, after: tuple = ()) -> tuple[int, dict]:
+    """A day's write as the page sends it: (status, answer). 200 with its version, when it names the one it was written
+    from; 412 for another diary's, 409 {overtaken} for one a newer write of the same file arrived before, 409 {text,
+    version} (what is on disk) when another window wrote the day meanwhile."""
     if other_diary(diary):
         if DATE_RE.match(d):
             earlier_refused(d, text, None, diary)
         return 412, {"error": "another diary"}
     try:
-        top = write_day(d, text, seq)
+        top = write_day(d, text, seq, base, after)
+    except Moved as e:
+        return 409, {"text": e.args[0], "version": e.args[1]}
     except NotKept:
         return 500, {"error": "the earlier version could not be kept"}
     if top is not None:
         return 409, {"overtaken": top}
-    return 200, {"ok": True}
+    if base is None:
+        return 200, {"ok": True}
+    # (when another window wrote the day right after this one, the version is not known here: "?" is that of no file, so
+    # the next write is told what is there)
+    last = _wrote.get(d)
+    return 200, {"ok": True, "version": last[1] if last and last[0] == seq else "?"}
 
 
 # ---------- kept ----------
@@ -1455,6 +1490,9 @@ class H(BaseHTTPRequestHandler):
             return self.days()
         if path == "/api/dates":
             return self.dates()
+        if (m := re.match(r"^/api/day/(\d{4}-\d{2}-\d{2})$", path)) and real_date(m.group(1)):
+            text, version = day_there(m.group(1))
+            return self.send(200, {"text": text, "version": version, "diary": DIARY_ID})
         if path == "/api/settings":
             if not ENGINE:
                 return self.send(200, {"external": True, "model": LLM_MODEL})
@@ -1505,7 +1543,8 @@ class H(BaseHTTPRequestHandler):
         table = known_dates()
         out = []
         for d in days:
-            out.append({"date": d, "text": read_day(d), "labels": labels_for(d, table)})
+            text, version = day_there(d)
+            out.append({"date": d, "text": text, "version": version, "labels": labels_for(d, table)})
         prev = nxt = None
         if days:
             k, j = bisect.bisect_left(every, days[0]), bisect.bisect_right(every, days[-1])
@@ -1611,7 +1650,19 @@ class H(BaseHTTPRequestHandler):
         seq = (self.headers.get("x-cw-seq") or "").strip()
         if seq and not (seq.isascii() and seq.isdigit()):
             return self.send(400, {"error": "bad request"})
-        self.send(*put_day(m.group(1), text, int(seq) if seq else None, self.headers.get("x-cw-diary")))
+        # (the version it was written from, "-" for no file, and the numbers of the window's writes since: see write_day)
+        base, after = self.headers.get("x-cw-base"), (self.headers.get("x-cw-after") or "").strip()
+        if base is not None and not re.fullmatch(r"-|\?|[0-9a-f]{20}", base) or not re.fullmatch(r"([0-9]{1,16}(,[0-9]{1,16}){0,99})?", after):
+            return self.send(400, {"error": "bad request"})
+        # (a page of an earlier version names none: it writes as it did, but never over the line that keeps a day private,
+        # which it may not have seen)
+        if base is None and not is_private(text):
+            now, version = day_there(m.group(1))
+            if is_private(now):
+                earlier_refused(m.group(1), text, now)
+                return self.send(409, {"text": now, "version": version})
+        self.send(*put_day(m.group(1), text, int(seq) if seq else None, self.headers.get("x-cw-diary"),
+                           "" if base == "-" else base, tuple(int(n) for n in after.split(",") if n)))
 
     def do_POST(self):
         if self.foreign():

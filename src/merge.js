@@ -3,7 +3,7 @@
 // sides comes once. Plain text in, plain text out: nothing of the page (tests/kept.mjs runs it in node).
 
 // For each line of a: where it is in b (-1: not there), by their longest common run of lines.
-function matchLines(a, b) {
+export function matchLines(a, b) {
   const map = new Array(a.length).fill(-1);
   let s = 0, e = 0;
   while (s < a.length && s < b.length && a[s] === b[s]) { map[s] = s; s++; }
@@ -20,6 +20,57 @@ function matchLines(a, b) {
     if (A[i] === B[j]) { map[s + i] = s + j; i++; j++; } else if (L[(i + 1) * w + j] >= L[i * w + j + 1]) i++; else j++;
   }
   return map;
+}
+// A day's words (src/saver.js, dayMerge): a line is a paragraph there, and one that was written on in is still that
+// paragraph. So before the lines are joined, each line that a side changed is put as it is now into the texts that still
+// have it as it was; one that both changed, in two different places of it or one going on from the other, is one line.
+// One that both changed in the same place stays as both have it.
+export function mergeText(base, mine, theirs) {
+  if (mine === base || theirs === mine) return theirs;
+  if (theirs === base) return mine;
+  const B = base.split("\n"), M = mine.split("\n"), T = theirs.split("\n"), mm = matchLines(B, M), tm = matchLines(B, T), mp = rewritten(B, M, mm), tp = rewritten(B, T, tm);
+  B.forEach((l, i) => {
+    const m = mm[i] >= 0 ? mm[i] : mp[i], t = tm[i] >= 0 ? tm[i] : tp[i];
+    if (m < 0 || t < 0) return;
+    const now = M[m] === l ? T[t] : T[t] === l ? M[m] : bothIn(l, M[m], T[t]);
+    if (now != null) B[i] = M[m] = T[t] = now;
+  });
+  return merge(B.join("\n"), M.join("\n"), T.join("\n"));
+}
+// where two lines are the same from the start, and from the end
+function alike(a, b) {
+  let s = 0, e = 0;
+  while (s < a.length && s < b.length && a[s] === b[s]) s++;
+  while (e < a.length - s && e < b.length - s && a[a.length - 1 - e] === b[b.length - 1 - e]) e++;
+  return [s, e];
+}
+// for each line of B that is not in X as it was: the line of X it became, -1 for none
+function rewritten(B, X, map) {
+  const to = new Array(B.length).fill(-1);
+  for (let i = 0, j = 0; i <= B.length; i++) {
+    if (i < B.length && map[i] < 0) continue;
+    const end = i < B.length ? map[i] : X.length;
+    let from = i;
+    while (from > 0 && map[from - 1] < 0) from--;
+    let k = j, any = false;
+    for (let b = from; b < i; b++) {
+      if (!B[b].trim()) continue;
+      for (let x = k; x < end; x++) { const [s, e] = alike(B[b], X[x]); if ((s + e) * 2 >= B[b].length) { to[b] = x; k = x + 1; any = true; break; } }
+    }
+    if (!any && i - from === end - j) for (let b = from; b < i; b++) if (B[b].trim() && X[j + b - from].trim()) to[b] = j + b - from;
+    j = end + 1;
+  }
+  return to;
+}
+// a line that both changed: with both changes, null when they are in the same place
+function bothIn(l, m, t) {
+  if (m === t || m.startsWith(t)) return m;
+  if (t.startsWith(m)) return t;
+  const [ms, me] = alike(l, m), [ts, te] = alike(l, t);
+  if ((ms + me) * 2 < l.length || (ts + te) * 2 < l.length || ms === ts) return null;
+  const [a, as, ae, b, bs, be] = ms < ts ? [m, ms, me, t, ts, te] : [t, ts, te, m, ms, me];
+  if (l.length - ae > bs) return null;
+  return a.slice(0, a.length - ae) + l.slice(l.length - ae, bs) + b.slice(bs, b.length - be) + l.slice(l.length - be);
 }
 const HEAD = /^#{1,3} /;
 export function merge(base, mine, theirs) {

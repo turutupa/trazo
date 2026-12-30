@@ -136,6 +136,50 @@ class Order(Base):
 
 
 @unittest.skipUnless(shutil.which("node"), "needs node")
+class Versions(Base):
+    """A day open in two windows: a write names the version it was written from."""
+    def test_another_windows_words_are_not_written_over(self):
+        s = self.s
+        code, a = s.put_day(DAY, "Tea", 1, None, "")
+        self.assertEqual((code, a["version"]), (200, s.day_there(DAY)[1]))
+        b = s.put_day(DAY, "Tea\nfrom the other", 2, None, a["version"])[1]
+        self.assertEqual(s.put_day(DAY, "Tea\nfrom this one", 3, None, a["version"]), (409, {"text": "Tea\nfrom the other", "version": b["version"]}))
+        self.assertEqual(self.day(), "Tea\nfrom the other")
+        self.assertEqual(s.put_day(DAY, "", 4, None, a["version"])[0], 409)        # (nor taken away)
+        self.assertEqual(s.put_day(DAY, "Tea\nboth", 5, None, b["version"])[0], 200)
+        # a day taken away meanwhile, and one that came to be
+        self.assertEqual(s.put_day(DAY, "", 6)[0], 200)
+        self.assertEqual(s.put_day(DAY, "Tea\nboth, more", 7, None, b["version"]), (409, {"text": "", "version": ""}))
+        self.assertEqual(s.put_day(DAY, "Tea", 8, None, "")[0], 200)
+        self.assertEqual(s.put_day(DAY, "Coffee", 9, None, "")[0], 409)
+
+    def test_its_own_writes_not_answered_yet_are_no_other_windows(self):
+        s = self.s
+        first = s.put_day(DAY, "T", 1, None, "")[1]["version"]
+        self.assertEqual(s.put_day(DAY, "Te", 2, None, first)[0], 200)
+        self.assertEqual(s.put_day(DAY, "Tea", 3, None, first, (2,))[0], 200)
+        self.assertEqual(s.put_day(DAY, "Tea", 4, None, first)[0], 409)
+        s.put_day(DAY, "the other's", 5)
+        self.assertEqual(s.put_day(DAY, "Teas", 6, None, first, (2, 3))[0], 409)
+        # another editor changed the file after this window's write
+        self.assertEqual(s.put_day(DAY, "mine", 7)[0], 200)
+        s.day_path(DAY).write_text("by hand", encoding="utf-8")
+        self.assertEqual(s.put_day(DAY, "mine, more", 8, None, first, (7,))[0], 409)
+
+    def test_over_the_wire(self):
+        base = self.serve()
+        s, day = self.s, f"{base}/api/day/{DAY}"
+        self.assertEqual(self.call(day), (200, {"text": "", "version": "", "diary": s.DIARY_ID}))
+        code, got = self.call(day, "PUT", b"Tea", {"x-cw-seq": "1", "x-cw-base": "-"})
+        self.assertEqual((code, self.call(day)[1]["version"]), (200, got["version"]))
+        self.assertEqual(self.call(day, "PUT", b"Teas", {"x-cw-seq": "2", "x-cw-base": "-", "x-cw-after": "1"})[0], 200)
+        self.assertEqual(self.call(day, "PUT", b"Coffee", {"x-cw-seq": "3", "x-cw-base": got["version"]}), (409, {"text": "Teas", "version": s.day_there(DAY)[1]}))
+        self.assertEqual(self.call(f"{base}/api/days?limit=3")[1]["days"][0]["version"], s.day_there(DAY)[1])
+        for head in ({"x-cw-base": "x"}, {"x-cw-base": "-", "x-cw-after": "1;2"}, {"x-cw-base": "-", "x-cw-after": "1,"}):
+            self.assertEqual(self.call(day, "PUT", b"no", {"x-cw-seq": "4", **head})[0], 400)
+        self.assertEqual(self.day(), "Teas")
+
+
 class Runs(unittest.TestCase):
     def sim(self, *args):
         done = subprocess.run(["node", str(ROOT / "tests/saver.mjs"), *args], capture_output=True, text=True, encoding="utf-8", timeout=300)
