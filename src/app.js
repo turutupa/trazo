@@ -7,6 +7,7 @@ import { tables, tableHost, inTable } from "./tables.js";
 import { blockExtensions, linkSpans, feelCard, QUOTE, isPhoto, host as blocksHost } from "./blocks.js";
 import { markPieces, unmarked } from "./marks.js";
 import { formatHost, formatKeys, vimFormatKeys } from "./format.js";
+import { blankLines, gapHost, openBelow, openedLines, seenSteps } from "./gap.js";
 import { blockHost, blockKeys, blockSelection, vimBlockKeys } from "./block.js";
 import { createSlash } from "./slash.js";
 import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, inkHeight, weightsOf, findFont, openFontPicker } from "./fonts.js";
@@ -536,20 +537,10 @@ function textStart(state, line) {
 formatHost({ keysMode, textStart });
 blockHost({ ownWords: (state, line) => textStart(state, line) >= 0 });
 
-// How a blank line is drawn, by the words around it alone, never by the cursor or a selection: moving about changes no
-// line's height. The first of a run of blank lines is the paragraph gap (Settings → Paragraph gap; with a gap of nothing
-// it is a full line, see --blank in style.css) and the others are full lines. A single one at the very end of an entry is
-// a full line too, right under the words. So every Enter moves the cursor down, and after two of them the first letter
-// moves nothing. After one, it does: words right under words are a paragraph of their own and take their gap (.cm-para).
-function blankLines(doc) {
-  const blank = (n) => !doc.line(n).text.trim();
-  return (n) => {
-    if (n === 1 || blank(n - 1) || n === doc.lines) return "";      // no words over it, or the only one at the end
-    const above = doc.line(n - 1).text;
-    const spaced = plainLine(above) || (QUOTE.test(above) && !feelCard(doc, n - 1));     // words here would be a .cm-para
-    return spaced ? "cm-blank cm-blank-foot" : "cm-blank";
-  };
-}
+// How empty lines are drawn, and what Enter and Backspace write there: src/gap.js. The gap, and the height of a blank line
+// drawn as it, in lines of the text (style.css, --gap and --blank):
+gapHost({ plainLine });
+const gapRoom = () => { const gap = gapLines(text.para); return { gap, blank: gap ? Math.max(gap, .5 / text.lh) : 1 }; };
 function buildPreview(view) {
   const b = new RangeSetBuilder();
   // the lines with a cursor, and its places: one, or one on every line of a block (vim's Ctrl+V, I)
@@ -559,7 +550,7 @@ function buildPreview(view) {
   // or memory tag), so V j over those lines would show a stray strip instead of the selected line
   const picked = view.hasFocus ? view.state.selection.ranges.filter((r) => !r.empty) : [];
   const inPick = (l) => picked.some((r) => r.from <= l.to && r.to >= l.from);
-  const blankClass = blankLines(view.state.doc);
+  const opened = view.state.field(openedLines, false) || [], blankClass = blankLines(view.state.doc, opened);
   for (const { from, to } of view.visibleRanges) {
     for (let pos = from; pos <= to;) {
       const line = view.state.doc.lineAt(pos);
@@ -605,9 +596,10 @@ function buildPreview(view) {
         b.add(line.from, line.from, Decoration.line({ class: "cm-li", attributes: { style: `--lvl:${lvl}` } }));
         b.add(line.from, line.from + m[0].length, Decoration.replace({ widget: new ListMark(/^[-*+]$/.test(m[2]) ? "" : m[2], lvl) }));
         after = line.from + m[0].length;
-      } else if (t.trim() && line.number > 1 && plainLine(view.state.doc.line(line.number - 1).text)) {
+      } else if (t.trim() && line.number > 1 && (plainLine(view.state.doc.line(line.number - 1).text) || opened.includes(view.state.doc.line(line.number - 1).from))) {
         // a line of text right under another line of text is a new paragraph too (one Enter, as people write a
-        // diary): it gets the same Settings → Paragraph gap as text separated by a blank line
+        // diary): it gets the same Settings → Paragraph gap as text separated by a blank line (and so it does under a
+        // line opened to write on, which is drawn as if its words were there)
         b.add(line.from, line.from, lineDeco("cm-para"));
       } else if (!t.trim()) {
         const cls = blankClass(line.number);
@@ -1593,10 +1585,10 @@ const emacsLine = (forward) => { const run = screenMove(forward); return (view) 
 // Vim's j and k do the same, like gj / gk (a paragraph wraps over several screen lines, and plain j would skip all of
 // them at once). With an operator (dj, yk) they stay whole-line moves. In Shift+V, which takes whole paragraphs, each
 // goes on by one paragraph: not by its rows, and not to the blank line between two, which is drawn as their gap.
-function nextParagraph(doc, n, dir) {
-  const at = (k) => k >= 1 && k <= doc.lines, gap = blankLines(doc);
+function nextParagraph(state, n, dir) {
+  const { doc } = state, at = (k) => k >= 1 && k <= doc.lines, drawn = blankLines(doc, state.field(openedLines, false) || []);
   if (!at(n + dir)) return n;
-  const hidden = !document.documentElement.hasAttribute("data-no-gap") && !doc.line(n + dir).text.trim() && gap(n + dir);
+  const hidden = !document.documentElement.hasAttribute("data-no-gap") && !doc.line(n + dir).text.trim() && drawn(n + dir).startsWith("cm-blank");
   return hidden && at(n + 2 * dir) ? n + 2 * dir : n + dir;
 }
 const screenLine = (cm, head, args, vim) => {
@@ -1613,7 +1605,7 @@ const screenLine = (cm, head, args, vim) => {
     if (vim.lastMotion !== screenLine || vim.qdGoalCh == null) vim.qdGoalCh = head.ch;
     vim.qdGoalX = null;
     let n = head.line + 1;
-    for (let i = 0; i < args.repeat; i++) n = nextParagraph(view.state.doc, n, args.forward ? 1 : -1);
+    for (let i = 0; i < args.repeat; i++) n = nextParagraph(view.state, n, args.forward ? 1 : -1);
     return new P(n - 1, vim.qdGoalCh);
   }
   let off = cm.indexFromPos(head);
@@ -1868,7 +1860,7 @@ const plainNewline = CodeMirror.commands.newlineAndIndent;
 CodeMirror.commands.newlineAndIndent = (cm) => {
   const view = cm.cm6, head = view.state.selection.main.head, line = view.state.doc.lineAt(head);
   const card = feelCard(view.state.doc, line.number), above = cm.state.vim?.lastEditActionCommand?.actionArgs?.after === false;
-  if (!card || head !== line.to || (above && line.number === card.z)) return plainNewline(cm);
+  if (!card || head !== line.to || (above && line.number === card.z)) return above ? plainNewline(cm) : openBelow(() => plainNewline(cm));
   view.dispatch({ changes: { from: head, insert: "\n> " }, selection: { anchor: head + 3 }, scrollIntoView: true, userEvent: "input" });
 };
 
@@ -2145,6 +2137,7 @@ function addEntry(day, text, time, labels) {
         whisperField, whisperBubble,
         tables,
         listCursor,
+        openedLines, seenSteps(gapRoom),      // (the second not in Notes: its lines have no gap between them, so no Enter there is dead)
         preview,
         adaptiveFont,
         smoothCursor,
@@ -3962,7 +3955,7 @@ const keptPage = kept({
       "&.cm-focused": { outline: "none" },
       ".cm-cursor, .cm-dropCursor": { borderLeft: "2.5px solid var(--accent)", marginLeft: "-1px" },
     }),
-    tables, listCursor, preview, smoothCursor, slashMenu,
+    tables, listCursor, openedLines, preview, smoothCursor, slashMenu,
     EditorView.editorAttributes.of(({ state }) => (noLetter(state) ? { class: "cw-no-letter" } : null)),
   ],
   keysMode, showMode, toast, reduced: reducedMotion, mode: (m) => setMode(usesVim() ? m : "plain"),
