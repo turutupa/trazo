@@ -253,7 +253,9 @@ try {
     r.push(await run(() => trazoMd.of(card())));
     await run(() => put("_a_|")); await press("<S-A-Down>"); await press("<C-z><C-y>"); r.push(await run(() => trazoMd.of(card())));
     await run(() => put("so [a](https://x.org)|")); await press("<C-b>"); r.push(await run(() => trazoMd.of(card())));
-    return same(r, ["one *two*", "**one** *two*", "far\n_a_ and so", "_a_\n_a_", "so [a](https://x.org)"]);
+    // (out and in again as one step: what comes back was plain, whatever stands there now)
+    await run(() => { const v = card(); put("a|"); v.dispatch({ changes: { from: 0, to: 1 } }); trazoMd.set(v, "**b**"); trazoMd.undo(v); }); r.push(await run(() => trazoMd.of(card())));
+    return same(r, ["one *two*", "**one** *two*", "far\n_a_ and so", "_a_\n_a_", "so [a](https://x.org)", "a"]);
   });
   await check("a line of 720 pieces", async () => run(() => {
     const at = [180, 720].map((n) => {

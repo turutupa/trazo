@@ -165,7 +165,8 @@ function work(v, tr) {
           if (b && tr.isUserEvent("delete.backward")) next = goesOn(text, bits, c.from - from, b);
           continue;
         }
-        const b = arriving(c, { typed, next: v.next, text, bits, at: c.from - from, oldText, oldBits, v, add, look: placed?.(c), pasted: ["input.paste", "input.drop", "move.drop"].some((n) => tr.isUserEvent(n)) });
+        // (letters that undo gives back look as `mend` says, and are plain where it says nothing)
+        const b = again ? new Uint8Array(c.ins.length) : arriving(c, { typed, next: v.next, text, bits, at: c.from - from, oldText, oldBits, v, add, look: placed?.(c), pasted: ["input.paste", "input.drop", "move.drop"].some((n) => tr.isUserEvent(n)) });
         bits.set(b, c.from - from);
         // (the blanks after a word that c took out were plain only while there was none)
         if (typed && v.gone?.bits && v.gone.at === c.fromA) {
