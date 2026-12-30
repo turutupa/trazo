@@ -446,16 +446,17 @@ try {
       if (await run(() => { scrollTo({ top: 0, behavior: "instant" }); return document.querySelectorAll(".entries").length >= 60; })) break;
       await wait(150);
     }
-    const loaded = await run(() => document.querySelectorAll(".entries .cm-content").length), bad = [];
+    // (the editors themselves, as an older day may still come in above the first)
+    const loaded = await run(() => (window.cards = [...document.querySelectorAll(".entries .cm-content")]).length), bad = [];
     for (let i = 0; i < loaded; i++) {
       const ok = await run((i) => {
-        const c = document.querySelectorAll(".entries .cm-content")[i], v = viewOf(c);
+        const c = cards[i], v = viewOf(c);
         c.scrollIntoView({ block: "center" }); v.focus(); window.before = [v.state.doc.toString(), trazoMd.of(v)];
         const doc = v.state.doc; let n = doc.lines; while (n > 1 && !/[a-z]/.test(doc.line(n).text)) n--;
         v.dispatch({ selection: { anchor: doc.line(n).to } }); return /[a-z]/.test(doc.line(n).text) && !/^\||^!\[/.test(doc.line(n).text) && trazoMd.same(v);
       }, i);
       await press("w"); await press("<C-z>");
-      const now = await run((i) => { const v = viewOf(document.querySelectorAll(".entries .cm-content")[i]); return v.state.doc.toString() === before[0] && trazoMd.of(v) === before[1] ? null : [before[1], trazoMd.of(v)]; }, i);
+      const now = await run((i) => { const v = viewOf(cards[i]); return v.state.doc.toString() === before[0] && trazoMd.of(v) === before[1] ? null : [before[1], trazoMd.of(v)]; }, i);
       if (now) bad.push([i, ok, ...now]);
     }
     await wait(1500); await run(() => { document.activeElement.blur(); dispatchEvent(new Event("blur")); }); await wait(800);
