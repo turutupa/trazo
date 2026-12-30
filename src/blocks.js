@@ -11,7 +11,7 @@ import { openMenu, moreButton, addBlockMenu, keepRow } from "./popover.js";
 import { edges } from "./look.js";
 
 // The app fills this in at start: dateOf(view), toast(msg), openDayAt(date, lineText), shownText(line),
-// longDate(d), today(), usesVim(), keysMode(), remeasure(), daysEl.
+// longDate(d), today(), usesVim(), keysMode(), remeasure(), daysEl, hasCode(state, from, to).
 export const host = {};
 
 const ICON = {
@@ -657,7 +657,7 @@ const blockEvents = EditorView.domEventHandlers({
     if (files.some(isImage)) { e.preventDefault(); addPhotos(view, files); return true; }
     // a link pasted over selected words names it: [words](https://…)
     const text = (e.clipboardData?.getData("text/plain") || "").trim(), sel = view.state.selection.main;
-    if (/^https?:\/\/\S+$/.test(text) && !sel.empty && view.state.selection.ranges.length === 1) {
+    if (/^https?:\/\/\S+$/.test(text) && !sel.empty && view.state.selection.ranges.length === 1 && !host.hasCode(view.state, sel.from, sel.to)) {
       const words = view.state.sliceDoc(sel.from, sel.to);
       if (!words.includes("\n") && !/^https?:\/\//.test(words.trim())) {
         e.preventDefault();

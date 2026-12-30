@@ -1,14 +1,14 @@
 import { EditorView, keymap, Decoration, ViewPlugin, WidgetType, placeholder, drawSelection, layer, RectangleMarker } from "@codemirror/view";
 import { EditorState, EditorSelection, Compartment, Prec, StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
-import { defaultKeymap, historyKeymap, deleteCharBackward } from "@codemirror/commands";
+import { defaultKeymap, historyKeymap, deleteCharBackward, undo } from "@codemirror/commands";
 import { vim, Vim, getCM, CodeMirror } from "@replit/codemirror-vim";
 import { emacs } from "@replit/codemirror-emacs";
 import { tables, tableHost, inTable } from "./tables.js";
 import { blockExtensions, linkSpans, feelCard, QUOTE, isPhoto, host as blocksHost } from "./blocks.js";
-import { markPieces, unmarked } from "./marks.js";
+import { hideSigns, markPieces, showSigns, unmarked } from "./marks.js";
 import { CALLOUT, ENTRY, LIST, NOTE, TASK } from "./inline.js";
 import { MARKS_KEY, applyMarks, onCleanMarks } from "./clean.js";
-import { changed, drawStyles, isClean, mdOf, openMd, setMd, styling, toMode, undoSteps } from "./styles.js";
+import { changed, convert, drawStyles, forget, hasCode, isClean, mdLine, mdOf, mdSlice, openMd, piece, putStyle, readsBack, setMd, styling, toMode, undoSteps } from "./styles.js";
 import { formatHost, formatKeys, vimFormatKeys } from "./format.js";
 import { blockHost, blockKeys, blockSelection, vimBlockKeys } from "./block.js";
 import { emacsLook, vimLook, vimLooks } from "./registers.js";
@@ -182,7 +182,9 @@ function applyKeys() {
   if (f) showMode(f.view); else setMode(on ? "normal" : "plain");
   adaptiveRefresh();
 }
-window.trazoMd = { of: (view) => mdOf(view.state), set: setMd };        // (a card's markdown, and putting another in: for the tests)
+// (for the tests: a card's markdown, putting another in, also with no steps to undo, and what a key does)
+window.trazoMd = { of: (view) => mdOf(view.state), set: setMd, same: (view) => readsBack(view.state), style: putStyle, convert, undo,
+  fresh: (view, md) => { setMd(view, md); view.dispatch({ effects: forget() }); view.dispatch({ effects: forget(true) }); } };
 // Settings → Show marks: every open text goes into its other form where it stands
 onCleanMarks(() => { for (const v of allViews()) toMode(v); keptPage.toMode(); adaptiveRefresh(); });
 function watchVim(view) {
@@ -809,7 +811,7 @@ function currentParagraph(state, n = state.doc.lineAt(state.selection.main.head)
   let a = n, z = n;
   while (a > 1 && doc.line(a - 1).text.trim()) a--;
   while (z < doc.lines && doc.line(z + 1).text.trim()) z++;
-  return { from: doc.line(a).from, to: doc.line(z).to, text: doc.sliceString(doc.line(a).from, doc.line(z).to) };
+  return { from: doc.line(a).from, to: doc.line(z).to, text: mdSlice(state, doc.line(a).from, doc.line(z).to) };
 }
 
 // The keys belong to the bubble only while it is open; folded, Ctrl+Y and Ctrl+E do what they do in the text.
@@ -821,7 +823,8 @@ function keepQuestion(view) {
     // (on an empty card it becomes the first line)
     const p = currentParagraph(view.state);
     const insert = `${!p.text.trim() ? "" : p.text.endsWith("\n") ? "\n" : "\n\n"}> [!q] ${w.data.question}\n`;
-    view.dispatch({ changes: { from: p.to, insert }, selection: { anchor: p.to + insert.length }, effects: setWhisper.of(null),
+    const put = piece(view.state, insert, !p.text.trim());
+    view.dispatch({ changes: { from: p.to, insert: put.text }, selection: { anchor: p.to + put.text.length }, effects: [...put.effect(p.to), setWhisper.of(null)],
       scrollIntoView: true, userEvent: "input" });
   } else view.dispatch({ effects: setWhisper.of(null) });
   return true;
@@ -1001,11 +1004,11 @@ function answeredQuestion(view, r) {
   if (r.followed) return null;
   const doc = view.state.doc;
   for (let n = doc.lines; n >= 1; n--) {
-    const m = /^>\s*\[!q\]\s?(.*)$/i.exec(doc.line(n).text);
+    const m = /^>\s*\[!q\]\s?(.*)$/i.exec(mdLine(view.state, n));
     if (!m) continue;
     if (!r.asked.includes(m[1].trim())) return null;
     const lines = [];
-    for (let k = n + 1; k <= doc.lines && !/^#{1,3}\s/.test(doc.line(k).text); k++) lines.push(shownText(doc.line(k).text));
+    for (let k = n + 1; k <= doc.lines && !/^#{1,3}\s/.test(doc.line(k).text); k++) lines.push(shownText(mdLine(view.state, k)));
     const answer = lines.join("\n").trim();
     return (answer.match(/[\p{L}\p{N}']+/gu) || []).length >= 8 ? { question: m[1].trim(), answer } : null;
   }
@@ -2399,7 +2402,7 @@ async function openDayAt(date, lineText) {
   for (const e of c.entries) {
     const doc = e.view.state.doc;
     for (let n = 1; n <= doc.lines; n++) {
-      if (doc.line(n).text !== lineText) continue;
+      if (mdLine(e.view.state, n) !== lineText) continue;
       if (date !== dateShown) turnSound();
       move.jumped(c.el, null);
       stopGlide(false);
@@ -2413,6 +2416,7 @@ async function openDayAt(date, lineText) {
 }
 // What the blocks (photos, quotes, links, tags; src/blocks.js) need from the page.
 Object.assign(blocksHost, {
+  hasCode,
   dateOf: (view) => cardOf(view)?.date || null,
   today: () => today || localToday(),
   remeasure: () => { for (const v of allViews()) v.requestMeasure(); rebuildRailSoon(); },
@@ -2452,7 +2456,8 @@ function shownText(line) {
   if (m) { t = t.slice(m[0].length); if (m[1].toLowerCase() === "memory") t = t.replace(/\d{4}-\d{2}-\d{2}/, ""); }
   if (/^-{3,}\s*$/.test(t) || ENTRY.test(t)) return "";
   t = t.replace(TASK, "").replace(LIST, "").replace(/^#{1,3}\s+/, "").replace(NOTE, "");
-  return unmarked(t, linkSpans(t)).replace(/\*\*|__|~~|`/g, "").replace(/(^|[^\w*])[*_](?=\S)|(?<=\S)[*_](?![\w*])/g, "$1");
+  t = hideSigns(t);
+  return showSigns(unmarked(t, linkSpans(t)).replace(/\*\*|__|~~|`/g, "").replace(/(^|[^\w*])[*_](?=\S)|(?<=\S)[*_](?![\w*])/g, "$1"));
 }
 // the AI's state has its own ember in the footer; the status names it only when there is no ember to show
 const wordsToday = () => `${wordsSaid(wordsOf(cards.get(today)))} today`;
@@ -2776,6 +2781,7 @@ function showLook() {
 }
 // chosen in another window of the diary: it changes here too
 addEventListener("storage", (e) => { if (["diary.style", "diary.theme", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.bydate", MOTION_KEY].includes(e.key)) showLook(); });
+addEventListener("storage", (e) => { if (e.key === MARKS_KEY) applyMarks(); });
 const LINES = "<i style=width:70%></i><i style=width:90%></i><i style=width:55%></i>";
 const PREVIEW = { auto: `<span class=lp>${LINES}</span><span class=dp>${LINES}</span>`, light: `<span class=lp>${LINES}</span>`, dark: `<span class=dp>${LINES}</span>` };
 // The styles' small pictures: a page of cards, and the set in the colours of its glow (.set-pv, static/terminal.css)

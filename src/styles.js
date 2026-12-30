@@ -73,7 +73,7 @@ const styles = StateField.define({
       if (e.is(dress)) (put ||= []).push(e.value);
     }
     if (!v.clean) return v;
-    const typed = tr.isUserEvent("input.type") && !tr.annotation(byCommand), made = tr.effects.some((e) => e.is(justMade));
+    const typed = tr.isUserEvent("input.type") && !tr.annotation(byCommand), marked = tr.effects.some((e) => e.is(justMade));
     let { runs, lines, next, gone } = v;
     if (tr.docChanged || (tr.selection && (!tr.newSelection.eq(tr.startState.selection) || tr.isUserEvent("select.pointer")))) next = null;
     if (tr.docChanged) gone = null;
@@ -88,7 +88,7 @@ const styles = StateField.define({
       const now = { runs, lines };
       if (runs.size || v.runs.size || put || v.next !== null) {
         for (const { from, to } of around(doc, spots)) {
-          const text = doc.sliceString(from, to), was = bitsIn(now, from, to), bits = was.slice(), mine = came.filter((c) => c.from >= from && c.to <= to);
+          const text = doc.sliceString(from, to), bits = bitsIn(now, from, to), mine = came.filter((c) => c.from >= from && c.to <= to);
           for (const c of mine) {
             const oldText = old.sliceString(c.fromA, c.toA), oldBits = bitsIn(v, c.fromA, c.toA);
             if (!c.ins) {
@@ -122,7 +122,9 @@ const styles = StateField.define({
             bits.set(fit(text.slice(a, z), bits.slice(a, z), f, t), a);
             a = z + 1;
           }
-          if (!bits.every((b, i) => b === was[i])) runs = runs.update({ filterFrom: from, filterTo: to, filter: (f, t) => t <= from || f >= to, add: toRuns(bits, from).map((r) => new Run(r.bits).range(r.from, r.to)) });
+          // (two stretches of one look that have come to touch are one)
+          const made = toRuns(bits, from);
+          if (!sameRuns(made, runsIn(now, from, to))) runs = runs.update({ filterFrom: from, filterTo: to, filter: (f, t) => t <= from || f >= to, add: made.map((r) => new Run(r.bits).range(r.from, r.to)) });
         }
       }
       for (const p of put || []) {
@@ -131,8 +133,8 @@ const styles = StateField.define({
       }
     }
     for (const e of tr.effects) if (e.is(setNext)) next = e.value;
-    if (made) next = 0;
-    const fresh = made || (v.fresh && !tr.docChanged && next === v.next);
+    if (marked) next = 0;
+    const fresh = marked || (v.fresh && !tr.docChanged && next === v.next);
     return runs === v.runs && lines === v.lines && next === v.next && fresh === v.fresh && gone === v.gone ? v : { ...v, runs, lines, next, fresh, gone };
   },
 });
@@ -209,6 +211,7 @@ export const lineRuns = (state, line) => runsIn(of(state), line.from, line.to).m
 function lineMd(v, line) {
   const runs = v.runs.size ? runsIn(v, line.from, line.to).map((r) => ({ from: r.from - line.from, to: r.to - line.from, bits: r.bits })) : [];
   if (v.lines.size) for (const { md } of linesIn(v, line.from, line.to)) { const r = readLine(md); if (r.text === line.text && sameRuns(r.runs, runs)) return md; }
+  if (!runs.length && !/[*_~`]/.test(line.text)) return line.text;
   return writeLine(line.text, runs) ?? writeLine(line.text, []) ?? line.text;
 }
 // The markdown of a text: what is saved
@@ -262,6 +265,11 @@ export function piece(state, md, start = true) {
 }
 // The words of markdown as they would be seen here
 export const wordsOfMd = (state, md) => (isClean(state) ? md.split("\n").map((l) => readLine(l).text).join("\n") : md);
+// Whether what would be saved reads back as what is seen: always so (every edit sees to it, see `fit`)
+export function readsBack(state) {
+  const v = of(state), r = read(mdOf(state));
+  return !v.clean || (r.text === state.doc.toString() && sameRuns(r.runs, runsIn(v, 0, state.doc.length)));
+}
 // What a state begins with, for EditorState.create: { doc, styles: an extension }
 export function openMd(md) {
   if (!cleanMarks()) return { doc: md, styles: styles.init(() => NEAR) };
@@ -296,6 +304,7 @@ function change(view, from, to, text, effects, spec) {
 // ---------------- the setting is changed ----------------
 // The text in its other form, the cursor at its letter. Undo starts anew: its steps are those of the form that was.
 const past = new Compartment();
+export const forget = (anew) => past.reconfigure(anew ? history() : []);
 export const undoSteps = () => past.of(history());
 export function toMode(view) {
   const { state } = view, clean = cleanMarks();
@@ -303,9 +312,9 @@ export function toMode(view) {
   const md = mdOf(state), old = state.doc.toString().split("\n"), r = clean ? read(md) : { text: md }, now = r.text.split("\n"), changes = [];
   for (let i = 0, at = 0; i < old.length; at += old[i++].length + 1) if (old[i] !== now[i]) changes.push(...lineChanges(old[i], now[i], at));
   const set = state.changes(changes);
-  view.dispatch({ changes: set, effects: [setMode.of(clean ? valueOf(r, md) : NEAR), past.reconfigure([])], selection: state.selection.map(set, 1),
+  view.dispatch({ changes: set, effects: [setMode.of(clean ? valueOf(r, md) : NEAR), forget()], selection: state.selection.map(set, 1),
     annotations: [Transaction.addToHistory.of(false), switching.of(true)], filter: false });
-  view.dispatch({ effects: past.reconfigure(history()) });
+  view.dispatch({ effects: forget(true) });
 }
 // One of two texts has signs more than the other: only those come or go
 function lineChanges(a, b, at) {
@@ -352,6 +361,8 @@ export function asTyped(state, p) {
   return p > line.from && p < line.to && !!at(p - 1) && !!at(p);
 }
 
+export const hasCode = (state, from, to) => isClean(state) && runsIn(of(state), from, to).some((r) => r.bits & CODE);
+
 // ---------------- marks that are typed ----------------
 // When the sign that closes them is written by hand, the marks go and the words get the style, in a step of its own: undo
 // (or Backspace, right then) gives them back, as letters.
@@ -388,14 +399,14 @@ export function convert(view) {
 }
 const typing = [
   Prec.highest(EditorView.inputHandler.of((view) => { byHand = view; queueMicrotask(() => { if (byHand === view) byHand = null; }); return false; })),
-  EditorView.updateListener.of((u) => {
+  Prec.lowest(EditorView.updateListener.of((u) => {       // (after everyone else has seen the letter)
     if (!u.docChanged) return;
     const mine = byHand === u.view;
     byHand = null;
     if (!mine || !isClean(u.state) || listener.quiet(u.view)) return;
     if (u.view.composing || u.view.compositionStarted) { looks.add(u.view); return; }
     convert(u.view);
-  }),
+  })),
   EditorView.domEventObservers({ compositionend(e, view) { if (looks.has(view)) setTimeout(() => { if (looks.delete(view) && !view.composing) convert(view); }, 0); } }),
 ];
 const looks = new Set();           // the editors whose words were composed, looked at once that is over

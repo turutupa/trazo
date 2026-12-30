@@ -85,6 +85,7 @@ VIM = {
     "A at a bold end": ("**he|y**", "A you<Esc>", "hey yo|u", "**hey you**"),
     "Ctrl+R": ("*|a* b", "yl$a<C-r>\"<Esc>", "a b|a", "*a* b*a*"),
     "a block written on": ("**|ab**\ncd", "<C-v>jIx<Esc>", "|xab\nxcd", "**xab**\nxcd"),
+    "marks written on a block": ("a |b\na c", "<C-v>jI**x** <Esc>", "a |x b\na x c", "a **x** b\na **x** c"),
     "a block changed": ("**|ab** x\n**cd** y", "<C-v>jlcq<Esc>", "|q x\nq y", "**q** x\n**q** y"),
 }
 EMACS = {
@@ -122,6 +123,21 @@ class Never(unittest.TestCase):
 
     def test_emacs(self):
         self.check(EMACS, self.got["emacs md"])
+
+
+@unittest.skipUnless(shutil.which("node") and ESBUILD.exists() and browser(), "needs node, npm's packages and a browser")
+class Page(unittest.TestCase):
+    def test_the_page(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addClassCleanup(tmp.cleanup)
+        address = serve(type(self), tmp.name)
+        done = subprocess.run(["node", str(ROOT / "tests/never_marks.mjs"), browser(), address, f"{tmp.name}/diary"], capture_output=True, text=True, encoding="utf-8", timeout=300)
+        self.assertEqual(done.returncode, 0, done.stderr + done.stdout)
+        got = json.loads(done.stdout.splitlines()[-1])
+        self.assertTrue(got)
+        for name, (ok, *seen) in got.items():
+            with self.subTest(name):
+                self.assertTrue(ok is True, json.dumps(seen, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":

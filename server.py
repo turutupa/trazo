@@ -753,12 +753,13 @@ def first_words(text: str) -> str:
         s = re.sub(r"^(#+\s+|>\s*|~(?!~)\s*|- \[.\]\s*|[-*+]\s+|\d{1,3}[.)]\s+)", "", s)
         if not s or s.startswith("[!"):
             continue
+        s = re.sub(r"\\([*_~`])", lambda m: chr(0xE000 + "*_~`".index(m[1])), s)      # \* is a letter: put aside meanwhile
         s = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", s)                  # a photo inside the line
         s = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)              # a link: its words
         s = re.sub(r"\*\*|__|~~|`", "", s)
         s = re.sub(r"(^|[^\w*])[*_](?=\S)|(?<=\S)[*_](?![\w*])", r"\1", s).strip()
         if s:
-            return s[:200]
+            return re.sub("[\ue000-\ue003]", lambda m: "*_~`"[ord(m[0]) - 0xE000], s)[:200]
     return ""
 
 
@@ -1349,7 +1350,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 # The page's own choices (text, look, how many questions have shown their key hints) are kept here on disk, so
 # they survive a new browser profile or the move to the desktop app. Only these keys, as short strings.
 PREF_KEYS = ("diary.text", "diary.theme", "diary.whisperHints", "diary.keys", "diary.adaptive", "diary.style", "diary.terminal", "diary.almanac",
-             "diary.upland", "diary.loom", "diary.bydate", "diary.motion")
+             "diary.upland", "diary.loom", "diary.bydate", "diary.motion", "diary.marks")
 PREFS_FILE = ai_engine.HOME / "prefs.json"
 # The server answers requests on several threads, and Settings saves on every slider step. One lock keeps each
 # read-change-write whole, so two saves can't share the temp file or lose each other's keys, and on Windows a read

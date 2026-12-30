@@ -226,7 +226,7 @@ export function keepLooks(cm) {
   const { state } = cm.cm6, last = Vim.getVimGlobalState_().macroModeState.lastInsertModeChanges, { changes } = last;
   if (!isClean(state) || last.maybeReset || !changes?.length || changes.looks) return;
   const p = state.selection.main.head, at = stands(state, changes, p), look = at && at[1] > at[0] && lookAt(state, [at]);
-  if (!look?.runs.length) return;
+  if (!look || !look.runs.length) return;
   const left = look.text.slice(0, p - at[0]), nl = p < at[1] ? left.lastIndexOf("\n") + 1 : 0;
   last.changes = Object.assign(asWritten(left, look.text.slice(left.length)), { looks: nl ? [cutLook(look, 0, nl), cutLook(look, nl, look.text.length)] : [look] });
 }

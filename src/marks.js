@@ -104,6 +104,11 @@ export function markPieces(text, links, at) {
   }
   return out;
 }
+// A sign with a backslash before it is a letter, and shown without: put out of the way while marks are taken out of a text
+// in other ways than parseMarks', and then back. (server.py, first_words, does the same)
+const SIGNS = "*_~`";
+export const hideSigns = (text) => text.replace(/\\([*_~`])/g, (_, c) => String.fromCharCode(0xe000 + SIGNS.indexOf(c)));
+export const showSigns = (text) => text.replace(/[\ue000-\ue003]/g, (c) => SIGNS[c.charCodeAt(0) - 0xe000]);
 // The text without its marks.
 export function unmarked(text, links) {
   let out = "", at = 0;

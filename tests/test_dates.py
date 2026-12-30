@@ -149,6 +149,7 @@ class Words(Base):
             "2025-03-08": "@ 07:00\n\n\n",
             "2025-03-09": "1. first `thing`\n2. second\n",
             "2025-03-10": "---\n~~gone~~ and *here*\n",
+            "2025-03-11": "\\*so* and **5 \\* 3**\n",
         }
         self.write(texts, lambda d: texts[d])
         self.write(["2025-02-28", "2025-04-01"])
@@ -165,6 +166,7 @@ class Words(Base):
             "2025-03-08": "",
             "2025-03-09": "first thing",
             "2025-03-10": "gone and here",
+            "2025-03-11": "*so and 5 * 3",
         })
 
     def test_words_are_read_from_the_start_of_the_file_only(self):
