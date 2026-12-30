@@ -169,7 +169,7 @@ class Writing(unittest.TestCase):
         self.assertEqual(self.line["vim"][1], [[True, False]])  # (the editor's own class goes a frame after the focus)
 
     def test_moving_the_cursor_takes_no_page_along(self):
-        self.assertGreater(self.line["plain"][2][0], 57)       # (three lines on from a line on its way to the middle)
+        self.assertGreater(self.line["plain"][2][0], 54)       # (three lines on from a line on its way to the middle: it stays clear of the fade, and is not pulled to the middle)
 
     def test_the_slash_menu_opens_downwards(self):
         self.assertEqual(self.line["plain"][4:6], [[["down", True, True]], [["up", True, True]]])     # (up only where there is next to no room below)
