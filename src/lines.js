@@ -147,13 +147,13 @@ const unlock = Annotation.define();
 export const readable = unlock.of(true);
 const linesOf = function* (doc, from, to) { for (let n = doc.lineAt(from).number, z = doc.lineAt(to).number; n <= z; n++) yield doc.line(n); };
 const locks = (doc, from, to) => [...linesOf(doc, from, to)].reduce((n, l) => n + PRIVATE.test(l.text), 0);
-let pressed = "";                       // the key vim is acting on
+let pressed = "", byLines = false;      // the key vim is acting on, and whether whole lines were selected then (V)
 let chosen = false;                     // whether anything was selected before the key (Alt+D in Emacs and Ctrl+W in vim select for themselves)
 const choosing = EditorView.domEventObservers({ keydown: (e, view) => { chosen = !view.state.selection.main.empty; } });
 function onPurpose(state, from, to) {
   const vim = vimAsked()?.state.vim, last = vim?.lastEditInputState, { main } = state.selection;
   // (Delete and Backspace on a selection are the page's own, and pass vim by)
-  if (inNormal(vimAsked()) && (pressed || !vim.visualMode)) return vim.visualMode ? /^[dx.]$/.test(pressed) || (/^[DX]$/.test(pressed) && vim.visualLine) : /^[d.]$/.test(pressed) && last?.operator === "delete" && last.motion === "expandToLine";
+  if (inNormal(vimAsked()) && (pressed || !vim.visualMode)) return vim.visualMode ? /^[dx.]$/.test(pressed) || (/^[DX]$/.test(pressed) && byLines) : /^[d.]$/.test(pressed) && last?.operator === "delete" && last.motion === "expandToLine";
   return (chosen || globalThis.event?.type !== "keydown") && !main.empty && [...linesOf(state.doc, from, to)].every((l) => !PRIVATE.test(l.text) || (main.from <= l.from && main.to >= l.to));
 }
 // What is left of a piece to delete, without the private marks in it and the line ends before them.
@@ -176,7 +176,7 @@ function around(doc, from, to, lines) {
 const guarding = EditorState.transactionFilter.of((tr) => {
   if (!tr.docChanged || !cleanMarks() || tr.annotation(unlock) || !byKeys(tr)) return tr;
   const state = tr.startState, { doc } = state, changes = [];
-  let was = 0, now = 0;
+  let was = 0, now = 0, asWords = false;
   tr.changes.iterChanges((a, b, c, d) => { was += locks(doc, a, b); now += locks(tr.newDoc, c, d); });
   if (now >= was) return tr;
   const whole = /^delete\.(line|cut)/.test(tr.annotation(Transaction.userEvent) || "");
@@ -187,14 +187,19 @@ const guarding = EditorState.transactionFilter.of((tr) => {
     const left = around(doc, from, to, !insert), covered = left && [...linesOf(doc, from, to)].every((l) => !PRIVATE.test(l.text) || (l.from >= from && l.to <= to));
     if (!left || (covered && !insert && (whole || onPurpose(state, from, to)))) return changes.push({ from, to, insert });
     const at = mark && from < line.from + mark ? line.from + mark : from;
+    if (at > from && !insert.includes("\n")) insert = insert.slice(hiddenIn(insert).lead);
     if (at > line.from) insert = inLine(at > from ? insert.replace(/\n$/, "") : insert);      // (what was at the line's start is put after the mark, in the same line)
-    if (insert.trim()) changes.push({ from: at, insert });
+    if (insert.trim()) {                 // (and what it comes to stand beside is looked at again)
+      const cut = left.findIndex(([a]) => a === at), c = mend(state, doc, at, cut < 0 ? at : left.splice(cut, 1)[0][1], insert);
+      asWords ||= !!c?.named;
+      if (c) changes.push({ from: c.from, to: c.to, insert: c.insert });
+    }
     for (const [a, b] of left) changes.push({ from: a, to: b });
   });
   const next = state.changes(changes), back = tr.changes.invertedDesc, at = (p) => next.mapPos(back.mapPos(p, 1), 1);
   if (next.empty) { stays(); return []; }
   return { changes: next, selection: tr.selection && EditorSelection.create(tr.newSelection.ranges.map((r) => EditorSelection.range(at(r.anchor), at(r.head))), tr.newSelection.mainIndex),
-    effects: tr.effects, scrollIntoView: tr.scrollIntoView, userEvent: tr.annotation(Transaction.userEvent), annotations: tr.annotation(mine) ? wholeLink : [] };
+    effects: tr.effects, scrollIntoView: tr.scrollIntoView, userEvent: tr.annotation(Transaction.userEvent), annotations: tr.annotation(mine) || asWords ? wholeLink : [] };
 });
 const stays = () => queueMicrotask(() => host.toast?.("This day stays private. /private makes it readable"));
 
@@ -224,10 +229,12 @@ function mend(state, doc, from, to, insert) {
 // An address runs on to the next space. So where words come to stand right after one, by typing there or by taking the
 // space away, it is written as a link with its site for words: it looks the same, and the words stay beside it.
 const spelled = (l) => `[${l.label}](${l.url.replaceAll(")", "%29")})`;
-const runsOn = (l, text) => !hiddenIn(text).links.some((s) => s.from === l.from && s.to === l.to);
+const runsOn = (l, text) => text[l.to] === "[" || !hiddenIn(text).links.some((s) => s.from === l.from && s.to === l.to);
+const apart = (text) => text.split("\n").map((line) => { for (const l of [...hiddenIn(line).links].reverse()) if (!l.named && line[l.to] === "[") line = line.slice(0, l.from) + spelled(l) + line.slice(l.to); return line; }).join("\n");      // (in what is put in, too)
 let grown = null;                       // { from, by }: how much longer that made the line, for vim's cursor
 let typed = null;                       // { all, own }: what was put in for that, and what of it was typed, for vim's .
 function named(state, doc, c) {
+  if (/\S\[/.test(c.insert)) { const insert = apart(c.insert); if (insert !== c.insert) return { ...named(state, doc, { ...c, insert }), named: true }; }
   const a = doc.lineAt(c.from), z = doc.lineAt(c.to), start = doc.sliceString(a.from, c.from), end = doc.sliceString(c.to, z.to), [first] = c.insert.split("\n");
   const l = hidden(a).links.findLast((s) => a.from + s.to <= c.from);
   let { from, insert } = c, put = null;
@@ -275,6 +282,7 @@ function whole(state, doc, from, to, insert) {
   if (from === to) {
     if (from === a.from && (ha.lead || ha.pause) && insert && !insert.trim() && !insert.includes("\n")) return null;     // (>> would bring the mark out)
     if (ha.pause && insert && !insert.startsWith("\n") && !(from === a.from && insert.endsWith("\n"))) return { from: a.to, to: a.to, insert: `\n${insert}` };
+    if (ha.pause && from < a.to && insert && !insert.endsWith("\n")) return { from: a.from, to: a.from, insert: `${insert}\n` };
     const l = span(ha, a, from);
     return l ? { from: a.from + l.to, to: a.from + l.to, insert } : { from, to, insert };
   }
@@ -489,8 +497,8 @@ wrap("replaceRange", function (old, text, s, e, source) {
   if (by > 0) { aside = { line: s.line, ch: s.ch, by }; s = new P(s.line, ch); }
   return run(text, s, s, source);
 });
-// (after V and p the package looks for the end of what it put in, which can be past the end of the day)
-wrap("posFromIndex", function (old, at) { return old.call(this, Math.min(at, this.cm6.state.doc.length)); });
+// (after V and p the package looks for the end of what it put in, which can be past the end of the day, or before its start)
+wrap("posFromIndex", function (old, at) { return old.call(this, Math.max(0, Math.min(at, this.cm6.state.doc.length))); });
 wrap("setSelections", placed);
 wrap("setCursor", function (old, line, ch) {
   if (typeof line === "object") ({ line, ch } = line);
@@ -693,6 +701,13 @@ const byWords = (cm, head, { repeat, forward, wordEnd, bigWord }) => {
 // iw, aw, iW and aW on a line with links
 Vim.defineMotion("cwWord", function (cm, head, args, vim, input) {
   const line = lineOf(cm, head.line), { textObjectInner: inner, bigWord } = args;
+  // (from an empty line it goes on to the first word under it, as the package has it, but no further than a link there)
+  let under = head.line;
+  while (cleanMarks() && !cm.getLine(under).trim() && !hidden(lineOf(cm, under)).pause && under < cm.lastLine()) under++;
+  if (under > head.line && !vim.visualMode && hidden(lineOf(cm, under)).links.length) {
+    const [w, next] = wordsOf(cm, under, bigWord);
+    return [new P(head.line, hidden(line).lead), new P(under, inner ? w.to : next?.from ?? lineOf(cm, under).length)];
+  }
   if (!cleanMarks() || !hidden(line).links.length) return this.textObjectManipulation(cm, head, { ...args, selectedCharacter: bigWord ? "W" : "w" }, vim, input);
   const { lead } = hidden(line), parts = [];
   let at = lead;
@@ -764,7 +779,7 @@ export function vimLineKeys() {
   for (const [key, bigWord] of [["e", false], ["E", true]]) Vim.mapCommand(key, "motion", "cwWordEnd", { forward: true, wordEnd: true, bigWord, inclusive: true });
   // On a pause there is nothing to take but the pause: x is dd there, and s is cc.
   const handleKey = Vim.handleKey.bind(Vim), AS = { x: "dd", X: "dd", D: "dd", J: "dd", "<Del>": "dd", s: "cc", C: "cc" };
-  Vim.handleKey = (cm, key, origin) => { const was = pressed; pressed = key; try { return act(cm, key, origin); } finally { pressed = was; } };
+  Vim.handleKey = (cm, key, origin) => { const was = pressed; pressed = was === "S" ? was : key; byLines = !!cm.state.vim?.visualLine; try { return act(cm, key, origin); } finally { pressed = was; } };
   const act = (cm, key, origin) => {
     const { vim } = cm.state, input = vim?.inputState;
     aside = null;

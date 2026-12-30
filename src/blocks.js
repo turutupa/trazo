@@ -10,7 +10,7 @@ import { Vim, getCM } from "@replit/codemirror-vim";
 import { openMenu, moreButton, addBlockMenu, keepRow } from "./popover.js";
 import { edges } from "./look.js";
 import { cleanMarks } from "./clean.js";
-import { beingWritten, lineExtensions, linkAt as linkHere, wholeLink } from "./lines.js";
+import { beingWritten, hiddenIn, lineExtensions, linkAt as linkHere, wholeLink } from "./lines.js";
 import { closeLinkBox, editLink } from "./linkbox.js";
 
 // The app fills this in at start: dateOf(view), toast(msg), openDayAt(date, lineText), shownText(line),
@@ -461,7 +461,9 @@ export function linkSpans(text) {
   for (let m; (m = bare.exec(text));) {
     const over = clean && out.find((s) => s.named && m.index > s.from && m.index < s.to);
     if (over) { bare.lastIndex = over.to; continue; }     // (that link's own address; another may stand right after it)
-    let url = m[0];
+    const next = clean && out.find((s) => s.named && s.from > m.index && s.from < m.index + m[0].length);      // (it ends where a named link begins)
+    if (next) bare.lastIndex = next.from;
+    let url = next ? text.slice(m.index, next.from) : m[0];
     // trailing punctuation (and a closing ** or ~~) belongs to the sentence; a closing bracket only when the address has no opening one
     while (/[.,;:!?'")\]*~]$/.test(url) && !(url.endsWith(")") && (url.match(/\(/g) || []).length >= (url.match(/\)/g) || []).length)) url = url.slice(0, -1);
     const from = m.index, to = from + url.length;
@@ -681,13 +683,15 @@ const blockEvents = EditorView.domEventHandlers({
     // a link pasted over selected words names it: [words](https://…)
     const text = (e.clipboardData?.getData("text/plain") || "").trim(), sel = view.state.selection.main;
     if (/^https?:\/\/\S+$/.test(text) && !sel.empty && view.state.selection.ranges.length === 1) {
-      let words = view.state.sliceDoc(sel.from, sel.to);
+      // (the mark at the line's start is none of its words, and stays)
+      const line = view.state.doc.lineAt(sel.from), from = cleanMarks() ? Math.max(sel.from, Math.min(sel.to, line.from + hiddenIn(line.text).lead)) : sel.from;
+      let words = view.state.sliceDoc(from, sel.to);
       // (a link among them is its words, as it is read)
       if (cleanMarks() && /\S\s|\]\(/.test(words)) for (const l of linkSpans(words).reverse()) words = words.slice(0, l.from) + l.label + words.slice(l.to);
-      if (!words.includes("\n") && !/^https?:\/\//.test(words.trim())) {
+      if (from < sel.to && !words.includes("\n") && !/^https?:\/\//.test(words.trim())) {
         e.preventDefault();
         const md = `[${words.replace(/[[\]]/g, "")}](${text})`;
-        view.dispatch({ changes: { from: sel.from, to: sel.to, insert: md }, selection: { anchor: sel.from + md.length }, userEvent: "input.paste", annotations: wholeLink });
+        view.dispatch({ changes: { from, to: sel.to, insert: md }, selection: { anchor: from + md.length }, userEvent: "input.paste", annotations: wholeLink });
         return true;
       }
     }

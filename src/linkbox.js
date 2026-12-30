@@ -52,7 +52,7 @@ export function editLink(view, link, by) {
     const line = state.doc.lineAt(here.from), a = here.from - line.from, asked = [said || link.named ? words.value : "", address.value];
     let text = linkText(...asked);
     const next = linkSpans(line.text.slice(0, a) + text + line.text.slice(here.to - line.from));
-    if ((link.named && !said && text) || (/^https?:/i.test(text) && !next.some((s) => s.from === a && s.to === a + text.length))) text = linkText(...asked, false);
+    if ((link.named && !said && text) || (/^https?:/i.test(text) && (line.text[here.to - line.from] === "[" || !next.some((s) => s.from === a && s.to === a + text.length)))) text = linkText(...asked, false);
     if (text === was) return;
     const vim = getCM(view)?.state.vim, at = vim && !vim.insertMode ? here.from : here.from + text.length;
     view.dispatch({ changes: { from: here.from, to: here.to, insert: text }, selection: { anchor: at }, userEvent: "input", annotations: linkSpans(text).length ? wholeLink : [], scrollIntoView: true });
