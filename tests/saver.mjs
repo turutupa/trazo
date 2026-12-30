@@ -31,7 +31,7 @@ const RULES = {
   "order": { server: true, says: "the server writes a late write over a newer one" },
   "day-base": { server: true, says: "the server writes a day whatever version it was written from" },
   "after": { says: "a write does not say which writes of its own window went before it",
-    from: "const sent = after.slice(-50);", to: "const sent = [];" },
+    from: "const own = after.slice(-50);", to: "const own = [];" },
   "day-merge": { page: true, says: "a day is joined line by line, not entry by entry" },
   "diary": { server: true, says: "the server writes another diary's write" },
   "opening": { server: true, says: "a window that opens says no number: a write still on its way from a closed window is written after" },
@@ -88,13 +88,13 @@ async function library(without, root = ROOT) {
   }
   // (read as text: the app's package says nothing of modules, and neither file brings in another)
   const read = (text) => import("data:text/javascript;base64," + Buffer.from(text).toString("base64"));
-  const lib = await read(src), { merge } = await read(fs.readFileSync(path.join(root, "src/merge.js"), "utf8"));
+  const lib = await read(src), { merge, mergeText } = await read(fs.readFileSync(path.join(root, "src/merge.js"), "utf8"));
   // the page's reading and writing of a day (this checkout's: an older one had the same in its page), and what the page
   // of that checkout does around the saver: whether it opens the days that have a copy, whether the lists' first
   // reading looks at the diary
   const { splitDay, joinDay, dayForm } = await read(fs.readFileSync(path.join(ROOT, "src/saver.js"), "utf8"));
   const page = (file, words) => fs.readFileSync(path.join(root, "src", file), "utf8").includes(words);
-  return { ...lib, merge, mergeDay: lib.dayMerge && without !== "day-merge" ? lib.dayMerge(merge) : merge, splitDay, joinDay, dayForm, form: lib.dayForm, opensAside: !!lib.asideDays && page("app.js", "asideDays(localStorage"),
+  return { ...lib, merge, mergeDay: lib.dayMerge && without !== "day-merge" ? lib.dayMerge(mergeText || merge) : merge, splitDay, joinDay, dayForm, form: lib.dayForm, opensAside: !!lib.asideDays && page("app.js", "asideDays(localStorage"),
     listsDiary: without !== "lists-diary" && page("kept.js", "r.diary !== host.diary()") };
 }
 
@@ -489,8 +489,9 @@ async function run(seed, lib, srv, without, o = {}) {
     if (store.m.has(UNSAVED)) return fail(`a copy is still put aside: ${store.m.get(UNSAVED).slice(0, 200)}`);
     const P = tally(p), W = tally(want);
     for (const [k, c] of W) if (loose() ? (P.get(k) || 0) < c : (P.get(k) || 0) !== c) return fail(`D: ${told(k)} is there ${P.get(k) || 0} times, not ${c}`);
-    // (a time taken away here stays when another window wrote under it: `entered`)
-    const under = (k) => outside && kind === "day" && entered.some(([time]) => k.endsWith("@ " + time));
+    // (an entry taken away here stays when another window wrote in it, with its time and its words: `entered`)
+    const stays = new Set(kind === "day" && outside ? lib.splitDay(f).filter((e) => entered.some(([time]) => time === e.time)).flatMap((e) => ["@ " + e.time, ...e.text.split("\n").map((l) => l.trimEnd())]) : []);
+    const under = (k) => stays.has(k.slice(k.indexOf("\n") + 1)) && P.get(k) === 1;
     for (const [k, c] of P) if (!loose() && !under(k) && c > (W.get(k) || 0)) return fail(`D: ${told(k)} is back`);
     // (what another window wrote in an entry is still under that entry's time, unless the writer took lines away)
     if (kind === "day" && outside && !equal && !undone) for (const [time, line] of entered) if (!lib.splitDay(f).some((e) => e.time === time && e.text.split("\n").includes(line))) return fail(`D: ${brief(line)} is not under ${time} any more: ${brief(f)}`);

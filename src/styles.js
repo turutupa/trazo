@@ -3,6 +3,7 @@
 // page holds the markdown itself, as marks.js and format.js have it, and all this rests.
 //
 // Everything that means markdown goes through mdOf, setMd and openMd; the text of the editor is only what is seen.
+import { matchLines } from "./merge.js";
 import { EditorView } from "@codemirror/view";
 import { Annotation, ChangeSet, Compartment, EditorSelection, EditorState, Prec, RangeSet, RangeValue, StateEffect, StateField, Transaction } from "@codemirror/state";
 import { history, historyField, invertedEffects, isolateHistory, undo } from "@codemirror/commands";
@@ -487,10 +488,23 @@ export function setMd(view, md, spec = {}) {
   const from = doc.line(a + 1).from, to = doc.line(was.length - z).to, p = piece(state, now.slice(a, now.length - z).join("\n"), true, inside.slice(a, now.length - z));
   return change(view, from, to, p.text, p.effect(from), spec);
 }
+// The same, each changed place by itself, from the last to the first: what lies between two of them stays as it is, with
+// the cursor and the undo steps in it.
+export function joinMd(view, md, spec = {}) {
+  const was = mdOf(view.state).split("\n"), now = md.split(/\r\n?|\n/), map = matchLines(was, now);
+  for (let i = was.length - 1, e = was.length, f = now.length; i >= -1; i--) {
+    if (i >= 0 && map[i] < 0) continue;
+    const j = i < 0 ? -1 : map[i];
+    if (e - i > 1 || f - j > 1) { was.splice(i + 1, e - i - 1, ...now.slice(j + 1, f)); setMd(view, was.join("\n"), spec); }
+    e = i; f = j;
+  }
+}
 function change(view, from, to, text, effects, spec) {
   const old = view.state.sliceDoc(from, to);
   let a = 0, z = 0;
-  while (a < old.length && a < text.length && old[a] === text[a]) a++;
+  // (lines put above a line: that line stays itself, though they may begin as it does)
+  if (text.endsWith("\n" + old)) z = old.length;
+  while (a < old.length - z && a < text.length - z && old[a] === text[a]) a++;
   while (z < old.length - a && z < text.length - a && old.at(-1 - z) === text.at(-1 - z)) z++;
   const same = a === old.length && a === text.length;
   if (same && !effects.length) return false;

@@ -112,7 +112,7 @@ export function dayForm(text) {
 }
 
 // Two windows on one day (rule 6): the three texts joined entry by entry, so that no line comes to stand under another
-// entry's time. `lines`: the join of plain text (src/merge.js). An entry is known by its time (the second of the same
+// entry's time. `lines`: the join of plain text (mergeText in src/merge.js). An entry is known by its time (the second of the same
 // minute is another); one that a side took away goes, unless the other side wrote in it since.
 export const dayMerge = (lines) => (base, mine, theirs) => {
   const parts = [base, mine, theirs].map(splitDay);
@@ -124,7 +124,12 @@ export const dayMerge = (lines) => (base, mine, theirs) => {
     // (nor are the spaces of a line that is the end of one of them and has words after it in another)
     const ends = new Set([b, m, t].map((x) => (x ?? "").split("\n").at(-1))), same = (x = "") => x.split("\n").map((l) => (ends.has(l.trimEnd()) ? l.trimEnd() : l)).join("\n");
     if (m != null && t != null) out.set(k, lines(same(b), same(m), same(t)));
-    else if ((m ?? t) !== b) out.set(k, m ?? t);
+    else if ((m ?? t) !== b) {
+      // (words that went from it to another entry are there, not here too)
+      const there = count(m == null ? mine : theirs), were = count(base), stay = (b ?? "").split("\n").filter((l) => !l.trim() || (there.get(l.trimEnd()) || 0) < were.get(l.trimEnd())).join("\n");
+      const text = b == null || stay === b ? m ?? t : lines(b, stay, m ?? t).trim();
+      if (b == null || text) out.set(k, text);
+    }
   }
   if (out.size > 1 && out.has("") && !out.get("").trim()) out.delete("");
   // (in the order of the file; an entry only this window has stands after the one it follows here)
@@ -135,11 +140,7 @@ export const dayMerge = (lines) => (base, mine, theirs) => {
     while (n < seq.length && !M.has(seq[n]) && at(seq[n]) <= at(k)) n++;
     seq.splice(n, 0, k);
   });
-  const text = joinDay(seq.length ? seq.map((k) => ({ time: at(k) || null, text: out.get(k) })) : [{ time: null, text: "" }]);
-  // (words that a side moved under another time would be there twice: then line by line, as a page without entries)
-  const [b, m, t] = [base, mine, theirs].map(count);
-  for (const [l, n] of count(text)) if (n > Math.max(m.get(l) || 0, t.get(l) || 0, (m.get(l) || 0) + (t.get(l) || 0) - (b.get(l) || 0))) return lines(base, mine, theirs);
-  return text;
+  return joinDay(seq.length ? seq.map((k) => ({ time: at(k) || null, text: out.get(k) })) : [{ time: null, text: "" }]);
 };
 
 // The days that have a copy put aside in this storage, for this diary: [{ date, words: whether a copy shows words }],
@@ -173,10 +174,11 @@ export function saver(o) {
   const unsure = new Map();
   let era = 0;                                  // (which filling of `unsure` a write was counted in: it is emptied at each confirmation)
   let timer = null, parked = false, took = [], clashes = 0, after = [];      // after: the numbers of the writes sent since the file was last known
+  let sent = 0, sure = 0, look = false;         // the number of the last write sent, and of the one `confirmed` is of; look: refresh() was asked while something waited
   // the file is known: `text`, or the text shown when that is the same day in the page's own form (not written again for that)
   const known = (text, version) => {
     const shown = o.text();
-    confirmed = { text: form && form(text) === form(shown) ? shown : text, version }; unsure.clear(); era++; after = [];
+    confirmed = { text: form && form(text) === form(shown) ? shown : text, version }; unsure.clear(); era++; after = []; sure = sent;
     newest = { text: confirmed.text, state: "ok" };
   };
 
@@ -224,9 +226,9 @@ export function saver(o) {
     if (parked) park();
     o.on?.("saving", { leaving });
     w.lost = clock.set(() => { if (w.state === "going") answer(w, null, leaving); }, LOST_MS);
-    const sent = after.slice(-50);
-    after.push(w.seq);
-    o.put(text, { seq: w.seq, base: confirmed.version, after: sent, diary: o.diary(), leaving }).then((r) => answer(w, r, leaving), () => answer(w, null, leaving));
+    const own = after.slice(-50);
+    after.push(w.seq); sent = w.seq;
+    o.put(text, { seq: w.seq, base: confirmed.version, after: own, diary: o.diary(), leaving }).then((r) => answer(w, r, leaving), () => answer(w, null, leaving));
     return w;
   }
   // (r: null when no answer came. An answer that comes after its write was given up for lost still counts, while that
@@ -239,16 +241,18 @@ export function saver(o) {
       const n = unsure.get(w.text);
       if (n > 1) unsure.set(w.text, n - 1); else unsure.delete(w.text);
     }
+    // (an older write that was written: the file was its text then, and what another window wrote since was written from it)
+    if (r?.ok && w !== newest && w.seq > sure && r.version && r.version !== "?") { confirmed = { text: w.text, version: r.version }; sure = w.seq; after = after.filter((n) => n > sure); }
     if (w !== newest || w.state === "ok") return w.end();      // rule 4
     let again = 0;
     if (r?.ok) {
-      w.state = "ok"; confirmed = { text: w.text, version: r.version || "" }; unsure.clear(); era++; clashes = 0; after = [];
+      w.state = "ok"; confirmed = { text: w.text, version: r.version || "" }; unsure.clear(); era++; clashes = 0; after = []; sure = w.seq;
     } else if (r?.conflict) {
       // rule 6 (the server remembered this write's number: none sent before it can change the file after this answer)
       const shown = o.text(), to = meet([confirmed.text, ...unsure.keys()], shown, r.conflict.text, merge, form);
-      known(r.conflict.text, r.conflict.version);
-      if (to !== shown) { o.show(to); known(r.conflict.text, r.conflict.version); }
-      again = ++clashes > 5 ? 1000 : 1;
+      // (the file counts as known only once its words are shown: else the next write would go over them)
+      try { if (to !== shown) o.show(to); known(r.conflict.text, r.conflict.version); again = ++clashes > 5 ? 1000 : 1; }
+      catch (e) { w.state = "failed"; again = RETRY_MS; console.error(e); }
     } else if (r && "overtaken" in r) {
       w.state = "failed"; o.numbers.above(r.overtaken); again = ++clashes > 5 ? 1000 : 1;
     } else {
@@ -259,6 +263,23 @@ export function saver(o) {
     else if (parked) park();
     w.end();
     if (needed()) wait(again || SAVE_MS);
+    else if (look && settled()) refresh();
+  }
+  // back in the window: what was written to the file meanwhile is read in, when nothing here waits (else as soon as that is
+  // written)
+  async function refresh() {
+    if (!o.get) return;
+    if (!settled()) { look = true; return; }
+    look = false;
+    const was = confirmed, sent = newest;
+    let r;
+    try { r = await o.get(); } catch { return; }       // (the next write finds out)
+    // (written or confirmed here while the reading was on its way: what it brings may be older than the page)
+    if (confirmed !== was || newest !== sent || !settled() || r.version === confirmed.version) return;
+    const shown = o.text(), to = meet([confirmed.text], shown, r.text, merge, form);
+    if (to !== shown) o.show(to);
+    known(r.text, r.version);
+    if (needed()) wait(1);
   }
 
   return {
@@ -288,19 +309,7 @@ export function saver(o) {
         if (w === newest) return w.state === "ok";
       }
     },
-    // back in the window: what was written to the file meanwhile is read in, when nothing here waits
-    async refresh() {
-      if (!o.get || !settled()) return;
-      const was = confirmed, sent = newest;
-      let r;
-      try { r = await o.get(); } catch { return; }       // (the next write finds out)
-      // (written or confirmed here while the reading was on its way: what it brings may be older than the page)
-      if (confirmed !== was || newest !== sent || !settled() || r.version === confirmed.version) return;
-      const shown = o.text(), to = meet([confirmed.text], shown, r.text, merge, form);
-      known(r.text, r.version);
-      if (to !== shown) { o.show(to); known(r.text, r.version); }
-      if (needed()) wait(1);
-    },
+    refresh,
     saved: settled,
     unsettled: () => !settled(),
   };

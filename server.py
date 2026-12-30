@@ -1654,6 +1654,13 @@ class H(BaseHTTPRequestHandler):
         base, after = self.headers.get("x-cw-base"), (self.headers.get("x-cw-after") or "").strip()
         if base is not None and not re.fullmatch(r"-|\?|[0-9a-f]{20}", base) or not re.fullmatch(r"([0-9]{1,16}(,[0-9]{1,16}){0,99})?", after):
             return self.send(400, {"error": "bad request"})
+        # (a page of an earlier version names none: it writes as it did, but never over the line that keeps a day private,
+        # which it may not have seen)
+        if base is None and not is_private(text):
+            now, version = day_there(m.group(1))
+            if is_private(now):
+                earlier_refused(m.group(1), text, now)
+                return self.send(409, {"text": now, "version": version})
         self.send(*put_day(m.group(1), text, int(seq) if seq else None, self.headers.get("x-cw-diary"),
                            "" if base == "-" else base, tuple(int(n) for n in after.split(",") if n)))
 

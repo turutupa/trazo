@@ -24,6 +24,11 @@ class TwoWindows(unittest.TestCase):
     def test_words_and_the_private_mark_with_plain_keys(self): self.check("words-plain")
     def test_a_new_entry_and_words_in_another(self): self.check("entries")
     def test_an_entry_taken_away(self): self.check("entry-gone")
+    def test_the_join(self): self.check("joins")
+    def test_answers_that_come_late(self): self.check("late")
+    def test_undo_cursor_and_repeat_are_its_own(self): self.check("own-steps")
+    def test_undo_leaves_the_private_mark(self): self.check("private-undo")
+    def test_words_above_a_first_entry_with_a_time(self): self.check("above-the-first")
     def test_both_at_once(self): self.check("at-once")
     def test_a_write_without_a_version(self): self.check("no-version")
 

@@ -7,7 +7,7 @@ import { tables, tableHost, inTable } from "./tables.js";
 import { blockExtensions, linkSpans, feelCard, QUOTE, isPhoto, host as blocksHost } from "./blocks.js";
 import { hideSigns, markPieces, showSigns, unmarked } from "./marks.js";
 import { CALLOUT, ENTRY, LIST, NOTE, TASK, headOf, noteOf } from "./inline.js";
-import { changed, convert, drawStyles, forget, hasCode, isClean, lookAt, mdLine, mdOf, mdSlice, openMd, piece, putStyle, readsBack, setMd, styling, toMode, undoSteps, wasTyped } from "./styles.js";
+import { changed, convert, drawStyles, forget, hasCode, isClean, joinMd, lookAt, mdLine, mdOf, mdSlice, openMd, piece, putStyle, readsBack, setMd, styling, toMode, undoSteps, wasTyped } from "./styles.js";
 import { formatHost, formatKeys, vimFormatKeys } from "./format.js";
 import { blankLines, gapHost, openedLines } from "./gap.js";
 import { blockHost, blockKeys, blockSelection, vimBlockKeys } from "./block.js";
@@ -29,7 +29,7 @@ import { dressSign, renderByDate, signOn } from "./bydate.js";
 import { setSound, play, lift, phrase, kitOf, TERMINAL_KITS } from "./sound.js";
 import { kept } from "./kept.js";
 import { saver, numbers, splitDay, joinDay, dayForm, dayMerge, asideDays } from "./saver.js";
-import { merge as mergeLines } from "./merge.js";
+import { mergeText } from "./merge.js";
 import { keepHost } from "./popover.js";
 import { dates, firstWords } from "./dates.js";
 import { motion, MOTION_KEY } from "./motion.js";
@@ -1083,7 +1083,7 @@ async function putDay(date, text, { seq, base, after, leaving }) {
   return { refused: true, unwritten: r.status >= 400 && r.status < 500 && typeof j?.error === "string" };
 }
 // (a day with no words has no file: its text is none, whatever blank lines the page shows)
-const merge = dayMerge(mergeLines);
+const merge = dayMerge(mergeText);
 const daySaver = (day) => saver({
   ...saving, name: "day/" + day.date, text: () => { const t = dayText(day); return t.trim() ? t : ""; }, put: (text, w) => putDay(day.date, text, w), merge, form: dayForm, diary: () => diaryId,
   on: (what, { leaving }) => { if (what === "failed") status("not saved, will retry"); else if (!leaving) status(what === "saving" ? "saving…" : undefined); },
@@ -1093,13 +1093,20 @@ const daySaver = (day) => saver({
 // What another window wrote in a day comes into its cards. An entry stays the card it is, with its cursor and its undo; one
 // begun there gets a card, and one taken away there loses its own.
 const elsewhere = { annotations: [Transaction.addToHistory.of(false), Transaction.remote.of(true)] };
+// (vim's "." repeats what was typed, not what came meanwhile)
+function unrecorded(f) {
+  const state = Vim.getVimGlobalState_().macroModeState, last = state.lastInsertModeChanges, was = { ...last };
+  last.changes = [];
+  try { f(); } finally { state.lastInsertModeChanges = Object.assign(last, was); }
+}
 function showDay(day, to) {
   const parts = splitDay(to), es = day.entries, bare = (t) => t.replace(/^\s*\n/, "").trimEnd(), there = es.find((e) => e.view.hasFocus);
   if (!es[0].time && parts[0].time) parts.unshift({ time: null, text: "" });
   if (es[0].time !== parts[0].time) {        // (words were put before the first entry, which had a time: all the cards anew)
+    const head = there?.view.state.selection.main.head, insert = !!there && !!getCM(there.view)?.state.vim?.insertMode;
     for (const e of es.splice(0)) { e.view.destroy(); e.el.remove(); }
     parts.forEach((p) => addEntry(day, p.text, p.time, null));
-    if (there) putCursor(es[0].view, "end");
+    if (there) { const { view } = es.find((e) => e.time === there.time) || es[0]; putCursor(view, "end", insert); view.dispatch({ selection: { anchor: Math.min(head, view.state.doc.length) } }); }
   } else {
     let j = 0;
     const next = parts.map((p) => { const k = es.findIndex((e, n) => n >= j && e.time === p.time); if (k >= 0) j = k + 1; return es[k]; });
@@ -1108,7 +1115,7 @@ function showDay(day, to) {
       const e = next[i];
       if (!e) { next[i] = addEntry(day, p.text, p.time, null); next[i - 1].el.after(next[i].el); return; }
       const was = mdOf(e.view.state);        // (the empty lines he is on at an entry's end are no change)
-      if (parts.length === 1 ? was !== p.text : bare(was) !== bare(p.text)) setMd(e.view, parts.length === 1 ? p.text : p.text.trimEnd() + was.slice(was.trimEnd().length), elsewhere);
+      if (parts.length === 1 ? was !== p.text : bare(was) !== bare(p.text)) unrecorded(() => joinMd(e.view, parts.length === 1 ? p.text : p.text.trimEnd() + was.slice(was.trimEnd().length), elsewhere));
     });
     es.splice(0, es.length, ...next);
     if (before) putCursor(before.view, "end");
