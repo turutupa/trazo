@@ -99,12 +99,13 @@ export function screen(ctx) {
 }
 
 // The same in the small picture in Settings: kind "" is none. It is drawn again only when it is another one.
+// (Its glass lies under the casing, the drawing that is its own: the moon by the date is a drawing too.)
 export function screenPicture(box, kind, tone, rest) {
   const key = kind in LIGHT && box.firstChild ? kind + tone : "", now = [...box.querySelectorAll(".mo-screen")];
   if ((now.length ? now[0].dataset.of : "") !== key) {
     for (const n of now) n.remove(); now.length = 0; delete box.dataset.screen;
     if (key) {
-      now.push(layer("mo-glass", GLASS, kind, tone)); box.dataset.screen = kind; box.querySelector("svg").before(now[0]);
+      now.push(layer("mo-glass", GLASS, kind, tone)); box.dataset.screen = kind; box.querySelector(":scope > svg").before(now[0]);
       if (LIGHT[kind]) { now.push(layer("mo-light", LIGHT[kind], kind, tone)); box.prepend(now[1]); }
       for (const n of now) n.dataset.of = key;
     }

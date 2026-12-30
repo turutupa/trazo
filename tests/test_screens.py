@@ -37,7 +37,7 @@ class KindsOfScreen(unittest.TestCase):
         cls.addClassCleanup(cls.tmp.cleanup)
         # four diaries side by side, since each case takes its time (a pause in writing is four seconds)
         jobs = [[["kind", {"screen": k, "tone": t}] for k in KINDS] for t in TONES]
-        jobs.append([["contrast", {"tone": t}] for t in TONES] + [["reduced"], ["first"]])
+        jobs.append([["contrast", {"tone": t}] for t in TONES] + [["reduced"], ["first"]] + [["signs", {"screen": k}] for k in KINDS])
         jobs.append([["picker", {"width": w}] for w in WIDTHS] + [["heart", {"width": w}] for w in WIDTHS] + [["flash", {"screen": k, "tone": t}] for k in KINDS for t in TONES])
         diaries = []
         for i in range(len(jobs)):
@@ -47,7 +47,8 @@ class KindsOfScreen(unittest.TestCase):
             dark, light, reading, rest = pool.map(lambda d, j: d.run(j), diaries, jobs)
         cls.kinds = {**{f"{k} dark": r for k, r in zip(KINDS, dark)}, **{f"{k} light": r for k, r in zip(KINDS, light)}}
         cls.contrast = dict(zip(TONES, reading))
-        cls.reduced, cls.first = reading[2:]
+        cls.reduced, cls.first = reading[2:4]
+        cls.signs = dict(zip(KINDS, reading[4:]))
         cls.picker = dict(zip(WIDTHS, rest))
         cls.heart = dict(zip(WIDTHS, rest[3:]))
         cls.flash = dict(zip([f"{k} {t}" for k in KINDS for t in TONES], rest[6:]))
@@ -81,6 +82,14 @@ class KindsOfScreen(unittest.TestCase):
             with self.subTest(name):
                 self.assertGreater(most, least)
                 self.assertLess(most - least, .03)
+
+    def test_the_picture_is_steady_with_signs_by_its_date(self):
+        # (its light once lay in today's frame, before the moon's drawing, and took the colour of the word Today)
+        for kind, r in self.signs.items():
+            with self.subTest(kind):
+                self.assertTrue(r["moon"])
+                self.assertEqual(r["inside"], r["all"])
+                self.assertLess(r["light"], 8)
 
     # ---- when it moves
     def test_it_moves_on_its_own_beat(self):

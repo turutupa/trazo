@@ -149,6 +149,19 @@ try {
       for (const style of ["modern", "almanac", "upland", "loom"]) { await open({ style }); await look(); r.others[style] = await run(() => [document.querySelector("#screen").hidden, document.querySelectorAll(".mo-screen").length]); }
       return r;
     },
+    // the picture in Settings with signs beside its date (the moon is a drawing too): where its layers lie, and the most and
+    // the least light at an empty place of today's frame, over the steps of the unsteadiness
+    async signs({ screen }) {
+      await open({ screen, height: 900 }); await set("diary.bydate", JSON.stringify({ terminal: "moon day words size" })); await wait(200); await look();
+      const r = await run(() => { const p = document.querySelector("#set-picture"); p.scrollIntoView({ block: "center" }); const b = p.querySelector(".page").getBoundingClientRect(); return { moon: !!p.querySelector(".page svg"), inside: [...p.children].filter((n) => n.matches(".mo-screen")).length, all: p.querySelectorAll(".mo-screen").length, at: [b.right - 60, b.top + 100] }; });
+      const light = [];
+      for (const t of [0, 1610, 2139]) {
+        await run((t) => { for (const a of document.querySelector("#set-picture").getAnimations({ subtree: true })) { a.pause(); a.currentTime = t; } }, t);
+        const { data } = await send("Page.captureScreenshot", { format: "png" });
+        light.push(await run(async (src, [x, y]) => { const i = new Image(); i.src = "data:image/png;base64," + src; await i.decode(); const c = document.createElement("canvas"); c.width = 40; c.height = 40; const g = c.getContext("2d"); g.drawImage(i, -x, -y); const d = g.getImageData(0, 0, 40, 40).data; let s = 0; for (let q = 0; q < d.length; q += 4) s += d[q + 1]; return s / 1600; }, data, r.at));
+      }
+      return { ...r, light: Math.max(...light) - Math.min(...light) };
+    },
     // nothing chosen yet, and motion turned on
     async first() { await open({ motion: false }); const was = await left(); await run(() => document.querySelector("#motion-on").click()); await wait(300); return [was, await run(() => document.documentElement.dataset.screen ?? null)]; },
     // the heart in the bar, clear of the words on both sides, or away; and away while the bar says something in the middle
