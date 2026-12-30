@@ -271,6 +271,10 @@
           <label for="line">Writing line</label><input type="range" id="line" data-key="line" min="10" max="100" step="5" aria-describedby="line-note"><output for="line" id="line-out"></output>
         </div>
         <p class="note" id="line-note">The line you are writing stays this far down the window.</p>
+        <div class="sliders" id="moving">
+          <span class="lbl" id="follow-title">Follow the cursor</span><div class="seg" id="follow" role="radiogroup" aria-labelledby="follow-title" aria-describedby="follow-note"></div>
+        </div>
+        <p class="note" id="follow-note"></p>
       </section>
       <section class="pane" id="pane-keys" role="tabpanel" aria-labelledby="keys-title" hidden>
         <div class="shead"><div><h3 id="keys-title">Keys</h3><p>How the keyboard moves you around the page.</p></div></div>
@@ -355,7 +359,7 @@
   <span class="right"><span id="status"></span>
     <button type="button" id="ai-chip" class="ember" hidden aria-haspopup="dialog" aria-expanded="false"><span class="dot" aria-hidden="true"></span><span id="ai-chip-text"></span></button>
     <div id="ai-card" class="ai-card" role="dialog" aria-label="The quiet AI" hidden></div>
-    <button type="button" id="open-settings" class="gear" title="Settings (Ctrl+,)" aria-label="Settings">
+    <button type="button" id="open-settings" class="gear" aria-label="Settings" aria-keyshortcuts="Control+Comma">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
       <span>Settings</span>
     </button>

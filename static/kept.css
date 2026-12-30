@@ -1,5 +1,5 @@
-/* Lists (src/kept.js), on the left of the days, in each style's own material: all lists (.kp-all, data-at="all"), and one of
-   them (.kp-one, data-at="one"). Nothing of it shows while it is closed but the word "Lists" at the foot.
+/* Notes (src/kept.js), on the left of the days, in each style's own material: all lists (.kp-all, data-at="all"), and one of
+   them (.kp-one, data-at="one"). Nothing of it shows while it is closed but the word "Notes" at the foot.
    kept.js sets where it lies (--kp-x, --kp-w) and its type (--kp-fs, --kp-L), and data-kp (beside or over) while it is open.
    The text inside is the days' own editor: its lists, tasks, headings and quotes take the rules in style.css and each
    style's sheet, at a tenth smaller. Text pairs are at least 4.5:1. */
@@ -21,7 +21,7 @@ html[data-dt] .kp-sheet { z-index: 6; }
 @keyframes kp-on { from { opacity: 0; transform: translateX(12px); } } @keyframes kp-off { from { opacity: 0; transform: translateX(-12px); } }
 .kp-sheet .cm-editor .cm-content { padding: 0; }
 .kp-sheet .cm-editor .cm-line { padding-inline: 0; }
-/* the name at the top: "Lists", or the open list's, which is the way back to all of them */
+/* the name at the top: "Notes", or the open list's, which is the way back to all of them */
 .kp-head { all: unset; box-sizing: border-box; position: absolute; left: 0; right: 0; top: 0; display: flex; padding: var(--kp-py) calc(var(--kp-px) + 30px) 2px var(--kp-px); cursor: default; pointer-events: none;
   font: 600 calc(var(--size) * 1.12)/var(--L) var(--text); color: var(--ink); background: linear-gradient(var(--kp-bg) calc(100% - 2px), transparent); border-radius: inherit; }
 .kp-head b { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; margin-left: -8px; padding: 0 8px; border-radius: 7px; font-weight: inherit; pointer-events: auto; }
@@ -112,13 +112,16 @@ html[data-style="upland"] #bar .kp-word[aria-expanded=true] { color: var(--sunA)
 /* vim's ":" line lies over the bar in all styles but Modern: the word would look out from behind it */
 html:not([data-style="modern"]) #bar.vim-line .kp-word { visibility: hidden; }
 /* a small window has no room for everything: first the word count gives way to a passing message; smaller still, the count
-   gives way to "Lists" for good, and a passing message has the bar to itself */
-@media (max-width: 900px) { #bar:has(#toast.now) #status.count { display: none; } }
+   gives way to "Notes" for good, and a passing message has the bar to itself */
+@media (max-width: 900px) {
+  #bar:has(#toast.now) #status.count { display: none; }
+  #bar #toast { padding-right: 4px; }
+}
 @media (max-width: 560px) {
-  #bar { gap: 10px; }
+  #bar { gap: 7px; }
   #bar #mode { letter-spacing: 0; }
-  #bar .kp-word { margin-left: 14px; }
-  #bar #mode:empty + .kp-word { margin: 0 94px 0 -94px; }
+  #bar .kp-word { margin-left: 17px; }
+  #bar #mode:empty + .kp-word { margin: 0 91px 0 -91px; }
   #bar #toast { padding: 0; }
   #bar #status.count { display: none; }
   #bar .right { margin-left: auto; }

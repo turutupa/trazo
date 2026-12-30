@@ -71,9 +71,9 @@ export function createSlash(ctx) {
     { key: "memory", group: "Diary", label: "Memory", hint: "[!memory]", run: insertMemory, cmd: "memory", try: "a link to a past day",
       icon: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/>',
       words: "link day past remember callout", say: "Links to a past day. Pick the day next.", suggest: "yesterday ago before then" },
-    { key: "note", group: "Diary", label: "Note under the date", hint: "~", insert: "~ ", cmd: "note", try: "a line under the date",
+    { key: "note", group: "Diary", label: "Line under the date", hint: "~", insert: "~ ", cmd: "note", try: "a line under the date",
       icon: '<path d="M5 19h14"/><path d="M7 15l9-9 2 2-9 9H7z"/>',
-      words: "place meta where", say: "A small line under the date: place, weather.", suggest: "weather rain sun city travel train trip home" },
+      words: "note place meta where", say: "A small line under the date: place, weather.", suggest: "weather rain sun city travel train trip home" },
     { key: "ask", group: "Diary", label: "Ask me a question", hint: "?", run: ctx.askFromSlash, isNew: true, cmd: "ask", try: "a question to write about",
       icon: '<path d="M9 9.2a3 3 0 1 1 4.3 2.7c-.9.5-1.3 1-1.3 2.1"/><path d="M12 17.2h.01"/><circle cx="12" cy="12" r="9"/>',
       words: "prompt idea stuck help follow", aliases: ["question"], say: "One question about what you wrote, now." },
@@ -107,9 +107,9 @@ export function createSlash(ctx) {
       icon: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
       words: "lock secret hide callout", say: "The local AI never reads this day." },
     // Kept (src/kept.js): the line (or the words selected) goes to a list there, with a link back; the day stays as it is
-    { key: "keep", group: "This day", label: "Keep this", hint: "to a list", run: ctx.keepFromSlash, isNew: true, cmd: "keep", try: "a line kept in a list",
+    { key: "keep", group: "This day", label: "Keep this", hint: "to a note", run: ctx.keepFromSlash, isNew: true, cmd: "keep", try: "a line kept in a note",
       icon: '<path d="M7 4.5h10v15l-5-3.5-5 3.5z"/>',
-      words: "kept list lists save bookmark remember", say: "Keeps this line in one of your lists." },
+      words: "kept note notes list lists save bookmark remember", say: "Keeps this line in one of your notes." },
   ];
   // Kept's own page has only the pieces for writing lists: nothing of a day's
   const NOT_IN_KEPT = new Set(["feel", "memory", "note", "ask", "photo", "entry", "private", "keep"]);

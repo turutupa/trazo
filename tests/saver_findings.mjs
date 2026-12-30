@@ -16,7 +16,7 @@ const SHOP = "# Shop\n- tea\n- milk\n", THREE = "One line of the morning.\nTwo s
 let app, B, T, made = 0;
 setTimeout(() => { console.error("the page did not answer in time"); console.log(JSON.stringify(out)); cleanup(); process.exit(1); }, 1000 * (process.env.TRAZO_PAGE_SECONDS || 900));
 
-// a diary of its own, its server, the proxy before it, and the page opened through it (Lists opened when asked; `before`
+// a diary of its own, its server, the proxy before it, and the page opened through it (Notes opened when asked; `before`
 // is given the diary and its server, before the page opens)
 async function fresh(mode, { today = "Tea", kept = SHOP, lists = false, before = null, home } = {}) {
   const diary = makeDiary(path.join(TMP, `diary-${++made}`), today, kept);
@@ -24,7 +24,7 @@ async function fresh(mode, { today = "Tea", kept = SHOP, lists = false, before =
   if (before) await before(diary, srv);
   T.toasts.length = 0;
   await T.open(px.address, mode);
-  if (lists && !(await T.lists())) throw new Error("Lists did not open");
+  if (lists && !(await T.lists())) throw new Error("Notes did not open");
   return { diary, srv, px, mode };
 }
 async function done(c) { await T.close(); await c.px.close(); await c.srv.stop(); }
@@ -46,7 +46,7 @@ async function undo(mode, which) {
   await T.run((w) => (w === "day" ? dayV() : keptV()).focus(), which);
   if (mode === "vim") { await T.normal(); await T.press("u"); } else await T.press("<C-z>");
 }
-// a line written after the last line of Lists with words (vim o; plain End and Enter, which carries a list's "- " on)
+// a line written after the last line of Notes with words (vim o; plain End and Enter, which carries a list's "- " on)
 async function keptAfterLast(mode, vimKeys, plainKeys) {
   await T.run(() => { const L = keptText().split("\n"); let n = L.length; while (n > 1 && !L[n - 1].trim()) n--; return cursorTo("kept", n, true); });
   if (mode === "vim") { await T.normal(); await T.press(vimKeys); } else await T.press(plainKeys);
@@ -116,8 +116,8 @@ try {
       return [ok, { deleted, undone, page, file, toast, writes: states(px) }];
     });
 
-    // 2. Lists brings back a deletion that was refused and undone. "- tea" deleted, its save refused (500, the file
-    // unchanged); undone, and the window closed at once (within 0.7 s); Lists opened again with the server working.
+    // 2. Notes brings back a deletion that was refused and undone. "- tea" deleted, its save refused (500, the file
+    // unchanged); undone, and the window closed at once (within 0.7 s); Notes opened again with the server working.
     await check(`2-refused-deletion-undone ${mode}`, async () => {
       const c = await fresh(mode, { lists: true }), { px } = c;
       px.next("kept", "refuse");
@@ -142,7 +142,7 @@ try {
       const c = await fresh(mode, { kept: "# Home\n- milk", lists: true }), { px } = c;
       const want = "# Home\n- milk\n\n# Work\n- file\n- call";
       px.next("kept", "drop");
-      await T.press(mode === "vim" ? "oWork<CR>file<Esc>" : "oWork<CR>file");        // (New list, its name, its first point)
+      await T.press(mode === "vim" ? "oWork<CR>file<Esc>" : "oWork<CR>file");        // (New note, its name, its first point)
       const typed = await T.run(() => keptText());
       const lost = await until(() => px.log.some((e) => e.state === "lost"), 2500);
       const onDisk = readKept(c.diary);
@@ -154,7 +154,7 @@ try {
       return [lost && typed === "# Home\n- milk\n\n# Work\n- file" && shown === want && page === want && file === want, { typed, onDisk, shown, page, file, writes: states(px) }];
     });
 
-    // 4. Hiding Lists during a slow save defeats undo. "- tea" deleted, its save held before the server; the window hidden
+    // 4. Hiding Notes during a slow save defeats undo. "- tea" deleted, its save held before the server; the window hidden
     // (another save goes, held too); that other save let through first (tea deleted on disk); back, undone; then the first
     // save let through (refused, 409, and joined).
     await check(`4-hidden-slow-save-undo ${mode}`, async () => {
@@ -178,7 +178,7 @@ try {
     });
 
     // 5. An edit elsewhere defeats the recovery of an undo. "- tea" deleted, the server writes the deletion, its answer
-    // late; undone, and the window closed; meanwhile "- bread" added to kept.md by another editor; Lists opened again.
+    // late; undone, and the window closed; meanwhile "- bread" added to kept.md by another editor; Notes opened again.
     await check(`5-outside-edit-and-undo ${mode}`, async () => {
       const c = await fresh(mode, { lists: true }), { px } = c, file0 = path.join(c.diary, "kept.md");
       px.next("kept", "answer");
@@ -299,7 +299,7 @@ try {
       await done(c);
       return [first && undone === THREE && page === THREE && file === THREE, { undone, page, file, writes: states(px) }];
     });
-    // run WORSE 1: Lists, dd, the save written but its answer lost, u: the line must come back on disk too
+    // run WORSE 1: Notes, dd, the save written but its answer lost, u: the line must come back on disk too
     await check(`run-w1a-lost-answer-dd-u ${mode}`, async () => {
       const c = await fresh(mode, { lists: true }), { px } = c;
       px.next("kept", "drop");
@@ -328,7 +328,7 @@ try {
       await done(c);
       return [lost && shown === want && page === want && file === want, { shown, page, file, writes: states(px) }];
     });
-    // run WORSE 2: Lists, "- bread" written (its save held, to be refused); dd on "- tea"; the window hidden (that save is
+    // run WORSE 2: Notes, "- bread" written (its save held, to be refused); dd on "- tea"; the window hidden (that save is
     // written); back, u; the held save refused: the retry is joined. Tea and bread both stay
     await check(`run-w2-refused-save-hidden-save-written ${mode}`, async () => {
       const c = await fresh(mode, { lists: true }), { px } = c, want = SHOP + "- bread\n";
@@ -347,7 +347,7 @@ try {
       await done(c);
       return [held && hidden && undone === want && page === want && file === want, { undone, page, file, writes: states(px) }];
     });
-    // run WORSE 3: Lists, coming back to the window reads the file again, and that answer is slow (2.5 s); a point written
+    // run WORSE 3: Notes, coming back to the window reads the file again, and that answer is slow (2.5 s); a point written
     // and saved meanwhile: the old answer must not take it off the page
     await check(`run-w3-slow-reading-on-coming-back ${mode}`, async () => {
       const c = await fresh(mode, { lists: true }), { px } = c, want = SHOP + "- bread\n";
@@ -483,7 +483,7 @@ try {
         { deleted, undone, writesWhileKilled: sentAfter - sentBefore, before, page, file, writes: states(px) }];
     });
 
-    // 4. Lists' first reading names another diary. Diary A with today's "Private appointment", Lists never opened; the
+    // 4. Notes' first reading names another diary. Diary A with today's "Private appointment", Notes never opened; the
     // server started again at the same address on diary B (no kept.md); "Keep this" on A's line (vim Ctrl+Shift+K;
     // plain, "/keep" from the slash menu on the line under it, which keeps the line above). B gets no kept.md, A's is
     // as it was.

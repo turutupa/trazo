@@ -44,11 +44,13 @@ const moving = (all) => all.flatMap((n) => n.getAnimations({ subtree: true })).f
 
 // the heart stands in the middle of the bar; where the words at the right reach that far it stands to the left of them (in
 // steps of 24 px, so that a word more in the count does not move it), and where there is no room at all it is away.
-// (The room begins a gap after "Lists": 8 px more keep it 24 px from that word, and it still fits a window of 760 px.)
+// (The room begins a gap after "Notes": 4 px more keep it 20 px from that word. Where a whole step would bring it nearer than
+// that but there is still room, it stands right there, as in a window of 760 px.)
 function heartPlace(heart, bar) {
   const gap = document.getElementById("toast"), place = () => {
-    const g = gap.getBoundingClientRect(), b = bar.getBoundingClientRect(), mid = b.x + b.width / 2, off = Math.min(0, Math.floor((g.right - 12 - 75 - mid) / 24) * 24);
-    heart.hidden = mid + off - 75 < g.left + 8; heart.style.marginLeft = off - 75 + "px";
+    const g = gap.getBoundingClientRect(), b = bar.getBoundingClientRect(), mid = b.x + b.width / 2, near = g.left + 4 + 75 - mid, far = g.right - 8 - 75 - mid;
+    const off = Math.min(0, Math.max(near, Math.floor(far / 24) * 24));
+    heart.hidden = off < near || off > far; heart.style.marginLeft = off - 75 + "px";
   }, seen = new ResizeObserver(place);
   seen.observe(gap); place(); return seen;
 }

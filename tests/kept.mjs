@@ -144,7 +144,7 @@ try {
   await check("closed", async () => {
     const seen = await A.run(() => [!document.querySelector(".kp-sheet .cm-editor"), !__req.some((r) => r.includes("/api/kept")),
       document.querySelector("#bar .kp-word").textContent, getComputedStyle(document.querySelector("#bar .kp-word")).opacity, document.querySelector(".kp-word").getAttribute("aria-expanded"), document.querySelector(".kp-word").hasAttribute("title")]);
-    return [seen[0] && seen[1] && seen[2] === "Lists" && seen[3] === "1" && seen[4] === "false" && !seen[5], ...seen];
+    return [seen[0] && seen[1] && seen[2] === "Notes" && seen[3] === "1" && seen[4] === "false" && !seen[5], ...seen];
   });
   await check("not-counted", async () => {
     const before = await A.run(() => document.querySelector("#status").textContent);
@@ -234,7 +234,7 @@ try {
     await A.press("k"); await wait(100); seen.push(await A.run(() => document.activeElement.className));
     await A.press("<CR>"); await wait(100); seen.push([await on(), await A.run(() => at())]);
     await A.press("<Up>l"); await wait(200); seen.push(await A.run(() => curLine()));
-    const ok = seen[0].join() === "Quotes 1,Films to see 2,For the cottage 2,New list" && seen[1].join() === "kept,all,0,kp-all" && seen[2] === "For the cottage" && seen[3] === "New list" && seen[4] === "Quotes"
+    const ok = seen[0].join() === "Quotes 1,Films to see 2,For the cottage 2,New note" && seen[1].join() === "kept,all,0,kp-all" && seen[2] === "For the cottage" && seen[3] === "New note" && seen[4] === "Quotes"
       && seen[5].slice(0, 2).join() === "kept,one" && seen[5][2].startsWith("- Oil for the hinge") && seen[5][3] === "For the cottage" && seen[6] === "kp-head" && seen[7].join() === "For the cottage,all" && seen[8] === "- [ ] Paterson";
     return [ok, ...seen];
   });
@@ -284,7 +284,7 @@ try {
     const menu = await A.run(() => [document.querySelector(".kp-pop.on p")?.textContent, [...document.querySelectorAll(".kp-pop.on [data-i]")].map((n) => n.textContent)]);
     await A.press("<CR>"); await wait(1000);
     const disk = await onDisk(), re = new RegExp(`^- .*It was the right blue all along\\.\\n- The house is quiet\\. \\[\\d+ \\w+\\]\\(${dates.today}\\.md\\)$`, "m");
-    return [menu[0] === "Keep in" && menu[1].join() === "Quotes,Films to see,For the cottage,New list" && re.test(disk) && (await A.run(() => where())) === dates.today, menu, disk.split("\n").slice(0, 5)];
+    return [menu[0] === "Keep in" && menu[1].join() === "Quotes,Films to see,For the cottage,New note" && re.test(disk) && (await A.run(() => where())) === dates.today, menu, disk.split("\n").slice(0, 5)];
   });
   await check("keep-words", async () => {
     await A.run(() => { const v = dayV(); v.focus(); v.dispatch({ selection: { anchor: v.state.doc.toString().indexOf("quiet") } }); });
@@ -474,7 +474,7 @@ try {
     const disk = await onDisk();
     return [n > 0 && /^# Twin\n- one\n\n# Twin\n- two\n- The house is quiet\. \[/m.test(disk), items, disk.split("\n").slice(-6)];
   });
-  // a new list waiting for its name is none yet: the head says "Lists", nothing is written, and Escape lets it go
+  // a new list waiting for its name is none yet: the head says "Notes", nothing is written, and Escape lets it go
   await check("new-head", async () => {
     await A.press("<C-k>"); await A.until(() => isOpen() && where() === "kept"); await wait(300);
     const was = await A.run(() => keptText()), file = await onDisk();
@@ -482,9 +482,9 @@ try {
     const seen = await A.run(() => [document.querySelector(".kp-head span").textContent, document.activeElement.value, document.querySelector("#mode").textContent]), mid = await onDisk();
     await A.press("<Esc>"); await wait(1000);
     const after = await A.run(() => [keptText(), document.querySelector("#mode").textContent, isOpen()]);
-    return [seen.join() === "Lists,Bir,INSERT" && after[0] === was && after[1] === "NORMAL" && after[2] && mid === file && (await onDisk()) === file, seen, after.slice(1)];
+    return [seen.join() === "Notes,Bir,INSERT" && after[0] === was && after[1] === "NORMAL" && after[2] && mid === file && (await onDisk()) === file, seen, after.slice(1)];
   });
-  // ---- round 2. Lists opened afresh (fresh: with nothing put aside by an earlier check), and a line written at its end
+  // ---- round 2. Notes opened afresh (fresh: with nothing put aside by an earlier check), and a line written at its end
   const lists = async (mode, fresh = true) => {
     await A.load(mode); if (fresh) await A.run(() => asideClear());
     await A.inDay(); if (mode === "vim") await A.press("<Esc>");
@@ -548,7 +548,7 @@ try {
     await A.run(() => asideClear());
     return [!disk.includes("Juliet") && !here.includes("Juliet") && left === JSON.stringify(entry) && /^[0-9a-f]{12}$/.test(k.diary || ""), k.diary, left];
   });
-  // Lists asked for, then given up before it is read (Ctrl+L, Ctrl+K again, a click in the day): it does not open, and
+  // Notes asked for, then given up before it is read (Ctrl+L, Ctrl+K again, a click in the day): it does not open, and
   // what is typed goes to the day (code 12)
   await check("give-up-opening", async () => {
     const seen = [];

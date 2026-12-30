@@ -74,6 +74,7 @@ class Page(unittest.TestCase):
     def test_settings_fit_a_narrow_window(self): self.check("narrow-settings")
     def test_what_gives_way_in_a_small_window(self): self.check("small-window")
     def test_its_tooltip_names_the_key(self): self.check("tip")
+    def test_questions_off_opens_the_ai_settings(self): self.check("questions-off")
     def test_open_browse_and_close_by_mouse(self): self.check("browse")
     def test_its_words_end_above_uplands_view(self): self.check("above-the-view")
     def test_the_lines_begin_clear_under_the_name(self): self.check("one-name")

@@ -1,9 +1,9 @@
 """Keys, focus and moving through the diary, in the page itself: a headless browser (tests/timeline.mjs, the timeline's
 driver) works a throwaway copy of the app with a made-up diary of 200 days. Where the focus goes back to after Settings
-over Lists, the older days loading while the cursor waits for them, vim's day commands in Lists, the mode's word at the
-foot beside "Lists" in every style and size, a tag page's dates, Ctrl+D across days not loaded yet and out of a table,
+over Notes, the older days loading while the cursor waits for them, vim's day commands in Notes, the mode's word at the
+foot beside "Notes" in every style and size, a tag page's dates, Ctrl+D across days not loaded yet and out of a table,
 Emacs' Ctrl+H, and "- " typed into a point already begun. Then (review 2) a day's undo while its save is slow, a refused
-save as the window is left, a space after a mark written before, ]D in a table in Lists, a new day at midnight that has
+save as the window is left, a space after a mark written before, ]D in a table in Notes, a new day at midnight that has
 words already, a tag page's far day while it loads, k again and again while older days load, Emacs' Ctrl+H in a cell.
 Skipped where node, its packages or a browser are missing (as test_writing.py); TRAZO_TEST_PORT names the server's
 port (a free one otherwise).
@@ -27,7 +27,7 @@ from test_writing import ESBUILD, ROOT, browser
 TODAY = date.today().isoformat()
 TEXT = "@ 21:40\nOn {d} the river was high.\n\nA second paragraph, long enough to take a few lines on the page, so that the cards have some height as real days do.\n"
 TABLE = "Before the table.\n\n| Fruit | Count |\n| --- | --- |\n| pears | 2 |\n| plums | 3 |\n\nAfter the table.\n"
-KEPT = "# Books\n- Dune\n- Emma\n- Ulysses\n- Walden\n"      # (one list, which Enter opens; a word for each run that writes in Lists)
+KEPT = "# Books\n- Dune\n- Emma\n- Ulysses\n- Walden\n"      # (one list, which Enter opens; a word for each run that writes in Notes)
 STYLES = ("terminal", "modern", "almanac", "upland", "loom")
 WIDTHS = (420, 760, 980, 1300)
 DT = "document.documentElement.hasAttribute('data-dt')"
@@ -36,8 +36,8 @@ OPEN = "!!document.querySelector('.kp-sheet.on') && !!document.activeElement?.cl
 WHERE = "(document.activeElement?.closest?.('.kp-sheet') ? 'lists' : onDay() || 'none')"
 INTO = {"keys": "<CR>", "after": 200}         # (from all lists into the first)
 DISK = "fetch('/api/kept').then((r) => r.json()).then((r) => r.text)"
-# the mode's word at the foot and "Lists" beside it: [the mode, where its letters end, where "Lists" starts and ends, whether
-# "Lists" is seen, where the right side of the bar starts]
+# the mode's word at the foot and "Notes" beside it: [the mode, where its letters end, where "Notes" starts and ends, whether
+# "Notes" is seen, where the right side of the bar starts]
 FOOT = ("(() => { const m = document.querySelector('#mode'), w = document.querySelector('#bar .kp-word'), r = document.createRange(); "
         "r.selectNodeContents(m); const t = m.textContent ? r.getBoundingClientRect().right : m.getBoundingClientRect().left, b = w.getBoundingClientRect(); "
         "return [m.textContent, t, b.left, b.right, b.width > 0 && getComputedStyle(w).visibility !== 'hidden' && getComputedStyle(w).display !== 'none', "
@@ -138,11 +138,11 @@ class Keys(unittest.TestCase):
             runs.append((name, {"address": cls.address, "keys": keys, "steps": start + steps, **more}))
 
         def at(word, k=2, end=False):
-            """The cursor in Lists k letters into a word, or at the end of its line; gives where it is."""
+            """The cursor in Notes k letters into a word, or at the end of its line; gives where it is."""
             pos = f"(s => (s + '\\n').indexOf('\\n', s.indexOf('{word}')))(v.state.doc.toString())" if end else f"v.state.doc.toString().indexOf('{word}') + {k}"
             return f"(v => (v.focus(), v.dispatch({{ selection: {{ anchor: {pos} }} }}), v.state.selection.main.head))({KV})"
         dune = at("Dune")
-        # Settings opened and closed while writing in Lists: the cursor comes back to Lists, where it was
+        # Settings opened and closed while writing in Notes: the cursor comes back to Notes, where it was
         run("settings over lists", "plain", [
             {"js": "put(list.at(-1), true)"}, {"keys": "<C-k>"}, {"until": OPEN, "name": "opened"}, INTO, {"js": dune, "name": "at"},
             {"keys": "<C-,>", "after": 600}, {"js": "document.querySelector('#settings').open", "name": "settings"},
@@ -157,13 +157,13 @@ class Keys(unittest.TestCase):
             {"js": "window.first = shownDays()[0]; put(first, false)"}, {"keys": "<Esc>k", "after": 300},
             {"js": "[onDay(), first]", "name": "waiting"}, {"release": True, "name": "held"},
             {"until": "onDay() === list[list.indexOf(first) - 1]", "ms": 5000, "name": "moved"}])
-        # vim's day commands in Lists: :w saves at once, ]d [d ]D and g? leave the cursor in Lists
+        # vim's day commands in Notes: :w saves at once, ]d [d ]D and g? leave the cursor in Notes
         run("vim in lists", "vim", [
             {"js": "put(list.at(-1), true)"}, {"keys": "<Esc><C-k>"}, {"until": OPEN, "name": "opened"}, INTO,
             {"js": at("Emma")}, {"keys": "x", "after": 30}, {"js": f"[{KV}.state.doc.toString(), document.querySelector('#mode').textContent]", "name": "x"},
             {"keys": ":w<CR>", "after": 150}, {"js": DISK, "name": "saved"},
             *[s for k in ("]d", "[d", "]D", "g?") for s in ({"keys": k, "after": 500}, {"js": f"[{WHERE}, !!document.querySelector('.kp-sheet.on')]", "name": k})]])
-        # the mode's word at the foot in each style and size: it ends before "Lists", which stays where it is
+        # the mode's word at the foot in each style and size: it ends before "Notes", which stays where it is
         for style in STYLES:
             for w in WIDTHS:
                 steps = [{"js": "put(list.at(-1), true)"}]
@@ -192,12 +192,12 @@ class Keys(unittest.TestCase):
             {"hold": r"/api/days\?"}, {"js": "window.S = seamNow(); put(S.after, true); S", "name": "seam"},
             {"keys": "<Esc><C-d>", "after": 400}, {"js": "onDay()", "name": "at key"}, {"release": True, "name": "held"},
             {"until": "onDay() === list[list.indexOf(S.after) + 1]", "ms": 5000, "name": "next"}, {"js": "onDay()", "name": "on"}])
-        # Emacs: Ctrl+H deletes backwards, in a day and in Lists
+        # Emacs: Ctrl+H deletes backwards, in a day and in Notes
         run("emacs ctrl-h", "emacs", [
             {"js": "put(list.at(-1), true)"}, {"keys": " abc<C-h>", "after": 200}, {"js": f"textOf('{TODAY}')", "name": "day"},
             {"js": "document.querySelector('#bar .kp-word').click(), 1"}, {"until": OPEN}, INTO,
             {"js": at("Ulysses", end=True)}, {"keys": "abc<C-h>", "after": 200}, {"js": f"{KV}.state.doc.toString()", "name": "lists"}])
-        # "- [ ] " typed into a point Enter has just begun is a task, in a day and in Lists
+        # "- [ ] " typed into a point Enter has just begun is a task, in a day and in Notes
         run("mark typed", "plain", [
             {"js": "put(list.at(-1), true)"}, {"keys": "<CR>- one<CR>- [ ] kettle", "after": 200}, {"js": f"textOf('{TODAY}')", "name": "day"},
             {"keys": "<C-k>"}, {"until": OPEN}, INTO,
@@ -225,10 +225,10 @@ class Keys(unittest.TestCase):
             run(f"refused on leaving {keys}", keys, [
                 {"js": f"put('{d}', true)"}, {"js": REFUSE}, {"keys": write, "after": 100},
                 {"js": "(dispatchEvent(new Event('blur')), 1)"}, {"wait": 4500}, {"js": disk(d), "name": "after"}])
-        # A space after a mark written before (not one Enter has just begun) is only a space, in a day and in Lists; in a
+        # A space after a mark written before (not one Enter has just begun) is only a space, in a day and in Notes; in a
         # point Enter has just begun "- " is the point's mark, "[ ] " in a task one task
         marks = ("- [x] -", "- [ ] -", "- -")
-        # (in Lists the space is typed from normal mode, as a list opens)
+        # (in Notes the space is typed from normal mode, as a list opens)
         for keys, space, there in (("plain", " ", " "), ("vim", "<Esc>A <Esc>", "A <Esc>")):
             steps = [{"js": "put(list.at(-1), true)"}]
             for m in marks:
@@ -242,7 +242,7 @@ class Keys(unittest.TestCase):
                 steps += [{"js": add_line(KV, m)}, {"keys": there, "after": 100}]
             steps += [{"js": f"{KV}.state.doc.toString()", "name": "lists"}]
             run(f"marks written before {keys}", keys, steps)
-        # vim ]D in a table in Lists over the page: the cursor stays in Lists, and the dd after it deletes there, not in today
+        # vim ]D in a table in Notes over the page: the cursor stays in Notes, and the dd after it deletes there, not in today
         run("table in lists", "vim", [
             {"js": "put(list.at(-1), true)"}, {"js": f"textOf('{TODAY}')", "name": "today"}, {"keys": "<Esc><C-k>"}, {"until": OPEN, "name": "opened"}, INTO,
             {"js": f"(v => {{ v.dispatch({{ changes: {{ from: v.state.doc.length, insert: {json.dumps(SHOPPING)} }} }}); v.focus(); "
@@ -338,7 +338,7 @@ class Keys(unittest.TestCase):
                         self.assertLessEqual(end, left - 6, (mode, end, left))     # never touching
                         self.assertLessEqual(right, edge, mode)
                         lefts.append(left)
-                    self.assertLess(max(lefts) - min(lefts), .5, lefts)          # "Lists" does not hop
+                    self.assertLess(max(lefts) - min(lefts), .5, lefts)          # "Notes" does not hop
 
     def test_a_tag_pages_dates_are_seen(self):
         got = self.got["tag page"]

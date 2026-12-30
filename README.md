@@ -62,7 +62,7 @@ The fields go by like someone turning pages too fast.
 is a complete day, readable in any editor.
 
 - **Several entries a day**, each on its own card with its time.
-- **Lists** (`Ctrl+K`) for what stays: films to see, quotes, things for the house. Keep a line of any day in one.
+- **Notes** (`Ctrl+K`) for what stays: films to see, quotes, things for the house. Keep a line of any day in one.
 - **Any day, quickly.** `Ctrl+G` opens the whole diary as a line of months. Type `14 mar 2025` and you are there.
 - **Tags.** Click `#walks` to see only the days that mention it.
 - **Your type.** Eight fonts come with it, or use any font on your computer, down to weight, spacing and page width.
@@ -75,7 +75,7 @@ and a cursor of your choice, or **Emacs** movement and editing.
 | Key | Does |
 |---|---|
 | `/` at a line start | the menu of everything you can add |
-| `Ctrl+K` | Lists |
+| `Ctrl+K` | Notes |
 | `Ctrl+G` | go to any day |
 | `Ctrl+B`, `Ctrl+I` | bold, italic (in vim: while inserting or selecting) |
 | `Ctrl+,` | Settings |
@@ -126,7 +126,7 @@ flowchart LR
 
 | Where | What |
 |---|---|
-| `src/` | the page: the editor, the looks, Lists, the dates |
+| `src/` | the page: the editor, the looks, Notes, the dates |
 | `static/` | what the browser gets: styles, fonts, sounds |
 | `server.py`, `ai_engine.py` | saving and reading days; the local model |
 | `desktop/` | the Windows app |

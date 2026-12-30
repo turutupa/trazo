@@ -1,4 +1,4 @@
-// Saving, for a day and for Lists alike: one saver for each file. Nothing of the page is in here (tests/saver.mjs runs
+// Saving, for a day and for Notes alike: one saver for each file. Nothing of the page is in here (tests/saver.mjs runs
 // it in node, with the server's own functions and a made-up clock and network).
 //
 // The rules, all of them:
@@ -14,7 +14,7 @@
 //     for another: the numbers put them in order.
 //  5. Leaving the window (hidden, closed, out of focus) asks rule 3 too, at once; the write gets its number like any
 //     other, and may outlive the window. A write on its way that may not is sent again as one that may.
-//  6. Lists: a write names the version of the file it is based on. When the file is another, the server answers with
+//  6. Notes: a write names the version of the file it is based on. When the file is another, the server answers with
 //     what is there. If that is the confirmed text or a text this window sent, it is taken as confirmed and nothing is
 //     joined; only a file that is neither is joined with the text shown (merge), from the one of those texts it was
 //     written from (meet).
@@ -127,7 +127,7 @@ export function asideDays(store, diary) {
 // o: name (the file: "kept", "day/2026-12-29"), text() (the text shown), put(text, { seq, base, diary, leaving }) (one
 // write; resolves to { ok, version } | { conflict: { text, version } } | { overtaken: n } | { refused: true, unwritten:
 // whether the answer says that nothing was written }, or rejects when no answer came), merge(base, mine, theirs),
-// show(text) (a joined text goes into the editor), get() (Lists: the file as it is now, { text, version }), numbers (see
+// show(text) (a joined text goes into the editor), get() (Notes: the file as it is now, { text, version }), numbers (see
 // above), diary() (which diary the page shows), store ({ getItem, setItem, removeItem }: the browser's storage), clock
 // ({ set(f, ms), clear(id) }), on(what, more) (for the page's words: "saving", "saved", "failed" { aside: whether a copy
 // could be put aside }), id (this window).
@@ -248,7 +248,7 @@ export function saver(o) {
         if (w === newest) return w.state === "ok";
       }
     },
-    // Lists, back in the window: what was written to the file meanwhile is read in, when nothing here waits
+    // Notes, back in the window: what was written to the file meanwhile is read in, when nothing here waits
     async refresh() {
       if (!o.get || !settled()) return;
       const was = confirmed, sent = newest;

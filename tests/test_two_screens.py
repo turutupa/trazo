@@ -1,4 +1,4 @@
-"""Lists' two screens, all lists and one of them, in the real page (tests/two_screens.mjs): the way to a list's name and
+"""Notes' two screens, all lists and one of them, in the real page (tests/two_screens.mjs): the way to a list's name and
 back, lists sorted, renamed, deleted and brought back, and that no word is lost on the way: words not saved yet, two
 windows, what stands in no list, and pages of the version before. Skipped where node, its packages or a browser are missing.
 python3 -B -m unittest discover -s tests -p test_two_screens.py"""

@@ -442,7 +442,7 @@ def write_kept(text: str, base: str, seq: int | None = None) -> tuple[bool | Non
 
 
 def put_kept(req) -> tuple[int, dict]:
-    """The Lists' write as the page sends it, {text, base, seq, diary}: (status, answer). 200 {version} when saved; 409
+    """The Notes' write as the page sends it, {text, base, seq, diary}: (status, answer). 200 {version} when saved; 409
     {text, version} (what is on disk) when it was based on another page; 409 {overtaken} when a newer write arrived
     before it; 412 for another diary's; 400 for anything else."""
     try:
