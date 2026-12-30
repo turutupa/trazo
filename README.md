@@ -36,16 +36,16 @@ Each one is a place to write in, not only a set of colours. All five come in lig
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/pictures/upland-dark.png" alt="Upland in the dark: hills under an evening sky, with a lit hut"><br><b>Upland</b><br>Open sky over hills that follow the seasons. After sunset there is a light in the hut.</td>
-<td width="50%" valign="top"><img src="docs/pictures/almanac-dark.png" alt="Almanac in the dark: an engraved frame of months around a night sky"><br><b>Almanac</b><br>An engraved plate with the year around its edge, and beside each date the moon as it stood that day.</td>
+<td width="50%" valign="top"><img src="docs/pictures/upland-dark.webp" alt="Upland in the dark: hills under an evening sky, with a lit hut"><br><b>Upland</b><br>Open sky over hills that follow the seasons. After sunset there is a light in the hut.</td>
+<td width="50%" valign="top"><img src="docs/pictures/almanac-dark.webp" alt="Almanac in the dark: an engraved frame of months around a night sky"><br><b>Almanac</b><br>An engraved plate with the year around its edge, and beside each date the moon as it stood that day.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/pictures/terminal-dark.png" alt="Terminal: amber words on a curved glass screen"><br><b>Terminal</b><br>A warm glass tube in amber, copper, cream or green, with the sound of real keyboards if you want it.</td>
-<td width="50%" valign="top"><img src="docs/pictures/loom-light.png" alt="Loom in the light: words on undyed cloth, with a woven figure by each date"><br><b>Loom</b><br>One long piece of cloth, with a dyed figure woven in for every date. Sunlight, a draught or rain on the window can pass over it.</td>
+<td width="50%" valign="top"><img src="docs/pictures/terminal-dark.webp" alt="Terminal: green words on a curved glass screen"><br><b>Terminal</b><br>A curved glass tube in green, amber, copper or cream, with the sound of real keyboards if you want it.</td>
+<td width="50%" valign="top"><img src="docs/pictures/loom-light.webp" alt="Loom in the light: words on undyed cloth, with a woven figure by each date"><br><b>Loom</b><br>One long piece of cloth, with a dyed figure woven in for every date. Sunlight, a draught or rain on the window can pass over it.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/pictures/modern-light.png" alt="Modern in the light: white paper cards"><br><b>Modern</b><br>Paper cards, and nothing else.</td>
-<td width="50%" valign="top"><img src="docs/pictures/modern-dark.png" alt="Modern in the dark"><br><b>Modern</b>, in the evening.</td>
+<td width="50%" valign="top"><img src="docs/pictures/modern-light.webp" alt="Modern in the light: white paper cards"><br><b>Modern</b><br>Paper cards, and nothing else.</td>
+<td width="50%" valign="top"><img src="docs/pictures/modern-dark.webp" alt="Modern in the dark"><br><b>Modern</b>, in the evening.</td>
 </tr>
 </table>
 
