@@ -52,7 +52,13 @@ are still letters tomorrow). In vim, the first `u` after such an insert gives th
 away. The cursor leans a little when the next letter will be italic, and is a little heavier when it will be bold. What
 you copy is markdown, and markdown you paste is shown as what it means, except in code and in tables. A line you do not
 touch is saved exactly as it was written, `_so_` or `*so*`. If you would rather see the marks around the words your cursor
-is in, set "Show marks" to "Near the cursor".
+is in, set "Show marks" to "Near the cursor". There too a sign with a `\` before it is a plain letter, and the `\` shows.
+
+Some signs stay as they are typed. In code, between two backticks or between two lines of ```` ``` ````, every sign is a
+letter, also while the code is still being written. `Ctrl+B` styles your words and leaves what stands before them (`#`, `-`,
+a time, `> [!private]`) alone. And when bold words come to the start of a line because you split or joined it, and would then
+read as a time or a title, their marks come back, so that they stay words. A line of more than 20,000 letters shows its marks
+as they are in the file.
 
 **Photos.** Paste a picture (Ctrl+V) or drag one onto a day: a line shows where it will land, and it goes in on its
 own line with the caret in its caption. The file is copied next to the day's file, in a folder named after the day
