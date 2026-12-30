@@ -158,8 +158,11 @@ function onPurpose(state, from, to) {
   if (inNormal(vimAsked()) && (pressed || !vim.visualMode)) return vim.visualMode ? /^[dx.]$/.test(pressed) || (/^[DX]$/.test(pressed) && byLines) : /^[d.]$/.test(pressed) && last?.operator === "delete" && last.motion === "expandToLine";
   return (chosen || globalThis.event?.type !== "keydown") && !main.empty && [...linesOf(state.doc, from, to)].every((l) => !PRIVATE.test(l.text) || (main.from <= l.from && main.to >= l.to));
 }
-// (whole lines end where the next one starts, and that one is not touched)
-const lastOf = (doc, from, to) => (to > from && from === doc.lineAt(from).from && to === doc.lineAt(to).from ? to - 1 : to);
+// Whole lines go with the line end after them or, at the end of the day, the one before: the line on its other side is not touched
+function wholeLines(doc, from, to) {
+  const a = doc.lineAt(from), z = doc.lineAt(to);
+  return from === to ? [from, to] : from === a.from && to === z.from ? [from, to - 1] : from === a.to && to === z.to ? [from + 1, to] : [from, to];
+}
 // What is left of a piece to delete, without the private marks in it and the line ends before them.
 function around(doc, from, to, lines) {
   const out = [];
@@ -189,8 +192,8 @@ const guarding = EditorState.transactionFilter.of((tr) => {
     let insert = put.toString();
     const line = doc.lineAt(from), mark = PRIVATE.exec(line.text)?.[0].length || 0;
     if (from === to) return changes.push({ from: mark && from < line.from + mark && !insert.endsWith("\n") ? line.from + mark : from, insert });
-    const left = around(doc, from, to, !insert), z = insert ? to : lastOf(doc, from, to), covered = left && [...linesOf(doc, from, z)].every((l) => !PRIVATE.test(l.text) || (l.from >= from && l.to <= to));
-    if (!left || (covered && !insert && (whole || onPurpose(state, from, z)))) return changes.push({ from, to, insert });
+    const left = around(doc, from, to, !insert), piece = insert ? [from, to] : wholeLines(doc, from, to), covered = left && [...linesOf(doc, ...piece)].every((l) => !PRIVATE.test(l.text) || (l.from >= from && l.to <= to));
+    if (!left || (covered && !insert && (whole || onPurpose(state, ...piece)))) return changes.push({ from, to, insert });
     const at = mark && from < line.from + mark ? line.from + mark : from;
     if (at > from && !insert.includes("\n")) insert = insert.slice(hiddenIn(insert).lead);
     if (at > line.from) insert = inLine(at > from ? insert.replace(/\n$/, "") : insert);      // (what was at the line's start is put after the mark, in the same line)

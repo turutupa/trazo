@@ -136,6 +136,7 @@ PRIVATE = {
         ":s": (f"|a\n{P} b", ":%s/.*/x/<CR>", f"x\n{P} |x"),
         "dd": (f"a\n{P}|\nb", "dd", "a\n|b"),
         "dd above another one, and p": (f"|{P} a\n{P} b\nc", "ddp", f"{P} b\n{P} |a\nc"),
+        "dd below another one": (f"a\n{P} a\n{P} |b", "dd", f"a\n{P} |a"),
         "2dd and .": (f"|a\n{P}\nb\n{P}\nc\nd", "2ddj.", "b\n|d"),
         "V and d": (f"a\n{P}|\nb", "Vd", "a\n|b"),
         "dd, undone": (f"a\n{P}|\nb", "ddu", f"a\n{P}|\nb"),
