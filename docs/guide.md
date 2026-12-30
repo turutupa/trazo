@@ -43,7 +43,16 @@ Each day is a markdown file, `DIARY_DIR/YYYY/YYYY-MM-DD.md`. The pieces:
 | `> The river is everywhere…` / `> — Hesse, Siddhartha` | a quote: someone else's words behind a fine rule, the source under it |
 | `https://…` or `[the tide tables](https://…)` | a link, shown as its site (`theguardian.com ↗`) or your own words |
 | `#walks` | a tag |
-| `**bold**`, `*italic*`, `~~struck~~`, `` `code` `` | **bold**, *italic*, ~~struck~~ and `code`; the marks show only around the words your cursor is in (`Ctrl+B`, `Ctrl+I`: see Keys) |
+| `**bold**`, `*italic*`, `~~struck~~`, `` `code` `` | **bold**, *italic*, ~~struck~~ and `code`; the marks go as soon as you type the one that closes them (`Ctrl+B`, `Ctrl+I`: see Keys, and "Bold and italic" below) |
+
+**Bold and italic.** Type `**hey**` and the marks turn into bold as you write the last one; the page shows only the words,
+and the file on disk keeps the markdown. The letter after them is plain again. If you meant the signs themselves, press
+Backspace right away, or `Ctrl+Z`: they come back and stay as letters (the file then has a `\` before them, so that they
+are still letters tomorrow). In vim, the first `u` after such an insert gives the marks back, the second takes the insert
+away. The cursor leans a little when the next letter will be italic, and is a little heavier when it will be bold. What
+you copy is markdown, and markdown you paste is shown as what it means, except in code and in tables. A line you do not
+touch is saved exactly as it was written, `_so_` or `*so*`. If you would rather see the marks around the words your cursor
+is in, set "Show marks" to "Near the cursor".
 
 **Photos.** Paste a picture (Ctrl+V) or drag one onto a day: a line shows where it will land, and it goes in on its
 own line with the caret in its caption. The file is copied next to the day's file, in a folder named after the day
@@ -333,7 +342,7 @@ editing (`Ctrl+A/E/F/B/N/P/K/Y`). Either way:
 | `Ctrl+Y` / `Ctrl+E` | keep / let go of the AI's question while its bubble is open (otherwise they do what they always do) |
 | `Ctrl+,` | open Settings (text, keys, model, idle time, look) |
 | `/` at a line start | the menu of pieces (headings, lists, feelings, memories, photos, tables…) |
-| `Ctrl+B`, `Ctrl+I`, `Ctrl+Shift+X` | bold, italic, struck: the selected words or the word under the cursor, and the same key takes it off again. On empty space it opens a pair to write in, and pressed at the end of the words it steps out of it. Vim: in insert and visual mode (`.` and `gv` work; in normal mode `Ctrl+B` and `Ctrl+I` stay vim's). Emacs: `M-o b`, `M-o i` and `Ctrl+Shift+X` |
+| `Ctrl+B`, `Ctrl+I`, `Ctrl+Shift+X` | bold, italic, struck: the selected words or the word under the cursor, and the same key takes it off again. On empty space, or at the end of the words, it changes how the next letters look, and moving away forgets it. Vim: in insert and visual mode (`.` and `gv` work; in normal mode `Ctrl+B` and `Ctrl+I` stay vim's). Emacs: `M-o b`, `M-o i` and `Ctrl+Shift+X` |
 | `Ctrl+Shift+L` | change the list under the cursor: bullets, numbers, letters or tasks |
 | `Ctrl+.` | the ⋯ menu of the block under the caret (a table or a photo); vim: `g.` too |
 | `Ctrl+Enter` | open the link or the tag under the caret; vim: `gx` |
