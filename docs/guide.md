@@ -20,7 +20,7 @@ don't fit are grouped under "Too big for this PC". Picking one downloads it (and
 Windows) into `~/.trazo`; "Cancel download" stops it and goes back to the model you had. The diary then starts `llama-server` on 127.0.0.1:7460 while it is open, and stops it when you close the diary or
 after the idle time you choose. "Off" turns the AI off.
 
-To use a model server you already run instead, set `LLM_URL` (an OpenAI-compatible `/v1/chat/completions`) and
+To use a model server you already run instead, set `LLM_URL` (one that answers `/v1/chat/completions`, as `llama-server` does) and
 `LLM_MODEL`; the diary then leaves model management alone.
 
 ## Writing

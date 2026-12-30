@@ -2,51 +2,103 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="brand/mark-dark.svg">
-  <img src="brand/mark.svg" width="120" alt="Trazo's mark: a T written in one stroke of the pen">
+  <img src="brand/mark.svg" width="112" alt="Trazo's mark: a T written in one stroke of the pen">
 </picture>
 
 # Trazo
 
-**A quiet diary for your computer. Plain files, no account, nothing leaves your machine.**
+### A quiet place to write your days.
 
-*Trazo* is Spanish for the stroke a pen leaves on paper.
+Plain files. No account. Nothing leaves your computer.
 
-[Get started](#get-started) · [Five looks](#five-looks) · [Keys](#keys) · [The full guide](docs/guide.md)
+[Get started](#get-started) &nbsp;·&nbsp; [Five looks](#five-looks) &nbsp;·&nbsp; [Writing](#writing) &nbsp;·&nbsp; [Your words are yours](#your-words-are-yours) &nbsp;·&nbsp; [The full guide](docs/guide.md)
 
-<img src="docs/pictures/upland-light.png" width="820" alt="Trazo in the Upland look: today's entry over a row of hills at dusk, with a lit hut">
+<br>
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/trazo-still.png">
+  <img src="docs/pictures/trazo.webp" width="860" alt="Trazo opens with one stroke of the pen, today is there, and a line is written: “Walked home under the first stars”. Then the same evening in each of the five looks.">
+</picture>
 
 </div>
 
-## Why it exists
+<br>
 
-Most diary apps want something from you: a streak, a subscription, your data. Trazo is one page that scrolls through
-your days. You open it, today is there with the cursor in it, and you write.
+*Trazo* is Spanish for the stroke a pen leaves on paper.
 
-- **Your words are yours.** Every day is a markdown file in a folder you choose. Open them in any editor, back them up
-  any way you like, and keep them if you ever stop using Trazo.
-- **It stays on your machine.** No account, no cloud, no tracking. Even the fonts are part of the app.
-- **It saves by itself, carefully.** Before a save takes words out of a day, the earlier version is put aside.
-- **It never writes for you.** There is an optional AI. It runs on your own computer, and all it does is ask a
-  question now and then.
+The app is one page that scrolls through your days. You open it, today is already there with the cursor in it, and you write.
+There are no streaks to keep, no prompts to fill in and nothing to organise first. When you scroll up, you are reading
+last week.
 
 ## Five looks
 
-Each one comes in light and dark, and each is a place to write in, not only a set of colours.
+Each one is a place to write in, not only a set of colours. All five come in light and dark.
 
-| | |
-|:---:|:---:|
-| <img src="docs/pictures/almanac-dark.png" alt="Almanac"><br>**Almanac**: an engraved plate with the evening sky, and the moon as it stood each day | <img src="docs/pictures/terminal-dark.png" alt="Terminal"><br>**Terminal**: a lit tube in amber, copper, cream or green, with real keyboard sounds if you want them |
-| <img src="docs/pictures/upland-dark.png" alt="Upland"><br>**Upland**: open sky over hills that follow the seasons, and a light in the hut after sunset | <img src="docs/pictures/loom-light.png" alt="Loom"><br>**Loom**: one long piece of cloth, with a dyed figure woven in for every date; sunlight, a breath of air or rain on the window can pass over it |
-| <img src="docs/pictures/modern-light.png" alt="Modern in light"><br>**Modern**: paper cards, and nothing else | <img src="docs/pictures/modern-dark.png" alt="Modern in dark"><br>**Modern**, in the evening |
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/pictures/upland-dark.png" alt="Upland in the dark: hills under an evening sky, with a lit hut"><br><b>Upland</b><br>Open sky over hills that follow the seasons. After sunset there is a light in the hut.</td>
+<td width="50%" valign="top"><img src="docs/pictures/almanac-dark.png" alt="Almanac in the dark: an engraved frame of months around a night sky"><br><b>Almanac</b><br>An engraved plate with the year around its edge, and beside each date the moon as it stood that day.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/pictures/terminal-dark.png" alt="Terminal: amber words on a curved glass screen"><br><b>Terminal</b><br>A warm glass tube in amber, copper, cream or green, with the sound of real keyboards if you want it.</td>
+<td width="50%" valign="top"><img src="docs/pictures/loom-light.png" alt="Loom in the light: words on undyed cloth, with a woven figure by each date"><br><b>Loom</b><br>One long piece of cloth, with a dyed figure woven in for every date. Sunlight, a draught or rain on the window can pass over it.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/pictures/modern-light.png" alt="Modern in the light: white paper cards"><br><b>Modern</b><br>Paper cards, and nothing else.</td>
+<td width="50%" valign="top"><img src="docs/pictures/modern-dark.png" alt="Modern in the dark"><br><b>Modern</b>, in the evening.</td>
+</tr>
+</table>
 
-Sound and motion are off until you turn them on. Each look writes the opening stroke in its own material:
+Trazo opens with a single stroke, and each look writes it in its own material: ink, phosphor, engraving, dusk and thread.
 
-<img src="docs/pictures/openings.png" alt="The opening screens of Modern, Terminal, Almanac, Upland and Loom">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/strokes-still.png">
+  <img src="docs/pictures/strokes.webp" alt="The opening stroke being written in Modern, Terminal, Almanac, Upland and Loom">
+</picture>
 
-## Writing in it
+Sound and moving scenery are off until you turn them on.
 
-Type `/` at the start of a line for everything a day can hold: headings, lists, tasks, tables, photos, quotes, a feeling,
-a link to another day. It is all markdown underneath, so this:
+## Writing
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/pictures/menu.webp" alt="The menu that opens when you type a slash"><br><b>Type <code>/</code> for anything</b><br>Headings, lists, tasks, tables, photos, quotes, a feeling, a memory of another day.</td>
+<td width="33%" valign="top"><img src="docs/pictures/notes.webp" alt="Notes, open beside the day"><br><b><code>Ctrl+K</code> for Notes</b><br>For what outlives a day: films to see, lines worth keeping, things for the house.</td>
+<td width="33%" valign="top"><img src="docs/pictures/timeline.webp" alt="The whole diary as a line of months, with a calendar"><br><b><code>Ctrl+G</code> for any day</b><br>The whole diary as a line of months. Type <code>14 mar 2025</code> and you are there.</td>
+</tr>
+</table>
+
+- **Several entries a day**, each on a card of its own.
+- **Tags.** Click `#walks` to read only the days that mention it.
+- **Your type.** Eight fonts come with it, or use any font on your computer. Weight, size, spacing and page width are yours too.
+- **Your hands.** It types like any other app. If you would rather, Settings → Keys has **vim**, with its modes, motions and
+  visual blocks, and **Emacs** movement and editing.
+- **A page that keeps up.** The line you are writing stays at the height you like, and when you move about, the page
+  follows before you reach its edge.
+
+<details>
+<summary><b>The keys worth knowing</b></summary>
+
+<br>
+
+| Key | Does |
+|---|---|
+| `/` at the start of a line | the menu of everything you can add |
+| `Ctrl+K` | Notes |
+| `Ctrl+G` | go to any day |
+| `Ctrl+B`, `Ctrl+I` | bold, italic (in vim: while inserting or selecting) |
+| `Ctrl+,` | Settings |
+| `{` and `}` in vim | the previous and the next card |
+| `[d` and `]d` in vim | the previous and the next day |
+| `zz` in vim | this line to the middle of the window |
+
+With Emacs keys, `Ctrl+K` and `Ctrl+G` keep their Emacs meaning. Every key is in [the guide](docs/guide.md#keys).
+
+</details>
+
+## Your words are yours
+
+A day is a markdown file in a folder on your disk. This is a whole one, `~/diary/2026/2026-12-29.md`:
 
 ```markdown
 ~ on the train, going north
@@ -59,79 +111,81 @@ The fields go by like someone turning pages too fast.
 - [ ] the shelf, still
 ```
 
-is a complete day, readable in any editor.
+Any editor can read it, any backup can hold it, and it will still open in thirty years. If you stop using Trazo, there is
+nothing to export.
 
-- **Several entries a day**, each on its own card with its time.
-- **Notes** (`Ctrl+K`) for what stays: films to see, quotes, things for the house. Keep a line of any day in one.
-- **Any day, quickly.** `Ctrl+G` opens the whole diary as a line of months. Type `14 mar 2025` and you are there.
-- **Tags.** Click `#walks` to see only the days that mention it.
-- **Your type.** Eight fonts come with it, or use any font on your computer, down to weight, spacing and page width.
+- **It saves by itself, carefully.** Before a save takes words out of a day, the earlier version is put aside in a folder
+  of its own.
+- **Nothing is sent anywhere.** There is no account, no cloud and no tracking, and even the fonts are part of the app.
+- **It works offline.** The one thing Trazo can download is an AI model, and only if you pick one.
 
-## Keys
+## The quiet question
 
-Trazo types like any other app until you ask for more. In Settings → Keys you can choose **vim**, with its modes, motions
-and a cursor of your choice, or **Emacs** movement and editing.
+Trazo never writes for you. If you like, it can ask.
 
-| Key | Does |
-|---|---|
-| `/` at a line start | the menu of everything you can add |
-| `Ctrl+K` | Notes |
-| `Ctrl+G` | go to any day |
-| `Ctrl+B`, `Ctrl+I` | bold, italic (in vim: while inserting or selecting) |
-| `Ctrl+,` | Settings |
-| `{` and `}` (vim) | the previous and the next card |
-| `gt` (vim) | go to any day |
+Pick a model in Settings and, about once a day, when you have finished a thought and gone still, a small **?** appears at
+the edge of the card. Open it and there is one question about what you just wrote. Answer it, keep it, or let it go.
 
-The rest are in [the guide](docs/guide.md#keys).
-
-## The quiet AI
-
-It is off until you pick a model in Settings. Trazo rates each one against your graphics card and memory, recommends one,
-and downloads it only when you say so. From then on it runs on your computer and asks about one question a day, which
-you can keep, answer or let go. Mark a day `> [!private]` and it never reads that day.
+The model runs on your own computer. Trazo rates each one against your graphics card and memory and recommends one that
+fits. It is off until you choose, and a day marked `> [!private]` is never read.
 
 ## Get started
 
-You need Python 3 and Node.js.
+You need [Python 3](https://www.python.org) and [Node.js](https://nodejs.org).
 
 ```sh
-npm install && npm run build     # puts the editor together
-python3 server.py                # then open http://127.0.0.1:7450
+npm install && npm run build
+python3 server.py
 ```
 
-Your days go to `~/diary`, one file each, such as `2026/2026-12-29.md`. To keep them somewhere else:
+Open <http://127.0.0.1:7450> and write something.
+
+Your days go to `~/diary`. To keep them somewhere else:
 
 ```sh
 DIARY_DIR=~/Documents/diary python3 server.py
 ```
 
-### The Windows app
+### A window of its own, on Windows
 
-`desktop/` holds a small [Tauri](https://tauri.app) app that puts the same diary in a window of its own. Building it takes
-Visual Studio Build Tools and rustup; the steps are in [the guide](docs/guide.md#desktop-app-windows).
+`desktop/` is a small [Tauri](https://tauri.app) app that puts the same diary in its own window, starts everything it
+needs and stops it when you close it. Building it takes Visual Studio Build Tools and rustup:
 
-### Coming from Candlewick
+```powershell
+desktop\build.ps1
+```
 
-Trazo was called Candlewick before. Your diary stays where it is. Close Candlewick before you open Trazo: on its first
-start, Trazo moves the settings, models and earlier versions from `~/.candlewick` to `~/.trazo`.
+[The guide](docs/guide.md#desktop-app-windows) says where to put what comes out. There is no ready-made download yet.
+Trazo is used on Windows and tested on Linux. It has not been tried on a Mac.
 
 ## How it is made
 
 ```mermaid
 flowchart LR
-  P["The page<br>(CodeMirror, plain JavaScript)"] <--> S["server.py<br>(Python, standard library only)"]
-  S <--> D["Your diary<br>(markdown files)"]
-  S <-. "only if you turn it on" .-> A["llama.cpp<br>(a model on your computer)"]
+  P["<b>The page</b><br>CodeMirror and plain JavaScript"] <--> S["<b>server.py</b><br>Python, nothing to install"]
+  S <--> D[("<b>Your diary</b><br>markdown files")]
+  S <-. "only if you turn it on" .-> A["<b>llama.cpp</b><br>a model on your computer"]
 ```
+
+There is no framework and no database. The server uses only Python's standard library, and listens only to your own
+computer.
 
 | Where | What |
 |---|---|
 | `src/` | the page: the editor, the looks, Notes, the dates |
-| `static/` | what the browser gets: styles, fonts, sounds |
-| `server.py`, `ai_engine.py` | saving and reading days; the local model |
+| `static/` | styles, fonts and sounds |
+| `server.py` | reading and saving days |
+| `ai_engine.py`, `catalog.json` | the local model |
 | `desktop/` | the Windows app |
-| `brand/` | the mark. `python3 brand/mark.py` draws every icon and the opening stroke again |
-| `tests/` | run one with `python3 tests/test_server.py`; the ones that open the real page need Chromium |
+| `brand/` | the mark; `python3 brand/mark.py` draws every icon and the opening stroke again |
+| `tests/` | more than 500 tests; many of them write in the real page, in a real browser |
 
-The keyboards and the rain are recordings by other people, credited in
-[`static/sounds/CREDITS.md`](static/sounds/CREDITS.md).
+Run one file of tests with `cd tests && python3 -m unittest test_server`. The ones that open the page need Chromium.
+
+## Thanks
+
+The keyboards, the fan and the rain are recordings by zrrion, adamlenhart, Hai Nguyen, sammerz_, vicleb, Brikaro,
+nicoproson and Cinetony, each credited in [`static/sounds/CREDITS.md`](static/sounds/CREDITS.md). The editor is
+[CodeMirror](https://codemirror.net), with the vim and Emacs keys by [Replit](https://github.com/replit).
+
+The diary in the pictures is made up.

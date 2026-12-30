@@ -6,7 +6,7 @@ of the same day.
 Optional DIARY_DIR/dates.txt lists known dates, one per line:
     12-03 your birthday          (every year)
     2026-12-24 Christmas Eve in Madrid   (one day)
-The AI only asks questions. It runs against an OpenAI-compatible local model server.
+The AI only asks questions. It runs against a local model server (llama.cpp's).
 Standard library only.
 """
 import bisect
