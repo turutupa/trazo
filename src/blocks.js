@@ -5,7 +5,7 @@
 //   link    https://…   or   [the tide tables](https://…)
 //   tag     #walks
 import { EditorView, Decoration, ViewPlugin, WidgetType, keymap } from "@codemirror/view";
-import { StateField, Prec, EditorState } from "@codemirror/state";
+import { StateField, Prec, EditorSelection, EditorState } from "@codemirror/state";
 import { Vim, getCM } from "@replit/codemirror-vim";
 import { openMenu, moreButton, addBlockMenu, keepRow } from "./popover.js";
 import { edges } from "./look.js";
@@ -842,7 +842,9 @@ export function closeTagPage(restore, held = false) {
   const v = st.view;
   if (v && v.dom.isConnected) {
     v.focus();
-    if (st.sel) v.dispatch({ selection: st.sel });
+    // (the text can be shorter by now: without its marks, or by another window)
+    const at = (p) => Math.min(p, v.state.doc.length);
+    if (st.sel) v.dispatch({ selection: EditorSelection.create(st.sel.ranges.map((r) => EditorSelection.range(at(r.anchor), at(r.head))), st.sel.mainIndex) });
     // (not when a day is being opened: the page goes there)
     if (restore) requestAnimationFrame(() => scrollTo(0, st.scroll));
   }

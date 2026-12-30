@@ -20,7 +20,7 @@ import { QUOTE, feelCard, host, isPhoto, linkSpans } from "./blocks.js";
 import { inTable } from "./tables.js";
 import { vimAsked } from "./block.js";
 import { noteRead } from "./registers.js";
-import { cutLook, effectsIn, joinLooks, lookAt, putLook, relook } from "./styles.js";
+import { asTyped, cutLook, effectsIn, joinLooks, lookAt, putLook, relook } from "./styles.js";
 
 // ---------------- what is hidden in a line ----------------
 const LEADS = [PRIVATE, /^#{1,3}\s/, /^~(?!~)\s/, /^>\s*\[!(?:feel|q)\]\s?/i, /^>(?!\s*\[!)\s?/];
@@ -239,6 +239,8 @@ const mending = EditorState.transactionFilter.of((tr) => {
   return instead(tr, state.changes(changes), asWords, changes.flatMap((c) => c.kept || []));
 });
 function mend(state, doc, from, to, insert) {
+  // (what is pasted or put into code is letters, all of it)
+  if (insert.length > 1 && !/^ {0,3}\|/.test(doc.lineAt(from).text) && asTyped(state, from) && asTyped(state, to)) return { from, to, insert };
   const c = whole(state, doc, from, to, insert);
   return c && named(state, doc, c);
 }
@@ -292,8 +294,10 @@ function whole(state, doc, from, to, insert) {
   const a = doc.lineAt(from), z = to <= a.to ? a : doc.lineAt(to), ha = hidden(a), hz = hidden(z);
   if (inTable(state, a.from)) return { from, to, insert };
   const span = (h, line, p) => { const l = h.links.find((s) => p > line.from + s.from && p < line.from + s.to); return l && !writing(state, line.from + l.from) ? l : null; };
-  // several lines put in beside other words: the first leaves its own mark behind, and a pause at their end stays a line
-  if (from > a.from && insert.includes("\n")) insert = inLine(insert);
+  // a private line put in beside other words stays a line of its own, or its day would not be private; several other lines:
+  // the first leaves its own mark behind, and a pause at their end stays a line
+  if (from > a.from && PRIVATE.test(insert.split("\n", 1)[0])) insert = `\n${insert}`;
+  else if (from > a.from && insert.includes("\n")) insert = inLine(insert);
   else if (from > a.from && !ha.pause && hiddenIn(insert).pause) insert = `\n${insert}`;      // (a pause put in as one piece, after words)
   if ((from === a.from || insert.includes("\n")) && hiddenIn(insert.slice(insert.lastIndexOf("\n") + 1)).pause && doc.sliceString(to, z.to).trim()) insert += "\n";
   if (from === to) {
@@ -625,8 +629,11 @@ wrap("getSearchCursor", function (old, query, pos) {
     get match() {
       const m = inner.match;
       if (!m) return m;
-      const at = range()[0];
-      return Object.assign(m.map((g) => (g?.includes(UNSEEN) ? view.state.doc.sliceString(at + m[0].indexOf(g), at + m[0].indexOf(g) + g.length).slice(m[0].startsWith(g) ? lead = Math.max(0, start(at) - at) : 0) : g)), { index: m.index });
+      // (where each part stands: two of them can look the same)
+      const [at, end] = range(), from = line(at).from, re = new RegExp(query.source, [...new Set(`dgm${query.flags.replace('y', '')}`)].join('')), body = seenDoc(view.state).sliceString(from, line(end).to);
+      re.lastIndex = at - from;
+      const all = re.exec(body)?.indices;
+      return Object.assign(m.map((g, i) => { if (!g?.includes(UNSEEN)) return g; const p = from + (all?.[i]?.[0] ?? at - from + m[0].indexOf(g)); return view.state.doc.sliceString(p, p + g.length).slice(p === at ? lead = Math.max(0, start(at) - at) : 0); }), { index: m.index });
     },
     replace(text) {
       const [f, t] = range(), l = linkAt(view.state, f), own = l && f >= l.from && t <= l.to && !(f === l.from && t === l.to);
@@ -765,19 +772,33 @@ Vim.defineMotion("cwWordEnd", function (cm, head, args, vim, input) {
   return this.moveByWords(cm, to > head.ch + 1 && !vim.inputState?.operator && !input?.operator ? new P(head.line, to - 1) : head, args, vim, input);
 });
 // r puts one letter for a link, not one for each sign of its address. (Each piece by itself: its letters look as they did)
-function pieces(state, from, to, c) {
+export function pieces(state, from, to, c) {
   const out = [];
   for (const line of linesOf(state.doc, from, to)) {
     const a = Math.max(from, line.from + hidden(line).lead), z = Math.min(to, line.to);
-    if (a < z) for (const m of masked(state, line).slice(a - line.from, z - line.from).matchAll(new RegExp(`(${LETTER}+)|[^${LETTER}]+`, "g")))
-      out.push({ from: a + m.index, to: a + m.index + m[0].length, insert: m[1] ? c : c.repeat([...m[0]].length) });
+    if (a < z) for (const m of masked(state, line).slice(a - line.from, z - line.from).matchAll(new RegExp(`(${LETTER}+)|[^${LETTER}]+`, "g"))) {
+      const p = a + m.index, end = p + m[0].length;
+      if (!m[1]) { out.push({ from: p, to: end, insert: c.repeat([...m[0]].length) }); continue; }
+      // (links side by side are one each)
+      const cuts = [p, ...hidden(line).links.map((l) => line.from + l.from).filter((l) => l > p && l < end), end];
+      for (let i = 1; i < cuts.length; i++) out.push({ from: cuts[i - 1], to: cuts[i], insert: c, link: true });
+    }
   }
   return out;
+}
+// How they look: a link's letter as the link did. (Two of them side by side come as one change, which tells them not apart.)
+export function piecesLook(state, changes) {
+  let by = 0;
+  return changes.flatMap(({ from, to, insert, link }) => {
+    const at = from + by, bits = link ? lookAt(state, [[from, to]]).runs.reduce((b, r) => b | r.bits, 0) : 0;
+    by += insert.length - (to - from);
+    return link ? putLook({ text: insert, runs: bits ? [{ from: 0, to: insert.length, bits }] : [], lines: [] }, at) : [];
+  });
 }
 Vim.defineAction("cwReplace", function (cm, args, vim) {
   const c = args.selectedCharacter, view = cm.cm6, { from, to } = view.state.selection.main;
   if (!cleanMarks() || !c || c === "\n" || vim.visualBlock) return this.replace(cm, args, vim);
-  const put = (changes) => view.dispatch({ changes, userEvent: cm.curOp?.lastChange ? "input.type.compose" : "input.type.compose.start", annotations: wholeLink });
+  const put = (changes) => view.dispatch({ changes, effects: piecesLook(view.state, changes), userEvent: cm.curOp?.lastChange ? "input.type.compose" : "input.type.compose.start", annotations: wholeLink });
   if (!vim.visualMode) {
     const at = cm.getCursor(), step = (p, repeat) => characters(cm, p, { forward: true, repeat }), end = step(at, args.repeat);
     if (end.ch <= at.ch) return;

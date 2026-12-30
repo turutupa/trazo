@@ -42,6 +42,18 @@ class Rule(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual((there, self.server.is_private(text)), (text not in NO,) * 2)
 
+    def test_a_day_that_is_private_where_it_is_saved_is_not_asked_about(self):
+        text = "I walked along the river and thought about tomorrow, the harbour, the ferry, bread, salt, apples and the long winter evenings"
+        day = self.server.day_path("2026-12-18")
+        day.parent.mkdir(parents=True, exist_ok=True)
+        with mock.patch.object(self.server, "ENGINE", None), mock.patch.object(self.server, "pick_style", return_value=("open", "Ask.")), mock.patch.object(self.server, "call_llm", return_value='{"question": "What did you think about?"}') as model:
+            day.write_text(text, encoding="utf-8")
+            self.server.ask("2026-12-18", text, text, [], manual=True)
+            self.assertEqual(model.call_count, 1)
+            day.write_text(f"{text}\n> [!private]", encoding="utf-8")
+            self.assertEqual(self.server.ask("2026-12-18", text, text, [], manual=True), {"kind": "none"})
+            self.assertEqual(model.call_count, 1)
+
     @unittest.skipUnless(ESBUILD.exists() and browser(), "needs npm's packages and a browser")
     def test_the_badge_is_on_those_days_and_no_other(self):
         texts = [t for t in (*YES, *NO) if t.isprintable() or "\n" in t or "\t" in t]

@@ -19,8 +19,10 @@ const P = CodeMirror.Pos;             // vim's places: { line, ch }
 // textFrom(line): where the words of a line start that has a mark which is never shown (src/lines.js).
 // afterBullet(line): where they start in a list: no cursor stands inside a bullet or a box.
 // linkIn(line, p): the link a place in a line is within, where links are drawn as their words: a block takes it whole.
+// letters(state, from, to, c): what r puts in for what is there, one for a link that is drawn as its words, and how that looks.
 // times(text, n): the text n times over, for 2p.
-const host = { ownWords: () => true, textFrom: () => 0, afterBullet: () => 0, linkIn: () => null, times: (text, n) => text.repeat(n) };
+const host = { ownWords: () => true, textFrom: () => 0, afterBullet: () => 0, linkIn: () => null, times: (text, n) => text.repeat(n),
+  letters: (state, from, to, c) => [{ from, to, insert: c.repeat([...state.sliceDoc(from, to)].length) }], lettersLook: () => [] };
 export function blockHost(h) { Object.assign(host, h); }
 
 const LOW = /[\uDC00-\uDFFF]/;       // the second half of an emoji: a block takes the whole of it or nothing
@@ -191,7 +193,8 @@ Vim.defineOperator("cwBlock", (cm, args) => {
   }
   if (act === "replace") {
     const c = args.selectedCharacter;
-    if (c && c !== "\n") step(view, rows.map(({ from, to }) => ({ from, to, insert: c.repeat([...view.state.sliceDoc(from, to)].length) })));
+    const put = c && c !== "\n" ? rows.flatMap(({ from, to }) => host.letters(view.state, from, to, c)) : [];
+    if (put.length) step(view, put, host.lettersLook(view.state, put));
   } else {
     const unit = cm.getOption("indentUnit"), by = args.repeat || 1;
     if (act === "indent") step(view, reached.filter((r) => r.line.length).map(({ from }) => ({ from, insert: spaces(unit * by) })));

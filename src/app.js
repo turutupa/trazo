@@ -12,7 +12,7 @@ import { formatHost, formatKeys, vimFormatKeys } from "./format.js";
 import { blankLines, gapHost, openedLines } from "./gap.js";
 import { blockHost, blockKeys, blockSelection, vimBlockKeys } from "./block.js";
 import { MARKS_KEY, applyMarks, cleanMarks, onCleanMarks } from "./clean.js";
-import { hiddenIn, pauseAt, times, vimLineKeys } from "./lines.js";
+import { hiddenIn, pauseAt, pieces, piecesLook, times, vimLineKeys } from "./lines.js";
 import { isPrivate } from "./private.js";
 import { emacsLook, vimLook, vimLooks } from "./registers.js";
 import { createSlash } from "./slash.js";
@@ -547,7 +547,9 @@ function textStart(state, line) {
 }
 formatHost({ keysMode, textStart });
 blockHost({ ownWords: (state, line) => textStart(state, line) >= 0, textFrom: (line) => (cleanMarks() ? hiddenIn(line.text).lead : 0), afterBullet: (line) => listItem(line.text)?.len || 0,
-  linkIn: (line, p) => cleanMarks() && hiddenIn(line.text).links.find((l) => p > l.from && p < l.to), times: (text, n) => (cleanMarks() ? times(text, n) : text.repeat(n)) });
+  linkIn: (line, p) => cleanMarks() && hiddenIn(line.text).links.find((l) => p > l.from && p < l.to), times: (text, n) => (cleanMarks() ? times(text, n) : text.repeat(n)),
+  letters: (state, from, to, c) => (cleanMarks() ? pieces(state, from, to, c) : [{ from, to, insert: c.repeat([...state.sliceDoc(from, to)].length) }]),
+  lettersLook: (state, changes) => (cleanMarks() ? piecesLook(state, changes) : []) });
 
 gapHost({ plainLine });      // (how empty lines are drawn: src/gap.js)
 function buildPreview(view) {

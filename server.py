@@ -1074,7 +1074,8 @@ def care(text: str) -> dict:
 
 def ask(today: str, text: str, focus: str, asked: list[str], *, shown: int = 0, manual: bool = False, last: str = "",
         used=(), follow: dict | None = None) -> dict:
-    if is_private(text):
+    # (a window that has not heard of it yet can ask with the day as it was: the saved one counts too)
+    if is_private(text) or is_private(read_day(today)):
         return {"kind": "none"}
     found = care(text)
     if found["kind"] == "care":

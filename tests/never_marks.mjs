@@ -112,6 +112,21 @@ try {
     put("so `|hey|` you"); fire("paste", "https://x.org"); r.push(...seen());
     return r;
   }), ["x b i\n- p\n*q*|y", "x **b** *i*\n- *p*\n\\*q*y", "a*x*|b", "`a*x*b`", "acd|b", "**acdb**", "so [hey](https://x.org/a_b_c)| you", "so **[hey](https://x.org/a_b_c)** you", "so https://x.org| you", "so https://x.org you"]));
+  await check("a lock and code pasted", async () => same(await run(() => {
+    const r = [];
+    put("# |"); fire("paste", "> [!private]\n**secret**"); r.push(seen()[1]);
+    put("```\na|b\n```"); fire("paste", "# title\n**bold**"); r.push(seen()[1]);
+    return r;
+  }), ["# \n> [!private]\n**secret**", "```\na# title\n**bold**b\n```"]));
+  await check("switched while a tag's page is open", async () => {
+    await open({ "diary.marks": "near" });
+    await run(() => put("**a** #tag|")); await press("<C-CR>");
+    const there = await until(() => run(() => !!document.querySelector("#tagpage")));
+    await run(() => pref("diary.marks", "never")); await press("<Esc>"); await wait(300);
+    const after = [there, await run(() => [!!document.querySelector("#tagpage"), ...seen()]), errors.splice(0)];
+    await open();
+    return same(after, [true, [false, "a #tag|", "**a** #tag"], []]);
+  });
   await check("paste undone", async () => {
     await run(() => { put("_a_ **b|c**"); fire("paste", "*x* y"); });
     const now = await run(() => seen()[1]);
