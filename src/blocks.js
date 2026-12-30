@@ -9,6 +9,9 @@ import { StateField, Prec, EditorState } from "@codemirror/state";
 import { Vim, getCM } from "@replit/codemirror-vim";
 import { openMenu, moreButton, addBlockMenu, keepRow } from "./popover.js";
 import { edges } from "./look.js";
+import { cleanMarks } from "./clean.js";
+import { beingWritten, lineExtensions, linkAt as linkHere, wholeLink } from "./lines.js";
+import { closeLinkBox, editLink } from "./linkbox.js";
 
 // The app fills this in at start: dateOf(view), toast(msg), openDayAt(date, lineText), shownText(line),
 // longDate(d), today(), usesVim(), keysMode(), remeasure(), daysEl.
@@ -471,7 +474,7 @@ export function openUrl(url) {
   window.open(url, "_blank", "noopener,noreferrer");
 }
 let tip = null, tipTimer = 0;
-function showTip(el, url) {
+function showTip(el, url, view) {
   clearTimeout(tipTimer);
   tipTimer = setTimeout(() => {
     hideTip();
@@ -482,6 +485,13 @@ function showTip(el, url) {
     const b = document.createElement("span"); const kb = document.createElement("kbd");
     kb.textContent = host.usesVim() ? "gx" : "Ctrl+Enter"; b.append(kb, " from the keys");
     k.append(a, b); tip.append(u, k);
+    if (cleanMarks()) {              // (the address is not seen in the words any more: here is where to change it)
+      const e = document.createElement("button"); e.type = "button"; e.textContent = "Edit";
+      e.onmousedown = (ev) => ev.preventDefault();
+      e.onclick = () => { hideTip(); const l = el.isConnected && linkHere(view.state, view.posAtDOM(el)); if (l) { view.dispatch({ selection: { anchor: l.from } }); editLink(view, l, el); } };
+      tip.classList.add("cw-tip-on"); k.append(e);
+      tip.onmouseenter = () => clearTimeout(tipTimer); tip.onmouseleave = leaveTip;
+    }
     tip.style.visibility = "hidden"; document.body.append(tip);
     const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, edge = edges().pop;
     tip.style.left = `${Math.max(edge.side, Math.min(r.left - 12, innerWidth - w - edge.side))}px`;
@@ -490,18 +500,21 @@ function showTip(el, url) {
   }, 280);
 }
 function hideTip() { clearTimeout(tipTimer); tip?.remove(); tip = null; }
+// (the pointer has a moment to go from the link to the Edit under it)
+function leaveTip() { if (!cleanMarks() || !tip) return hideTip(); clearTimeout(tipTimer); tipTimer = setTimeout(hideTip, 260); }
 addEventListener("scroll", hideTip, { passive: true, capture: true });
 class LinkWidget extends WidgetType {
-  constructor(label, url) { super(); this.label = label; this.url = url; }
-  eq(o) { return o.label === this.label && o.url === this.url; }
-  toDOM() {
+  constructor(label, url, on) { super(); this.label = label; this.url = url; this.on = !!on; }
+  eq(o) { return o.label === this.label && o.url === this.url && o.on === this.on; }
+  updateDOM(a) { if (a.dataset.url !== this.url || a.firstChild.data !== this.label) return false; a.classList.toggle("cw-on", this.on); return true; }
+  toDOM(view) {
     const a = document.createElement("span");
-    a.className = "cw-link"; a.setAttribute("role", "link"); a.dataset.url = this.url;
+    a.className = this.on ? "cw-link cw-on" : "cw-link"; a.setAttribute("role", "link"); a.dataset.url = this.url;
     a.textContent = this.label; a.insertAdjacentHTML("beforeend", ICON.out);
     a.onmousedown = (e) => { if (e.button === 0) e.preventDefault(); };
     a.onclick = (e) => { e.preventDefault(); hideTip(); openUrl(this.url); };
-    a.onmouseenter = () => showTip(a, this.url);
-    a.onmouseleave = hideTip;
+    a.onmouseenter = () => showTip(a, this.url, view);
+    a.onmouseleave = leaveTip;
     return a;
   }
   ignoreEvent(e) { return e.type !== "dragstart"; }
@@ -515,7 +528,7 @@ function linkAt(state, pos) {
 function intoLink(dir) {
   return (view) => {
     const sel = view.state.selection.main;
-    if (!sel.empty || inVimNormal(view)) return false;
+    if (cleanMarks() || !sel.empty || inVimNormal(view)) return false;       // (there a link is one step)
     const l = linkAt(view.state, sel.head);
     if (!l || (dir < 0 ? sel.head !== l.to : sel.head !== l.from)) return false;
     view.dispatch({ selection: { anchor: sel.head + dir }, scrollIntoView: true, userEvent: "select" });
@@ -556,7 +569,8 @@ function openAt(view) {
 // ---------------- the line decorations for quotes, links and tags ----------------
 function buildBlocks(view) {
   const decos = [], doc = view.state.doc;
-  const focus = view.hasFocus, sel = view.state.selection, open = focus ? openAt(view) : [];
+  const focus = view.hasFocus, sel = view.state.selection, clean = cleanMarks(), open = focus && !clean ? openAt(view) : [];
+  const written = focus && clean ? view.state.field(beingWritten) : null;      // (a link still being typed)
   const head = sel.main.head, headLine = doc.lineAt(head).number;
   const quoted = (n) => n >= 1 && n <= doc.lines && QUOTE.test(doc.line(n).text) && !feelCard(doc, n);
   for (const { from, to } of view.visibleRanges) {
@@ -572,7 +586,7 @@ function buildBlocks(view) {
         while (quoted(z + 1)) z++;
         const editing = focus && headLine >= a && headLine <= z;
         const src = line.number === z && line.number > a && /^—\s/.test(t.slice(q[0].length));
-        const cls = ["cw-quote", line.number === a && "cw-q-first", line.number === z && "cw-q-last", editing && "cw-q-edit",
+        const cls = ["cw-quote", line.number === a && "cw-q-first", line.number === z && "cw-q-last", editing && !clean && "cw-q-edit",
           editing && line.number === headLine && "cw-q-cur", src && "cw-q-src"].filter(Boolean).join(" ");
         decos.push(Decoration.line({ class: cls }).range(line.from));
         decos.push(quoteMark.range(line.from, line.from + q[0].length));
@@ -580,18 +594,18 @@ function buildBlocks(view) {
         decos.push(Decoration.line({ class: "cm-para" }).range(line.from));     // the usual paragraph gap after a quote
       }
       if (line.length > 4000) continue;
-      const links = linkSpans(t);
+      const links = clean && /^\s*\|/.test(t) ? [] : linkSpans(t);          // (a table seen as Markdown is seen whole)
       for (const l of links) {
         const a = line.from + l.from, z = line.from + l.to;
         const inside = open.some((p) => p > a && p < z);
-        if (inside) {
+        if (inside || a === written) {
           decos.push(linkRaw.range(a, z));
           if (l.named) {
             decos.push(linkBracket.range(a, a + 1));
             const mid = a + 1 + l.label.length;
             decos.push(linkBracket.range(mid, mid + 2), linkBracket.range(z - 1, z));
           }
-        } else decos.push(Decoration.replace({ widget: new LinkWidget(l.label, l.url) }).range(a, z));
+        } else decos.push(Decoration.replace({ widget: new LinkWidget(l.label, l.url, clean && sel.main.empty && head === a) }).range(a, z));
       }
       for (const s of tagSpans(t, links)) {
         decos.push(tagMark(s.name).range(line.from + s.from, line.from + s.to));
@@ -602,8 +616,8 @@ function buildBlocks(view) {
   return Decoration.set(decos, true);
 }
 const blocksPreview = ViewPlugin.fromClass(class {
-  constructor(v) { this.decorations = buildBlocks(v); }
-  update(u) { if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged) this.decorations = buildBlocks(u.view); }
+  constructor(v) { this.clean = cleanMarks(); this.decorations = buildBlocks(v); }
+  update(u) { if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || this.clean !== cleanMarks()) { this.clean = cleanMarks(); this.decorations = buildBlocks(u.view); } }
 }, { decorations: (v) => v.decorations });
 
 // ---------------- keys ----------------
@@ -621,6 +635,12 @@ export function openAtCaret(view) {
 addBlockMenu((view) => {
   const s = selectedPhoto(view.state);
   return s ? photoMenu(view, s.g, s.i) : false;
+});
+// ... and for a link, the box with its words and its address.
+addBlockMenu((view) => {
+  if (!cleanMarks()) return false;
+  const l = linkHere(view.state, view.state.selection.main.head);
+  return !!l && editLink(view, l);
 });
 const photoKeys = (run) => (view) => { const s = selectedPhoto(view.state); return !!s && run(view, s); };
 const blockKeys = Prec.highest(keymap.of([
@@ -660,7 +680,7 @@ const blockEvents = EditorView.domEventHandlers({
       if (!words.includes("\n") && !/^https?:\/\//.test(words.trim())) {
         e.preventDefault();
         const md = `[${words.replace(/[[\]]/g, "")}](${text})`;
-        view.dispatch({ changes: { from: sel.from, to: sel.to, insert: md }, selection: { anchor: sel.from + md.length }, userEvent: "input.paste" });
+        view.dispatch({ changes: { from: sel.from, to: sel.to, insert: md }, selection: { anchor: sel.from + md.length }, userEvent: "input.paste", annotations: wholeLink });
         return true;
       }
     }
@@ -678,7 +698,7 @@ const blockEvents = EditorView.domEventHandlers({
 const photoCaret = EditorView.editorAttributes.compute([photoField], (s) => (selectedPhoto(s) ? { class: "cw-photo-on" } : {}));
 
 export function blockExtensions() {
-  return [blockKeys, photoTyping, photoField, photoCursor, photoCaret, quoteCursor, joinMarks, blocksPreview, blockEvents];
+  return [lineExtensions, blockKeys, photoTyping, photoField, photoCursor, photoCaret, quoteCursor, joinMarks, blocksPreview, blockEvents];
 }
 
 // ---------------- the tag page: only the days that carry a tag ----------------
@@ -729,7 +749,7 @@ export async function openTagPage(name, view) {
     if (!r.ok) return;
     data = await r.json();
   } catch { host.toast("Could not look up the tag"); return; }
-  hideTip();
+  hideTip(); closeLinkBox();
   if (!tagState) {
     const v = view || null;
     tagState = { scroll: scrollY, view: v, sel: v?.state.selection };

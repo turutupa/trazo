@@ -14,7 +14,8 @@ const P = CodeMirror.Pos;             // vim's places: { line, ch }
 
 // ownWords(state, line): false for a line drawn as something else (a table's, a photo's, a pause). A block passes over
 // those: cutting a column out of a photo's link would only break it.
-const host = { ownWords: () => true };
+// textFrom(line): where the words of a line start that has a mark which is never shown (src/lines.js).
+const host = { ownWords: () => true, textFrom: () => 0 };
 export function blockHost(h) { Object.assign(host, h); }
 
 const LOW = /[\uDC00-\uDFFF]/;       // the second half of an emoji: a block takes the whole of it or nothing
@@ -126,7 +127,7 @@ function rowsOf({ state }, { top, bottom, left, right }) {
   for (let n = top + 1; n <= bottom + 1; n++) {
     const line = doc.line(n);
     if (!host.ownWords(state, line)) continue;
-    const from = whole(doc, line.from + Math.min(left, line.length), -1);
+    const from = whole(doc, line.from + Math.min(Math.max(left, host.textFrom(line)), line.length), -1);
     rows.push({ line, from, to: Math.max(from, whole(doc, line.from + Math.min(right + 1, line.length), 1)), gap: left - line.length });
   }
   return rows;
