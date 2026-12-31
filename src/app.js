@@ -1757,6 +1757,7 @@ function lineOff(view, y) {
 // moved: the cursor went somewhere and nothing was written. The page then begins to follow before the line is at the window's
 // edge (Settings → Text → "Follow the cursor"): in step with it, line by line, also with a key held down, and by the
 // same glide only where there is further to go
+let editedAt = -1e9;                     // the last change of the words
 let keyAt = -1e9;                        // the last key pressed: only what a key moves is followed, never a click
 addEventListener("keydown", () => { keyAt = performance.now(); }, true);
 // (counted from where the page has faded out, so as many lines can be read under the cursor as over it. The middle is the
@@ -1790,8 +1791,8 @@ function followLine(view, moved = false, down = false) {
     if (f.again) {                                   // a key since the last frame: on from here
       let left = offNow(view, y, f.down); const due = t0 ? by * (1 - Math.min(1, (now - t0) / ms)) ** 3 : 0;
       f.again = false;
-      // (a line further: that at once, and what is left of a glide goes on)
-      if (f.moved && Math.abs(left - due) <= 2.5 * view.defaultLineHeight) { const was = y; holdPage(left - due); y = caretY(view, true) ?? was; left = offNow(view, y, f.down); if (Math.abs(due) < 1) return f.stop(); }
+      // (a line further: that at once, and what is left of a glide goes on; after a line was taken away or put in it glides)
+      if (f.moved && now - editedAt > 200 && Math.abs(left - due) <= 2.5 * view.defaultLineHeight) { const was = y; holdPage(left - due); y = caretY(view, true) ?? was; left = offNow(view, y, f.down); if (Math.abs(due) < 1) return f.stop(); }
       if (Math.abs(left) < 1) return f.stop();
       short = left - (y - goal);                     // (what the page above cannot give)
       letGo();
@@ -2207,11 +2208,13 @@ function addEntry(day, text, time, labels) {
         preview,
         adaptiveFont,
         smoothCursor,
+        keepsLength,
         slashMenu,
         placeholder(date === today && first ? "Start anywhere." : ""),
         EditorView.contentAttributes.of({ "aria-label": `Entry for ${longDate(date)}${time ? ` at ${time}` : ""}` }),
         EditorView.updateListener.of((u) => {
           move.edited(u, card);
+          if (u.docChanged) editedAt = performance.now();
           if (u.focusChanged) {
             if (u.view.hasFocus) {
               showMode(u.view); lastView = u.view;
@@ -3657,6 +3660,21 @@ addEventListener("scroll", () => {
   const y1 = next.getBoundingClientRect().top;     // (measured: the browser's scroll anchoring may have put it back already)
   if (Math.abs(y1 - y0) >= 0.5) scrollBy({ top: y1 - y0, behavior: "instant" });
 }, { passive: true });
+// Words taken away make the page shorter, and near its end the browser would then pull it down by as much, all at once,
+// before followLine could let it glide. So the page keeps its length through the change (the plugin hears of it before the
+// words are redrawn), and after it only as much room as it takes to stand still.
+let longer = false;
+const keepsLength = [
+  ViewPlugin.fromClass(class {
+    update(u) {
+      if (!u.docChanged || longer || (u.changes.newLength >= u.changes.length && u.state.doc.lines >= u.startState.doc.lines) || !daysEl.contains(u.view.dom)) return;
+      if (scrollRange() - scrollY > innerHeight) return;
+      const room = pageRoom(); room.style.height = `${room.offsetHeight + innerHeight}px`; longer = true;
+      document.documentElement.style.overflowAnchor = "none";      // (nor does the browser hold on to something else meanwhile)
+    }
+  }),
+  EditorView.updateListener.of(() => { if (longer) { longer = false; holdPage(0); requestAnimationFrame(() => requestAnimationFrame(() => { if (!longer) document.documentElement.style.overflowAnchor = ""; })); } }),
+];
 async function swapNow(view, on) {
   const st = stOf(view), mono = loadAdapt().mono;
   let m = null;

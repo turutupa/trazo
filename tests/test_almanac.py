@@ -176,7 +176,7 @@ class Almanac(unittest.TestCase):
     def test_it_leaves_nothing_behind(self):
         src = read("src/almanac.js")
         away = src[src.index("} else {", src.index("export function showAlmanac(")):]
-        for undone in ('removeEventListener("scroll"', 'removeEventListener("resize"', "grows.disconnect()", "delete window.__cwAlmanac", "of ground) el.remove()", ".moon, .ph"):
+        for undone in ('unwatch()', 'removeEventListener("resize"', "delete window.__cwAlmanac", "of ground) el.remove()", ".moon, .ph"):
             self.assertIn(undone, away)
 
     def test_no_rule_looks_inside_the_page_or_a_day(self):
