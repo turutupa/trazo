@@ -11,7 +11,7 @@
 
 Plain files. No account. Nothing leaves your computer.
 
-[Get started](#get-started) &nbsp;·&nbsp; [Five looks](#five-looks) &nbsp;·&nbsp; [Writing](#writing) &nbsp;·&nbsp; [Your words are yours](#your-words-are-yours) &nbsp;·&nbsp; [The full guide](docs/guide.md)
+**[Download for Windows](https://github.com/turutupa/trazo/releases/latest)** &nbsp;·&nbsp; [Get started](#get-started) &nbsp;·&nbsp; [Five looks](#five-looks) &nbsp;·&nbsp; [Writing](#writing) &nbsp;·&nbsp; [Your words are yours](#your-words-are-yours) &nbsp;·&nbsp; [The full guide](docs/guide.md)
 
 <br>
 
@@ -133,6 +133,14 @@ fits. It is off until you choose, and a day marked `> [!private]` is never read.
 
 ## Get started
 
+### On Windows
+
+[Download the installer](https://github.com/turutupa/trazo/releases/latest) and open it. It is for Windows 10 and 11 (x64), installs for you alone and asks for no
+administrator rights. It is not signed yet, so Windows may warn about it: choose **More info**, then **Run anyway**. With
+Smart App Control on, Windows may not let it run at all.
+
+### From the source
+
 You need [Python 3](https://www.python.org) and [Node.js](https://nodejs.org).
 
 ```sh
@@ -148,7 +156,7 @@ Your days go to `~/diary`. To keep them somewhere else:
 DIARY_DIR=~/Documents/diary python3 server.py
 ```
 
-### A window of its own, on Windows
+### Building the Windows app
 
 `desktop/` is a small [Tauri](https://tauri.app) app that puts the same diary in its own window, starts everything it
 needs and stops it when you close it. Building it takes Visual Studio Build Tools and rustup:
@@ -157,7 +165,7 @@ needs and stops it when you close it. Building it takes Visual Studio Build Tool
 desktop\build.ps1
 ```
 
-[The guide](docs/guide.md#desktop-app-windows) says where to put what comes out. There is no ready-made download yet.
+[The guide](docs/guide.md#desktop-app-windows) says where to put what comes out.
 Trazo is used on Windows and tested on Linux. It has not been tried on a Mac.
 
 ## How it is made
