@@ -80,9 +80,7 @@ jobs:
         if: always()
         with:
           name: pictures
-          path: |
-            pictures
-            ~/AppData/Local/trazo/*.log
+          path: pictures
 
   release:
     if: github.ref_type == 'tag'

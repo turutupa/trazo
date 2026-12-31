@@ -1,4 +1,4 @@
-# Installs Trazo, opens it, updates it while it is open and removes it, and looks at every step whether it is as it should be.
+# Installs Trazo, opens it, updates it and removes it (and tries both while it is open), and looks at every step whether it is as it should be.
 # Only for a machine nobody writes on (the build's own): it uses the real places, ~\diary too.
 param([Parameter(Mandatory)][string]$Setup, [string]$Pictures = 'pictures')
 $ErrorActionPreference = 'Stop'
@@ -22,10 +22,10 @@ function Save-Picture($Name) {
   $b.Save("$((Resolve-Path $Pictures).Path)\$Name.png")
 }
 function Get-Mine { Get-Process trazo, pythonw -ErrorAction Ignore | Where-Object { $_.Path -like "$app\*" } }
-function Install-It($Name) {
-  $p = Start-Process $Setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$((Resolve-Path $Pictures).Path)\$Name.log`"" -PassThru -Wait
-  Assert-That "$Name ends well" ($p.ExitCode -eq 0)
+function Start-Setup($Name) {
+  (Start-Process $Setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$((Resolve-Path $Pictures).Path)\$Name.log`"" -PassThru -Wait).ExitCode
 }
+function Install-It($Name) { Assert-That "$Name ends well" ((Start-Setup $Name) -eq 0) }
 function Open-It {
   if (Test-Path $log) { Remove-Item -LiteralPath $log }
   Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Trazo.lnk"
@@ -59,8 +59,12 @@ Remove-It
 Start-Sleep 5
 Assert-That 'it is not removed while it is open' ((Test-Path "$app\trazo.exe") -and (Get-Mine))
 
+Assert-That 'nor updated while it is open' (((Start-Setup 'update-refused') -ne 0) -and (Get-Mine))
+Close-It
+$old = "$app\app\static\from-an-older-version.txt"
+Set-Content $old 'old'
 Install-It 'update'
-Wait-Until 'an update closes the open app first' { -not (Get-Mine) } 20
+Assert-That 'an update takes away what an older version left' (-not (Test-Path $old))
 Open-It
 Save-Picture 'after-update'
 Close-It

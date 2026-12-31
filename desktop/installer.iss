@@ -21,8 +21,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
-CloseApplications=yes
-RestartApplications=no
+CloseApplications=no
 WizardStyle=modern
 SetupIconFile=icons\icon.ico
 UninstallDisplayIcon={app}\trazo.exe
@@ -87,9 +86,20 @@ begin
       + 'or install it from https://developer.microsoft.com/microsoft-edge/webview2';
 end;
 
-function InitializeUninstall: Boolean;
+{ An open diary is never closed from here: someone may be writing in it. }
+function IsClosed: Boolean;
 begin
   Result := True;
   while Result and CheckForMutexes(OpenApp) do
     Result := SuppressibleMsgBox('Trazo is open. Close it, then choose Retry.', mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
+end;
+
+function InitializeSetup: Boolean;
+begin
+  Result := IsClosed;
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := IsClosed;
 end;
