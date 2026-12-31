@@ -427,6 +427,9 @@ fn main() {
                 .title(TITLE)
                 .inner_size(920.0, 1000.0)
                 .min_inner_size(420.0, 420.0)
+                // on a small screen: smaller, and clear of the taskbar
+                .prevent_overflow_with_margin(tauri::LogicalSize::new(24.0, 24.0))
+                .center()
                 .visible(false)
                 .initialization_script(LINKS_OUTSIDE)
                 // the pages say when they are painted and wait for the word before the stroke begins

@@ -46,6 +46,16 @@ Assert-That 'the machine is new to Trazo' (-not (Test-Path $app) -and -not (Test
 Install-It 'install'
 Open-It
 Save-Picture 'first-start'
+Add-Type -Namespace Look -Name Window -MemberDefinition @'
+public struct Box { public int Left, Top, Right, Bottom; }
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Box box);
+'@
+$box = [Look.Window+Box]::new()
+$null = [Look.Window]::GetWindowRect((Get-Mine | Where-Object ProcessName -EQ trazo).MainWindowHandle, [ref]$box)
+$room = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+"window $($box.Left),$($box.Top) to $($box.Right),$($box.Bottom); room $($room.Width) x $($room.Height)"
+# (Windows counts an edge of a few pixels that is not seen)
+Assert-That 'all of the window is on the screen' ($box.Top -ge 0 -and $box.Left -ge -10 -and $box.Right -le $room.Right + 10 -and $box.Bottom -le $room.Bottom + 10)
 Assert-That 'it runs with the Python that came with it' ((Get-Mine).ProcessName -contains 'pythonw')
 
 $day = "$url/api/day/$(Get-Date -Format yyyy-MM-dd)"
