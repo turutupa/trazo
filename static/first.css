@@ -1,0 +1,62 @@
+/* The first start (src/first.js): the tray the look is chosen in, at the foot of the window in place of the footer. It takes
+   the colours of the look on the page, and has the same size and place in all of them. */
+#first { position: fixed; z-index: 30; left: 50%; bottom: 62px; box-sizing: border-box; width: min(780px, calc(100vw - 112px)); padding: 13px 16px 14px;
+  display: grid; grid-template: "ask why" auto "looks side" auto / minmax(0, 1fr) 190px; gap: 9px 22px; align-items: center;
+  background: var(--pop, var(--leaf)); color: var(--ink0); border: 1px solid var(--line-strong); border-radius: 16px;
+  box-shadow: 0 18px 44px -22px var(--shadow); font: 15px/1.4 var(--sans);
+  view-transition-name: first-tray;
+  opacity: 0; transform: translate(-50%, 18px); pointer-events: none; transition: opacity .45s ease, transform .6s cubic-bezier(.2, .7, .2, 1); }
+#first.up { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+#first p { margin: 0; }
+#first .f-ask { grid-area: ask; padding-left: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#first .f-ask b { font-weight: 600; }
+#first .f-why { grid-area: why; color: var(--muted); font-size: 14px; white-space: nowrap; }
+#first .f-looks { grid-area: looks; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+#first .f-looks button { min-width: 0; padding: 5px 5px 6px; border: 1px solid transparent; border-radius: 11px; background: none; color: var(--muted); font: 500 14px/1.3 var(--sans); text-align: center; cursor: pointer; transition: background .16s, color .16s; }
+#first .f-looks button:hover { color: var(--ink0); background: var(--tint); }
+#first .f-looks button[aria-checked="true"] { color: var(--ink0); background: var(--chosen); border-color: var(--accent); }
+#first .f-looks button > span { display: block; }
+#first .pv { height: 58px; margin-bottom: 5px; border-radius: 7px; }
+#first .f-side { grid-area: side; display: grid; gap: 10px; }
+#first .f-side .seg { display: grid; justify-self: stretch; width: auto; box-sizing: border-box; }
+#first .f-side .seg button { padding: 0 8px; height: 32px; }
+#first .f-keep { height: 42px; padding: 0 10px; width: 100%; justify-content: center; font: 500 15px/1 var(--sans); }
+#first button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html[data-style="terminal"] #first { border-radius: 5px; box-shadow: none; }
+html[data-style="terminal"] #first :is(.f-looks button, .pv, .seg, .seg button, .btn) { border-radius: 3px; }
+/* the footer waits below until a look is kept, and what is written stays above the tray */
+#bar { transition: opacity .5s ease; }
+html[data-first] #bar { opacity: 0; pointer-events: none; }
+html[data-first] #bar * { visibility: hidden; }
+html[data-first] #days { padding-bottom: var(--first, 0px); }
+
+@media (max-width: 800px) {
+  #first { grid-template: "ask" auto "looks" auto "side" auto "why" auto / minmax(0, 1fr); width: min(540px, calc(100vw - 112px)); }
+  #first .f-side { grid-template-columns: 1fr 1fr; align-items: center; }
+  #first .f-side .seg button { height: 34px; }
+  #first .f-why { padding-left: 6px; }
+}
+@media (max-width: 520px) {
+  #first { width: calc(100vw - 80px); padding: 11px 9px; gap: 8px; }
+  #first .f-looks { gap: 0; } #first .f-looks button { padding: 3px 2px 5px; letter-spacing: -.01em; }
+  #first .pv { height: 38px; }
+  #first .f-why { white-space: normal; }
+}
+
+/* a low window: the names without their pictures, so that there is room to write */
+@media (max-height: 560px) {
+  #first { grid-template: "ask" auto "looks" auto "side" auto / minmax(0, 1fr); width: min(540px, calc(100vw - 80px)); padding: 9px 10px; gap: 7px; }
+  #first :is(.pv, .f-why) { display: none; }
+  #first .f-side { grid-template-columns: 1fr 1fr; align-items: center; }
+}
+
+/* The new look comes over the page from one side to the other, with a soft edge */
+@property --sweep { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+@keyframes first-sweep { from { --sweep: 0%; } to { --sweep: 114%; } }
+html[data-sweep]::view-transition { pointer-events: none; }
+html[data-sweep]::view-transition-old(root) { animation: none; mix-blend-mode: normal; }
+html[data-sweep]::view-transition-new(root) { mix-blend-mode: normal; animation: first-sweep .95s cubic-bezier(.45, .05, .3, 1) both;
+  mask-image: linear-gradient(to right, #000 calc(var(--sweep) - 14%), transparent var(--sweep)); }
+html[data-sweep="back"]::view-transition-new(root) { mask-image: linear-gradient(to left, #000 calc(var(--sweep) - 14%), transparent var(--sweep)); }
+html[data-sweep]::view-transition-group(first-tray) { z-index: 2; }
+@media (prefers-reduced-motion: reduce) { #first, #bar { transition: none; } }

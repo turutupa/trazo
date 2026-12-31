@@ -1392,7 +1392,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 # The page's own choices (text, look, how many questions have shown their key hints) are kept here on disk, so
 # they survive a new browser profile or the move to the desktop app. Only these keys, as short strings.
 PREF_KEYS = ("diary.text", "diary.theme", "diary.whisperHints", "diary.keys", "diary.adaptive", "diary.style", "diary.terminal", "diary.almanac",
-             "diary.upland", "diary.loom", "diary.typing", "diary.bydate", "diary.motion", "diary.marks")
+             "diary.upland", "diary.loom", "diary.typing", "diary.bydate", "diary.motion", "diary.marks", "diary.begun")
 PREFS_FILE = ai_engine.HOME / "prefs.json"
 # The server answers requests on several threads, and Settings saves on every slider step. One lock keeps each
 # read-change-write whole, so two saves can't share the temp file or lose each other's keys, and on Windows a read
@@ -1407,6 +1407,13 @@ def load_prefs() -> dict:
             return {k: v for k, v in p.items() if k in PREF_KEYS and isinstance(v, str)}
         except (OSError, ValueError, AttributeError):
             return {}
+
+
+def is_new() -> bool:
+    """No days and no choices yet, or the first choice not made before the window was closed: the page then asks which look
+    to keep (src/first.js)."""
+    p = load_prefs()
+    return p.get("diary.begun") == "choosing" or (not p and not PREFS_FILE.exists() and not (DIARY / "kept.md").exists() and not all_days())
 
 
 def save_prefs(patch: dict) -> dict:
@@ -1512,6 +1519,8 @@ class H(BaseHTTPRequestHandler):
             path = "/index.html"
         f = (STATIC / path.lstrip("/")).resolve()
         if STATIC in f.parents and f.is_file():
+            if path == "/index.html" and is_new():
+                return self.send(200, f.read_bytes().replace(b'<html lang="en">', b'<html lang="en" data-new>', 1), TYPES[".html"])
             return self.send(200, f.read_bytes(), TYPES.get(f.suffix, "application/octet-stream"))
         self.send(404, {"error": "not found"})
 

@@ -35,6 +35,7 @@ import { dates, firstWords } from "./dates.js";
 import { motion, MOTION_KEY } from "./motion.js";
 import { SCREENS, SCREEN_WHY, screenPicture } from "./motion-screen.js";
 import { WEAVES, WEAVE_WHY } from "./motion-loom.js";
+import { BEGUN, firstStart, lineTop } from "./first.js";
 
 // ---------------- settings ----------------
 const PAUSE_MS = 15000;         // stillness after a finished thought before a question may come
@@ -153,7 +154,8 @@ function applyText() {
 }
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
-const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.typing", "diary.bydate", MARKS_KEY, MOTION_KEY];
+const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.typing", "diary.bydate", MARKS_KEY, MOTION_KEY, BEGUN];
+let first = null;           // the tray of the first start, while it is there (begin)
 // Vim or Emacs keys are a choice, off unless picked in Settings → Keys. A compartment swaps them in and out of every
 // open day. The question keys (Ctrl-y, Ctrl-e) only act while a question shows, so Emacs keeps yank and end-of-line.
 const vimKeys = new Compartment();
@@ -220,6 +222,7 @@ function setPref(key, value) {
   localStorage.setItem(key, value);
   prefsNext[key] = value;
   sendPrefs();
+  first?.dress();
 }
 async function syncPrefs() {
   let disk;
@@ -2824,7 +2827,7 @@ function switchLook(key, v) {
 function showLook() {
   const root = document.documentElement.dataset, was = root.style, walls = root.walls, end = scrollY >= scrollRange() - 2;
   let spot = spotInView();
-  applyLook(); renderLook(); move.update();
+  applyLook(); renderLook(); move.update(); first?.dress();
   const rises = root.walls && !walls;
   if (rises && end) spot = scrollRange;
   if (root.style === was) { if (rises) keepPlace(spot, 1200); return false; }
@@ -4101,6 +4104,7 @@ async function start() {
   renderBatch(r.days, r.spanLabels, r.todayLabels, false);
   far.forEach(recover);
   status();
+  if ("new" in document.documentElement.dataset) begin();
   requestAnimationFrame(() => {
     focusCard(today, "end", true); buildRail(); editingLabel(); opened(); move.update();
     // Photos of today and the days before arrive after this, and make the page longer: the end of today stays in view.
@@ -4112,6 +4116,24 @@ async function start() {
 // The opening page stays until the days are drawn in their own font, and long enough for the stroke to be
 // written; then its light grows and the page fades in. Today's card already has the caret, so typing early is never lost.
 const OPENING_MIN = 900, WRITTEN = 2100;       // ms on this page at least; ms from the first stroke at least (1550 to write it, and a rest)
+// The first start (src/first.js). The words stand at one height in every look, so that a look changes round them; a day
+// that is long already only stays in sight.
+function begin() {
+  const card = () => cards.get(today);
+  const level = (why) => {
+    const { view } = card().entries.at(-1);
+    daysEl.style.paddingTop = "0px";
+    const at = card().entries[0].view.contentDOM.getBoundingClientRect().top + scrollY, top = Math.max(at, lineTop());
+    if (cards.size === 1 && top + view.documentTop + view.contentHeight + scrollY - at <= innerHeight - edges().bar) {
+      letGo(); daysEl.style.paddingTop = `${top - at}px`; scrollTo(0, 0);
+    } else { daysEl.style.paddingTop = ""; if (why === "size") followLine(view); }
+  };
+  first = firstStart({ looks: STYLES, now: styleChoice, typing: loadTyping, show: showLook, level, setPref,
+    empty: () => card().entries.every((e) => !e.view.state.doc.length),
+    focus: () => { const { view } = card().entries.at(-1); view.focus(); followLine(view); },
+    say: (t) => { status(t); clearTimeout(keptSaid); keptSaid = setTimeout(() => status(), 6000); } });
+  requestAnimationFrame(() => requestAnimationFrame(level));       // (once start() has put today in its place)
+}
 async function opened() {
   const el = $("#opening"), wait = (ms) => new Promise((done) => setTimeout(done, ms));
   if (!el) return;
@@ -4125,6 +4147,7 @@ async function opened() {
   if (terminal() || almanac()) play("open");
   await wait(terminal() ? 620 : framed() && !reducedMotion() ? (loom() ? 880 : 860) : 320);
   el.remove();
+  first?.up();
 }
 start().catch((e) => {
   console.error(e);

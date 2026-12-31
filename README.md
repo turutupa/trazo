@@ -55,7 +55,8 @@ Trazo opens with a single stroke, and each look writes it in its own material: i
   <img src="docs/pictures/strokes.webp" alt="The opening stroke being written in Modern, Terminal, Almanac, Upland and Loom">
 </picture>
 
-Sound and moving scenery are off until you turn them on.
+The first time, you pick the look on the page itself, trying each with a line of your own, and whether it is alive, with
+gentle motion and the sound of keys, or still. Settings has all of it for later.
 
 ## Writing
 

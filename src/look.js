@@ -13,6 +13,7 @@ import { showLoom, ground, DYES } from "./loom.js";
 import { showByDate } from "./bydate.js";
 import { SCREENS } from "./motion-screen.js";
 import { WEAVES } from "./motion-loom.js";
+import { besideTray } from "./first.js";
 
 export const GLOWS = [["amber", "Amber"], ["copper", "Copper"], ["cream", "Cream"], ["green", "Green"]];
 export const NIGHTS = [["midnight", "Midnight"], ["verdigris", "Verdigris"], ["ink", "Ink"]];
@@ -120,4 +121,4 @@ const LOOM = {
   day: { top: 64, low: 30 },
 };
 const ROOMS = { terminal: TERMINAL, almanac: ALMANAC, upland: UPLAND, loom: LOOM };
-export const edges = () => (root.walls ? WALLS : ROOMS[root.style] || MODERN);
+export const edges = () => besideTray(root.walls ? WALLS : ROOMS[root.style] || MODERN);
