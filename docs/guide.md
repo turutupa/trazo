@@ -365,6 +365,18 @@ The app writes `%LOCALAPPDATA%\trazo\server.log` and `app.log` (start-up timings
 app's earlier names (`~/.candlewick`, `~/.quiet-diary`, and the ones in `%LOCALAPPDATA%`) move to the new one on the
 first start, unless the earlier app is still open.
 
+### The installer
+
+`.github/workflows/installer.yml` makes `Trazo-<version>-setup.exe` on GitHub, then installs it on a new machine, opens it,
+updates it, removes it and checks that the diary is still there. Run it by hand from the Actions page and the installer is
+kept with the run. For a new version, put the number in `desktop/tauri.conf.json`, `desktop/Cargo.toml` and
+`package.json`, then push a tag with the same number (`v0.1.0`): the installer also goes into a draft release, to be
+published by hand. On your own computer it is `desktop\pack.ps1`, after `npm ci`, `npm run build` and
+`desktop\build.ps1`, with [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+
+It installs for one person and asks for no administrator rights. Neither an update nor an uninstall touches `~/diary` or
+`~/.trazo`. The installer is not signed yet, so Windows warns about it the first time ("More info", then "Run anyway").
+
 ## Keys
 
 Standard typing by default; with Settings → Keys → Vim, full vim inside each day, or → Emacs for emacs movement and

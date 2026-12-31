@@ -1,0 +1,102 @@
+# Trazo's installer for Windows.
+#   By hand (Actions, Windows installer, Run workflow) or from a branch installer/…: the installer is kept with the run.
+#   With a version's tag (v0.1.0): it is also put in a release, as a draft, to be read over and published by hand.
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+    branches: ['installer/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The tag and the app agree on the version
+        if: github.ref_type == 'tag'
+        run: |
+          $v = (Get-Content desktop/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$v") { throw "the tag is $env:GITHUB_REF_NAME, tauri.conf.json says $v" }
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/target/x86_64-pc-windows-msvc
+          key: cargo-${{ runner.os }}-${{ hashFiles('desktop/Cargo.lock') }}
+
+      - name: The page
+        run: |
+          npm ci
+          npm run build
+
+      - name: The app
+        run: desktop/build.ps1
+
+      - name: Inno Setup
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --version=6.7.1 -y --no-progress }
+
+      - name: The installer
+        run: desktop/pack.ps1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Trazo-setup
+          path: desktop/target/installer/*.exe
+          if-no-files-found: error
+
+  try:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: desktop
+      - uses: actions/download-artifact@v8
+        with:
+          name: Trazo-setup
+          path: setup
+      - name: Install, open, update, remove
+        run: desktop/try-installer.ps1 -Setup (Get-Item setup/*.exe).FullName -Pictures pictures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: pictures
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: try
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Trazo-setup
+      - name: A draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -- *.exe > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Trazo ${GITHUB_REF_NAME#v}" --generate-notes -- *.exe SHA256SUMS.txt
