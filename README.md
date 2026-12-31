@@ -15,10 +15,9 @@ Plain files. No account. Nothing leaves your computer.
 
 <br>
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/trazo-still.png">
-  <img src="docs/pictures/trazo.webp" width="860" alt="Trazo opens with one stroke of the pen, today is there, and a line is written: “Walked home under the first stars”. Then the same evening in each of the five looks.">
-</picture>
+https://github.com/user-attachments/assets/1b74a4cb-9a20-4886-8069-6389b685ab1b
+
+<sub>Half a minute, best with the sound on.</sub>
 
 </div>
 
