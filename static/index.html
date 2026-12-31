@@ -249,6 +249,7 @@
       <h2 id="settings-title" tabindex="-1">Settings</h2>
       <div id="topics" role="tablist" aria-orientation="vertical">
         <button type="button" role="tab" id="tab-look" aria-controls="pane-look" data-pane="look"><span class="glyph" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></span><span class="tn">Look</span></button>
+        <button type="button" role="tab" id="tab-sound" aria-controls="pane-sound" data-pane="sound"><span class="glyph" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 10v4M8.500 6.500v11M13 3.500v17M17.500 8v8M21.500 11v2"/></svg></span><span class="tn">Sound</span></button>
         <button type="button" role="tab" id="tab-text" aria-controls="pane-text" data-pane="text"><span class="glyph" aria-hidden="true">Aa</span><span class="tn">Text</span></button>
         <button type="button" role="tab" id="tab-keys" aria-controls="pane-keys" data-pane="keys"><span class="glyph" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M8 14h8"/></svg></span><span class="tn">Keys</span></button>
         <button type="button" role="tab" id="tab-ai" aria-controls="pane-ai" data-pane="ai"><span class="glyph" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 2.8c3.6 4.1 6 7.2 6 11a6 6 0 0 1-12 0c0-2.4 1.2-4.3 2.6-6 .4 1.8 1.3 3 2.6 3.6C11 8.6 11.2 5.6 12 2.8z"/></svg></span><span class="tn">The quiet AI</span></button>
@@ -332,9 +333,6 @@
           <span class="lbl bd-lbl" id="bd-title">By the date</span><div class="night bd-row"><div class="seg bd-seg" id="bd" role="group" aria-labelledby="bd-title" aria-describedby="bd-why"></div><span class="why" id="bd-why"></span></div>
           <!-- one row for every style: src/motion.js keeps it right after the "By the date" row of the style that is on -->
           <span class="lbl" id="motion-title">Gentle motion</span><div class="switch-row"><button type="button" class="sw" id="motion-on" role="switch" aria-labelledby="motion-title" aria-describedby="motion-why"></button><div class="seg" id="screen" role="radiogroup" aria-label="Kind of screen" aria-describedby="motion-why" hidden></div><div class="seg" id="weave" role="radiogroup" aria-label="What moves" aria-describedby="motion-why" hidden></div><span class="why" id="motion-why">Off unless you like it</span></div>
-          <span class="lbl">Sound</span><div class="snd"><button type="button" class="sw" id="sound-on" role="switch" aria-label="Sound"></button><input type="range" id="volume" min="0" max="100" aria-label="Volume"><button type="button" class="link" id="hear">Hear it</button>
-            <span class="fan"><span class="lbl" id="fan-title" title="The quiet fan of the set">Room tone</span><button type="button" class="sw" id="fan-on" role="switch" aria-labelledby="fan-title"></button></span></div>
-          <span class="lbl" id="kit-title">Key sound</span><div class="seg" id="kit" role="radiogroup" aria-labelledby="kit-title"></div>
           <span class="lbl" id="night-title" hidden>Night</span><div class="night" id="night-box" hidden><div class="seg" id="night" role="radiogroup" aria-labelledby="night-title" aria-describedby="night-why"></div><span class="why" id="night-why">Shows in the dark</span></div>
           <span class="lbl" id="view-title" title="In the season's colours" hidden>The view</span><div class="seg" id="view" role="radiogroup" aria-labelledby="view-title" hidden></div>
           <span class="lbl" id="dusk-title" hidden>Night</span><div class="night" id="dusk-box" hidden><div class="seg" id="dusk" role="radiogroup" aria-labelledby="dusk-title" aria-describedby="dusk-why"></div><span class="why" id="dusk-why">Shows in the dark</span></div>
@@ -347,14 +345,26 @@
         <div id="loom-box" role="group" aria-label="Loom" hidden>
           <div class="rows"><span class="lbl" id="dye-title">Dye</span><div class="dyes"><div class="seg" id="dye" role="radiogroup" aria-labelledby="dye-title"></div><span class="why" id="dye-why"></span></div>
             <span class="lbl bd-lbl" id="bd-title-loom">By the date</span><div class="night bd-row"><div class="seg bd-seg" id="bd-loom" role="group" aria-labelledby="bd-title-loom" aria-describedby="bd-why-loom"></div><span class="why" id="bd-why-loom"></span></div>
-            <span class="lbl" id="weave-title">Time of day</span><div id="weave-row"><div class="switch-row" id="sun-row"><button type="button" class="sw" id="sun-on" role="switch" aria-label="Follow the time of day" aria-describedby="sun-why"></button><span class="why" id="sun-why">The light follows the clock</span></div>
-              <div class="snd" id="rain-row" hidden><button type="button" class="sw" id="rain-on" role="switch" aria-label="Sound of the rain"></button><input type="range" id="rain-volume" min="0" max="100" aria-label="Volume of the rain"></div></div></div>
+            <span class="lbl" id="weave-title">Time of day</span><div class="switch-row" id="sun-row"><button type="button" class="sw" id="sun-on" role="switch" aria-label="Follow the time of day" aria-describedby="sun-why"></button><span class="why" id="sun-why">The light follows the clock</span></div></div>
           <div class="lm-pv lm-picture" id="loom-picture" data-style="loom" aria-hidden="true"></div>
         </div>
         </div>
         <div class="set-pv set-picture" id="set-picture" data-style="terminal" aria-hidden="true" hidden></div>
         <div class="alm-pv alm-picture" id="alm-picture" data-style="almanac" aria-hidden="true" hidden></div>
         <div class="upl-pv upl-picture" id="upl-picture" data-style="upland" aria-hidden="true" hidden></div>
+      </section>
+      <section class="pane" id="pane-sound" role="tabpanel" aria-labelledby="sound-title" hidden>
+        <div class="shead"><div><h3 id="sound-title">Sound</h3><p>Silent unless you ask for it.</p></div></div>
+        <div class="rows sounds" id="typing-box">
+          <span class="lbl" id="typing-title">Typing</span><div class="snd"><button type="button" class="sw" id="sound-on" role="switch" aria-labelledby="typing-title"></button><input type="range" id="volume" min="0" max="100" aria-label="Volume of typing"><button type="button" class="link" id="hear">Hear it</button></div>
+        </div>
+        <div class="tiles tall kits" id="kit" role="radiogroup" aria-label="What you type with" aria-describedby="kit-why"></div>
+        <p class="note" id="kit-why"></p>
+        <h4 id="room-title">The room</h4>
+        <div class="rows sounds" id="room-box">
+          <span class="lbl" id="room-name"></span><div class="snd"><button type="button" class="sw" id="room-on" role="switch" aria-labelledby="room-title room-name" aria-describedby="room-why"></button><input type="range" id="room-volume" min="0" max="100" aria-label="Volume of the room"></div>
+        </div>
+        <p class="note" id="room-why"></p>
       </section>
     </div>
   </div>

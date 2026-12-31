@@ -1,4 +1,4 @@
-// The Almanac's sounds: a pen on paper, a leaf turned over, a match (the pen makes no sound between words).
+// Drawn sounds: a pen on paper, a leaf turned over, a match (the pen makes no sound between words).
 // Nothing is recorded here: every sound is drawn from noise and tones into a short buffer once, and then only played.
 const HIT = (c, o) => {                                   // a burst of noise through a filter
   const { t = 0, f = 2000, f2, q = 1, g = .3, d = .04, a = .0008, type = "bandpass", wob = 0 } = o, n = Math.ceil(c.sampleRate * (a + d * 5 + .02));
@@ -27,7 +27,7 @@ const VOICES = {
   turn: [.9, 3, (c) => { PAPER(c, { d: .42, g: .26, lo: 900, hi: 2300, flecks: 7 }); TONE(c, { t: .33, f: 120, f2: 70, g: .10, d: .035 }); }],
   open: [1.8, 1, (c) => { HIT(c, { f: 3200, f2: 1500, q: .6, g: .3, d: .09, a: .02, wob: .4 }); HIT(c, { t: .2, f: 500, f2: 260, q: .5, g: .22, d: .28, a: .08, type: "lowpass", wob: .5 }); }],
 };
-const TRIM = .55, RATE = 48000, last = {};
+const TRIM = .55, NIB = 2, RATE = 48000, last = {};
 const render = (sec, draw) => { const c = new OfflineAudioContext(1, Math.ceil(sec * RATE), RATE); draw(c); return c.startRendering(); };
 let drawn = null, sheets = null, live = 0, keyAt = 0;
 export const drawPen = () => (drawn ||= Promise.all(Object.entries(VOICES).map(async ([name, [sec, n, draw]]) =>
@@ -39,7 +39,7 @@ export function penWire(c) {
   g.connect(lim).connect(c.destination);
   return g;
 }
-// name: key enter back turn open. soft: a held key's repeats
+// name: key enter back turn open. soft: a held key's repeats. (NIB: the pen is as loud as the keyboards, the leaf stays soft)
 export function playPen(c, out, name, { soft = false, gain = 1 } = {}) {
   const all = sheets?.[name];
   if (!all) return;
@@ -56,6 +56,6 @@ export function playPen(c, out, name, { soft = false, gain = 1 } = {}) {
   last[name] = i;
   const s = c.createBufferSource(), g = c.createGain();
   s.buffer = all[i]; s.playbackRate.value = typed ? r(.96, 1.04) : r(.985, 1.015);
-  g.gain.value = TRIM * gain * (soft ? .4 : 1) * r(.8, 1.12);
+  g.gain.value = TRIM * (typed || name === "enter" ? NIB : 1) * gain * (soft ? .4 : 1) * r(.8, 1.12);
   s.connect(g).connect(out); live++; s.onended = () => live--; s.start();
 }

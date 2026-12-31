@@ -18,7 +18,7 @@ import { emacsLook, vimLook, vimLooks } from "./registers.js";
 import { createSlash } from "./slash.js";
 import { cleanFamily, cleanWeights, cssFamily, drawable, fontFacts, sameWidths, inkHeight, weightsOf, findFont, openFontPicker } from "./fonts.js";
 import { smoothCaret } from "./caret.js";
-import { terminal, almanac, framed, edges, applyLook, themeChoice, styleChoice, loadTerminal, loadAlmanac, GLOWS, NIGHTS } from "./look.js";
+import { terminal, almanac, framed, edges, applyLook, themeChoice, styleChoice, loadTerminal, loadAlmanac, loadTyping, GLOWS, NIGHTS } from "./look.js";
 import { EDGES, ALMANAC_TILE, almanacPicture, dressDate, setMark } from "./almanac.js";
 import { showWritten, stoppedWriting, wordsSaid, writtenHost, wrote } from "./written.js";
 import { upland, loadUpland, loom, loadLoom } from "./look.js";
@@ -26,7 +26,7 @@ import { VIEWS, DUSKS, UPLAND_TILE, uplandPicture, setDay } from "./upland.js";
 import { modernPicture, terminalPicture } from "./pictures.js";
 import { DYES, LOOM_TILE, loomPicture, dressDay, clothPushed } from "./loom.js";
 import { dressSign, renderByDate, signOn } from "./bydate.js";
-import { setSound, play, lift, phrase, kitOf, TERMINAL_KITS } from "./sound.js";
+import { setSound, play, lift, phrase, KITS } from "./sound.js";
 import { kept } from "./kept.js";
 import { saver, numbers, splitDay, joinDay, dayForm, dayMerge, asideDays } from "./saver.js";
 import { mergeText } from "./merge.js";
@@ -153,7 +153,7 @@ function applyText() {
 }
 // Choices are kept in two places: this webview's storage (instant at start) and the diary's own prefs file on disk
 // (the server's /api/prefs), so they survive a new browser profile or the desktop app.
-const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.bydate", MARKS_KEY, MOTION_KEY];
+const PREF_KEYS = ["diary.text", "diary.theme", "diary.keys", "diary.style", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.typing", "diary.bydate", MARKS_KEY, MOTION_KEY];
 // Vim or Emacs keys are a choice, off unless picked in Settings → Keys. A compartment swaps them in and out of every
 // open day. The question keys (Ctrl-y, Ctrl-e) only act while a question shows, so Emacs keeps yank and end-of-line.
 const vimKeys = new Compartment();
@@ -2813,7 +2813,7 @@ applyLook();
 // a change of look cross-fades the whole window instead of snapping
 function switchLook(key, v) {
   setPref(key, v);
-  const go = () => { if (showLook() && framed()) play("open"); };
+  const go = () => { if (showLook() && (terminal() || almanac())) play("open"); };
   // (one asked for while the last one is starting takes its place: that is no error)
   if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(go).ready.catch(() => {});
   else go();
@@ -2835,7 +2835,7 @@ function showLook() {
   return true;
 }
 // chosen in another window of the diary: it changes here too
-addEventListener("storage", (e) => { if (["diary.style", "diary.theme", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.bydate", MOTION_KEY].includes(e.key)) showLook(); });
+addEventListener("storage", (e) => { if (["diary.style", "diary.theme", "diary.terminal", "diary.almanac", "diary.upland", "diary.loom", "diary.typing", "diary.bydate", MOTION_KEY].includes(e.key)) showLook(); });
 addEventListener("storage", (e) => { if (e.key === MARKS_KEY) applyMarks(); });
 const LINES = "<i style=width:70%></i><i style=width:90%></i><i style=width:55%></i>";
 const PREVIEW = { auto: `<span class=lp>${LINES}</span><span class=dp>${LINES}</span>`, light: `<span class=lp>${LINES}</span>`, dark: `<span class=dp>${LINES}</span>` };
@@ -2874,18 +2874,16 @@ function renderLook() {
   });
   lookTiles($("#theme"), THEMES.map(([v, label]) => [v, label, PREVIEW[v]]), themeChoice(), (v) => switchLook("diary.theme", v));
   const t = loadTerminal(), box = $("#tube-box");
-  const plates = almanac(), a = loadAlmanac(), own = plates ? a : t, tone = document.documentElement.dataset.tone;
+  const plates = almanac(), a = loadAlmanac(), tone = document.documentElement.dataset.tone;
   for (const el of [$("#style .set-pv"), $("#set-picture")]) Object.assign(el.dataset, { glow: t.glow, tone });
   for (const el of [$("#style .alm-pv"), $("#alm-picture")]) Object.assign(el.dataset, { tone, night: a.night });
   // a style's own rows keep their place while Modern is on, so choosing a style never moves the pane. The Almanac's edge
-  // stands where the Terminal's glow does, its night where the key sound does, and the sound's row is the same for both.
+  // stands where the Terminal's glow does.
   box.classList.toggle("away", !framed() || loom()); box.inert = !framed() || loom();
   const hills = uplandRows(tone), tubes = !plates && !hills;
   box.setAttribute("aria-label", STYLES.find(([v]) => v === (framed() ? styleChoice() : "terminal"))[1]);
   $("#glow").hidden = $("#glow-title").hidden = !tubes; $("#edge").hidden = $("#edge-title").hidden = !plates;
-  $("#kit").hidden = $("#kit-title").hidden = !tubes; $("#night-box").hidden = $("#night-title").hidden = !plates;
-  $(".fan").classList.toggle("away", plates);
-  box.classList.toggle("mute", hills);          // (no sound of its own)
+  $("#night-box").hidden = $("#night-title").hidden = !plates;
   $("#night-why").classList.toggle("away", tone === "dark");
   segRadios($("#edge"), EDGES, a.edge, "e", (v) => switchLook("diary.almanac", JSON.stringify({ ...loadAlmanac(), edge: v })));
   segRadios($("#night"), NIGHTS, a.night, "n", (v) => switchLook("diary.almanac", JSON.stringify({ ...loadAlmanac(), night: v })));
@@ -2898,12 +2896,7 @@ function renderLook() {
   if (hills) uplandPicture($("#upl-picture"), loadUpland().view, [longDate(localToday()), ...days]);
   if (plates) almanacPicture(pic, a.edge, tone, `${WEEKDAYS[parse(localToday()).getUTCDay()]}, ${shortDate(localToday())}`);
   segRadios($("#glow"), GLOWS, t.glow, "g", (v) => switchLook("diary.terminal", JSON.stringify({ ...loadTerminal(), glow: v })));
-  segRadios($("#kit"), TERMINAL_KITS, kitOf(t.kit), "s", (v) => { setTerminal({ kit: v, on: true }); hear(); });
-  $("#sound-on").setAttribute("aria-checked", String(own.on));
-  $("#fan-on").setAttribute("aria-checked", String(t.room));
-  const vol = $("#volume");
-  vol.value = Math.round(own.vol * 100); vol.style.setProperty("--f", String(own.vol)); vol.setAttribute("aria-valuetext", `${vol.value} %`);
-  box.classList.toggle("quiet", !own.on);
+  renderSound();
   renderLoom(tone);
   renderByDate(segChecks, (v) => switchLook("diary.bydate", v));        // (its row, and its signs in the larger picture)
   move.show();
@@ -2926,6 +2919,20 @@ function uplandRows(tone) {
   segRadios($("#dusk"), DUSKS, u.night, "k", (v) => switchLook("diary.upland", JSON.stringify({ ...loadUpland(), night: v })));
   return on;
 }
+// Settings → Sound: typing, the same switch and loudness in every style, and in each what it is typed with; and the room, which
+// is the style's: the set's fan in Terminal, the rain in Loom while it falls. The row keeps its room where there is none.
+function slide(vol, v) { vol.value = Math.round(v * 100); vol.style.setProperty("--f", String(v)); vol.setAttribute("aria-valuetext", `${vol.value} %`); }
+function renderSound() {
+  const y = loadTyping(), t = loadTerminal(), l = loadLoom(), name = STYLES.find(([v]) => v === styleChoice())[1], rains = l.move === "rain" && localStorage.getItem(MOTION_KEY) === "on";
+  segRadios($("#kit"), KITS.map(([v, label, what]) => [v, label, "", what]), y.kit, "s", (v) => { setTyping({ on: true, kits: { ...loadTyping().kits, [styleChoice()]: v } }); hear(); });
+  $("#sound-on").setAttribute("aria-checked", String(y.on)); slide($("#volume"), y.vol); $("#typing-box").classList.toggle("quiet", !y.on);
+  $("#kit-why").textContent = `This is for ${name}. Every look keeps its own.`;
+  const room = terminal() ? ["Fan", t.room, t.roomVol, "The quiet fan of the set."] : loom() ? ["Rain", l.on, l.vol, rains ? "The rain on the window." : "Heard while it rains: Look, Gentle motion, Rain."] : ["None", false, .5, `${name} has no sound of its own.`];
+  $("#room-name").textContent = room[0]; $("#room-why").textContent = room[3];
+  $("#room-on").setAttribute("aria-checked", String(room[1])); slide($("#room-volume"), room[2]);
+  $("#room-box").classList.toggle("quiet", !room[1]); $("#room-box").classList.toggle("none", !terminal() && !loom());
+}
+function setTyping(patch) { const { on, vol, kits } = loadTyping(); setPref("diary.typing", JSON.stringify({ on, vol, kits, ...patch })); applyLook(); renderSound(); }
 function setTerminal(patch) { setPref("diary.terminal", JSON.stringify({ ...loadTerminal(), ...patch })); applyLook(); renderLook(); }
 // The Terminal's kinds of screen (src/motion-screen.js), beside the Gentle motion switch, and the kind on the small picture.
 // calm: the system asks for less motion, so there is nothing to choose; runs: it is on the page now; away: another window
@@ -2940,31 +2947,23 @@ function showScreens({ calm, runs, away }) {
   if (on) $("#motion-why").textContent = SCREEN_WHY[screen];
 }
 // What moves in Loom (src/motion-loom.js), beside the switch, and in a row of its own what goes with it: for the light
-// whether it follows the time of day, for the rain its sound. (Draught has nothing to choose: the row keeps its room.)
+// whether it follows the time of day. (The others have nothing to choose: the row keeps its room.)
 function showWeaves(calm) {
-  const box = $("#weave"), l = loadLoom(), on = localStorage.getItem(MOTION_KEY) === "on" && !calm, wet = l.move === "rain";
+  const box = $("#weave"), l = loadLoom(), on = localStorage.getItem(MOTION_KEY) === "on" && !calm;
   box.hidden = !loom() || calm;
   if (!loom() || !dlg.open) return;
   segRadios(box, WEAVES, on ? l.move : "", "w", (v) => { setPref(MOTION_KEY, "on"); setLoom({ move: v }); });
   if (on) $("#motion-why").textContent = WEAVE_WHY[l.move];
-  for (const el of [$("#weave-title"), $("#weave-row")]) el.classList.toggle("away", !on || l.move === "draught");
-  $("#weave-title").textContent = wet ? "Sound" : "Time of day";
-  $("#sun-row").hidden = wet; $("#rain-row").hidden = !wet;
-  $("#sun-on").setAttribute("aria-checked", String(l.sun)); $("#rain-on").setAttribute("aria-checked", String(l.on));
-  const vol = $("#rain-volume");
-  vol.value = Math.round(l.vol * 100); vol.style.setProperty("--f", String(l.vol)); vol.setAttribute("aria-valuetext", `${vol.value} %`);
-  $("#rain-row").classList.toggle("quiet", !l.on);
+  for (const el of [$("#weave-title"), $("#sun-row")]) el.classList.toggle("away", !on || l.move !== "light");
+  $("#sun-on").setAttribute("aria-checked", String(l.sun));
 }
 function setLoom(patch) { setPref("diary.loom", JSON.stringify({ ...loadLoom(), ...patch })); applyLook(); move.update(); renderLook(); }
 $("#sun-on").onclick = () => setLoom({ sun: !loadLoom().sun });
-$("#rain-on").onclick = () => setLoom({ on: !loadLoom().on });
-$("#rain-volume").oninput = (e) => setLoom({ vol: e.target.value / 100 });
-function setAlmanac(patch) { setPref("diary.almanac", JSON.stringify({ ...loadAlmanac(), ...patch })); applyLook(); renderLook(); }
-const setSounds = (patch) => (almanac() ? setAlmanac : setTerminal)(patch);       // (each style has its own)
-$("#sound-on").onclick = () => { const on = !(almanac() ? loadAlmanac() : loadTerminal()).on; if (!on) stopHearing(); setSounds({ on }); };
-$("#fan-on").onclick = () => setTerminal({ room: !loadTerminal().room });
-$("#volume").oninput = (e) => setSounds({ vol: e.target.value / 100 });
-$("#hear").onclick = () => { setSounds({ on: true }); hear(); };
+$("#sound-on").onclick = () => { const on = !loadTyping().on; if (!on) stopHearing(); setTyping({ on }); };
+$("#volume").oninput = (e) => setTyping({ vol: e.target.value / 100 });
+$("#room-on").onclick = () => (terminal() ? setTerminal({ room: !loadTerminal().room }) : setLoom({ on: !loadLoom().on }));
+$("#room-volume").oninput = (e) => (terminal() ? setTerminal({ roomVol: e.target.value / 100 }) : setLoom({ vol: e.target.value / 100 }));
+$("#hear").onclick = () => { setTyping({ on: true }); hear(); };
 // A few words typed, Enter, and a jump to another day. A new run takes the place of one still playing.
 let hearing = [], hearTurn = 0;
 function stopHearing() { hearTurn++; hearing.forEach(clearTimeout); hearing = []; }
@@ -2978,17 +2977,17 @@ async function hear() {
   hearing.push(setTimeout(play, end + 700, "turn"));
 }
 
-// ---------------- the Terminal's key sounds (src/sound.js) ----------------
+// ---------------- the sound of typing (src/sound.js) ----------------
 // Written text is heard once a key has changed a day, a table's cell or a caption (whose field has no modes). The keys
-// that only move or command are heard in Terminal alone, at MOVING of that: the arrows, and with vim every key of its
-// normal and visual mode, Esc and its command line. (src/sound.js stays silent in Modern and with sound off.)
+// that only move or command are heard on a keyboard, not from a pen, at MOVING of that: the arrows, and with vim every key of its
+// normal and visual mode, Esc and its command line. (src/sound.js stays silent with sound off.)
 // With Ctrl or Alt only what deletes is heard, as Backspace is: Ctrl+W and Ctrl+U, Ctrl or Alt with Backspace or Delete.
 let struck = null;
 const MOVING = .5;
 // a key that writes nothing: its name among the sounds, or null for what is not heard (Shift alone, the app's own shortcuts)
 function moving(e, command) {
   const keys = keysMode(), at = e.target;
-  if (!terminal() || !at.closest?.(".cm-content, .cm-panels")) return null;
+  if (loadTyping().kit === "pen" || !at.closest?.(".cm-content, .cm-panels")) return null;
   if (command) return e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (keys === "emacs" ? /^[npfbae]$/ : keys === "vim" && document.documentElement.dataset.mode !== "insert" ? /^[dufbey]$/ : /^Arrow|^(Home|End)$/).test(e.key) ? "key" : null;
   if (/^(Arrow|Home$|End$|Page)/.test(e.key)) return "key";
   if (keys !== "vim") return null;
@@ -3002,7 +3001,7 @@ document.addEventListener("keydown", (e) => {
   const command = (e.ctrlKey || e.altKey || e.metaKey) && !e.getModifierState("AltGraph");
   const writes = e.target.closest?.(".cw-cap-input") || ["insert", "plain", "replace"].includes(document.documentElement.dataset.mode);
   const deletes = command && DELETES(e), panel = e.target.closest?.(".cm-panels");
-  if (!framed() || e.target.closest?.("#settings")) return;
+  if (e.target.closest?.("#settings")) return;
   if ((command && !deletes) || !writes || panel || /^(Arrow|Home$|End$|Page|Escape$)/.test(e.key)) {
     const name = moving(e, command);
     if (!name) return;
@@ -3194,6 +3193,7 @@ function showPane(name, focusTab = false) {
   }
   // its preview is as tall as the reading font makes it, which can be measured only now if the font changed meanwhile
   if (name === "keys" && dlg.open) renderKeys();
+  if (name === "sound") renderSound();
   $(".panes").scrollTop = 0;
 }
 for (const t of tabs) t.onclick = () => showPane(t.dataset.pane);

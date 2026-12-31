@@ -184,8 +184,8 @@ Run one file of tests with `cd tests && python3 -m unittest test_server`. The on
 
 ## Thanks
 
-The keyboards, the fan and the rain are recordings by zrrion, adamlenhart, Hai Nguyen, sammerz_, vicleb, Brikaro,
-nicoproson and Cinetony, each credited in [`static/sounds/CREDITS.md`](static/sounds/CREDITS.md). The editor is
+The keyboards, the fan and the rain are recordings by zrrion, adamlenhart, Hai Nguyen, khenshom, taure, sammerz_, vicleb,
+Brikaro, nicoproson and Cinetony, each credited in [`static/sounds/CREDITS.md`](static/sounds/CREDITS.md). The editor is
 [CodeMirror](https://codemirror.net), with the vim and Emacs keys by [Replit](https://github.com/replit).
 
 The diary in the pictures is made up.

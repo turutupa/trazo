@@ -143,9 +143,8 @@ class Loom(unittest.TestCase):
         for undone in ('removeEventListener("scroll"', 'removeEventListener("resize"', "grown.disconnect()", "of parts) el.remove()", "root.removeProperty(name)", ".day h2 .lm-fig"):
             self.assertIn(undone, away)
 
-    def test_it_has_no_sound(self):
+    def test_its_rows_are_its_own(self):
         self.assertIn('box.classList.toggle("away", !framed() || loom()); box.inert = !framed() || loom();', read("src/app.js"))
-        self.assertIn("{ on: terminal() && t.on,", read("src/look.js"))
 
     def test_nothing_is_loaded_from_elsewhere(self):
         for path in ("static/loom.css", "src/loom.js"):

@@ -707,7 +707,6 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .rows .away { visibility: hidden; }
 .rows { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px 20px; margin-top: 22px; }
 .rows.away { visibility: hidden; }
-.rows.mute > :is(.snd, .lbl:has(+ .snd)) { display: none; }        /* a style without sounds */
 .night .why.away { display: none; }        /* (on its own line in a narrow pane, it would leave a gap) */
 .rowset { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }        /* (Loom's row and picture lie in the same place) */
 .rowset > * { grid-area: 1 / 1; }
@@ -715,9 +714,16 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 .rows .seg button { height: 32px; min-width: 92px; padding: 0 12px; }
 .snd { display: flex; align-items: center; gap: 16px; min-height: 40px; }
 .snd input[type="range"] { flex: 0 1 170px; min-width: 60px; }
-.snd .fan { margin-left: auto; display: flex; align-items: center; gap: 12px; }
-.snd input, #kit { transition: opacity var(--t-base) var(--ease); }
-:is(.quiet :is(.snd input, #kit), .snd.quiet input) { opacity: .5; }
+.snd input { transition: opacity var(--t-base) var(--ease); }
+.quiet .snd input { opacity: .5; }
+/* Settings → Sound: typing, what it is done with, and the room. A style without a sound of its own keeps the room's row. */
+.rows.sounds { margin-top: 0; }
+.tiles.kits { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 18px; }
+.tiles.kits button { min-height: 72px; padding: 13px 14px 14px; gap: 3px; }
+.tiles.kits .ck { top: 14px; right: 11px; }
+#room-title { margin-top: 34px; }
+#room-box.none .snd > * { visibility: hidden; }
+#room-box.none .lbl { color: var(--muted); }
 :is(.night, .dyes) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 :is(.night, .dyes) .why { font-size: 14px; color: var(--muted); }
 .sw { position: relative; flex: none; width: 42px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: var(--line-strong); cursor: pointer;
@@ -737,7 +743,7 @@ html[data-theme="dark"] .pick { border-color: color-mix(in srgb, var(--line-stro
 @media (max-width: 560px) {
   /* (the Loom's word on its dye stands beside the row's name, so its first row is as tall as the others') */
   #loom-box .rows { position: relative; } #dye-why { position: absolute; right: 0; top: 0; line-height: 24px; } }
-@media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tiles.tall { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tiles.tall { grid-template-columns: 1fr; } .tiles.kits { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Settings → Text: a live sample of your own words, then exact controls */
 /* your words, sunk into the paper: the well is recessed so it never reads as another card */

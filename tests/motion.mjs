@@ -272,7 +272,7 @@ try {
         const pane = document.querySelector("#pane-look").getBoundingClientRect();
         return { running: window.__cwMotion.running(), kept: JSON.parse(localStorage.getItem("diary.loom") || "{}"), motion: localStorage.getItem("diary.motion"),
           picked: [...document.querySelectorAll('#weave [aria-checked="true"]')].map((b) => b.textContent), names: [...document.querySelectorAll("#weave button")].map((b) => b.textContent),
-          picker: at("#weave"), title: at("#weave-title") && document.querySelector("#weave-title").textContent, sun: at("#sun-on"), sound: at("#rain-on"), volume: at("#rain-volume"), picture: at("#loom-picture"),
+          picker: at("#weave"), title: at("#weave-title") && document.querySelector("#weave-title").textContent, sun: at("#sun-on"), picture: at("#loom-picture"),
           why: document.querySelector("#motion-why").textContent, pane: [Math.round(pane.left), Math.round(pane.right)], rain: window.__cwRain() };
       });
       const pick = async (name) => { await run((n) => [...document.querySelectorAll("#weave button")].find((b) => b.textContent === n).click(), name); await wait(400); return see(); };
@@ -280,9 +280,9 @@ try {
       const r = { off: await see() };
       r.light = await pick("Light"); r.sun = await click("#sun-on"); r.draught = await pick("Draught"); r.rain = await pick("Rain");
       await press("a"); await wait(200);                  // (a key: a page may only make a sound once there was one)
-      r.heard = await click("#rain-on"); for (let i = 0; i < 40 && !(await run(() => window.__cwRain().playing)); i++) await wait(100);
+      r.heard = await click("#room-on"); for (let i = 0; i < 40 && !(await run(() => window.__cwRain().playing)); i++) await wait(100);
       await wait(1500); r.playing = await see();
-      await run(() => { const v = document.querySelector("#rain-volume"); v.value = 80; v.dispatchEvent(new Event("input", { bubbles: true })); }); await wait(300); r.louder = await see();
+      await run(() => { const v = document.querySelector("#room-volume"); v.value = 80; v.dispatchEvent(new Event("input", { bubbles: true })); }); await wait(300); r.louder = await see();
       await run(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
       await wait(3600); r.hidden = await run(() => window.__cwRain());
       await run(() => { delete document.hidden; document.dispatchEvent(new Event("visibilitychange")); }); await wait(900); r.shown = await run(() => window.__cwRain());
@@ -332,7 +332,7 @@ try {
       await open({ "diary.text": JSON.stringify({ line: 35, caret: "instant" }) }, { width, height: 800 });
       await run(() => document.querySelector("#open-settings").click()); await wait(400);
       const r = {};
-      for (const pane of ["look", "text", "keys", "ai"]) {
+      for (const pane of ["look", "sound", "text", "keys", "ai"]) {
         await run((p) => document.querySelector(`#tab-${p}`).click(), pane); await wait(300);
         r[pane] = await run(() => {
           const side = document.querySelector("#settings .side"), s = getComputedStyle(side), b = (n) => { const q = n.getBoundingClientRect(); return [Math.round(q.left), Math.round(q.top), Math.round(q.right), Math.round(q.bottom)]; };

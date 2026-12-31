@@ -26,8 +26,8 @@ const say = (t) => (listeners[t] || []).slice().forEach((f) => f());
 const S = await import("../src/sound.js"), { TAKES } = await import("../src/takes.js");
 const which = (kit, from) => Object.entries(TAKES[kit]).find(([, l]) => l.some(([a]) => a === from))?.[0];
 const names = (kit) => heard.splice(0).map(([, from]) => which(kit, from));
-const out = { kits: S.TERMINAL_KITS.map(([k]) => k), files: S.files, takes: TAKES, old: ["blip", "clack", "thock", "nonsense"].map(S.kitOf) };
-await S.setSound({ on: false, kit: "thock", vol: .5, room: true }); say("keydown"); S.play("key", { code: "KeyA" }); S.lift("KeyA");
+const out = { kits: S.KITS.map(([k]) => k).filter((k) => k !== "pen"), files: S.files, takes: TAKES, old: ["blip", "candle", "thock", "nonsense"].map((k) => S.kitOf(k)), own: S.kitOf(undefined, "wood") };
+await S.setSound({ on: false, kit: "thock", vol: .5, room: false }); say("keydown"); S.play("key", { code: "KeyA" }); S.lift("KeyA");
 out.off = [asked.length, heard.length];
 await S.setSound({ on: true, kit: "clack", room: false }); out.asked = asked.splice(0); say("keydown");
 S.play("key", { code: "KeyA" }); out.press = names("clack"); S.lift("KeyA"); out.lift = names("clack"); S.lift("KeyA"); out.twice = heard.length;
@@ -43,8 +43,11 @@ for (const kit of out.kits) {
   for (let i = 0; i < 400; i++) { S.play("key", { code: "KeyF" }); last.push(heard.pop()[1]); say("blur"); }
   out.near[kit] = Math.min(...last.map((v, i) => { const j = last.indexOf(v, i + 1); return j < 0 ? 1e9 : j - i; }));
 }
-asked.length = heard.length = 0; await S.setSound({ kit: "candle" });
+asked.length = heard.length = 0; await S.setSound({ kit: "pen", place: "paper" });
 for (const k of ["key", "space", "enter", "turn"]) S.play(k, { code: "KeyA" }); S.lift("KeyA");
 out.pen = [asked.length, heard.map(([file]) => file)];
+// a keyboard where a leaf is turned, and the fan alone
+await S.setSound({ kit: "wood" }); asked.length = heard.length = 0; S.play("key"); S.play("turn"); out.mixed = heard.splice(0).map(([file]) => file);
+await S.setSound({ on: false, room: true }); await wait(5); S.play("key"); out.fan = [asked.splice(0), heard.splice(0).map(([file]) => file)];
 out.phrase = S.phrase();
 await wait(0); console.log(JSON.stringify(out)); process.exit(0);

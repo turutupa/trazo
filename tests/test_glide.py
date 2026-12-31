@@ -31,15 +31,16 @@ class Glide(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         cls.addClassCleanup(cls.tmp.cleanup)
-        diary = Diary(cls.tmp.name, "glide")
-        cls.addClassCleanup(diary.stop)
+        diaries = [Diary(cls.tmp.name, name) for name in ("glide", "glide too")]        # (the choices are kept with the diary)
+        for diary in diaries:
+            cls.addClassCleanup(diary.stop)
         runs, cls.names = [], []
         for style in STYLES:
             for caret, motion in (("smooth", "on"), ("instant", "off")):
                 steps = [{"keys": "Go", "after": 200}, {"keys": "<CR>".join("abcdefghijklmnopqrstuvwxyz"), "after": 1300}, {"js": WATCH}]
                 for name, keys in (("taken", "<BS>"), ("put", "<CR>")):
                     steps += [{"js": "(log.length = 0, true)"}, *[{"keys": keys * 2, "after": 400}] * 3, {"wait": 500}, {"js": MOST, "name": name}]
-                runs.append({"address": f"http://127.0.0.1:{diary.port}", "keys": "vim", "width": 1280, "height": 800, "steps": [{"js": "put(shownDays().at(-1), true)"}, {"wait": 500}, *steps],
+                runs.append({"address": f"http://127.0.0.1:{diaries[len(runs) // 5].port}", "keys": "vim", "width": 1280, "height": 800, "steps": [{"js": "put(shownDays().at(-1), true)"}, {"wait": 500}, *steps],
                              "prefs": {"diary.style": style, "diary.theme": "dark", "diary.motion": motion, "diary.text": json.dumps({"caret": caret})}})
                 cls.names.append((style, caret))
 

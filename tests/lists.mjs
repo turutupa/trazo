@@ -156,7 +156,7 @@ try {
       await load({ "diary.style": style, "diary.theme": "dark" });
       await size(420, 900);
       await run(() => document.querySelector("#open-settings").click()); await wait(300);
-      for (const pane of ["look", "text", "keys", "ai"]) {
+      for (const pane of ["look", "sound", "text", "keys", "ai"]) {
         await run((p) => document.getElementById("tab-" + p).click(), pane); await wait(250);
         const seen = await run((p) => {
           const P = document.getElementById("pane-" + p), r = P.getBoundingClientRect(), out = [];
