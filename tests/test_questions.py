@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -368,6 +369,31 @@ class SleepAndSpeed(unittest.TestCase):
         self.assertIsNone(speed())
         self.e.timed("qwen3.5-4b", 3.0)
         self.assertEqual(speed(), 3.0)
+
+    def test_only_the_diary_may_ask_the_model(self):
+        """llama-server answers any page open in a browser: it is given a key, not where other programs can read it."""
+        import server
+        m = next(m for m in self.ai.catalog()["models"] if m["id"] == "qwen3.5-4b")
+        (Path(self.tmp.name) / m["file"]).write_bytes(b"")
+        with mock.patch.object(self.ai, "MODELS", Path(self.tmp.name)), mock.patch.object(self.ai.subprocess, "Popen") as popen, \
+             mock.patch.object(self.e, "server_exe", lambda: Path(self.tmp.name) / "llama-server"), mock.patch.object(self.e, "_warm_up"), \
+             mock.patch.object(self.ai, "hardware", lambda: {"vram_gb": 0}):
+            self.e.ensure()
+        key = popen.call_args.kwargs["env"]["LLAMA_API_KEY"]
+        self.assertGreater(len(key), 30)
+        self.assertNotIn(key, " ".join(popen.call_args.args[0]))
+        self.assertNotEqual(key, self.ai.Engine().key)
+        answer = mock.MagicMock()
+        answer.__enter__.return_value.read.return_value = b'{"choices": [{"message": {"content": "Hm?"}}]}'
+        for url, sent in (("", f"Bearer {key}"), ("http://127.0.0.1:9/v1/chat/completions", None)):    # (never to a server of one's own)
+            with mock.patch.object(server, "LLM_URL", url), mock.patch.object(server, "ENGINE", self.e), \
+                 mock.patch.object(server.urllib.request, "urlopen", return_value=answer) as asked:
+                self.assertEqual(server.call_llm([]), "Hm?")
+            self.assertEqual(asked.call_args.args[0].get_header("Authorization"), sent)
+        with mock.patch.object(self.ai.urllib.request, "urlopen") as asked:
+            asked.return_value.__enter__.return_value.status = 200
+            self.e._warm_up(mock.Mock(poll=lambda: None), threading.Event())
+        self.assertEqual(asked.call_args.args[0].get_header("Authorization"), f"Bearer {key}")
 
     def test_every_model_has_a_depth(self):
         depths = [m["depth"] for m in self.ai.rate_models()]

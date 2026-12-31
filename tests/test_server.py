@@ -10,6 +10,8 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.request
+from unittest import mock
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -41,12 +43,13 @@ class Base(unittest.TestCase):
         self.file.parent.mkdir(parents=True)
         self.file.write_text(TEXT, encoding="utf-8")
 
-    def send(self, method, path, headers=(), body=b"", half=True):
+    def send(self, method, path, headers=(), body=b"", half=True, host=None):
         """One request, written as given; the sending side is then closed (`half`), as a cut connection is.
         Returns (status, the answer's body as JSON or None)."""
         with socket.create_connection(("127.0.0.1", self.port), timeout=5) as c:
             head = "".join(f"{k}: {v}\r\n" for k, v in headers)
-            c.sendall(f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n{head}\r\n".encode() + body)
+            named = "".join(f"Host: {h}\r\n" for h in ([f"127.0.0.1:{self.port}"] if host is None else host))
+            c.sendall(f"{method} {path} HTTP/1.1\r\n{named}{head}\r\n".encode() + body)
             if half:
                 c.shutdown(socket.SHUT_WR)
             got = b""
@@ -215,6 +218,58 @@ class OtherSites(Base):
         for site in ("same-origin", "none", ""):
             self.assertEqual(self.post(site), 200, site)
         self.assertEqual(self.s.load_prefs().get("diary.motion"), "on")
+
+    def test_a_name_pointed_at_this_computer_reads_and_writes_nothing(self):
+        """DNS rebinding: to the browser the page and this server are one site, so only the name it asks for tells."""
+        put = [("Content-Length", 4)]
+        bad = (["evil.test"], [f"evil.test:{self.port}"], ["127.0.0.1.evil.test"], ["localhost.evil.test:7450"], ["evil.test@127.0.0.1"],
+               ["0.0.0.0:7450"], ["[::]"], ["[::ffff:127.0.0.1]:7450"], ["127.0.0.1", "evil.test"], ["[::1].evil.test"], ["localhost:7450:1"], [""], [])
+        for host in bad:
+            for method, path, headers, body in (("GET", f"/api/day/{DAY}", (), b""), ("GET", "/api/days?limit=10", (), b""), ("GET", "/", (), b""),
+                                                ("GET", "/api/kept", (), b""), ("PUT", f"/api/day/{DAY}", put, b"Not."), ("POST", "/api/ping", (), b""),
+                                                ("OPTIONS", "/api/prefs", (), b"")):
+                self.assertEqual(self.send(method, path, headers, body, host=host), (403, {"error": "not from this app"}), (host, method, path))
+        self.assertEqual(self.day(), TEXT)
+
+    def test_its_own_addresses_are_answered(self):
+        with mock.patch.dict(os.environ, {"DIARY_HOSTS": " Diary.home, other.home"}):
+            importlib.reload(self.s)
+        self.addCleanup(importlib.reload, self.s)
+        put = [("Content-Length", 2), ("Sec-Fetch-Site", "same-origin")]                 # (through a server that asks as 127.0.0.1)
+        for origin, code in (("https://diary.home", 200), ("https://diary.home:8443", 200), ("https://diary.home.evil.test", 403), ("http://localhost:1", 403)):
+            self.assertEqual(self.send("POST", "/api/ping", put + [("Origin", origin)], b"{}")[0], code, origin)
+        for host in ("127.0.0.1", f"127.0.0.1:{self.port}", "localhost:7450", "LocalHost", "[::1]:7450", "192.0.2.7:7450", "diary.home:7450"):
+            code, r = self.send("GET", f"/api/day/{DAY}", host=[host])
+            self.assertEqual((code, r and r["text"]), (200, TEXT), host)
+
+    def test_another_sites_page_reads_nothing_and_may_only_open_the_diary(self):
+        opened = [("Sec-Fetch-Site", "cross-site"), ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "document")]
+        self.assertEqual(self.send("GET", "/", opened)[0], 200)                       # (a link; the app's own opening page)
+        self.assertEqual(self.send("GET", "/?written=1600", opened)[0], 200)
+        self.assertEqual(self.send("GET", "/", opened[:2] + [("Sec-Fetch-Dest", "iframe")])[0], 403)
+        self.assertEqual(self.send("GET", f"/api/day/{DAY}", opened)[0], 403)
+
+    def test_a_link_cannot_stop_the_saving(self):
+        """A link to a site that sends the browser on to here says "none", as an address typed by hand does."""
+        far = "1" + "0" * 24
+        self.assertEqual(self.send("GET", f"/api/days?limit=1&seq={far}", [("Sec-Fetch-Site", "none")])[0], 200)
+        self.assertEqual(self.send("GET", "/api/days?limit=1", [("X-Cw-Seq", far)])[0], 200)       # (nor a number no page can pass)
+        put = [("Content-Length", 5), ("X-Cw-Seq", "1000")]
+        self.assertEqual(self.send("PUT", f"/api/day/{DAY}", put, b"More\n")[0], 200)
+        self.assertEqual(self.day(), "More\n")
+        self.assertEqual(self.send("PUT", f"/api/day/{DAY}", [put[0], ("X-Cw-Seq", far)], b"Less\n")[0], 400)
+
+    def test_the_origin_is_the_diarys_own(self):
+        own, most = f"127.0.0.1:{self.port}", ("Content-Length", len(self.PREFS))
+        self.s.PREFS_FILE.unlink(missing_ok=True)
+        for origin in ("http://evil.test", "null", "", f"http://{own}.evil.test", "http://127.0.0.1:1", f"http://localhost:{self.port}"):
+            self.assertEqual(self.send("POST", "/api/prefs", [("Origin", origin), most], self.PREFS)[0], 403, origin)
+            self.assertEqual(self.s.load_prefs(), {}, origin)
+        self.assertEqual(self.send("POST", "/api/prefs", [("Origin", f"http://{own}"), most], self.PREFS)[0], 200)
+
+    def test_no_page_may_show_the_diary_inside_itself(self):
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/prefs") as r:
+            self.assertEqual(r.headers["x-frame-options"], "DENY")
 
 
 class TwoAtOnce(Base):

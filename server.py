@@ -11,6 +11,7 @@ Standard library only.
 """
 import bisect
 import hashlib
+import ipaddress
 import json
 import math
 import os
@@ -39,6 +40,9 @@ LLM_MODEL = os.environ.get("LLM_MODEL", "local")
 ENGINE = None if LLM_URL else ai_engine.Engine()
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "7450"))
+# The names the diary may be opened under (numbers are always fine: see H.ours). DIARY_HOSTS adds some, with commas.
+NAMED = {h.strip().lower() for h in os.environ.get("DIARY_HOSTS", "").split(",") if h.strip()}
+HOSTS = {"localhost", HOST.lower()} | NAMED
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 # ---------- storage ----------
@@ -1053,7 +1057,8 @@ def call_llm(messages, timeout=75):
         "chat_template_kwargs": {"enable_thinking": False},
         "response_format": {"type": "json_object"},
     }).encode()
-    req = urllib.request.Request(url, data=body, headers={"content-type": "application/json"})
+    own = {} if LLM_URL else ENGINE.auth()
+    req = urllib.request.Request(url, data=body, headers={"content-type": "application/json", **own})
     # A model server that loads models on demand answers 500/503 until the model is ready: wait, then retry.
     deadline = time.monotonic() + timeout
     while True:
@@ -1480,16 +1485,58 @@ class H(BaseHTTPRequestHandler):
             raise BadBody(400, "the body ended before its length")
         return data
 
-    def foreign(self):
-        """True (and answered with 403) when a browser says the request comes from another site's page: any page open
-        in a browser could otherwise post to this port without being able to read the answer (a "simple" request needs
-        no permission), and change the settings. The app's own page says same-origin; what is not a browser (the tests,
-        curl) says nothing and is let through, as before."""
-        if (self.headers.get("sec-fetch-site") or "same-origin").lower() in ("same-origin", "none"):
+    def end_headers(self):
+        self.send_header("x-frame-options", "DENY")          # (no other page may show the diary inside itself)
+        super().end_headers()
+
+    def parse_request(self):
+        """Every request, whatever its method, is asked here first whether it is the diary's own."""
+        if not super().parse_request():
             return False
+        if self.ours() and not self.foreign():
+            return True
         self.close_connection = True
         self.send(403, {"error": "not from this app"})
-        return True
+        return False
+
+    def ours(self):
+        """Whether the request was sent to the diary by an address that is its own. A site can point its own name at
+        127.0.0.1 once its page is open (DNS rebinding); to the browser that page and this server are then one site, and
+        it could read every day. The name it was asked for still gives it away. An address in numbers cannot be pointed
+        anywhere else, so those will do; but not 0.0.0.0 and the like, which reach this computer too and with which a
+        browser does not say what page is asking (see foreign)."""
+        given = self.headers.get_all("host") or []
+        m = re.fullmatch(r"(\[[0-9a-f:.]+\]|[^\s:/@\[\]]+)(:[0-9]{1,5})?", given[0].strip().lower()) if len(given) == 1 else None
+        if not m:
+            return False
+        if m.group(1) in HOSTS:
+            return True
+        try:
+            n = ipaddress.ip_address(m.group(1).strip("[]"))
+            return not n.is_unspecified and not getattr(n, "ipv4_mapped", None)
+        except ValueError:
+            return False
+
+    def foreign(self):
+        """Whether a browser says the request comes from another site's page: any page open in a browser could otherwise
+        post to this port without being able to read the answer (a "simple" request needs no permission), and change the
+        settings. The app's own page says same-origin; what is not a browser (the tests, curl) says nothing and is let
+        through. Another page may only open the diary itself, as a link does (and as the app's opening page does)."""
+        origin = self.headers.get("origin")
+        if origin is not None:
+            at = origin.strip().lower().partition("://")[2]
+            # (a server in between may have changed the name asked for, and left the page's: one of DIARY_HOSTS)
+            if at != self.headers["host"].strip().lower() and re.sub(r":[0-9]{1,5}$", "", at) not in NAMED:
+                return True
+        if (self.headers.get("sec-fetch-site") or "same-origin").strip().lower() in ("same-origin", "none"):
+            return False
+        return not (self.command == "GET" and self.path.split("?")[0] in ("/", "/index.html")
+                    and self.headers.get("sec-fetch-dest") == "document")
+
+    def seq(self):
+        """The number of a write, or of a window that opens, or None: one the page can count on from (2**53)."""
+        s = (self.headers.get("x-cw-seq") or "").strip()
+        return int(s) if re.fullmatch(r"[0-9]{1,16}", s) and int(s) < 2 ** 53 else None
 
     def do_GET(self):
         path = self.path.split("?")[0]
@@ -1535,8 +1582,10 @@ class H(BaseHTTPRequestHandler):
         after, around = qs.get("after", ""), qs.get("around", "")
         if not all(DATE_RE.match(d) and real_date(d) for d in (before, after, around) if d):
             return self.send(400, {"error": "dates are YYYY-MM-DD"})
-        if qs.get("seq", "").isascii() and qs.get("seq", "").isdigit():      # (the window opens: see "the order of writes")
-            opened(int(qs["seq"]))
+        # (the window opens: see "the order of writes". Its number is in a header, which only the diary's own page can send:
+        # in the address, a link from anywhere could name one so high that nothing was saved any more)
+        if (seq := self.seq()) is not None:
+            opened(seq)
         try:
             limit = max(1, min(50, int(qs.get("limit", "10"))))
         except ValueError:
@@ -1639,8 +1688,6 @@ class H(BaseHTTPRequestHandler):
         self.send(*put_kept(req))
 
     def do_PUT(self):
-        if self.foreign():
-            return
         if self.path == "/api/kept":
             return self.kept_put()
         m = re.match(r"^/api/day/(\d{4}-\d{2}-\d{2})$", self.path)
@@ -1656,8 +1703,8 @@ class H(BaseHTTPRequestHandler):
         except ValueError:
             return self.send(400, {"error": "not text"})
         # (the write's number and its diary: see "the order of writes")
-        seq = (self.headers.get("x-cw-seq") or "").strip()
-        if seq and not (seq.isascii() and seq.isdigit()):
+        seq = self.seq()
+        if seq is None and self.headers.get("x-cw-seq"):
             return self.send(400, {"error": "bad request"})
         # (the version it was written from, "-" for no file, and the numbers of the window's writes since: see write_day)
         base, after = self.headers.get("x-cw-base"), (self.headers.get("x-cw-after") or "").strip()
@@ -1670,12 +1717,10 @@ class H(BaseHTTPRequestHandler):
             if is_private(now):
                 earlier_refused(m.group(1), text, now)
                 return self.send(409, {"text": now, "version": version})
-        self.send(*put_day(m.group(1), text, int(seq) if seq else None, self.headers.get("x-cw-diary"),
+        self.send(*put_day(m.group(1), text, seq, self.headers.get("x-cw-diary"),
                            "" if base == "-" else base, tuple(int(n) for n in after.split(",") if n)))
 
     def do_POST(self):
-        if self.foreign():
-            return
         if self.path in ("/api/ping", "/api/settings", "/api/models/delete", "/api/download/cancel",
                          "/api/ai/sleep", "/api/ai/wake"):
             return self.settings_post()

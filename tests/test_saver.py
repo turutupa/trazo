@@ -128,7 +128,7 @@ class Order(Base):
         self.assertEqual(put("other", **{"x-cw-seq": "9", "x-cw-diary": "0123456789ab"})[0], 412)
         self.assertEqual(put("bad", **{"x-cw-seq": "nine"})[0], 400)
         self.assertEqual(self.day(), "newer")
-        self.assertEqual(self.call(url + "/api/days?limit=1&seq=20")[0], 200)                  # (a window opens)
+        self.assertEqual(self.call(url + "/api/days?limit=1", headers={"x-cw-seq": "20"})[0], 200)                  # (a window opens)
         self.assertEqual(put("sent before it", **{"x-cw-seq": "12"}), (409, {"overtaken": 20}))
         self.assertEqual(put("sent after it", **{"x-cw-seq": "21"}), (200, {"ok": True}))
         self.assertEqual(put("no number")[0], 200)

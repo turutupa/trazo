@@ -4087,7 +4087,7 @@ async function start() {
   ping(true); setInterval(() => { ping(); checkDay(); }, 60000);
   // The diary never waits for the AI: its first answer looks the graphics card up, which can take seconds.
   // (the window says its number as it opens: a write still on its way from a window since closed is not written after this)
-  const [r] = await Promise.all([fetch(`/api/days?limit=10&seq=${saving.numbers.next()}`).then((a) => a.json()), syncPrefs()]);
+  const [r] = await Promise.all([fetch("/api/days?limit=10", { headers: { "x-cw-seq": String(saving.numbers.next()) } }).then((a) => a.json()), syncPrefs()]);
   loadSettings();
   today = r.today; older = r.older; daysEl.dataset.weekBefore = r.weekBefore || 0; diaryId = r.diary || "";
   // Days with a copy put aside in this browser that the server did not send: a day of the stretch read here that has

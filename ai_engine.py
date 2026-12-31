@@ -11,6 +11,7 @@ import ctypes
 import json
 import os
 import platform
+import secrets
 import shutil
 import subprocess
 import threading
@@ -242,6 +243,8 @@ class Engine:
         self.last_ping = 0.0
         self.last_ask = time.time()
         self.held = False              # put to sleep by hand
+        # llama-server answers any page open in a browser, and it holds what was written: only who knows this may ask
+        self.key = secrets.token_urlsafe(32)
         self.downloads = Downloads()
         threading.Thread(target=self._watchdog, daemon=True).start()
         atexit.register(self.stop)
@@ -326,6 +329,9 @@ class Engine:
     def url(self):
         return f"http://127.0.0.1:{LLAMA_PORT}/v1/chat/completions"
 
+    def auth(self):
+        return {"authorization": f"Bearer {self.key}"}
+
     def running(self):
         return self.proc is not None and self.proc.poll() is None
 
@@ -352,6 +358,7 @@ class Engine:
                    "-c", "8192", "-ngl", "99" if gpu else "0", "--jinja", "--no-webui"]
             log = open(HOME / "llama.log", "ab")
             self.proc = subprocess.Popen(cmd, stdout=log, stderr=log, stdin=subprocess.DEVNULL,
+                                         env={**os.environ, "LLAMA_API_KEY": self.key},   # (a command line can be read by others)
                                          cwd=str(exe.parent), creationflags=NO_WINDOW)
             self.model_id = mid
             self.last_ask = time.time()
@@ -373,7 +380,7 @@ class Engine:
             time.sleep(0.5)
         body = json.dumps({"messages": [{"role": "user", "content": "Hi"}], "max_tokens": 4,
                            "chat_template_kwargs": {"enable_thinking": False}}).encode()
-        req = urllib.request.Request(self.url(), data=body, headers={"content-type": "application/json"})
+        req = urllib.request.Request(self.url(), data=body, headers={"content-type": "application/json", **self.auth()})
         try:
             urllib.request.urlopen(req, timeout=max(1, end - time.time())).close()
         except Exception:

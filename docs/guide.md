@@ -14,6 +14,10 @@ python3 server.py                # http://127.0.0.1:7450
 
 Settings (environment variables): `DIARY_DIR` (default `~/diary`), `PORT` (7450), `HOST` (127.0.0.1).
 
+The diary answers only its own page. A request that another website's page sends to it is refused, and so is one sent to a
+name it does not know: it knows `localhost`, any address in numbers and what `HOST` says. If you open it under another
+name, or through another server that does, give that name in `DIARY_HOSTS` (several with commas between).
+
 The AI runs on this machine. Open Settings (`Ctrl-,` or `:settings`) and pick a model: the list
 (`catalog.json`) is rated against your graphics card and memory, one is marked recommended, and the ones that
 don't fit are grouped under "Too big for this PC". Picking one downloads it (and llama.cpp's `llama-server` on
