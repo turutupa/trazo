@@ -263,7 +263,7 @@ class Motion(unittest.TestCase):
             for pane, r in panes.items():
                 with self.subTest(width=width, pane=pane):
                     self.assertEqual([r["over"], r["bar"]], [0, 0])
-                    self.assertEqual(r["names"], ["Look", "AaText", "Keys", "The quiet AI"])          # (the glyphs are not read out)
+                    self.assertEqual(r["names"], ["Look", "Sound", "AaText", "Keys", "The quiet AI"])          # (the glyphs are not read out)
                     self.assertEqual(r["chosen"], f"tab-{pane}")
                     for tab in r["tabs"]:
                         self.assertGreaterEqual(tab[0], r["sheet"][0])

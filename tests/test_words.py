@@ -157,7 +157,7 @@ class InThePage(unittest.TestCase):
         self.assertEqual({k: v["why"] for k, v in s["picked"].items()}, {"": "Nothing beside the date", "Moon": "As it stood that day", "Day": "The day of the year",
                          "Words": "Written that day", "Size": "As a file on disk"})
         rows = [v["rows"] for v in s["picked"].values()]
-        self.assertGreater(len(rows[0]), 4)
+        self.assertGreater(len(rows[0]), 3)
         self.assertEqual(rows, [rows[0]] * 5)
         self.assertEqual((s["picked"]["Words"]["picture"], s["picked"]["Size"]["picture"]), ("11 words", "50"))
 

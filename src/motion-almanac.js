@@ -11,6 +11,7 @@
 // drawn. The stars are no layers of their own (a few hundred layers make each frame dearer still): only the depths are.
 // While he writes the clock slows and stops, and nothing is drawn at all; while another window is in use, nothing runs.
 import { words, near as nearby } from "./motion-words.js";
+import { passed, watchPassing } from "./passing.js";
 // for each depth: n: stars in 100 000 px², k: share of the scroll, v: px a second by itself, pad: clear room round it,
 // r: smallest and largest radius, fig: clear room round a constellation's stars.
 // (v is slow enough that on a 2x screen a depth moves by at most one of the screen's pixels from one TICK to the next:
@@ -84,7 +85,7 @@ export default (ctx) => {
   make("mo-almanac-haze", host);                                             // towards the horizon the sky covers them, as it does without motion
 
   // ---------------- where they may be seen: not at a word, nor where he is about to write one
-  let W = [], rail = null, open = false, dirty = true, read = 0, y0 = scrollY, go = 0, calm = false, frame = 0, ticks = 0;
+  let W = [], rail = null, open = false, dirty = true, read = 0, y0 = passed(), go = 0, calm = false, ticks = 0;
   function gather(far = 0) {
     dirty = false; read = performance.now(); const at = scrollY, out = []; open = D.dt != null;
     // (the dates beside the page are one box; the timeline, when it is open, takes the whole right side)
@@ -99,13 +100,13 @@ export default (ctx) => {
   // where everything stands at the clock's t: the depths (the scroll's share and their own drift), the constellations,
   // and which stars are out
   function place(t = T) {
-    const at = scrollY; let F = [];
+    const at = scrollY, went = passed() - y0; let F = [];
     if (figs) {
       const z = desk.querySelector(".sky")?.style.transform || ""; if (z !== figs.z) { figs.el.style.transform = figs.z = z; figs.at = new DOMMatrix(z).f; near(); }
       const up = px(swing(t)); if (up !== figs.up) figs.el.style.translate = `0 ${-(figs.up = up)}px`; F = figs.seen.map((s) => [s.x, s.y + figs.at - up]);
     }
     for (const d of L) {
-      const S = -d.k * (at - y0), Dv = -d.v * t / 1000, to = px(S + Dv); if (to !== d.at) d.el.style.transform = `translate3d(0,${(d.at = to).toFixed(2)}px,0)`;
+      const S = -d.k * went, Dv = -d.v * t / 1000, to = px(S + Dv); if (to !== d.at) d.el.style.transform = `translate3d(0,${(d.at = to).toFixed(2)}px,0)`;
       for (const s of d.stars) {
         let y = s.p + S + Dv; if (y < -OVER || y > h + OVER) { const by = Math.ceil((-OVER - y) / H) * H; s.p += by; y += by; s.el.style.top = s.p.toFixed(1) + "px"; } s.y = y;
         let g = y < 44 || y > h - 60 ? 0 : 1;
@@ -132,10 +133,11 @@ export default (ctx) => {
     if (pace) for (const b of shines) if (!b.off) breathe(b, t);
   }
   const settled = () => { go = 0; dirty = true; place(clock()); };
-  const passing = () => { frame = 0; if (performance.now() - read > 130) gather(h); place(clock()); };
+  // (with every frame in which the page, or the sky after it, goes by)
+  const passing = () => { clearTimeout(go); go = setTimeout(settled, 160); if (performance.now() - read > 130) gather(h); place(clock()); };
   // (the page moves on: a falling star would come over the words)
   let fall = 0, falling = [], star = null; const gone = () => { const n = star; star = null; n.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: "forwards" }).onfinish = () => { n.remove(); }; };
-  const scrolled = () => { if (star) gone(); clearTimeout(go); go = setTimeout(settled, 160); if (!frame) frame = requestAnimationFrame(passing); };
+  const scrolled = () => { if (star) gone(); }, unwatch = watchPassing(passing);
   addEventListener("scroll", scrolled, { passive: true });
   gather(); place(); let beat = setInterval(tick, TICK);
   if (!back) { for (const s of stars) if (s.g) s.el.animate([{ opacity: 0 }, { opacity: s.g }], { duration: 600, delay: Math.max(0, sweep(s.x, s.y) - now - 420), fill: "backwards", easing: "ease-out" }); figs?.el.querySelectorAll("svg").forEach((n) => n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1100, delay: 500, fill: "backwards", easing: "ease-out" })); }
@@ -168,7 +170,7 @@ export default (ctx) => {
       if (!on && dark) plan(later());
     },
     stop() {
-      removeEventListener("scroll", scrolled); clearInterval(beat); clearTimeout(go); clearTimeout(fall); cancelAnimationFrame(frame); slow.forEach(clearTimeout);
+      removeEventListener("scroll", scrolled); unwatch(); clearInterval(beat); clearTimeout(go); clearTimeout(fall); slow.forEach(clearTimeout);
       // (a hidden window: when it is seen again the sky goes on from where it was)
       if (ctx.on() && ctx.style === "almanac") left = { look, T: clock() };
       for (const a of host.getAnimations({ subtree: true })) a.cancel(); host.remove();

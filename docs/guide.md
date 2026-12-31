@@ -197,7 +197,7 @@ day comes in, its date first, then its words, then the days around it. A wheel, 
 `}` finishes the jump, so the page is never moving while you type. With reduced motion set in the system, jumps are
 instant with a short fade and cards don't fade in. (The other styles have their own way: see The look.) `j` and `k`
 (the arrows, `Ctrl+N` and `Ctrl+P`) run on over a card's edge into the next card; the page follows the cursor line by
-line and never slides, and going into another day sounds the switch, as `{` and `}` do, when the style's sound is on.
+line and never slides, and going into another day sounds the switch, as `{` and `}` do, when typing is heard.
 
 Settings (the button at the bottom right, `Ctrl-,` or `:settings`) → Text controls the writing text, with a live
 sample of your own latest words: eight fonts (Literata, Newsreader, Source Serif, Atkinson Hyperlegible, and the
@@ -261,20 +261,14 @@ Terminal is the same diary on a lit tube: a curved bezel, fine scan lines, squar
 into an underline while you write, photos in one colour until you select them, and a status bar along the bottom. Each
 day is a thin frame with its date set into the top edge, today's a brighter one; a further entry of the day stands in
 the same frame under a line with its time. All three headings are in the text's own font, larger and brighter. Its Glow
-is Amber, Copper, Cream or Green, in light and in dark. It can also sound: a real keyboard as you write, each key down
-and up again, the same keys at half that when you only move about or give vim a command, a switch when you go to another
-day, and a quiet fan if you like. A key you hold is heard once. Spring is an
-IBM keyboard with buckling springs, Thock a deep, padded one, Hush a soft one for the evening. They are recordings,
-listed with their authors and licences in `static/sounds/CREDITS.md`, and nothing of them loads until you turn sound on.
-In Terminal every jump slides, near or far (up to 0.9 s), and nothing fades.
+is Amber, Copper, Cream or Green, in light and in dark. In Terminal every jump slides, near or far (up to 0.9 s), and nothing fades.
 
 Almanac is an engraved plate with the evening sky in it. Every date carries the moon as it stood that day, named when it
 is new, half or full. The edge of the window is the year, filled in up to the day you are reading; it can also be the
 month or the moon (Settings → Look → The edge). In a wide window the constellations of the season stand beside the
 words, and as you scroll back through the diary the sky goes back through the year, more slowly than the page. The words
 fade out before they reach the frame. In the dark it has three nights to choose from: Midnight, Verdigris and Ink. All of
-the sky is worked out from the dates, on this PC. Almanac has soft paper sounds of its own, off until you turn them on,
-and jumps slide as in Terminal. With reduced motion set in the system, the sky stands still.
+the sky is worked out from the dates, on this PC. Jumps slide as in Terminal. With reduced motion set in the system, the sky stands still.
 
 Upland is one landscape at the foot of the window and open sky over it, where the words are. The hills take the colours
 of the season of the day you are reading, and the words go down behind them. Each date stands in the colour of the light
@@ -285,14 +279,22 @@ Settings → Look → The view is Pinewood, Moor or Coast, or one of two in the 
 towers across from it and a fall between them; at night the light is a climbers' lantern on the wall. Tarn is one horn
 of rock over a small lake, with a tent on the shore where the hut would be. In a wide window the rock rises beside the
 words, and the line you write stays a little higher. In the dark there are four nights: Northern, Last light,
-Spruce and Umber. Nothing in the picture moves unless you turn Gentle motion on (below), jumps slide as in Terminal, and
-it has no sounds.
+Spruce and Umber. Nothing in the picture moves unless you turn Gentle motion on (below), and jumps slide as in Terminal.
 
 Loom is one long piece of plain cloth. At each day a dyed thread comes in from the edge and weaves that date's figure:
 five rings, counted from the middle as 1, 2, 4, 8 and 16, and the ones that are dyed add up to the day. At the foot of the
 window the cloth is not finished yet and the warp is still bare. The words fade into the cloth before they reach either
 end. Its Dye is Madder, Indigo or Walnut, in light and in dark. The cloth is woven thread by thread by the diary itself,
-on this PC. Loom has no sound, and jumps slide as in Terminal.
+on this PC. Jumps slide as in Terminal.
+
+**Sound.** Settings → Sound is silent until you ask for it. Typing is one switch and one volume for every look: each key
+is heard as it goes down and as it comes up, at half that when you only move about or give vim a command, and a key you
+hold is heard once. Going to another day has its sound too, a switch in Terminal and a leaf turned over in the others.
+Each look begins with what suits it and keeps what you choose in it: Spring is an old IBM with buckling springs, Thock a
+deep, padded keyboard, Hush a soft one for the evening, Flat a laptop's, Felt dark and muffled, Wood a small wooden piece
+set down on a board, and Pen a nib on paper. The room is apart from it, with a switch and a volume of its own: in Terminal
+the quiet fan of the set, in Loom the rain, while it rains there. The keyboards, the fan and the rain are recordings,
+listed with their authors and licences in `static/sounds/CREDITS.md`, and nothing of them loads until you turn it on.
 
 Gentle motion (Settings → Look, one switch for every style) is off unless you turn it on. Then the date answers when
 you come to another day, by `{` and `}`, `[d` and `]d`, the dates, a link, or `j` and `k` over a card's edge: in Terminal

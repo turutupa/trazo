@@ -3,6 +3,7 @@
 // day being read; every date carries the moon as it stood that day; behind the words the stars of the year go by. All
 // of it is worked out from the dates and drawn as plain lines: nothing is loaded. The colours are static/almanac.css's,
 // the frame's plain part is in index.html, because it is on screen before the diary is.
+import { passed, settle, watchPassing } from "./passing.js";
 const NS = "http://www.w3.org/2000/svg", RAD = Math.PI / 180;
 const f1 = (x) => x.toFixed(1), sn = (x) => Math.sin(x * RAD), cs = (x) => Math.cos(x * RAD);
 const list = (n, f) => Array.from({ length: n }, (_, i) => f(i));
@@ -186,21 +187,18 @@ export function setMark(ds, at) {
   drawPlate(); drawSky();
 }
 
-// The sky moves with the page at PACE, and rests with the season of the newest day at the page's end. Writing makes the
-// page longer without moving it: the sky then stays where it is (hold), and goes on from there.
-let hold = 0, rest = 0, wasY = 0, wasEnd = 0, calmAt = 0, frame = 0;
+// The sky moves with the page at PACE, softly also where the page goes in steps (src/passing.js), and rests with the season
+// of the newest day at the page's end.
+let rest = 0, from = 0, calmAt = 0, unwatch = null;
 const pageEnd = () => document.documentElement.scrollHeight - (document.getElementById("page-room")?.offsetHeight || 0);
+// from: the way gone by when the window stood at the page's end
+const measure = () => { settle(); from = passed() - (scrollY + innerHeight - pageEnd()); };
 function drift() {
-  frame = 0;
   if (!skies.length) return;
-  wasY = scrollY; wasEnd = pageEnd();
-  const y = rest + (reduced.matches ? 0 : (wasY + innerHeight - wasEnd) * PACE + hold), z = `translate3d(0,${(-(((y % LONG) + LONG) % LONG)).toFixed(2)}px,0)`;
+  // (while the page is still being put together it is where it is, at once)
+  if (document.getElementById("opening") || performance.now() < calmAt) measure();
+  const y = rest + (reduced.matches ? 0 : (passed() - from) * PACE), z = `translate3d(0,${(-(((y % LONG) + LONG) % LONG)).toFixed(2)}px,0)`;
   for (const s of skies) if (s.style.transform !== z) s.style.transform = z;
-}
-function grown() {
-  if (document.getElementById("opening") || performance.now() < calmAt) { hold = 0; return drift(); }
-  const y = scrollY, end = pageEnd();
-  hold -= (y - wasY - (end - wasEnd)) * PACE; wasY = y; wasEnd = end;
 }
 function drawSky() {
   const col = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--col")) || 720, key = [innerWidth, innerHeight, col, season(iso(1e9))].join();
@@ -211,9 +209,7 @@ function drawSky() {
   rest = (season(iso(1e9)) * 2 + .5) * STEP - innerHeight * .31;
   drift();
 }
-const onScroll = () => { frame ||= requestAnimationFrame(drift); };
-const onResize = () => { calmAt = performance.now() + 1200; hold = 0; drawSky(); drift(); };
-const grows = new ResizeObserver(grown);
+const onResize = () => { calmAt = performance.now() + 1200; drawSky(); drift(); };
 
 // The moon by a date, and its phase on the day it is new, half or full
 export function dressDate(h2) {
@@ -233,14 +229,12 @@ export function showAlmanac(on, kind) {
     document.body.prepend(...ground);
     window.__cwAlmanac = drawPlate;
     calmAt = performance.now() + 1200;
-    addEventListener("scroll", onScroll, { passive: true }); addEventListener("resize", onResize); reduced.addEventListener("change", drift);
-    grows.observe(document.getElementById("days"));
+    unwatch = watchPassing(drift); addEventListener("resize", onResize); reduced.addEventListener("change", drift);
     document.querySelectorAll(".day h2").forEach(dressDate);
     drawSky();
   } else {
     delete window.__cwAlmanac;
-    removeEventListener("scroll", onScroll); removeEventListener("resize", onResize); reduced.removeEventListener("change", drift);
-    grows.disconnect(); cancelAnimationFrame(frame); frame = 0;
+    unwatch(); removeEventListener("resize", onResize); reduced.removeEventListener("change", drift);
     for (const el of ground) el.remove();
     document.querySelectorAll(".day h2 :is(.moon, .ph)").forEach((el) => el.remove());
   }

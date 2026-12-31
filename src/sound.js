@@ -1,29 +1,32 @@
-// The Terminal's sounds (Settings → Look): three keyboards, a jump to another day, the set switching on, and its fan.
-// All of them are recordings (who made them, and under which licence: static/sounds/CREDITS.md), cut into single
-// movements of a key: the press as the key goes down, the return as it comes up, several takes of each. A keyboard is
-// one small file, and src/takes.js says where each take begins. Nothing is loaded until sound is on.
-// The Almanac's pen on paper goes through here too (kit "candle"); it is drawn in src/pen.js.
+// The sound of typing, in every style (Settings → Sound), and the Terminal's fan, which is the room's and goes by itself.
+// Six keyboards and a pen, a jump to another day, the set switching on. The keyboards are recordings (who made them, and
+// under which licence: static/sounds/CREDITS.md), cut into single movements of a key: the press as the key goes down, the
+// return as it comes up, several takes of each. A keyboard is one small file, and src/takes.js says where each take begins.
+// Nothing is loaded until sound is on. The pen on paper, and the leaf that is turned, are drawn in src/pen.js.
 import { TAKES } from "./takes.js";
 import { drawPen, penWire, playPen } from "./pen.js";
 
-export const TERMINAL_KITS = [["clack", "Spring"], ["thock", "Thock"], ["hush", "Hush"]];
-const OLD = { blip: "hush" };                             // a keyboard that is gone, still named in saved settings
-export const kitOf = (id) => OLD[id] || (TERMINAL_KITS.some(([k]) => k === id) ? id : "clack");
+export const KITS = [["clack", "Spring", "An old IBM"], ["thock", "Thock", "Deep and padded"], ["hush", "Hush", "Soft and light"], ["flat", "Flat", "A laptop, close by"],
+  ["felt", "Felt", "Dark and muffled"], ["wood", "Wood", "A wooden piece"], ["pen", "Pen", "A nib on paper"]];
+const OLD = { blip: "hush", candle: "pen" };              // what is gone, still named in saved settings
+export const kitOf = (id, own = "clack") => OLD[id] || (KITS.some(([k]) => k === id) ? id : own);
 // where the recordings are
-export const files = { clack: "/sounds/clack.flac", thock: "/sounds/thock.flac", hush: "/sounds/hush.flac", set: "/sounds/set.flac", fan: "/sounds/fan.flac" };
+export const files = { clack: "/sounds/clack.flac", thock: "/sounds/thock.flac", hush: "/sounds/hush.flac",
+  flat: "/sounds/flat.flac", felt: "/sounds/felt.flac", wood: "/sounds/wood.flac", set: "/sounds/set.flac", fan: "/sounds/fan.flac" };
 // how loud each is, so that changing the keyboard never changes the volume; up: the returns, beside the presses
-export const TRIM = { clack: { key: .75, up: .4 }, thock: { key: .6, up: 1 }, hush: { key: .77, up: .5 }, set: { key: .4 } };
-const MACHINE = ["turn", "open"];                         // what is the set's own, whatever the keyboard
+export const TRIM = { clack: { key: .75, up: .4 }, thock: { key: .6, up: 1 }, hush: { key: .77, up: .5 },
+  flat: { key: .44, up: .75 }, felt: { key: .44, up: .9 }, wood: { key: .57, up: .85 }, set: { key: .4 } };
+const PLACE = ["turn", "open"];                           // what is the style's own, whatever is typed with
 const RATE = 48000, r = (a, b) => a + Math.random() * (b - a);
 
-const state = { on: false, vol: .5, kit: "clack", room: false };
+const state = { on: false, vol: .5, kit: "clack", place: "set", room: false, roomVol: .5 };
 const bank = {}, bags = {}, down = new Map();
-let ctx = null, out, room, pen, hum = null, keyAt = 0, awake = false;
+let ctx = null, out, wet, pen, air, hum = null, keyAt = 0, awake = false;
 const load = (name) => (bank[name] ||= fetch(files[name]).then((a) => (a.ok ? a.arrayBuffer() : Promise.reject(new Error(`${files[name]}: ${a.status}`))))
   .then((b) => new OfflineAudioContext(1, 1, RATE).decodeAudioData(b)).then((b) => (bank[name].ready = b))
   .catch((e) => { delete bank[name]; console.warn("sound:", e.message); }));      // silent now, asked for again next time
-const paper = () => state.kit === "candle";
-const ready = () => (paper() ? drawPen() : Promise.all([load(state.kit), load("set")]));
+const pens = () => state.kit === "pen", leaves = () => state.place === "paper";
+const ready = () => Promise.all([pens() ? 0 : load(state.kit), leaves() ? 0 : load("set"), pens() || leaves() ? drawPen() : 0]);
 
 // A browser lets a page make sound only once a key was pressed or something clicked: the sound output is opened then,
 // with the keys already decoded, so with sound on from last time it is that first key that is heard. (Esc and the keys
@@ -63,18 +66,18 @@ function wire(c, to) {
   return [g, wet];
 }
 function tune() {
-  const on = state.on && !document.hidden;
+  const on = state.on && !document.hidden, want = state.room && !document.hidden;
   if (state.on) ready();
   if (!on) down.clear();
-  if (!awake || (!on && !ctx)) return;
-  if (!ctx) { ctx = new AudioContext({ latencyHint: "interactive", sampleRate: RATE }); [out, room] = wire(ctx, ctx.destination); pen = penWire(ctx); }
+  if (!awake || (!on && !want && !ctx)) return;
+  if (!ctx) { ctx = new AudioContext({ latencyHint: "interactive", sampleRate: RATE }); [out, wet] = wire(ctx, ctx.destination); pen = penWire(ctx); air = ctx.createGain(); air.gain.value = 0; air.connect(ctx.destination); }
   clearTimeout(tune.rest);
-  if (on) ctx.resume(); else tune.rest = setTimeout(() => ctx.suspend(), 1600);      // silent: the sound output sleeps too
+  if (on || want) ctx.resume(); else tune.rest = setTimeout(() => ctx.suspend(), 1600);      // silent: the sound output sleeps too
   for (const g of [out, pen]) g.gain.setTargetAtTime(on ? state.vol * state.vol * 1.6 : 0, ctx.currentTime, .02);
-  const want = on && state.room;
+  if (want) air.gain.setTargetAtTime(state.roomVol * state.roomVol * 1.6, ctx.currentTime, .02);
   if (want && !hum) {
     const h = hum = { g: ctx.createGain() };
-    h.g.gain.value = 0; h.g.connect(out);
+    h.g.gain.value = 0; h.g.connect(air);
     load("fan").then((b) => {
       if (hum !== h || !b) return;
       h.g.gain.setTargetAtTime(.02, ctx.currentTime, .9);
@@ -85,9 +88,10 @@ function tune() {
     h.g.gain.setTargetAtTime(0, ctx.currentTime, .25); setTimeout(() => h.s?.stop(), 1500);
   }
 }
-// { on, vol (0 to 1), kit (an id of TERMINAL_KITS, or candle), room (the fan) }, any of them; resolves once the keys can be played
+// { on, vol (0 to 1), kit (an id of KITS), place (what turn and open sound like: set or paper), room (the fan), roomVol },
+// any of them; resolves once the keys can be played
 export function setSound(p) {
-  Object.assign(state, p); if (!paper()) state.kit = kitOf(state.kit);
+  Object.assign(state, p); state.kit = kitOf(state.kit);
   tune();
   return state.on ? ready() : Promise.resolve();
 }
@@ -113,7 +117,7 @@ function sound(file, name, gain, pan, at = 0, rate = 1) {
   if (!b || !ctx) return;
   const [from, long] = take(file, name), s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner();
   s.buffer = b; s.playbackRate.value = rate; g.gain.value = gain; p.pan.value = pan * .14;
-  s.connect(g).connect(p); p.connect(out); p.connect(room);
+  s.connect(g).connect(p); p.connect(out); p.connect(wet);
   s.start(at && ctx.currentTime + at, from / RATE, long / RATE);
 }
 const up = (k, at) => { const all = TAKES[k.kit], n = all[`${k.name}.up`] ? `${k.name}.up` : "key.up"; sound(k.kit, n, TRIM[k.kit].key * TRIM[k.kit].up * k.gain * r(.86, 1.08), k.pan, at, k.rate); };
@@ -122,9 +126,9 @@ const up = (k, at) => { const all = TAKES[k.kit], n = all[`${k.name}.up`] ? `${k
 // without one the key comes up by itself a moment later. soft: a held key's repeats, silent as on a real keyboard.
 export function play(name, { soft = false, gain = 1, code } = {}) {
   if (!state.on || !ctx) return;
-  if (paper()) return playPen(ctx, pen, name, { soft, gain });
+  if (PLACE.includes(name) ? leaves() : pens()) return playPen(ctx, pen, name, { soft, gain });
   if (soft) return;
-  if (MACHINE.includes(name)) return sound("set", name, TRIM.set.key * gain * r(.9, 1.05), 0);
+  if (PLACE.includes(name)) return sound("set", name, TRIM.set.key * gain * r(.9, 1.05), 0);
   if (!TAKES[state.kit][name]) return;
   const now = performance.now(), gap = now - keyAt; keyAt = now;
   if (gap < 160) gain *= .8 + .2 * gap / 160;              // a fast run is played with a lighter hand

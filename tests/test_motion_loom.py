@@ -117,8 +117,8 @@ class LoomMotion(unittest.TestCase):
                 self.assertEqual([r["light"]["picked"], r["light"]["motion"], r["light"]["title"], bool(r["light"]["sun"]), r["light"]["kept"]["sun"]], [["Light"], "on", "Time of day", True, False])
                 self.assertTrue(r["light"]["running"].endswith("light,false") and r["sun"]["running"].endswith("light,true"))
                 self.assertTrue(r["sun"]["kept"]["sun"])
-                self.assertEqual([r["draught"]["picked"], r["draught"]["title"], r["draught"]["sun"], r["draught"]["sound"]], [["Draught"], None, None, None])
-                self.assertEqual([r["rain"]["title"], bool(r["rain"]["sound"]), r["rain"]["sun"], r["rain"]["kept"]["on"]], ["Sound", True, None, False])
+                self.assertEqual([r["draught"]["picked"], r["draught"]["title"], r["draught"]["sun"]], [["Draught"], None, None])
+                self.assertEqual([r["rain"]["title"], r["rain"]["sun"], r["rain"]["kept"]["on"]], [None, None, False])
                 self.assertTrue(r["rain"]["kept"]["sun"])                       # (what was chosen for the light is still there)
                 for when in ("light", "sun", "draught", "rain", "playing"):     # nothing moves, whatever is picked
                     self.assertEqual([r[when]["picker"], r[when]["picture"]], [off["picker"], off["picture"]], when)

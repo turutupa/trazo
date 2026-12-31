@@ -5,7 +5,7 @@
 // What is chosen stands on <html> as data-theme, data-style, data-tone ("auto" worked out to light or dark), data-glow,
 // data-night, data-dusk and data-dye, first set by the script in index.html before anything is drawn; each style's own
 // sheet (static/terminal.css and so on) reads them. (And data-bydate, what stands by the dates: src/bydate.js.)
-import { setSound } from "./sound.js";
+import { setSound, kitOf } from "./sound.js";
 import { setRain } from "./rain.js";
 import { showAlmanac, EDGES } from "./almanac.js";
 import { showUpland, VIEWS, DUSKS } from "./upland.js";
@@ -31,14 +31,16 @@ function stored(key) {
   try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch { return {}; }     // broken value: defaults
 }
 const volume = (v) => (Number.isFinite(v) ? Math.min(Math.max(v, 0), 1) : 0.5);
-// How the Terminal is set: { glow, on (sound), vol, kit (the keyboard heard), room (the fan), screen (its kind, seen with gentle motion on) }
+// How the Terminal is set: { glow, room (the fan), roomVol, screen (its kind, seen with gentle motion on) }. on, vol and kit are
+// from when only Terminal and Almanac could be heard, each with a sound of its own: they are kept until typing is set anew.
 export function loadTerminal() {
   const t = stored("diary.terminal");
-  return { glow: GLOWS.some(([g]) => g === t.glow) ? t.glow : "amber", on: t.on === true, room: t.room === true,
-    vol: volume(t.vol), kit: typeof t.kit === "string" ? t.kit : "clack",
+  return { glow: GLOWS.some(([g]) => g === t.glow) ? t.glow : "amber", on: t.on === true, vol: volume(t.vol),
+    room: t.room === true && ("roomVol" in t || t.on === true), roomVol: volume(t.roomVol ?? t.vol),        // (the fan went with the keys)
+    kit: typeof t.kit === "string" ? t.kit : "clack",
     screen: SCREENS.some(([s]) => s === t.screen) ? t.screen : "shelter" };
 }
-// How the Almanac is set: { edge (what runs round it), night (its colours in the dark), on (sound), vol }
+// How the Almanac is set: { edge (what runs round it), night (its colours in the dark) } (on, vol: as the Terminal's)
 export function loadAlmanac() {
   const t = stored("diary.almanac");
   return { edge: EDGES.some(([e]) => e === t.edge) ? t.edge : "year", night: NIGHTS.some(([n]) => n === t.night) ? t.night : "midnight", on: t.on === true, vol: volume(t.vol) };
@@ -53,6 +55,16 @@ export function loadUpland() {
 export function loadLoom() {
   const t = stored("diary.loom");
   return { dye: DYES.some(([d]) => d === t.dye) ? t.dye : "madder", move: WEAVES.some(([m]) => m === t.move) ? t.move : "light", sun: t.sun === true, on: t.on === true, vol: volume(t.vol) };
+}
+
+// Typing, one choice for every style: { on, vol, kit (what is typed with in this style), kits (chosen, by style) }. Each
+// style begins with a sound that suits it. Who had sound on in Terminal or Almanac has it on now, as loud as it was.
+export const OWN_KIT = { modern: "flat", terminal: "clack", almanac: "pen", upland: "wood", loom: "felt" };
+export function loadTyping() {
+  let t = stored("diary.typing");
+  if (!("on" in t)) { const c = loadTerminal(), a = loadAlmanac(), was = !c.on && a.on ? a : c; t = { on: was.on, vol: was.vol, kits: { terminal: c.kit } }; }
+  const kits = t.kits && typeof t.kits === "object" ? t.kits : {}, style = styleChoice();
+  return { on: t.on === true, vol: volume(t.vol), kits, kit: kitOf(kits[style], OWN_KIT[style]) };
 }
 
 export function applyLook() {
@@ -71,7 +83,8 @@ export function applyLook() {
     upland: ["#E7DAD2", { northern: "#0F1719", lastlight: "#17151D", spruce: "#101716", umber: "#1B1613" }[u.night]],
     loom: ground(l.dye),
   }[root.style][+dark];
-  setSound(almanac() ? { on: a.on, vol: a.vol, kit: "candle", room: false } : { on: terminal() && t.on, vol: t.vol, kit: t.kit, room: t.room });
+  const y = loadTyping();
+  setSound({ on: y.on, vol: y.vol, kit: y.kit, place: terminal() ? "set" : "paper", room: terminal() && t.room, roomVol: t.roomVol });
   setRain({ on: loom() && l.on, vol: l.vol });
 }
 systemDark.addEventListener("change", applyLook);
