@@ -75,9 +75,10 @@ two paragraphs is their gap when the day is opened again.)
 **Photos.** Paste a picture (Ctrl+V) or drag one onto a day: a line shows where it will land, and it goes in on its
 own line with the caret in its caption. The file is copied next to the day's file, in a folder named after the day
 (`DIARY_DIR/2026/2026-12-20/weir.jpg`, from the picture's own name, or `photo-1.jpg`), and the markdown points at it,
-so other markdown viewers show it too. Photos are jpg, png, gif, webp or avif, 25 MB at most. Click a photo or move
+so other markdown viewers show it too. A tall photo is drawn no higher than 60% of the window, never cropped: a click on
+it, or Space on any selected photo, shows all of it, another click as large as it is, and Esc goes back. Photos are jpg, png, gif, webp or avif, 25 MB at most. Click a photo or move
 the caret onto it to select it: Enter edits the caption, Delete or Backspace removes it (Ctrl+Z brings it back), and
-the ⋯ on its corner (or `Ctrl+.`) has Edit caption, Size (Small or Full width; two Small photos in a row sit side by
+the ⋯ on its corner (or `Ctrl+.`) has Edit caption, See it whole, Size (Small or Full width; two Small photos in a row sit side by
 side), Replace…, Copy image, Show in folder and Remove photo. A photo taken out of the day goes to
 `DIARY_DIR/.trash/<day>/` at once (undo brings it straight back), and from there to the system's trash (the Recycle
 Bin on Windows, the desktop trash on Linux) the next time the diary starts; where there is no trash it stays in

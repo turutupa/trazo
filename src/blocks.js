@@ -12,6 +12,7 @@ import { edges } from "./look.js";
 import { cleanMarks } from "./clean.js";
 import { beingWritten, hiddenIn, lineExtensions, linkAt as linkHere, wholeLink } from "./lines.js";
 import { closeLinkBox, editLink } from "./linkbox.js";
+import { seePhoto } from "./see.js";
 
 // The app fills this in at start: dateOf(view), toast(msg), openDayAt(date, lineText), shownText(line),
 // longDate(d), today(), usesVim(), keysMode(), remeasure(), daysEl, hasCode(state, from, to).
@@ -23,6 +24,7 @@ const ICON = {
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
   folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>',
+  see: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>',
   out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 16 16 8M9 8h7v7"/></svg>',
 };
 const inVimNormal = (view) => host.usesVim() && !getCM(view)?.state?.vim?.insertMode;
@@ -119,9 +121,10 @@ class PhotoWidget extends WidgetType {
       const frame = document.createElement("div"); frame.className = "frame";
       const img = document.createElement("img");
       img.alt = it.alt || "A photo"; img.draggable = false; img.decoding = "async";
-      if (aspects.has(it.path)) img.style.aspectRatio = String(aspects.get(it.path));
+      const shape = () => frame.style.setProperty("--shape", String(aspects.get(it.path)));      // (what keeps a tall one low: style.css)
+      if (aspects.has(it.path)) { img.style.aspectRatio = String(aspects.get(it.path)); shape(); }
       let tries = 0;
-      img.onload = () => { aspects.set(it.path, img.naturalWidth / img.naturalHeight); img.style.aspectRatio = ""; view.requestMeasure(); };
+      img.onload = () => { aspects.set(it.path, img.naturalWidth / img.naturalHeight); shape(); img.style.aspectRatio = ""; view.requestMeasure(); };
       // a photo brought back by undo may reach the server's folder a moment after its line: try again shortly
       img.onerror = () => {
         if (tries++ < 3) setTimeout(() => { img.src = `${photoUrl(it.path)}?r=${Date.now()}`; }, 900);
@@ -142,6 +145,8 @@ class PhotoWidget extends WidgetType {
         selectPhoto(view, g, i);
         if (e.target.closest("figcaption")) editCaption(view, g, i);      // a click on the caption edits it
       });
+      // drawn smaller than its place, since it is tall: a click shows it whole
+      img.addEventListener("click", () => { if (frame.offsetWidth < fig.clientWidth - 2) seePhoto(photoUrl(it.path), it.alt); });
       box.append(fig);
     });
     return box;
@@ -249,6 +254,7 @@ export function photoMenu(view, g, i) {
   mark();
   openMenu(() => figOf()?.querySelector(".block-more"), [
     { icon: ICON.cap, label: "Edit caption", key: "Enter", action: () => { const c = current(view, g, i); if (c) editCaption(view, c.g, i); } },
+    { icon: ICON.see, label: "See it whole", key: "Space", hot: [" "], action: () => seePhoto(photoUrl(it.path), it.alt) },
     { group: "Size" },
     { seg: [["small", "Small"], ["full", "Full width"]], label: "Size", value: it.small ? "small" : "full",
       pick: (v) => { setPhoto(view, g, i, { small: v === "small" }); mark(); } },
@@ -650,6 +656,7 @@ addBlockMenu((view) => {
 const photoKeys = (run) => (view) => { const s = selectedPhoto(view.state); return !!s && run(view, s); };
 const blockKeys = Prec.highest(keymap.of([
   { key: "Enter", run: photoKeys((v, s) => editCaption(v, s.g, s.i)) },
+  { key: "Space", run: photoKeys((v, s) => { const it = s.g.items[s.i]; seePhoto(photoUrl(it.path), it.alt); return true; }) },
   { key: "Delete", run: photoKeys((v, s) => (removePhoto(v, s.g, s.i), true)) },
   { key: "Backspace", run: photoKeys((v, s) => (removePhoto(v, s.g, s.i), true)) },
   { key: "Mod-Enter", run: openAtCaret },
