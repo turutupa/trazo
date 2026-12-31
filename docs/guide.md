@@ -256,6 +256,11 @@ thoughtful the questions (set by hand from model size and public tests). Picking
 downloads until you press Download. Once a model has answered a few questions, its speed on this PC appears next to
 it.
 
+**The first start.** A new diary opens on today's empty page with a tray at its foot: the five looks, Still or Alive, and a
+button that keeps the look you are on. While the page is empty, `←` and `→` go through the looks and `Tab` goes to the tray;
+once there are words, `F6` does. What you write is today's page and stays. Close it before you keep a look and it asks again
+the next time. A diary that has days or settings already is never asked.
+
 **The look.** Settings → Look has five styles, each in light, dark or automatic. Modern, the default, is paper cards.
 Terminal is the same diary on a lit tube: a curved bezel, fine scan lines, square corners, a block cursor that turns
 into an underline while you write, photos in one colour until you select them, and a status bar along the bottom. Each
@@ -287,16 +292,17 @@ window the cloth is not finished yet and the warp is still bare. The words fade 
 end. Its Dye is Madder, Indigo or Walnut, in light and in dark. The cloth is woven thread by thread by the diary itself,
 on this PC. Jumps slide as in Terminal.
 
-**Sound.** Settings → Sound is silent until you ask for it. Typing is one switch and one volume for every look: each key
+**Sound.** At the first start, Alive gives typing its sound and Still leaves it silent; Settings → Sound has it from then
+on. Nothing is heard before you press a key or click. Typing is one switch and one volume for every look: each key
 is heard as it goes down and as it comes up, at half that when you only move about or give vim a command, and a key you
 hold is heard once. Going to another day has its sound too, a switch in Terminal and a leaf turned over in the others.
 Each look begins with what suits it and keeps what you choose in it: Spring is an old IBM with buckling springs, Thock a
 deep, padded keyboard, Hush a soft one for the evening, Flat a laptop's, Felt dark and muffled, Wood a small wooden piece
 set down on a board, and Pen a nib on paper. The room is apart from it, with a switch and a volume of its own: in Terminal
 the quiet fan of the set, in Loom the rain, while it rains there. The keyboards, the fan and the rain are recordings,
-listed with their authors and licences in `static/sounds/CREDITS.md`, and nothing of them loads until you turn it on.
+listed with their authors and licences in `static/sounds/CREDITS.md`, and nothing of them loads while it is off.
 
-Gentle motion (Settings → Look, one switch for every style) is off unless you turn it on. Then the date answers when
+Gentle motion (Settings → Look, one switch for every style) goes with Alive at the first start. While it is on, the date answers when
 you come to another day, by `{` and `}`, `[d` and `]d`, the dates, a link, or `j` and `k` over a card's edge: in Terminal
 the bar of light passes over it letter by letter, in Modern a short line slides under it, in Loom the thread comes in
 again and weaves its figure, and in Almanac a star runs along its rule. It happens only at the date, never in the words,

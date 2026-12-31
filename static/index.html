@@ -11,6 +11,12 @@
   // the look from Settings, before anything is drawn (src/look.js sets it again once the saved one is known)
   (() => {
     const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } }, d = document.documentElement.dataset;
+    // A new diary (server.py puts data-new there) begins in Upland, and the first start asks which look to keep
+    // (src/first.js). A browser that has choices from before is not new: the server gets them from it.
+    if ("new" in d) try {
+      if (get("diary.begun") === "yes" || (!get("diary.begun") && Object.keys(localStorage).some((k) => k.startsWith("diary.")))) delete d.new;
+      else if (!get("diary.style")) { localStorage.setItem("diary.style", "upland"); localStorage.setItem("diary.begun", "choosing"); }
+    } catch { delete d.new; }
     d.theme = get("diary.theme") || "auto";
     d.style = ["terminal", "almanac", "upland", "loom"].find((s) => s === get("diary.style")) || "modern";
     d.tone = d.theme === "dark" || (d.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
@@ -31,6 +37,7 @@
 <link rel="stylesheet" href="/dates.css">
 <link rel="stylesheet" href="/motion.css">
 <link rel="stylesheet" href="/screens.css">
+<link rel="stylesheet" href="/first.css">
 
 </head>
 <body>
@@ -354,7 +361,7 @@
         <div class="upl-pv upl-picture" id="upl-picture" data-style="upland" aria-hidden="true" hidden></div>
       </section>
       <section class="pane" id="pane-sound" role="tabpanel" aria-labelledby="sound-title" hidden>
-        <div class="shead"><div><h3 id="sound-title">Sound</h3><p>Silent unless you ask for it.</p></div></div>
+        <div class="shead"><div><h3 id="sound-title">Sound</h3><p>What you hear as you write.</p></div></div>
         <div class="rows sounds" id="typing-box">
           <span class="lbl" id="typing-title">Typing</span><div class="snd"><button type="button" class="sw" id="sound-on" role="switch" aria-labelledby="typing-title"></button><input type="range" id="volume" min="0" max="100" aria-label="Volume of typing"><button type="button" class="link" id="hear">Hear it</button></div>
         </div>

@@ -184,9 +184,22 @@ fn page_theme() -> String {
     pref("diary.theme").unwrap_or_else(|| "auto".into())
 }
 
+/// Nothing chosen and nothing written yet: a new diary, which begins in Upland (is_new in server.py, static/index.html).
+fn new_diary() -> bool {
+    if qd_home().join("prefs.json").exists() {
+        return false;
+    }
+    let diary = std::env::var_os("DIARY_DIR").map(PathBuf::from).unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join("diary"));
+    let written = |name: &str| name == "kept.md" || (name.len() == 4 && name.bytes().all(|b| b.is_ascii_digit()));
+    !std::fs::read_dir(diary).is_ok_and(|mut all| all.any(|e| e.is_ok_and(|e| written(&e.file_name().to_string_lossy()))))
+}
+
 /// Settings → Look: the style, only ever as one of the names the pages know. All but Modern put the diary in a frame of
 /// their own, which the title bar belongs to.
 fn style() -> &'static str {
+    if new_diary() {
+        return "upland";
+    }
     let style = pref("diary.style").unwrap_or_default();
     ["terminal", "almanac", "upland", "loom"].into_iter().find(|s| *s == style).unwrap_or("modern")
 }
