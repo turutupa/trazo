@@ -9,10 +9,19 @@ const seen = new Set();
 let goal = 0, mid = 0, now = 0, day = null, top = 0, frame = 0, last = 0;
 
 const inSight = (r) => r.bottom > 0 && r.top < innerHeight;
+function above(n) {
+  let list = n.closest(".entries"), all = [...list.querySelectorAll(".day")], i = all.indexOf(n);
+  while (i < 1) { list = list.previousElementSibling; if (!list) return null; all = list.querySelectorAll(".day"); i = all.length; }
+  return all[i - 1];
+}
 function look() {
-  let r = day?.isConnected ? day.getBoundingClientRect() : null;
+  let r = day?.isConnected && day.getClientRects().length ? day.getBoundingClientRect() : null;      // (none: a tag's page lies over the days)
   if (r) { goal += top - r.top; top = r.top; }
-  if (r && inSight(r)) return;
+  if (r && inSight(r)) {
+    // (always the topmost in sight: what is written in a day pushes the ones under it)
+    for (let n = above(day); n && inSight(r = n.getBoundingClientRect()); n = above(n)) { day = n; top = r.top; }
+    return;
+  }
   day = null;
   for (const n of document.querySelectorAll("#days .day")) { r = n.getBoundingClientRect(); if (inSight(r)) { day = n; top = r.top; return; } }
 }

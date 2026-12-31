@@ -2927,7 +2927,7 @@ function renderSound() {
   segRadios($("#kit"), KITS.map(([v, label, what]) => [v, label, "", what]), y.kit, "s", (v) => { setTyping({ on: true, kits: { ...loadTyping().kits, [styleChoice()]: v } }); hear(); });
   $("#sound-on").setAttribute("aria-checked", String(y.on)); slide($("#volume"), y.vol); $("#typing-box").classList.toggle("quiet", !y.on);
   $("#kit-why").textContent = `This is for ${name}. Every look keeps its own.`;
-  const room = terminal() ? ["Fan", t.room, t.roomVol, "The quiet fan of the set."] : loom() ? ["Rain", l.on, l.vol, rains ? "The rain on the window." : "Heard while it rains: Look, Gentle motion, Rain."] : ["None", false, .5, `${name} has no sound of its own.`];
+  const room = terminal() ? ["Fan", t.room, t.roomVol, "The quiet fan of the set."] : loom() ? ["Rain", l.on, l.vol, reducedMotion() ? "Your system asks for less motion, so it does not rain." : rains ? "The rain on the window." : "Heard while it rains: Look, Gentle motion, Rain."] : ["None", false, .5, `${name} has no sound of its own.`];
   $("#room-name").textContent = room[0]; $("#room-why").textContent = room[3];
   $("#room-on").setAttribute("aria-checked", String(room[1])); slide($("#room-volume"), room[2]);
   $("#room-box").classList.toggle("quiet", !room[1]); $("#room-box").classList.toggle("none", !terminal() && !loom());
@@ -3662,18 +3662,21 @@ addEventListener("scroll", () => {
 }, { passive: true });
 // Words taken away make the page shorter, and near its end the browser would then pull it down by as much, all at once,
 // before followLine could let it glide. So the page keeps its length through the change (the plugin hears of it before the
-// words are redrawn), and after it only as much room as it takes to stand still.
-let longer = false;
+// words are redrawn), and after it only as much room as it takes to stand still. Only for what is taken away here: words that
+// go somewhere else (another window's) are the browser's to make up for. And where most of a window's height goes at once
+// the page does end sooner, or it would stand nearly empty.
+let longer = false, tall = 0;
 const keepsLength = [
   ViewPlugin.fromClass(class {
     update(u) {
-      if (!u.docChanged || longer || (u.changes.newLength >= u.changes.length && u.state.doc.lines >= u.startState.doc.lines) || !daysEl.contains(u.view.dom)) return;
+      if (!u.docChanged || longer || !u.view.hasFocus || (u.changes.newLength >= u.changes.length && u.state.doc.lines >= u.startState.doc.lines) || !daysEl.contains(u.view.dom)) return;
       if (scrollRange() - scrollY > innerHeight) return;
+      tall = u.view.dom.offsetHeight;
       const room = pageRoom(); room.style.height = `${room.offsetHeight + innerHeight}px`; longer = true;
       document.documentElement.style.overflowAnchor = "none";      // (nor does the browser hold on to something else meanwhile)
     }
   }),
-  EditorView.updateListener.of(() => { if (longer) { longer = false; holdPage(0); requestAnimationFrame(() => requestAnimationFrame(() => { if (!longer) document.documentElement.style.overflowAnchor = ""; })); } }),
+  EditorView.updateListener.of((u) => { if (longer) { longer = false; if (tall - u.view.dom.offsetHeight < innerHeight / 2) holdPage(0); else pageRoom().style.height = "0px"; requestAnimationFrame(() => requestAnimationFrame(() => { if (!longer) document.documentElement.style.overflowAnchor = ""; })); } }),
 ];
 async function swapNow(view, on) {
   const st = stOf(view), mono = loadAdapt().mono;
@@ -4119,7 +4122,7 @@ async function opened() {
   el.classList.add("awake");
   await wait(220);
   el.classList.add("gone");
-  if (framed()) play("open");
+  if (terminal() || almanac()) play("open");
   await wait(terminal() ? 620 : framed() && !reducedMotion() ? (loom() ? 880 : 860) : 320);
   el.remove();
 }

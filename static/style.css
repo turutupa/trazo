@@ -590,7 +590,7 @@ kbd { font: 500 12.5px/1 var(--sans); padding: 3px 6px; border: 1px solid var(--
 /* narrower, the four names no longer fit beside the close chip: the topics are their signs alone (their names are still
    read out, and the open topic's name heads its pane) */
 @media (max-width: 600px) {
-  #topics button { padding: 10px 14px; }
+  #topics button { padding: 10px; }
   #topics .tn { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* ---- the quiet AI: awake card, a row of candles, then the picked one's details ---- */
