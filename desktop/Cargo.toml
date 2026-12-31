@@ -1,6 +1,6 @@
 [package]
 name = "trazo"
-version = "0.1.0"
+version = "0.2.0"
 description = "Trazo: the desktop app"
 edition = "2021"
 
